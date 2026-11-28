@@ -33,6 +33,8 @@ internal sealed class SidePanel : Form
     private Summary _now = new("", Tone.Neutral, []);
     private IReadOnlyList<Line> _lines = [];
     private int _hover = -1, _page, _scroll;
+    /// <summary>How many lines the log is gone back from the newest (0: follows the newest).</summary>
+    private int _logBack;
     private nint _tiedTo, _hook;
     private Win32.WinEventProc? _onMove;
 
@@ -130,7 +132,17 @@ internal sealed class SidePanel : Form
     {
         _info = _read();
         _now = _summary();
-        _lines = _log();
+        var lines = _log();
+        // Gone back in the log: the same lines stay in view while new ones come in below.
+        if (_logBack > 0 && _lines.Count > 0 && lines.Count > 0)
+        {
+            var last = _lines[^1];
+            int at = -1;
+            for (int k = lines.Count - 1; k >= 0; k--)
+                if (lines[k].At == last.At && lines[k].Text == last.Text) { at = k; break; }
+            _logBack += at >= 0 ? lines.Count - 1 - at : 0;
+        }
+        _lines = lines;
         Tie(_info.GameWindow);
         int width = (int)(WindowLayout.SidePanelWidth * S);
         if (_info.Game is { IsEmpty: false } game)
@@ -230,9 +242,15 @@ internal sealed class SidePanel : Form
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
-        if (_page is PageItems or PageLog)
+        if (_page == PageItems)
         {
             _scroll = Math.Max(0, _scroll - Math.Sign(e.Delta) * 3);
+            Invalidate();
+        }
+        else if (_page == PageLog)
+        {
+            // Up: older lines, down: back to the newest (as in the game's chat).
+            _logBack = Math.Clamp(_logBack + Math.Sign(e.Delta) * 3, 0, Math.Max(0, _lines.Count - 1));
             Invalidate();
         }
     }
@@ -246,7 +264,7 @@ internal sealed class SidePanel : Form
         if (hit is >= TabBase and < TabBase + 4)
         {
             _page = hit - TabBase;
-            _scroll = 0;
+            _scroll = _logBack = 0;
             PlaceMap();
         }
         else if (hit >= ButtonBase)
@@ -531,7 +549,7 @@ internal sealed class SidePanel : Form
         // ── The tiles ──
         var tiles = _now.Tiles.Where(t => _now.Run == null || t.Caption != "BU OTURUM").ToList();
         if (tiles.Count % 2 == 1)
-            tiles.Add(new("SON 10 DAKİKA", _info.Exp10.Length > 0 ? _info.Exp10 + " EXP" : "—", _info.Exp10.Length > 0 ? "bu sürede kazanılan" : "ölçülüyor", Icon: "bolt"));
+            tiles.Add(new("SON 10 DAKİKA", _info.Exp10.Length > 0 ? _info.Exp10 + " EXP" : "—", _info.Exp10.Length > 0 ? (_info.Exp10Average.Length > 0 ? _info.Exp10Average : "bu sürede kazanılan") : "ölçülüyor", Icon: "bolt"));
         if (tiles.Count == 0)
             return;
         int rows = (tiles.Count + 1) / 2;
@@ -659,9 +677,10 @@ internal sealed class SidePanel : Form
     }
 
     /// <summary>
-    /// GÜNLÜK: the latest lines, newest at the bottom (the wheel goes back), each with its time and coloured tag and the
-    /// whole sentence, broken over as many rows as it needs (the user: "mini modda günlük okunmuyor" — they were cut
-    /// to one row). The lines that say something (sale, death, break, a drop…) are tinted in their colour.
+    /// GÜNLÜK as in the game's chat: the older lines above, the newest at the bottom (the user: "eski mesajlar üstte
+    /// kalsın yeni mesajlar alta gelsin"), each with its time, coloured tag and whole sentence over as many rows as it
+    /// needs. Only whole lines are drawn, inside the card (they were drawn over the panel's edge: "günlük panelden
+    /// taşıyor"); the wheel goes back and forth.
     /// </summary>
     private void DrawLog(Graphics g, RectangleF area, Font tiny)
     {
@@ -675,50 +694,64 @@ internal sealed class SidePanel : Form
         }
         float x = area.X + 8 * s, w = area.Width - 16 * s;
         float timeW = TextRenderer.MeasureText("00:00", tiny).Width + 4 * s, tagW = 52 * s;
-        float textX = x + timeW + tagW, textW = x + w - textX - 4 * s;
-        var wrap = TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl;
-        var one = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
-        _scroll = Math.Clamp(_scroll, 0, Math.Max(0, _lines.Count - 1));
+        float textX = x + timeW + tagW;
+        int textW = (int)(x + w - textX - 6 * s);
+        // GDI text ignores the Graphics clip unless told: kept inside the card.
+        const TextFormatFlags Keep = TextFormatFlags.PreserveGraphicsClipping | TextFormatFlags.NoPrefix;
+        var wrap = Keep | TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl;
+        var one = Keep | TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
+        _logBack = Math.Clamp(_logBack, 0, Math.Max(0, _lines.Count - 1));
         float top = area.Y + 5 * s, bottom = area.Bottom - 5 * s;
+        float Height(Line l) => Math.Max(17 * s, TextRenderer.MeasureText(g, l.Text, text, new Size(textW, int.MaxValue), wrap).Height) + 7 * s;
+
+        // The lines that fit, ending with the newest one in view.
+        int last = _lines.Count - 1 - _logBack, first = last;
+        var heights = new Dictionary<int, float>();
+        float used = 0;
+        for (int i = last; i >= 0; i--)
+        {
+            float h = Height(_lines[i]);
+            if (used + h > bottom - top && i != last)
+                break;
+            heights[i] = h;
+            used += h;
+            first = i;
+        }
         var state = g.Save();
         g.SetClip(RectangleF.Inflate(area, -1, -1));
-        int i = _lines.Count - 1 - _scroll;
-        bool first = true;
-        while (i >= 0 && bottom > top)
+        float y = top;
+        for (int i = first; i <= last; i++)
         {
             var l = _lines[i];
-            var size = TextRenderer.MeasureText(g, l.Text, text, new Size((int)textW, 0), wrap);
-            float h = Math.Max(17 * s, size.Height) + 7 * s;
-            float ry = bottom - h;
+            float h = heights[i];
             var color = l.Tone == Tone.Neutral ? Theme.Faint : Tones.Of(l.Tone);
             if (l.Tone != Tone.Neutral)
-                using (var path = Theme.RoundRect(new RectangleF(area.X + 4 * s, ry + 1 * s, area.Width - 8 * s, h - 2 * s), 6 * s))
+                using (var path = Theme.RoundRect(new RectangleF(area.X + 4 * s, y + 1 * s, area.Width - 8 * s, h - 2 * s), 6 * s))
                 using (var tint = new SolidBrush(Color.FromArgb(20, color)))
                     g.FillPath(tint, path);
-            else if (!first)
+            else if (i != first)
                 using (var sep = new Pen(Color.FromArgb(60, Theme.Border)))
-                    g.DrawLine(sep, x, bottom, x + w, bottom);
-            float ly = ry + 3.5f * s;
+                    g.DrawLine(sep, x, y, x + w, y);
+            float ly = y + 3.5f * s;
             TextRenderer.DrawText(g, l.At.ToString("HH:mm"), tiny, Rectangle.Round(new RectangleF(x, ly, timeW, 17 * s)), Theme.Faint, one);
             var tag = new RectangleF(x + timeW, ly + 1.5f * s, tagW - 6 * s, 14 * s);
             using (var path = Theme.RoundRect(tag, tag.Height / 2))
             using (var fill = new SolidBrush(Color.FromArgb(44, color)))
                 g.FillPath(fill, path);
-            TextRenderer.DrawText(g, l.Tag, tiny, Rectangle.Round(tag), color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
-            TextRenderer.DrawText(g, l.Text, text, Rectangle.Round(new RectangleF(textX, ly + 0.5f * s, textW, size.Height + 2)), l.Tone == Tone.Neutral ? Theme.Muted : Theme.Text, wrap);
-            bottom = ry;
-            first = false;
-            i--;
+            TextRenderer.DrawText(g, l.Tag, tiny, Rectangle.Round(tag), color, one | TextFormatFlags.HorizontalCenter);
+            TextRenderer.DrawText(g, l.Text, text, new Rectangle((int)textX, (int)(ly + 0.5f * s), textW, (int)(h - 4 * s)),
+                l.Tone == Tone.Neutral ? Theme.Muted : Theme.Text, wrap);
+            y += h;
         }
         g.Restore(state);
         // Gone back in the log: where (a thin bar), and how to come back.
-        if (_scroll > 0)
+        if (_logBack > 0)
         {
             float trackH = area.Height - 16 * s, barH = Math.Max(14 * s, trackH / Math.Max(1, _lines.Count / 8f));
-            float barY = area.Y + 8 * s + (trackH - barH) * (1 - (float)_scroll / Math.Max(1, _lines.Count - 1));
+            float barY = area.Y + 8 * s + (trackH - barH) * (1 - (float)_logBack / Math.Max(1, _lines.Count - 1));
             using (var bar = new SolidBrush(Theme.BorderStrong))
                 g.FillRectangle(bar, area.Right - 5 * s, barY, 2.5f * s, barH);
-            var pill = new RectangleF(area.X + (area.Width - 150 * s) / 2, area.Bottom - 26 * s, 150 * s, 20 * s);
+            var pill = new RectangleF(area.X + (area.Width - 160 * s) / 2, area.Bottom - 26 * s, 160 * s, 20 * s);
             using (var path = Theme.RoundRect(pill, pill.Height / 2))
             {
                 using var fill = new SolidBrush(Theme.Secondary);
@@ -726,8 +759,9 @@ internal sealed class SidePanel : Form
                 using var pen = new Pen(Theme.BorderStrong);
                 g.DrawPath(pen, path);
             }
-            TextRenderer.DrawText(g, $"↓ {_scroll} yeni satır · tekerlek", tiny, Rectangle.Round(pill), Theme.Text,
+            TextRenderer.DrawText(g, $"↓ {_logBack} yeni satır · tekerlekle in", tiny, Rectangle.Round(pill), Theme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
         }
     }
+
 }

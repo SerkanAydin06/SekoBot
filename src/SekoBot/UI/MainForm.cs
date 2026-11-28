@@ -1674,7 +1674,7 @@ internal sealed partial class MainForm : Form
         {
             _sidePanel ??= new SidePanel(MiniInfoNow, SummaryNow,
                 () => [.. _logLines.TakeLast(200).Select(l => new SidePanel.Line(l.At, l.Tag, l.Tone, l.Text))],
-                new LiveMap(() => _engine, () => _profile) { Font = new Font("Segoe UI", 8.5f) },
+                new LiveMap(() => _engine, () => _profile) { Font = new Font("Segoe UI", 8.5f), ShowCenterButton = true },
                 ToggleBot, () => StopBot("kullanıcı durdurdu", byUser: true), GoBig, ArrangeAll, CloseFromMini);
             _mini?.Hide();
             if (!_sidePanel.Visible)
@@ -1765,8 +1765,19 @@ internal sealed partial class MainForm : Form
         while (_expSamples.Count > 1 && now - _expSamples.Peek().At > TimeSpan.FromMinutes(10))
             _expSamples.Dequeue();
         var first = _expSamples.Peek();
-        return now - first.At < TimeSpan.FromMinutes(1) ? "" : "+" + Short(session.Exp - first.Exp);
+        if (now - first.At < TimeSpan.FromMinutes(1))
+        {
+            _exp10Average = "";
+            return "";
+        }
+        // The average of the same stretch (the user: "son 10 dk ortalama exp de yazsın aynı yerde").
+        double perMinute = (session.Exp - first.Exp) / (now - first.At).TotalMinutes;
+        _exp10Average = $"ort. {Short((long)perMinute)}/dk · {Short((long)(perMinute * 60))}/sa";
+        return "+" + Short(session.Exp - first.Exp);
     }
+
+    /// <summary>What the last 10 minutes gave on average ("ort. 5.567/dk · 334 B/sa"); set with <see cref="Exp10"/>.</summary>
+    private string _exp10Average = "";
 
     /// <summary>The full window again.</summary>
     private void GoBig()
@@ -1998,7 +2009,7 @@ internal sealed partial class MainForm : Form
                 _ => _engine?.BotRunning == true || WaitingToGoOn,
             }, game,
             _engine is { } e && Win32.IsWindow(e.Window.Handle) ? e.Window.Handle : 0, hpPotions, mpPotions, Attack: _profile.Attack, Market: market,
-            Exp10: Exp10(), Elapsed: ElapsedNow(),
+            Exp10: Exp10(), Exp10Average: _exp10Average, Elapsed: ElapsedNow(),
             Items: _engine?.SessionItems.Rows().Select(r => (r.Name, r.Picked, r.Thrown, r.Sold)).ToList(),
             Level: _engine?.World?.Level ?? 0,
             Place: _engine?.World is { Server.Length: > 0 } w ? w.Server + (w.Channel > 0 ? $" K{w.Channel}" : "") : "",
