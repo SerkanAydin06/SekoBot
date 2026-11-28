@@ -1776,6 +1776,19 @@ internal sealed partial class MainForm : Form
         return "+" + Short(session.Exp - first.Exp);
     }
 
+    /// <summary>The drop events for the small mode's DURUM page; null when not read.</summary>
+    private EventCard? EventCardNow()
+    {
+        if (_engine?.EventsNow() is not var (live, next))
+            return null;
+        int level = _engine.World?.Level ?? 0;
+        var rows = live.Count > 0 ? _engine.SessionItems.Rows() : [];
+        return new EventCard(
+            [.. live.Select(e => new LiveEvent(ItemBook.NameOf(e.Item), e.MinLevel, level <= 0 || level >= e.MinLevel, e.Start, e.End,
+                rows.Where(r => r.Vnum == e.Item).Sum(r => r.Picked)))],
+            [.. next.Select(e => new NextEvent(ItemBook.NameOf(e.Item), e.MinLevel, e.Start))]);
+    }
+
     /// <summary>What the last 10 minutes gave on average ("ortalama 5.567 EXP/dk"); set with <see cref="Exp10"/>.</summary>
     private string _exp10Average = "";
 
@@ -2009,7 +2022,7 @@ internal sealed partial class MainForm : Form
                 _ => _engine?.BotRunning == true || WaitingToGoOn,
             }, game,
             _engine is { } e && Win32.IsWindow(e.Window.Handle) ? e.Window.Handle : 0, hpPotions, mpPotions, Attack: _profile.Attack, Market: market,
-            Exp10: Exp10(), Exp10Average: _exp10Average, Elapsed: ElapsedNow(),
+            Exp10: Exp10(), Exp10Average: _exp10Average, Elapsed: ElapsedNow(), Events: EventCardNow(),
             Items: _engine?.SessionItems.Rows().Select(r => (r.Name, r.Picked, r.Thrown, r.Sold)).ToList(),
             Level: _engine?.World?.Level ?? 0,
             Place: _engine?.World is { Server.Length: > 0 } w ? w.Server + (w.Channel > 0 ? $" K{w.Channel}" : "") : "",

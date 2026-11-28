@@ -69,6 +69,23 @@ internal sealed partial class BotEngine
         }
     }
 
+    /// <summary>
+    /// The drop events now: the ones going on (also those this character is too low for: said so), the next two;
+    /// null when the game's list wasn't read (the bot not running yet).
+    /// </summary>
+    public (IReadOnlyList<GameEvent> Live, IReadOnlyList<GameEvent> Next)? EventsNow()
+    {
+        lock (_social)
+        {
+            if (_social.Events.Count == 0)
+                return null;
+            var now = DateTime.Now;
+            var live = _social.Events.Where(e => e.Active || now >= e.Start && now < e.End).OrderBy(e => e.End).ToList();
+            var next = _social.Events.Where(e => e.Start > now && !live.Contains(e)).OrderBy(e => e.Start).Take(2).ToList();
+            return (live, next);
+        }
+    }
+
     /// <summary>The drop events for the window: the ones going on now first, then the next ones.</summary>
     public string EventsSummary()
     {
