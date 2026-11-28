@@ -73,6 +73,39 @@ internal sealed class InputExecutor : IDisposable
     /// <summary>The mouse is never held longer than this for one job.</summary>
     internal static readonly TimeSpan JobMouseHold = TimeSpan.FromMinutes(5);
     private nint _heldBefore;
+    /// <summary>Where the user's cursor was when a job (<see cref="HoldFront"/>) took the mouse: put back once, at the
+    /// job's end — not after every click (the user: "arada tekrar mouse benim eski konumuma dönüp tekrar devam ediyor").</summary>
+    private Point? _jobCursor;
+    private readonly object _cursorGate = new();
+
+    /// <summary>Where the cursor goes back to after a click or drag, and whether a job holds it (then not after each one).</summary>
+    private (Point Back, bool Held) CursorBefore()
+    {
+        Win32.GetCursorPos(out var p);
+        var now = new Point(p.X, p.Y);
+        if (!_holdFront)
+            return (now, false);
+        lock (_cursorGate)
+            return (_jobCursor ??= now, true);
+    }
+
+    /// <summary>After a click or drag: the cursor back where the user had it — at once, or at the job's end.</summary>
+    private void CursorBack((Point Back, bool Held) before)
+    {
+        if (before.Held && _holdFront)
+            return; // the job goes on: the cursor stays with it
+        Win32.SetCursorPos(before.Back.X, before.Back.Y);
+    }
+
+    /// <summary>The job is over: the cursor where the user had it before the job.</summary>
+    private void JobCursorBack()
+    {
+        Point? back;
+        lock (_cursorGate)
+            (back, _jobCursor) = (_jobCursor, null);
+        if (back is { } p)
+            Win32.SetCursorPos(p.X, p.Y);
+    }
 
     /// <summary>
     /// Several clicks in a row (throwing items away): the game is brought to the front once and
@@ -103,6 +136,7 @@ internal sealed class InputExecutor : IDisposable
                 _ = KeepInFrontAsync();
             if (!value)
             {
+                JobCursorBack();
                 nint before = Interlocked.Exchange(ref _heldBefore, 0);
                 if (before != 0 && Win32.GetForegroundWindow() == _window.Handle)
                     Win32.SetForegroundWindow(before);
@@ -380,7 +414,7 @@ internal sealed class InputExecutor : IDisposable
             return false;
         using var guard = MouseGuard.Hold(); // the user's mouse held first, then the game brought forward
         await LetGoOfUserButtonsAsync(token);
-        Win32.GetCursorPos(out var previous);
+        var previous = CursorBefore();
         nint before = Win32.GetForegroundWindow();
         bool front = await FrontForClickAsync(before, token);
         if (!front && _holdFront)
@@ -429,7 +463,7 @@ internal sealed class InputExecutor : IDisposable
         }
         finally
         {
-            Win32.SetCursorPos(previous.X, previous.Y);
+            CursorBack(previous);
             if (front)
                 PutBack(before);
         }
@@ -446,7 +480,7 @@ internal sealed class InputExecutor : IDisposable
     private async Task DragAsync(Point from, Point to, CancellationToken token)
     {
         using var guard = MouseGuard.Hold(); // the user's mouse can't mix in meanwhile
-        Win32.GetCursorPos(out var previous);
+        var previous = CursorBefore();
         nint before = Win32.GetForegroundWindow();
         bool front = before == _window.Handle || BringGameToFront();
         if (!front)
@@ -486,7 +520,7 @@ internal sealed class InputExecutor : IDisposable
         {
             if (down)
                 SendMouse(Win32.MOUSEEVENTF_LEFTUP);
-            Win32.SetCursorPos(previous.X, previous.Y);
+            CursorBack(previous);
             PutBack(before);
         }
     }
