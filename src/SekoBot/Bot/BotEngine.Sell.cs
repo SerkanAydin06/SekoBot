@@ -251,9 +251,10 @@ internal sealed partial class BotEngine
         if (PotionShops.Contains(npc.Vnum) && ReadBagNow() is { NpcShop: > 0 })
         {
             _sellStage = $"🧪 {name} dükkanından iksir alınıyor";
+            // Held on into the sale (the cursor not back to the user in between); let go here only when it fails.
             input.HoldFront = true;
             try { bought = await BuyPotionsAsync(input, profile, token); }
-            finally { input.HoldFront = false; }
+            catch { input.HoldFront = false; throw; }
             if (bought.Length > 0)
                 _log($"🧪 İksir alındı: {bought}.");
             _sellStage = $"💰 {name} dükkanında eşyalar satılıyor";
