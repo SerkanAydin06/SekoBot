@@ -35,6 +35,34 @@ internal sealed class SidePanel : Form
     private int _hover = -1, _page, _scroll;
     /// <summary>How many lines the log is gone back from the newest (0: follows the newest).</summary>
     private int _logBack;
+    private readonly Dictionary<(string, int), float> _logHeights = [];
+
+    /// <summary>
+    /// The log lines in view, top to bottom: a full page ending <paramref name="back"/> lines before the newest — never
+    /// further back than the page that starts with the oldest line (going up showed one line alone, the others gone).
+    /// Few lines: all of them, from the top.
+    /// </summary>
+    internal static (int First, int Last, int Back) LogPage(IReadOnlyList<float> heights, float room, int back)
+    {
+        int n = heights.Count;
+        if (n == 0)
+            return (0, -1, 0);
+        float used = 0;
+        int fromTop = 0;
+        while (fromTop < n && used + heights[fromTop] <= room)
+            used += heights[fromTop++];
+        back = Math.Clamp(back, 0, Math.Max(0, n - Math.Max(1, fromTop)));
+        int last = n - 1 - back, first = last;
+        used = 0;
+        for (int i = last; i >= 0; i--)
+        {
+            if (used + heights[i] > room && i != last)
+                break;
+            used += heights[i];
+            first = i;
+        }
+        return (first, last, back);
+    }
     private nint _tiedTo, _hook;
     private Win32.WinEventProc? _onMove;
 
@@ -250,7 +278,7 @@ internal sealed class SidePanel : Form
         else if (_page == PageLog)
         {
             // Up: older lines, down: back to the newest (as in the game's chat).
-            _logBack = Math.Clamp(_logBack + Math.Sign(e.Delta) * 3, 0, Math.Max(0, _lines.Count - 1));
+            _logBack = Math.Max(0, _logBack + Math.Sign(e.Delta) * 3); // kept to a full page when drawn
             Invalidate();
         }
     }
@@ -700,23 +728,20 @@ internal sealed class SidePanel : Form
         const TextFormatFlags Keep = TextFormatFlags.PreserveGraphicsClipping | TextFormatFlags.NoPrefix;
         var wrap = Keep | TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl;
         var one = Keep | TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
-        _logBack = Math.Clamp(_logBack, 0, Math.Max(0, _lines.Count - 1));
         float top = area.Y + 5 * s, bottom = area.Bottom - 5 * s;
-        float Height(Line l) => Math.Max(17 * s, TextRenderer.MeasureText(g, l.Text, text, new Size(textW, int.MaxValue), wrap).Height) + 7 * s;
-
-        // The lines that fit, ending with the newest one in view.
-        int last = _lines.Count - 1 - _logBack, first = last;
-        var heights = new Dictionary<int, float>();
-        float used = 0;
-        for (int i = last; i >= 0; i--)
+        float Height(Line l)
         {
-            float h = Height(_lines[i]);
-            if (used + h > bottom - top && i != last)
-                break;
-            heights[i] = h;
-            used += h;
-            first = i;
+            var key = (l.Text, textW);
+            if (!_logHeights.TryGetValue(key, out float h))
+            {
+                if (_logHeights.Count > 2000)
+                    _logHeights.Clear();
+                _logHeights[key] = h = Math.Max(17 * s, TextRenderer.MeasureText(g, l.Text, text, new Size(textW, int.MaxValue), wrap).Height) + 7 * s;
+            }
+            return h;
         }
+        var heights = _lines.Select(Height).ToList();
+        (int first, int last, _logBack) = LogPage(heights, bottom - top, _logBack);
         var state = g.Save();
         g.SetClip(RectangleF.Inflate(area, -1, -1));
         float y = top;
