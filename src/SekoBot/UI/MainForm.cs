@@ -1772,11 +1772,11 @@ internal sealed partial class MainForm : Form
         }
         // The average of the same stretch (the user: "son 10 dk ortalama exp de yazsın aynı yerde").
         double perMinute = (session.Exp - first.Exp) / (now - first.At).TotalMinutes;
-        _exp10Average = $"ort. {Short((long)perMinute)}/dk · {Short((long)(perMinute * 60))}/sa";
+        _exp10Average = $"ortalama {Short((long)perMinute)} EXP/dk"; // per hour is shown above
         return "+" + Short(session.Exp - first.Exp);
     }
 
-    /// <summary>What the last 10 minutes gave on average ("ort. 5.567/dk · 334 B/sa"); set with <see cref="Exp10"/>.</summary>
+    /// <summary>What the last 10 minutes gave on average ("ortalama 5.567 EXP/dk"); set with <see cref="Exp10"/>.</summary>
     private string _exp10Average = "";
 
     /// <summary>The full window again.</summary>

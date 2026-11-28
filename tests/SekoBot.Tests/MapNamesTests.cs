@@ -12,7 +12,7 @@ public class MapNamesTests
     {
         Assert.Equal("Pyungmoo", MapNames.Name("c2"));
         Assert.Equal("Mavi", MapNames.Kingdom("c2"));
-        Assert.Equal("Yongan (Kırmızı · a2)", MapNames.Full("a2"));
+        Assert.Equal("Yongan (Kırmızı)", MapNames.Full("a2"));
         Assert.Equal("Joan", MapNames.Name("b2"));
         Assert.Equal("c5", MapNames.Full("c5"));
         Assert.Equal("", MapNames.Kingdom("c5"));

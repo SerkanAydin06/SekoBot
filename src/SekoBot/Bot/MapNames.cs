@@ -24,7 +24,7 @@ internal static class MapNames
     /// <summary>"Mavi" (the kingdom's colour) for c2; "" when not known or no kingdom's.</summary>
     public static string Kingdom(string code) => Known.TryGetValue(code, out var map) ? map.Kingdom : "";
 
-    /// <summary>"Pyungmoo (Mavi · c2)"; the code alone when not known.</summary>
+    /// <summary>"Pyungmoo (Mavi)" — the code is only shown for a map not known by name.</summary>
     public static string Full(string code) => Known.TryGetValue(code, out var map)
-        ? $"{map.Name} ({(map.Kingdom.Length > 0 ? map.Kingdom + " · " : "")}{code})" : code;
+        ? map.Kingdom.Length > 0 ? $"{map.Name} ({map.Kingdom})" : map.Name : code;
 }

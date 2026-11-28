@@ -51,7 +51,7 @@ internal sealed class LiveMap : Drawn
         _connected = connected;
         _profile = profile;
         BackColor = Theme.Inset;
-        Cursor = Cursors.SizeAll;
+        Cursor = Cursors.Default; // no "move" cursor (the user: "taşıma simgesi çıkmasın")
     }
 
     // ── Moving about: wheel / buttons zoom, dragging moves the view, double click: the whole map ──
@@ -102,6 +102,9 @@ internal sealed class LiveMap : Drawn
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        var cursor = !_centerButton.IsEmpty && _centerButton.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+        if (Cursor != cursor)
+            Cursor = cursor;
         if (_dragFrom is not { } from || _scale <= 0)
             return;
         if (Math.Abs(e.X - from.X) + Math.Abs(e.Y - from.Y) < 3 && _pan == null)
