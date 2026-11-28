@@ -406,8 +406,8 @@ internal sealed partial class MainForm
                 Math.Clamp(_played.TotalMinutes / Math.Max(1, _profile.LogoutPlayMin), 0, 1), "pause"));
         }
         // Where, who is around.
-        tiles.Add(new("KONUM", inGame ? world!.MapName : "—",
-            inGame ? string.Join(" · ", new[] { world!.Server, world.Channel > 0 ? $"Kanal {world.Channel}" : "" }.Where(x => x.Length > 0)) : "", Icon: "pin"));
+        tiles.Add(new("KONUM", inGame ? MapNames.Name(world!.MapName) : "—",
+            inGame ? string.Join(" · ", new[] { MapNames.Kingdom(world!.MapName), world.MapName, world.Server, world.Channel > 0 ? $"Kanal {world.Channel}" : "" }.Where(x => x.Length > 0)) : "", Icon: "pin"));
         int players = inGame ? world!.OtherPlayers : 0;
         int mobs = inGame ? world!.Mobs.Count(m => m.Hp > 0) : 0;
         tiles.Add(new("YAKINDA", inGame ? $"{players} oyuncu" : "—", inGame ? $"{mobs} mob" : "", players > 0 ? Tone.Amber : Tone.Neutral, Icon: "eye"));

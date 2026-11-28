@@ -74,6 +74,10 @@ internal sealed class LiveMap : Drawn
     public bool Whole => _whole;
     public bool Following => _pan == null && !_whole;
 
+    /// <summary>An "Ortala" button on the map itself while not following (the small mode has no tool row).</summary>
+    public bool ShowCenterButton { get; init; }
+    private RectangleF _centerButton;
+
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
@@ -110,7 +114,21 @@ internal sealed class LiveMap : Drawn
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        bool click = _dragFrom is { } from && Math.Abs(e.X - from.X) + Math.Abs(e.Y - from.Y) < 3;
         _dragFrom = null;
+        if (click && !_centerButton.IsEmpty && _centerButton.Contains(e.Location))
+            CenterOnMe();
+    }
+
+    /// <summary>
+    /// The view kept over the map (the user: "haritadan çok çok uzaklaşıp gidebiliyorum"): its middle stays on the
+    /// map's ground, or within a few hundred metres of the character when the map's size isn't known.
+    /// </summary>
+    internal static (double X, double Y) KeepOnMap((double X, double Y) centre, RectangleF? map, (double X, double Y) me, double reach)
+    {
+        if (map is { } m && m.Width > 0 && m.Height > 0)
+            return (Math.Clamp(centre.X, m.Left, m.Right), Math.Clamp(centre.Y, m.Top, m.Bottom));
+        return (Math.Clamp(centre.X, me.X - reach, me.X + reach), Math.Clamp(centre.Y, me.Y - reach, me.Y + reach));
     }
 
     // ── The ground: the game's own map picture, the mountains and the roads, drawn once per map ──
@@ -314,6 +332,10 @@ internal sealed class LiveMap : Drawn
         else
         {
             _scale = Math.Min(Width, Height) / 2.0 / (_radius * 100);
+            if (_pan is { } pan)
+                _pan = KeepOnMap(pan, _roads == null ? null
+                    : new RectangleF((float)_roads.StartX, (float)_roads.StartY, (float)(_roads.Columns * RoadMap.Cell), (float)(_roads.Rows * RoadMap.Cell)),
+                    (me.X, me.Y), 300 * 100);
             (_cx, _cy) = _pan ?? (me.X, me.Y);
         }
         double scale = _scale;
@@ -544,7 +566,7 @@ internal sealed class LiveMap : Drawn
         using var title = Sized(1.05f, FontStyle.Bold);
         using var small = Sized(0.82f);
         {
-            string head = world.MapName + (world.Channel > 0 ? $"  ·  Kanal {world.Channel}" : "") + (world.Server.Length > 0 ? $"  ·  {world.Server}" : "");
+            string head = MapNames.Full(world.MapName) + (world.Channel > 0 ? $"  ·  Kanal {world.Channel}" : "") + (world.Server.Length > 0 ? $"  ·  {world.Server}" : "");
             string sub = $"X {me.X / 100:0}   Y {me.Y / 100:0}" + (Following ? "" : "   ·   serbest bakış (Ortala ile geri dön)");
             int tw = Math.Max(TextRenderer.MeasureText(head, title).Width, TextRenderer.MeasureText(sub, small).Width) + (int)(22 * u);
             var box = new RectangleF(10 * u, 10 * u, tw, title.Height + small.Height + 14 * u);
@@ -561,6 +583,17 @@ internal sealed class LiveMap : Drawn
             g.FillPolygon(north, [new PointF(c.X, c.Y - r * 0.72f), new PointF(c.X + r * 0.22f, c.Y), new PointF(c.X - r * 0.22f, c.Y)]);
             g.FillPolygon(south, [new PointF(c.X, c.Y + r * 0.72f), new PointF(c.X + r * 0.22f, c.Y), new PointF(c.X - r * 0.22f, c.Y)]);
             TextRenderer.DrawText(g, "K", small, new Rectangle((int)(c.X - r), (int)(c.Y + r + 2 * u), (int)(2 * r), small.Height), Theme.Muted, TextFormatFlags.HorizontalCenter);
+        }
+        _centerButton = RectangleF.Empty;
+        if (ShowCenterButton && !Following)
+        {
+            // Back to the character (under the compass).
+            using var bold = Sized(0.85f, FontStyle.Bold);
+            var b = new RectangleF(Width - 12 * u - 84 * u, 12 * u + 36 * u + small.Height + 10 * u, 84 * u, 26 * u);
+            Glass(b);
+            TextRenderer.DrawText(g, "◎ Ortala", bold, Rectangle.Round(b), Theme.Text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            _centerButton = b;
         }
         DrawLegend(g, small, u, Glass);
         {
