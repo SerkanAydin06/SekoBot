@@ -574,6 +574,10 @@ internal sealed class SidePanel : Form
             y += heroH + gap;
         }
 
+        // ── The game's drop events ──
+        if (_info.Events is { } events)
+            y = DrawEvents(g, area, y, events, bold, small, tiny) + gap;
+
         // ── The tiles ──
         var tiles = _now.Tiles.Where(t => _now.Run == null || t.Caption != "BU OTURUM").ToList();
         if (tiles.Count % 2 == 1)
@@ -646,6 +650,111 @@ internal sealed class SidePanel : Form
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// ETKİNLİK: the drop event going on — its item, the level it needs, the time left (a bar running out), how many
+    /// this run took — and the next ones; a slim grey row when none is on. The card's bottom is returned.
+    /// </summary>
+    private float DrawEvents(Graphics g, RectangleF area, float y, EventCard events, Font bold, Font small, Font tiny)
+    {
+        float s = S;
+        var now = DateTime.Now;
+        var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        var right = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        var mid = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        float x = area.X + 12 * s, w = area.Width - 24 * s;
+        var live = events.Live.Take(2).ToList();
+        string NextText(NextEvent e) => $"{e.Start:HH:mm} · {e.Item}" + (e.MinLevel > 1 ? $" (Sv {e.MinLevel}+)" : "") + $" · {EventCard.Left(e.Start - now)} sonra";
+
+        if (live.Count == 0)
+        {
+            // Nothing on: one quiet row, with when the next one starts.
+            var row = new RectangleF(area.X, y, area.Width, 34 * s);
+            Card(g, row);
+            Icons.Draw(g, "bell", new RectangleF(x, row.Y + 10 * s, 14 * s, 14 * s), Theme.Faint, 1.6f);
+            TextRenderer.DrawText(g, "Şu an etkinlik yok", bold, Rectangle.Round(new RectangleF(x + 22 * s, row.Y, w * 0.45f, row.Height)), Theme.Muted, flags);
+            if (events.Next.FirstOrDefault() is { } first)
+                TextRenderer.DrawText(g, $"sıradaki {first.Start:HH:mm} ({EventCard.Left(first.Start - now)})", small,
+                    Rectangle.Round(new RectangleF(x + w * 0.45f, row.Y, w * 0.55f, row.Height)), Theme.Faint, right);
+            return row.Bottom;
+        }
+
+        using var name = new Font("Segoe UI", 11f, FontStyle.Bold);
+        float h = 30 * s + live.Count * 54 * s + events.Next.Count * 17 * s + (events.Next.Count > 0 ? 8 * s : 0) + 2 * s;
+        var card = new RectangleF(area.X, y, area.Width, h);
+        using (var path = Theme.RoundRect(card, 10 * s))
+        {
+            using var fill = new LinearGradientBrush(card, Color.FromArgb(255, Blend(Theme.Surface, Theme.Gold, 0.16f)), Theme.Surface, 90f);
+            g.FillPath(fill, path);
+            using var pen = new Pen(Color.FromArgb(150, Theme.Gold));
+            g.DrawPath(pen, path);
+        }
+        float cy = card.Y + 8 * s;
+        Icons.Draw(g, "bell", new RectangleF(x, cy + 1 * s, 14 * s, 14 * s), Theme.GoldLight, 1.7f);
+        TextRenderer.DrawText(g, live.Count > 1 ? $"ETKİNLİK · {live.Count} TANE" : "ETKİNLİK", tiny, Rectangle.Round(new RectangleF(x + 20 * s, cy, w, 16 * s)), Theme.GoldLight, flags);
+        // A small "now" mark.
+        var on = new RectangleF(card.Right - 12 * s - 50 * s, cy, 50 * s, 16 * s);
+        using (var path = Theme.RoundRect(on, on.Height / 2))
+        using (var fill = new SolidBrush(Color.FromArgb(60, Theme.Green)))
+            g.FillPath(fill, path);
+        TextRenderer.DrawText(g, "● ŞİMDİ", tiny, Rectangle.Round(on), Theme.Green, mid);
+        cy += 22 * s;
+        foreach (var e in live)
+        {
+            var left = e.End - now;
+            // The item, the level it needs on the right.
+            float pillW = 0;
+            if (e.MinLevel > 1)
+            {
+                string lv = $"Sv {e.MinLevel}+";
+                pillW = TextRenderer.MeasureText(lv, tiny).Width + 12 * s;
+                var pill = new RectangleF(x + w - pillW, cy + 3 * s, pillW, 16 * s);
+                var tone = e.LevelOk ? Theme.GoldLight : Theme.Red;
+                using (var path = Theme.RoundRect(pill, pill.Height / 2))
+                using (var fill = new SolidBrush(Color.FromArgb(44, tone)))
+                    g.FillPath(fill, path);
+                TextRenderer.DrawText(g, lv, tiny, Rectangle.Round(pill), tone, mid);
+            }
+            TextRenderer.DrawText(g, e.Item, name, Rectangle.Round(new RectangleF(x, cy, w - pillW - 6 * s, 22 * s)), Theme.Text, flags);
+            cy += 22 * s;
+            // Until when, how much is left / too low a level; what this run took.
+            string note = e.LevelOk
+                ? $"{e.End:HH:mm}'e kadar · {EventCard.Left(left)} kaldı"
+                : $"Seviyen yetmiyor (Sv {e.MinLevel}) · {EventCard.Left(left)} kaldı";
+            TextRenderer.DrawText(g, note, small, Rectangle.Round(new RectangleF(x, cy, w * 0.66f, 16 * s)), e.LevelOk ? Theme.Muted : Theme.Red, flags);
+            if (e.LevelOk)
+                TextRenderer.DrawText(g, e.Taken > 0 ? $"{e.Taken} adet alındı" : "henüz düşmedi", small,
+                    Rectangle.Round(new RectangleF(x + w * 0.6f, cy, w * 0.4f, 16 * s)), e.Taken > 0 ? Theme.Green : Theme.Faint, right);
+            cy += 20 * s;
+            // The time left, running out.
+            double total = (e.End - e.Start).TotalSeconds;
+            double share = total > 0 ? Math.Clamp(left.TotalSeconds / total, 0, 1) : 0;
+            var track = new RectangleF(x, cy, w, 5 * s);
+            using (var path = Theme.RoundRect(track, 2.5f * s))
+            using (var back = new SolidBrush(Theme.Inset))
+                g.FillPath(back, path);
+            if (share > 0.01)
+            {
+                using var path = Theme.RoundRect(track with { Width = (float)(track.Width * share) }, 2.5f * s);
+                using var fill = new SolidBrush(share < 0.15 ? Tones.Of(Tone.Amber) : Theme.Gold);
+                g.FillPath(fill, path);
+            }
+            cy += 12 * s;
+        }
+        if (events.Next.Count > 0)
+        {
+            using (var sep = new Pen(Color.FromArgb(70, Theme.Border)))
+                g.DrawLine(sep, x, cy, x + w, cy);
+            cy += 5 * s;
+            foreach (var e in events.Next)
+            {
+                TextRenderer.DrawText(g, "SIRADAKİ", tiny, Rectangle.Round(new RectangleF(x, cy, 60 * s, 16 * s)), Theme.Faint, flags);
+                TextRenderer.DrawText(g, NextText(e), small, Rectangle.Round(new RectangleF(x + 60 * s, cy, w - 60 * s, 16 * s)), Theme.Muted, flags);
+                cy += 17 * s;
+            }
+        }
+        return card.Bottom;
     }
 
     private static Color Blend(Color a, Color b, float k) =>
