@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -334,12 +334,13 @@ internal sealed partial class MainForm
         _resume = null;
         _inGameSince = DateTime.MinValue;
         _wrongCharTold = _outdatedTold = false;
-        // A game started again opens big: put in its place with the others ("Diz") before the work goes on.
-        if (_gameRestarted)
-        {
-            _gameRestarted = false;
-            ArrangeAll();
-        }
+        // Back in the game (whoever started it: the launcher by us, the user, a restart from Telegram): the small mode
+        // and the windows put in their place ("Yerleştir") before the work goes on — a game opened again opens big
+        // (the user: "hem yerleştir ile pencereyi doğru konuma yerleştirecek hem de bot arayüzünü minimoda alacak").
+        _gameRestarted = false;
+        GoMini();
+        ArrangeAll();
+        WriteLog("🪟 Oyuna dönüldü: pencereler yerleştirildi, PARDUS küçük moda alındı; kamera bot başlayınca bellekten kontrol edilecek.");
         if (!resume.Work)
         {
             string text = $"🟢 {resume.Why ?? "Oyuna yeniden girildi"}: {resume.Character} ile oyuna girildi (bot çalışmıyordu; başlatılmadı).";

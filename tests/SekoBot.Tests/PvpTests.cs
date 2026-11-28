@@ -53,5 +53,8 @@ public class CameraTests
         Assert.True(Brain.BirdView(-81.5, 1213));
         Assert.False(Brain.BirdView(-35, 1213));   // tilted
         Assert.False(Brain.BirdView(-81.5, 400));  // zoomed in
+        Assert.True(Brain.FullBirdView(-81.5, 1213));
+        Assert.False(Brain.FullBirdView(-72, 1213));  // not all the way down
+        Assert.False(Brain.FullBirdView(-81.5, 1050)); // not all the way out
     }
 }

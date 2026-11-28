@@ -1,4 +1,4 @@
-using SekoBot.Config;
+﻿using SekoBot.Config;
 using SekoBot.Memory;
 using SekoBot.Vision;
 
@@ -103,29 +103,40 @@ internal sealed partial class Brain
     /// <summary>The camera counts as moved beyond this much (degrees, share of the distance).</summary>
     internal const double CameraPitchTolerance = 8, CameraDistanceTolerance = 0.15;
 
-    /// <summary>A moment after the camera keys were let go: how it looks now is how it should look.</summary>
-    private void NoteCamera(GameState state, TimeSpan now)
+    /// <summary>
+    /// A moment after the camera keys were let go: read back from memory. Not fully down from afar yet (the keys didn't
+    /// take: a game just opened, seen on ProTuva and after a restart): pressed again, up to <see cref="CameraTries"/>
+    /// times; then left as it is (the user may want it so) and said so.
+    /// </summary>
+    private void NoteCamera(GameState state, TimeSpan now, List<BotAction> actions)
     {
         if (_cameraSet != null || _timed.Count > 0 || now - _lastCameraSetup < Ms(4000) ||
             state.Camera is not CameraView camera || state.Position is not Vec3 me)
             return;
         double distance = camera.Location.DistanceXY(me) + Math.Abs(camera.Location.Z - me.Z);
-        // Not looking down from afar (the keys didn't take: seen on ProTuva): not taken as "how it should look" —
-        // set again (a few times; then left as it is, the user may want it so).
-        if (!BirdView(camera.Pitch, distance) && _cameraRetries < 4)
+        string seen = $"açı {camera.Pitch:0}°, uzaklık {distance / 100:0.0} m";
+        if (!FullBirdView(camera.Pitch, distance) && _cameraRetries < CameraTries)
         {
             _cameraRetries++;
-            _lastCameraSetup = now - Ms(Math.Max(0, _profile().CameraRefreshMs - 6000)); // tried again in a few seconds
+            _lastCameraSetup = now - Ms(Math.Max(0, _profile().CameraRefreshMs - 3000)); // tried again in a few seconds
             return;
         }
+        actions.Add(new NoteAction(FullBirdView(camera.Pitch, distance)
+            ? $"📷 Kamera bellekten kontrol edildi: tam yukarıdan ve en uzaktan bakıyor ({seen})."
+            : $"📷 Kamera {CameraTries} denemede tam kuş bakışına gelmedi ({seen}); olduğu gibi bırakıldı."));
         _cameraRetries = 0;
         _cameraSet = (camera.Pitch, distance);
     }
 
     private int _cameraRetries;
+    /// <summary>The camera keys pressed again at most this often before the camera is left as it is.</summary>
+    internal const int CameraTries = 10;
 
     /// <summary>Seen from above, zoomed out: about -81° and 1215 units in every game (2026-11-21).</summary>
     internal static bool BirdView(double pitch, double distance) => pitch <= -70 && distance >= 1000;
+
+    /// <summary>All the way: straight down (the game stops near -81°) and zoomed out to its farthest (about 1215).</summary>
+    internal static bool FullBirdView(double pitch, double distance) => pitch <= -78 && distance >= 1150;
 
     /// <summary>The camera isn't as it was set any more (turned, tilted, zoomed in). Not known: yes, set it.</summary>
     private bool CameraMoved(GameState state)
@@ -288,6 +299,7 @@ internal sealed partial class Brain
         // Nothing here ever stops the bot: camera keys, turning and loot run alongside.
         if (Phase == BotPhase.Setup)
         {
+            _cameraRetries = 0;
             ScheduleCamera(p, now);
             Enter(BotPhase.Searching, now);
         }
@@ -300,7 +312,7 @@ internal sealed partial class Brain
             else
                 _lastCameraSetup = now;
         }
-        NoteCamera(state, now);
+        NoteCamera(state, now, actions);
         RunTimedKeys(now, actions, refresh);
         // Z every few seconds picks up anything around (also what the loot choices leave out), so
         // only when the bot doesn't walk to the items itself: then Z is pressed on the item.
