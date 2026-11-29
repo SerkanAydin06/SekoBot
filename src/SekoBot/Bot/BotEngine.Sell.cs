@@ -371,6 +371,7 @@ internal sealed partial class BotEngine
         lock (_botGate)
             _brain.WantsClean = false;
         _cleanTries = 0;
+        _sellInstead = _clicksWarned = false;
         _sellFailsInRow = 0;
         string done = $"💰 {sold} eşya {name} NPC'sine satıldı; alana dönüldü, avlanmaya devam.";
         if (profile.NotifySells)

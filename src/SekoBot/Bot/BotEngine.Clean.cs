@@ -19,6 +19,13 @@ internal sealed partial class BotEngine
     private readonly BagCleaner _cleaner;
     private BagLayout? _bagLayout;
     private int _cleanTries;
+    /// <summary>Throwing failed again and again (its clicks didn't take: seen 2026-11-29, a VMware window holding the mouse;
+    /// the bag's second page never opened): the items are taken to the market NPC instead (sold there).</summary>
+    private bool _sellInstead;
+    /// <summary>The "clicks don't take" warning went to Telegram (once until something works again).</summary>
+    private bool _clicksWarned;
+    /// <summary>Failed throws in a row before the bot goes to sell instead (and warns).</summary>
+    internal const int ThrowFailsBeforeSelling = 2;
 
     /// <summary>Whether a full bag holds an item ticked "At" (so throwing can free a slot).</summary>
     private bool CanThrow(WorldSnapshot world, BotProfile profile) =>
@@ -237,6 +244,35 @@ internal sealed partial class BotEngine
             : "Fiyatı için alınan eşyalar market NPC'sine götürülüyor: önce moblardan uzak, sakin bir yere geçiliyor.";
     }
 
+    /// <summary>
+    /// Throwing failed again: told on Telegram once (the clicks may be going elsewhere), and the items are taken to the
+    /// market NPC instead when one is known — the bag isn't left to fill up with the bot still walking to every drop.
+    /// </summary>
+    private void ThrowKeepsFailing()
+    {
+        if (_cleanTries < ThrowFailsBeforeSelling || World is not { } w)
+            return;
+        int? free = w.Progress?.FreeSlots();
+        if (!_clicksWarned)
+        {
+            _clicksWarned = true;
+            string text = $"⚠ {CharacterName}: eşya {_cleanTries} kez atılamadı ({_cleaner.Problem ?? "bilinmeyen neden"}); çantada {free?.ToString() ?? "?"} boş yer var. " +
+                          "Oyuna fareyle tıklanamıyor olabilir: başka bir pencere (ör. VMware) fareyi tutuyor olabilir.";
+            _log(text);
+            Notify(text);
+        }
+        if (!_sellInstead && Profile.SellToNpc && NearShop(w) != null)
+        {
+            _sellInstead = true;
+            lock (_botGate)
+            {
+                _brain.WantsClean = true;
+                _sellAsked = true;
+            }
+            _log("💰 Eşyalar atılamıyor; market NPC'sine satılmaya götürülecek.");
+        }
+    }
+
     /// <summary>The bag is full: throw items away when possible. False when the bot should stop instead.</summary>
     private bool StartCleaning(WorldSnapshot world, BotProfile profile)
     {
@@ -422,7 +458,7 @@ internal sealed partial class BotEngine
             if (!TakeTurn())
                 return WaitingForTurn(state);
             // What is to be thrown goes first, here; then what was picked for its price is taken to a market NPC.
-            if ((World is not { } w || !HasThrowables(w, p) || ThrowCount(w, p) <= SellFirstUpTo && BagTight(w)) && TryStartSellTrip(p) is { } letGo)
+            if ((_sellInstead || World is not { } w || !HasThrowables(w, p) || ThrowCount(w, p) <= SellFirstUpTo && BagTight(w)) && TryStartSellTrip(p) is { } letGo)
                 return letGo;
             // A small game cuts the bag off: made big for the work first (a moment for its screens to settle).
             if (GrowForWork())
@@ -474,6 +510,7 @@ internal sealed partial class BotEngine
         if (_cleaner.Thrown > 0)
         {
             _cleanTries = 0;
+            _sellInstead = _clicksWarned = false;
             // The thrown items lie here: neither they nor the mobs around are gone for for a minute
             // (seen: the bot went straight back and picked junk from the pile).
             if (World?.Player is Vec3 here)
@@ -492,6 +529,7 @@ internal sealed partial class BotEngine
         {
             _cleanTries++;
             _log("Eşya atılamadı: " + (_cleaner.Problem ?? "bilinmeyen neden") + ".");
+            ThrowKeepsFailing();
         }
         if (!_brain.WantsClean)
             StartTidy(); // the turn goes once nothing is left open on the screen
