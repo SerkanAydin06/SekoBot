@@ -628,7 +628,9 @@ internal sealed class SidePanel : Form
                 using (var mark = new SolidBrush(tone))
                     g.FillRectangle(mark, cell.X + 1, cell.Y + 10 * s, 3 * s, cell.Height - 20 * s);
             float ix = cell.X + 11 * s, iw = cell.Width - 20 * s;
-            float content = 18 * s + 22 * s + (withNote ? 16 * s : 0) + (t.Bar != null ? 9 * s : 0);
+            // The bar only when it fits under the note (it was drawn over it on a short panel).
+            bool withBar = t.Bar != null && (!withNote || ch >= 18 * s + 22 * s + 19 * s + 9 * s + 10 * s);
+            float content = 18 * s + 22 * s + (withNote ? 16 * s : 0) + (withBar ? 9 * s : 0);
             float iy = cell.Y + Math.Max(6 * s, (ch - content) / 2);
             // The icon in a small round badge, the caption beside it.
             var badge = new RectangleF(ix, iy, 18 * s, 18 * s);
@@ -644,9 +646,9 @@ internal sealed class SidePanel : Form
                 TextRenderer.DrawText(g, t.Note, small, Rectangle.Round(new RectangleF(ix, by, iw, 15 * s)), Theme.Muted, flags);
                 by += 19 * s;
             }
-            if (t.Bar is double share)
+            if (withBar && t.Bar is double share)
             {
-                var track = new RectangleF(ix, Math.Min(by, cell.Bottom - 10 * s), iw, 4 * s);
+                var track = new RectangleF(ix, Math.Min(by, cell.Bottom - 7 * s), iw, 4 * s);
                 using (var path = Theme.RoundRect(track, 2 * s))
                 using (var back = new SolidBrush(Theme.Inset))
                     g.FillPath(back, path);
