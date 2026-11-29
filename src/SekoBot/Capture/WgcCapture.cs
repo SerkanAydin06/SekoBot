@@ -131,7 +131,21 @@ internal sealed class WgcCapture : ICaptureSource
             throw new InvalidOperationException("WGC başlatılmadı.");
         _output = output;
         _pool.FrameArrived += OnFrameArrived;
-        _session.StartCapture();
+        var session = _session;
+        OnMta(session.StartCapture);
+    }
+
+    /// <summary>
+    /// Runs on a multi-threaded (MTA) thread. The capture objects are made and started away from the UI thread (an STA
+    /// one): the frames arrive on worker threads, and resizing the pool there (the window resized) failed with "an
+    /// interface marshalled for a different thread" when they were made on the UI thread (seen 2026-11-30 in a VM).
+    /// </summary>
+    internal static void OnMta(Action work)
+    {
+        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.MTA)
+            work();
+        else
+            Task.Run(work).GetAwaiter().GetResult();
     }
 
     private void OnFrameArrived(Direct3D11CaptureFramePool sender, object args)

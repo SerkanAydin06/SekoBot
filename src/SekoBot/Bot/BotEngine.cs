@@ -42,6 +42,8 @@ internal sealed partial class BotEngine : IDisposable
     private TimeSpan _botStarted;
     private double _captureFps;
     private long _framesReceived;
+    /// <summary>GPU capture was started again once after breaking (a second break goes on as before).</summary>
+    private bool _wgcRetried;
     private int _previewFps;
     private ChannelWriter<Frame>? _writer;
     private SessionRecorder? _recorder;
@@ -168,11 +170,29 @@ internal sealed partial class BotEngine : IDisposable
         capture.Start(_writer!);
     }
 
-    /// <summary>If GPU capture breaks before delivering anything, silently fall back to GDI.</summary>
+    /// <summary>
+    /// GPU capture broke: it is started again once (it sees the game even behind other windows); breaking again before
+    /// delivering anything, it falls back to GDI.
+    /// </summary>
     private void OnCaptureFailed(ICaptureSource capture, string message)
     {
         if (_disposed || !ReferenceEquals(capture, _capture))
             return;
+        if (capture is WgcCapture && !_wgcRetried)
+        {
+            _wgcRetried = true;
+            capture.Dispose();
+            if (CaptureFactory.TryWgc(_window, _previewFps, _log) is { } again)
+            {
+                _log(message + " GPU yakalama yeniden başlatılıyor.");
+                Interlocked.Exchange(ref _framesReceived, 0);
+                StartCapture(again);
+                return;
+            }
+            _log(message + " GDI yakalamaya geçiliyor.");
+            StartCapture(new GdiCapture(_window, _previewFps));
+            return;
+        }
         if (capture is WgcCapture && Interlocked.Read(ref _framesReceived) == 0)
         {
             _log(message + " GDI yakalamaya geçiliyor.");
