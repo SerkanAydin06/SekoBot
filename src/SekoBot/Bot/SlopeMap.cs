@@ -19,6 +19,12 @@ internal sealed class SlopeMap
     internal const double SteepRise = 1.2;
     /// <summary>Heights this low are the grid's filler (outside the map, holes), not ground.</summary>
     internal const int Filler = -1300;
+    /// <summary>
+    /// The steep ground made this much wider all round (world units, 1.5 m): where a mountain or rock starts rising the
+    /// slope is still gentle, but the character can't go on there (the user: "dağların başladığı yerleri engel olarak
+    /// görmüyor, en kenarına kadar gitmeye çalışıyor"). What was walked stays walkable all the same.
+    /// </summary>
+    internal const double SteepGrow = 150;
     /// <summary>The character's middle passing over a cell clears it and the ones this close (world units).</summary>
     internal const double WalkedClears = 45;
 
@@ -26,7 +32,7 @@ internal sealed class SlopeMap
     /// <summary>The ground's height per cell (short.MinValue: filler).</summary>
     private readonly short[] _ground;
 
-    public SlopeMap(HeightGrid grid)
+    public SlopeMap(HeightGrid grid, double grow = SteepGrow)
     {
         Map = grid.Map;
         StartX = grid.StartX;
@@ -59,7 +65,49 @@ internal sealed class SlopeMap
                     steep++;
                 }
             }
+        int k = grow > 0 && Cell > 0 ? (int)Math.Ceiling(grow / Cell) : 0;
+        if (k > 0)
+            steep = Grow(k);
         SteepCells = steep;
+    }
+
+    /// <summary>Every steep cell spread <paramref name="k"/> cells all round (a square: rows, then columns, each a sliding
+    /// count over 2k+1 cells); the new count.</summary>
+    private int Grow(int k)
+    {
+        var rows = new BitArray(Columns * Rows);
+        for (int r = 0; r < Rows; r++)
+        {
+            int inWindow = 0;
+            for (int x = 0; x <= Math.Min(Columns - 1, k); x++)
+                if (_steep[r * Columns + x]) inWindow++;
+            for (int c = 0; c < Columns; c++)
+            {
+                if (inWindow > 0)
+                    rows[r * Columns + c] = true;
+                int leaving = c - k, coming = c + k + 1;
+                if (leaving >= 0 && _steep[r * Columns + leaving]) inWindow--;
+                if (coming < Columns && _steep[r * Columns + coming]) inWindow++;
+            }
+        }
+        int count = 0;
+        for (int c = 0; c < Columns; c++)
+        {
+            int inWindow = 0;
+            for (int y = 0; y <= Math.Min(Rows - 1, k); y++)
+                if (rows[y * Columns + c]) inWindow++;
+            for (int r = 0; r < Rows; r++)
+            {
+                bool s = inWindow > 0;
+                _steep[r * Columns + c] = s;
+                if (s)
+                    count++;
+                int leaving = r - k, coming = r + k + 1;
+                if (leaving >= 0 && rows[leaving * Columns + c]) inWindow--;
+                if (coming < Rows && rows[coming * Columns + c]) inWindow++;
+            }
+        }
+        return count;
     }
 
     public string Map { get; }
