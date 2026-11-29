@@ -19,22 +19,25 @@ internal interface ICaptureSource : IDisposable
 
 internal static class CaptureFactory
 {
-    public static ICaptureSource Create(WindowInfo window, int maxFps, Action<string> log)
+    public static ICaptureSource Create(WindowInfo window, int maxFps, Action<string> log) =>
+        (ICaptureSource?)TryWgc(window, maxFps, log) ?? new GdiCapture(window, maxFps);
+
+    /// <summary>GPU capture set up, or null (told in the log) when it can't be.</summary>
+    public static WgcCapture? TryWgc(WindowInfo window, int maxFps, Action<string> log)
     {
-        if (WgcCapture.IsSupported)
+        if (!WgcCapture.IsSupported)
+            return null;
+        var wgc = new WgcCapture(window, maxFps);
+        try
         {
-            var wgc = new WgcCapture(window, maxFps);
-            try
-            {
-                wgc.Initialize();
-                return wgc;
-            }
-            catch (Exception ex)
-            {
-                wgc.Dispose();
-                log("Windows Graphics Capture başlatılamadı, GDI'ya geçiliyor: " + ex.Message);
-            }
+            WgcCapture.OnMta(wgc.Initialize);
+            return wgc;
         }
-        return new GdiCapture(window, maxFps);
+        catch (Exception ex)
+        {
+            wgc.Dispose();
+            log("Windows Graphics Capture başlatılamadı, GDI'ya geçiliyor: " + ex.Message);
+            return null;
+        }
     }
 }
