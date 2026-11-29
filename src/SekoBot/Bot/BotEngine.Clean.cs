@@ -92,6 +92,10 @@ internal sealed partial class BotEngine
             var profile = Profile;
             // Wanted when it came in (yang, potions, dear equipment or good bonuses, "Topla", an event's reward): never junk.
             _pickedItems.Update(progress.Inventory, BotRunning, item => KeepPicked(item, profile));
+            // Told which press of the pickup key took it, to see where unwanted items still come from.
+            foreach (var item in _pickedItems.CameIn)
+                if (item != null && !KeepPicked(item, profile))
+                    _log($"🗑 İstenmeyen eşya alındı: {ItemBook.NameOf(item.Vnum)} (toplama tuşu: {_brain.LastPickupWhy}); sakin bir yerde atılacak.");
             _lootedItems.UseCharacter(_world?.CharacterName ?? "");
             _lootedItems.Update(progress.Inventory, BotRunning, (Func<InventoryItem, bool>?)null);
             foreach (var (vnum, count) in _pickedItems.Gained)
