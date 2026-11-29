@@ -16,6 +16,9 @@ internal sealed partial class MainForm
     private DateTime _restartStageAt;
     private uint _restartPid;
     private bool _restartWork;
+    /// <summary>"kapat" from Telegram: the same quiet closing, but the game isn't started again.</summary>
+    private bool _closeOnly;
+    private string _closingCharacter = "";
 
     /// <summary>The game is closed this long after asking it to close (it may wait on a question): then ended.</summary>
     internal static readonly TimeSpan RestartCloseWait = TimeSpan.FromSeconds(10);
@@ -59,6 +62,93 @@ internal sealed partial class MainForm
         return text;
     }
 
+    /// <summary>
+    /// "kapat" from Telegram (the user): the game closed — a farm going on first ends its sale trip, clears the mobs
+    /// around and stops (as before an update) — and not started again; PARDUS stays open for the next command.
+    /// </summary>
+    private string CloseGameCommand()
+    {
+        if (_engine is not { } e)
+            return "Oyun zaten kapalı (bağlı oyun yok).";
+        if (_restart != RestartStage.None)
+            return _closeOnly ? "Oyun zaten kapatılıyor." : "Oyun şu an yeniden başlatılıyor; bitince yeniden dene.";
+        if (_updating || _updatingAll)
+            return "PARDUS güncelleniyor; bitince yeniden dene.";
+        CancelGoingOn("Telegram'dan oyun kapatıldı");
+        _closeOnly = true;
+        _restartWork = false;
+        _restartPid = e.Window.ProcessId;
+        _closingCharacter = e.CharacterName.Length > 0 ? e.CharacterName : _lastCharacter;
+        _restart = e.BotRunning && e.SellingNow ? RestartStage.Selling : e.BotRunning ? RestartStage.Quieting : RestartStage.Closing;
+        _restartStageAt = DateTime.Now;
+        if (_restart == RestartStage.Closing)
+        {
+            StopBot("Telegram'dan oyun kapatıldı", byUser: true); // a scan or fishing
+            CloseGameNow(e);
+        }
+        string text = "🔴 Oyun kapatılacak: " + (e.BotRunning
+            ? "önce satış bitip sakin bir yere çekilecek, bot durdurulacak, sonra oyun kapanacak."
+            : "oyun şimdi kapatılıyor.") + " Yeniden açmak için: restart (sadece giriş) ya da başla (giriş + farm).";
+        WriteLog(text);
+        return text;
+    }
+
+    /// <summary>
+    /// "restart" / "başla" with the game closed (after "kapat"): started from its launcher (the last game folder),
+    /// logged in with the game's own saved details, the last character chosen; the farm started too for "başla".
+    /// Null when a game is connected (the usual ways then).
+    /// </summary>
+    private string? OpenGameCommand(bool work, string why)
+    {
+        if (_engine != null)
+            return null;
+        if (!_profile.AutoLogin)
+            return "Oyun kapalı ve otomatik giriş kapalı; oyun açılamıyor (ayarlardan açılabilir).";
+        string? folder = _gameFolder ?? (_profile.LastGameFolder.Length > 0 ? _profile.LastGameFolder : null);
+        if (folder == null || !File.Exists(Path.Combine(folder, "Mobile2Launcher.exe")))
+            return "Oyun kapalı ve oyunun klasörü bilinmiyor; oyunu bir kez elle aç.";
+        if (_resume != null && _gameGoneAt != DateTime.MinValue)
+            return "Oyun zaten açılıyor.";
+        string character = _lastCharacter.Length > 0 ? _lastCharacter : _profile.LastCharacter;
+        if (character.Length == 0)
+            return "Oyun kapalı ve hangi karakterle girileceği bilinmiyor; oyunu bir kez elle aç.";
+        _gameFolder = folder;
+        _resume = new ResumeWork(character, _mode, DateTime.Now, work, why);
+        _wrongCharTold = _selectStuckTold = false;
+        _pickTries = 0;
+        _launches = 0;
+        _gameGoneAt = DateTime.Now - RestartAfter; // the launcher at once
+        string text = $"🟢 Oyun açılıyor: {character} ile girilecek" + (work ? $", sonra {ModeName(_mode)} başlayacak." : " (bot başlatılmayacak).");
+        WriteLog(text);
+        return text;
+    }
+
+    /// <summary>Asked to close for good ("kapat"): nothing noted to go back to, the game asked to close.</summary>
+    private void CloseGameNow(BotEngine e)
+    {
+        _restart = RestartStage.Closing;
+        _restartStageAt = DateTime.Now;
+        _resume = null;
+        e.KickedWhileWorking = false; // not "thrown out": not logged in again
+        _closingPid = 0;
+        try
+        {
+            using var game = Process.GetProcessById((int)e.Window.ProcessId);
+            game.CloseMainWindow();
+            WriteLog("🔴 Oyun Telegram'dan kapatılıyor.");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+    }
+
+    /// <summary>A Telegram message from PARDUS itself (the game may be gone: no engine to send it).</summary>
+    private void TellTelegram(string text)
+    {
+        var p = _profile;
+        if (!p.TelegramEnabled || string.IsNullOrWhiteSpace(p.TelegramToken) || string.IsNullOrWhiteSpace(p.TelegramChatId))
+            return;
+        _ = Task.Run(() => SekoBot.Update.TelegramNotifier.SendAsync(p.TelegramToken, p.TelegramChatId, "PARDUS\n" + text));
+    }
+
     /// <summary>Every 2 s: the restart asked for, step by step (the launcher and the login then go as after an update).</summary>
     private void RestartTick()
     {
@@ -67,6 +157,17 @@ internal sealed partial class MainForm
         var now = DateTime.Now;
         if (_engine is not { } e || e.Window.ProcessId != _restartPid)
         {
+            if (_closeOnly)
+            {
+                // Closed for good: nothing to go back to.
+                _closeOnly = false;
+                _resume = null;
+                _restart = RestartStage.None;
+                string closed = $"🔴 Oyun kapatıldı{(_closingCharacter.Length > 0 ? $" ({_closingCharacter})" : "")}. Yeniden açmak için: restart ya da başla.";
+                WriteLog(closed);
+                TellTelegram(closed);
+                return;
+            }
             // The game gone (closed): the launcher, the login and the work follow in ResumeTick.
             if (_restart == RestartStage.Closing && _gameGoneAt == DateTime.MinValue)
                 _gameGoneAt = now;
@@ -82,9 +183,16 @@ internal sealed partial class MainForm
                 _restartStageAt = now;
                 return;
             case RestartStage.Quieting:
-                if (e.BotRunning && !e.QuietFor("🔄 Oyunu yeniden başlatma") && now - _restartStageAt < QuietBeforeUpdate)
+                if (e.BotRunning && !e.QuietFor(_closeOnly ? "🔴 Oyunu kapatma" : "🔄 Oyunu yeniden başlatma") && now - _restartStageAt < QuietBeforeUpdate)
                     return;
                 e.QuietFor(null);
+                if (_closeOnly)
+                {
+                    if (e.BotRunning)
+                        StopBot("Telegram'dan oyun kapatıldı", byUser: true);
+                    CloseGameNow(e);
+                    return;
+                }
                 string character = e.CharacterName.Length > 0 ? e.CharacterName : _lastCharacter;
                 if (e.BotRunning)
                     StopBot("oyun yeniden başlatılıyor");
@@ -95,7 +203,7 @@ internal sealed partial class MainForm
             case RestartStage.Closing:
                 if (now - _restartStageAt > RestartCloseWait)
                 {
-                    KillGame(_restartPid, "yeniden başlatma için");
+                    KillGame(_restartPid, _closeOnly ? "Telegram'dan kapatıldı" : "yeniden başlatma için");
                     _restartStageAt = now; // tried again only after another wait
                 }
                 return;

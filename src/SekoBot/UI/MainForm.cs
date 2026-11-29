@@ -851,7 +851,7 @@ internal sealed partial class MainForm : Form
         test.Click += async (_, _) =>
             WriteLog(await TelegramNotifier.SendAsync(_profile.TelegramToken, _profile.TelegramChatId, "PARDUS: deneme mesajı ✓")
                      ?? "Telegram deneme mesajı gönderildi ✓");
-        Check(notify, "Komutları kabul et (durum / dur / başla)", 586, 68, 332, () => _profile.TelegramCommands,
+        Check(notify, "Komutları kabul et (durum / dur / başla / restart / kapat)", 586, 68, 332, () => _profile.TelegramCommands,
             v => _profile.TelegramCommands = v);
         Hint(notify, "Kurulum: Telegram'da @BotFather'a /newbot yaz, verdiği anahtarı buraya yapıştır. Sonra kendi botuna " +
             "\"merhaba\" yaz ve 'Sohbeti bul'a bas. Botuna \"durum\", \"dur\", \"başla\" yazınca cevap verir (yalnız bu sohbete). " +
@@ -3170,11 +3170,13 @@ internal sealed partial class MainForm : Form
                 StopBot("Telegram'dan durduruldu", byUser: true);
                 return $"⏹ {stopping} için durdurma istendi.";
             case "restart" or "yenidenbaslat":
-                return RestartGameCommand();
+                return OpenGameCommand(false, "Telegram'dan oyun açıldı") ?? RestartGameCommand();
+            case "kapat" or "oyunukapat" or "close":
+                return CloseGameCommand();
             case "basla" or "start":
                 if (ActiveWork is string active) return $"Çalışan iş: {active}.";
                 if (_updating || _updatingAll) return "Güncelleme sürüyor.";
-                if (_engine is not { } engine) return "Başlatılamadı: oyun bağlı değil.";
+                if (_engine is not { } engine) return OpenGameCommand(true, "Telegram'dan başlatıldı") ?? "Başlatılamadı: oyun bağlı değil.";
                 // On the login screen or the character select: logged in, "Başla" pressed, then the work started.
                 if (_mode == FarmMode && EnterGameAndWork(engine, "Telegram'dan başlatıldı") is string entering) return entering;
                 bool started = TryStartMode(engine, _mode, _dryRun.Checked, out string error);
@@ -3185,7 +3187,7 @@ internal sealed partial class MainForm : Form
                 WriteLog(reply);
                 return reply;
             default:
-                return "Komutlar: /ekran · /guncelle · durum · dur · başla · restart · yaz İsim mesaj\nFısıltıya cevap: bildirime \"Yanıtla\" ile yaz.";
+                return "Komutlar: /ekran · /guncelle · durum · dur · başla · restart · kapat · yaz İsim mesaj\nFısıltıya cevap: bildirime \"Yanıtla\" ile yaz.";
         }
     }
 
