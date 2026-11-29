@@ -185,6 +185,7 @@ internal sealed partial class Brain
         if (tapAround && p.LootEveryMs > 0 && now - _lastLootTap >= Ms(p.LootEveryMs * _lootJitter))
         {
             actions.Add(new KeyTapAction(p.Keys.Pickup));
+            LastPickupWhy = "belirli aralıkla (sadece toplama)";
             _lastLootTap = now;
             _lootJitter = 0.8 + 0.4 * _random.NextDouble();
         }
@@ -319,6 +320,7 @@ internal sealed partial class Brain
         if (!p.PickUpDrops && p.LootEveryMs > 0 && now - _lastLootTap >= Ms(p.LootEveryMs * _lootJitter))
         {
             actions.Add(new KeyTapAction(p.Keys.Pickup));
+            LastPickupWhy = "belirli aralıkla (eşyaya yürüme kapalı)";
             _lastLootTap = now;
             _lootJitter = 0.8 + 0.4 * _random.NextDouble(); // not like clockwork
         }
@@ -930,6 +932,7 @@ internal sealed partial class Brain
         if (!close)
             return;
         actions.Add(new KeyTapAction(p.Keys.Pickup));
+        LastPickupWhy = "dövüşte ayak dibindeki eşya";
         _lastDropTap = now;
     }
 
@@ -1025,6 +1028,7 @@ internal sealed partial class Brain
             if (now - _lastDropTap >= Ms(400))
             {
                 actions.Add(new KeyTapAction(p.Keys.Pickup));
+                LastPickupWhy = drop.Special ? "özel eşyaya yürüyüp (yanında çöp olabilir)" : "eşyaya yürüyüp";
                 _lastDropTap = now;
             }
         }
@@ -1238,6 +1242,9 @@ internal sealed partial class Brain
     /// <summary>A wanted item lies around this tick (on the screen, within the loot range) and no unwanted one closer.</summary>
     private bool _wantedDropsAround;
 
+    /// <summary>Why the pickup key was pressed last (told when an unwanted item comes into the bag).</summary>
+    internal volatile string LastPickupWhy = "bilinmiyor";
+
     private void FinishFight(BotProfile p, List<BotAction> actions, TimeSpan now)
     {
         if (!_wasFighting)
@@ -1246,11 +1253,18 @@ internal sealed partial class Brain
         Cycles++;
         // The pickup key takes whatever lies closest, also what the loot choices leave out (seen:
         // cheap armour taken with "only items worth ≥ 5000"): pressed only with a wanted item around.
-        // The bot walks to farther items itself.
-        if (!p.PickUpDrops || _wantedDropsAround)
+        // The bot walks to farther items itself. Once only: a second press took the next closest item,
+        // mostly junk (2026-11-30: bows and daggers for a warrior, the bag emptied every 15 minutes).
+        if (!p.PickUpDrops)
         {
             actions.Add(new KeyTapAction(p.Keys.Pickup));
             actions.Add(new KeyTapAction(p.Keys.Pickup));
+            LastPickupWhy = "eşya toplama kapalıyken dövüş sonu";
+        }
+        else if (_wantedDropsAround)
+        {
+            actions.Add(new KeyTapAction(p.Keys.Pickup));
+            LastPickupWhy = "dövüş sonu";
         }
         _lastLootTap = now;
     }
