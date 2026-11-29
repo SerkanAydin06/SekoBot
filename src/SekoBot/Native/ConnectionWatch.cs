@@ -1,0 +1,146 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
+
+namespace SekoBot.Native;
+
+/// <summary>
+/// The connection as the user wants to see it (the user: "bağlantı gücü ile IP bilgileri de gösterilsin"): the game's
+/// server (the TCP connection its process holds, not a web one), the delay to it (ping every few seconds) and the
+/// address this computer goes out to the internet with (asked of Cloudflare's 1.1.1.1 once a minute: only the address
+/// is learned, nothing is sent). A change of that address while playing can close the game (a setting).
+/// </summary>
+internal sealed class ConnectionWatch : IDisposable
+{
+    /// <summary>The delay to the game's server is measured this often, the outside address asked this often.</summary>
+    internal static readonly TimeSpan PingEvery = TimeSpan.FromSeconds(5), AddressEvery = TimeSpan.FromSeconds(60);
+
+    private readonly CancellationTokenSource _cts = new();
+    private readonly Func<uint> _gamePid;
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
+
+    /// <summary>The game's server and the delay to it (null: not measured / no answer).</summary>
+    public string Server { get; private set; } = "";
+    public int? PingMs { get; private set; }
+    /// <summary>The address this computer is seen with on the internet ("" until known).</summary>
+    public string PublicIp { get; private set; } = "";
+    /// <summary>The outside address changed (old, new): raised on the watch's own thread.</summary>
+    public event Action<string, string>? AddressChanged;
+
+    public ConnectionWatch(Func<uint> gamePid)
+    {
+        _gamePid = gamePid;
+        _ = Task.Run(PingLoopAsync);
+        _ = Task.Run(AddressLoopAsync);
+    }
+
+    /// <summary>How the delay reads: words, a share for a bar (1 = full), and how bad (0 good … 3 bad).</summary>
+    public static (string Words, double Bars, int Level) Quality(int? ms) => ms switch
+    {
+        null => ("ölçülüyor", 0, 0),
+        < 60 => ("Çok iyi", 1.0, 0),
+        < 120 => ("İyi", 0.75, 1),
+        < 250 => ("Zayıf", 0.5, 2),
+        _ => ("Kötü", 0.25, 3),
+    };
+
+    /// <summary>The address in Cloudflare's trace answer ("ip=1.2.3.4" on a line); "" when none.</summary>
+    internal static string AddressIn(string trace)
+    {
+        foreach (string line in trace.Split('\n'))
+            if (line.StartsWith("ip=", StringComparison.Ordinal) && IPAddress.TryParse(line[3..].Trim(), out var ip))
+                return ip.ToString();
+        return "";
+    }
+
+    private async Task PingLoopAsync()
+    {
+        using var ping = new Ping();
+        while (!_cts.IsCancellationRequested)
+        {
+            try
+            {
+                uint pid = _gamePid();
+                string server = pid != 0 ? GameServer(pid) : "";
+                Server = server;
+                if (server.Length > 0)
+                {
+                    var reply = await ping.SendPingAsync(server, 2000);
+                    PingMs = reply.Status == IPStatus.Success ? (int)reply.RoundtripTime : null;
+                }
+                else
+                    PingMs = null;
+            }
+            catch (Exception ex) when (ex is PingException or InvalidOperationException or ArgumentException) { PingMs = null; }
+            try { await Task.Delay(PingEvery, _cts.Token); }
+            catch (OperationCanceledException) { return; }
+        }
+    }
+
+    private async Task AddressLoopAsync()
+    {
+        while (!_cts.IsCancellationRequested)
+        {
+            try
+            {
+                string now = AddressIn(await Http.GetStringAsync("https://1.1.1.1/cdn-cgi/trace", _cts.Token));
+                // Only an address really read counts (a failed try is no change).
+                if (now.Length > 0)
+                {
+                    string before = PublicIp;
+                    PublicIp = now;
+                    if (before.Length > 0 && before != now)
+                        AddressChanged?.Invoke(before, now);
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException) { }
+            try { await Task.Delay(AddressEvery, _cts.Token); }
+            catch (OperationCanceledException) { return; }
+        }
+    }
+
+    // ── The game's server: its process's TCP connections (the one not on a web port) ──
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TcpRow
+    {
+        public uint State, LocalAddr, LocalPort, RemoteAddr, RemotePort, OwningPid;
+    }
+
+    [DllImport("iphlpapi.dll", SetLastError = true)]
+    private static extern uint GetExtendedTcpTable(nint table, ref int size, bool order, int af, int tableClass, uint reserved);
+
+    private const int AfInet = 2, TcpTableOwnerPidConnections = 4;
+    private const uint Established = 5;
+
+    /// <summary>The address the game is playing on ("" when none).</summary>
+    internal static string GameServer(uint pid)
+    {
+        int size = 0;
+        GetExtendedTcpTable(0, ref size, false, AfInet, TcpTableOwnerPidConnections, 0);
+        if (size <= 0)
+            return "";
+        nint buffer = Marshal.AllocHGlobal(size);
+        try
+        {
+            if (GetExtendedTcpTable(buffer, ref size, false, AfInet, TcpTableOwnerPidConnections, 0) != 0)
+                return "";
+            int count = Marshal.ReadInt32(buffer);
+            int rowSize = Marshal.SizeOf<TcpRow>();
+            for (int i = 0; i < count; i++)
+            {
+                var row = Marshal.PtrToStructure<TcpRow>(buffer + 4 + i * rowSize);
+                if (row.OwningPid != pid || row.State != Established)
+                    continue;
+                int port = (int)(((row.RemotePort & 0xFF) << 8) | ((row.RemotePort >> 8) & 0xFF));
+                if (port is 80 or 443)
+                    continue; // the game's web calls, not its server
+                return new IPAddress(row.RemoteAddr).ToString();
+            }
+            return "";
+        }
+        finally { Marshal.FreeHGlobal(buffer); }
+    }
+
+    public void Dispose() => _cts.Cancel();
+}

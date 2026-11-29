@@ -580,8 +580,15 @@ internal sealed class SidePanel : Form
 
         // ── The tiles ──
         var tiles = _now.Tiles.Where(t => _now.Run == null || t.Caption != "BU OTURUM").ToList();
-        if (tiles.Count % 2 == 1)
+        if (!tiles.Any(t => t.Caption == "SON 10 DAKİKA"))
             tiles.Add(new("SON 10 DAKİKA", _info.Exp10.Length > 0 ? _info.Exp10 + " EXP" : "—", _info.Exp10.Length > 0 ? (_info.Exp10Average.Length > 0 ? _info.Exp10Average : "bu sürede kazanılan") : "ölçülüyor", Icon: "bolt"));
+        // The connection (its addresses are long) last: alone on the whole row when the count is odd.
+        if (tiles.FindIndex(t => t.Caption == "BAĞLANTI") is int link and >= 0 && tiles.Count % 2 == 1)
+        {
+            var linkTile = tiles[link];
+            tiles.RemoveAt(link);
+            tiles.Add(linkTile);
+        }
         if (tiles.Count == 0)
             return;
         int rows = (tiles.Count + 1) / 2;
@@ -612,6 +619,8 @@ internal sealed class SidePanel : Form
         {
             var t = tiles[i];
             var cell = new RectangleF(area.X + i % 2 * (cw + gap), y + i / 2 * (ch + gap), cw, ch);
+            if (i == tiles.Count - 1 && tiles.Count % 2 == 1)
+                cell.Width = area.Width; // the last one alone: the whole row
             Card(g, cell);
             var tone = t.Tone == Tone.Neutral ? Theme.Muted : Tones.Of(t.Tone);
             // A coloured mark on the left when the tile says something (amber, red).

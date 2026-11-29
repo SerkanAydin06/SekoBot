@@ -140,6 +140,34 @@ internal sealed partial class MainForm
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
     }
 
+    private SekoBot.Native.ConnectionWatch? _link;
+
+    /// <summary>
+    /// The internet address changed: told; with "IP değişirse oyunu kapat" on and the game in play, the bot stopped and
+    /// the game closed at once (no sale trip or quiet spot waited for) and not started again.
+    /// </summary>
+    private void AddressChanged(string before, string now)
+    {
+        string text = $"🌐 IP değişti: {before} → {now}.";
+        bool inGame = _engine is { } e && e.World is { } w && w.MapName.Length > 0 && !BotEngine.IsLoginScreen(w.MapName) && !w.MapName.StartsWith('_');
+        if (!_profile.QuitOnIpChange || !inGame || _engine is not { } game || _closeOnly)
+        {
+            WriteLog(text);
+            return;
+        }
+        if (_restart != RestartStage.None)
+            _restart = RestartStage.None; // a restart going on: closed for good instead
+        _closeOnly = true;
+        _restartWork = false;
+        _restartPid = game.Window.ProcessId;
+        _closingCharacter = game.CharacterName.Length > 0 ? game.CharacterName : _lastCharacter;
+        StopBot("IP değişti", byUser: true);
+        CloseGameNow(game);
+        text += " Oyun hemen kapatılıyor (ayar: IP değişirse oyunu kapat). Yeniden açmak için: restart ya da başla.";
+        WriteLog("🔴 " + text);
+        TellTelegram("🔴 " + text);
+    }
+
     /// <summary>A Telegram message from PARDUS itself (the game may be gone: no engine to send it).</summary>
     private void TellTelegram(string text)
     {

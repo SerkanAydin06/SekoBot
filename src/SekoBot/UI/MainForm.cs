@@ -533,6 +533,7 @@ internal sealed partial class MainForm : Form
         Section(safety, "GÜVENLİK", 0);
         Check(safety, "GM görünce dur", L, 24, ColW, () => _profile.StopNearGm, v => _profile.StopNearGm = v);
         Check(safety, "Şehre girince dur", R, 24, ColW, () => _profile.StopInSafeZone, v => _profile.StopInSafeZone = v);
+        Check(safety, "Oyundayken IP değişirse oyunu kapat", R, 58, ColW, () => _profile.QuitOnIpChange, v => _profile.QuitOnIpChange = v);
         // The character's kingdom: players of another one count as a danger (the game doesn't tell its own while playing).
         Theme.Label(safety, "Irkım", new Rectangle(L, 58, 190, 26), 9f, Theme.Muted);
         var empire = new ComboBox
@@ -1229,6 +1230,8 @@ internal sealed partial class MainForm : Form
             });
             LoadResumeNote();
             ResumeAfterWindowsStart();
+            _link = new ConnectionWatch(() => _engine is { } connected && Win32.IsWindow(connected.Window.Handle) ? connected.Window.ProcessId : 0);
+            _link.AddressChanged += (before, now) => PostUi(() => AddressChanged(before, now));
             RefreshWindows();
             _scanTimer.Start();
             _statsTimer.Start();
@@ -1247,6 +1250,7 @@ internal sealed partial class MainForm : Form
         };
         FormClosing += (_, _) =>
         {
+            _link?.Dispose();
             _mini?.Close();
             _sidePanel?.Close();
             foreach (var t in new[] { _scanTimer, _previewTimer, _statsTimer, _updateTimer }) t.Stop();
