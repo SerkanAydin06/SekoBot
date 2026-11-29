@@ -411,6 +411,15 @@ internal sealed partial class MainForm
         int players = inGame ? world!.OtherPlayers : 0;
         int mobs = inGame ? world!.Mobs.Count(m => m.Hp > 0) : 0;
         tiles.Add(new("YAKINDA", inGame ? $"{players} oyuncu" : "—", inGame ? $"{mobs} mob" : "", players > 0 ? Tone.Amber : Tone.Neutral, Icon: "eye"));
+        // The connection: the delay to the game's server, this computer's internet address, the server's.
+        if (_link is { } link)
+        {
+            int? ms = inGame ? link.PingMs : null;
+            var (words, bars, level) = SekoBot.Native.ConnectionWatch.Quality(ms);
+            string address = string.Join(" · ", new[] { link.PublicIp.Length > 0 ? "IP " + link.PublicIp : "", inGame && link.Server.Length > 0 ? "sunucu " + link.Server : "" }.Where(x => x.Length > 0));
+            tiles.Add(new("BAĞLANTI", ms is int m ? $"{m} ms · {words}" : inGame ? "ölçülüyor" : "—", address,
+                level switch { 3 => Tone.Red, 2 => Tone.Amber, _ => Tone.Neutral }, ms != null ? bars : null, "globe"));
+        }
         // This session.
         int deaths = stats?.Deaths ?? 0;
         tiles.Add(new("BU OTURUM", e != null && session != null ? $"{deaths} ölüm" : "—",

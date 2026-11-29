@@ -178,6 +178,8 @@ internal sealed class BotProfile
     public double DropRangeMetres { get; set; } = 6;
     /// <summary>Stop the bot when the character ends up in a safe zone (town).</summary>
     public bool StopInSafeZone { get; set; } = false;
+    /// <summary>The internet address changing while in the game closes the game (a VPN dropping, the modem reconnecting).</summary>
+    public bool QuitOnIpChange { get; set; } = false;
 
     /// <summary>Send messages to the user's Telegram (GM, death, level up, potions out, bot stopped).</summary>
     public bool TelegramEnabled { get; set; }
