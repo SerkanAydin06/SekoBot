@@ -9,8 +9,9 @@ namespace SekoBot.Bot;
 /// Other players killing the character (another kingdom, or one of ours with PvP on). Killed by a player
 /// (players close by and no mob on us), the bot doesn't revive at once — the killer would only kill it again:
 /// it waits, dead, watching whether they are still around. Gone for a while: it revives and goes on. Still
-/// there after a minute: it changes channel (Esc → "Kanal değiştir" → the emptiest channel) and goes on there.
-/// Hit by a player while alive (HP falling, no mob on us, a player right by): the channel is changed at once.
+/// there after a minute: it revives all the same (the channel isn't changed any more after a death: the game's menu
+/// doesn't open while dead, seen failing twice on 2026-11-29). The killer is the one the game names ("X öldürdü: Y"),
+/// else the players who had us targeted just before — not everyone standing near (seen: five shoppers named).
 /// </summary>
 internal sealed partial class BotEngine
 {
@@ -22,7 +23,7 @@ internal sealed partial class BotEngine
     internal const double HitterRange = 1500;
     /// <summary>The killers out of sight this long: safe to revive.</summary>
     internal static readonly TimeSpan EnemyGoneFor = TimeSpan.FromSeconds(20);
-    /// <summary>Still there this long after the death: the channel is changed.</summary>
+    /// <summary>Still there this long after the death: revived all the same.</summary>
     internal static readonly TimeSpan EnemyStaysFor = TimeSpan.FromSeconds(60);
     /// <summary>A mob hit us this recently: a death is the mob's, not a player's.</summary>
     internal static readonly TimeSpan MobHitRecently = TimeSpan.FromSeconds(4);
@@ -32,6 +33,11 @@ internal sealed partial class BotEngine
     internal static readonly TimeSpan ChannelLoadFor = TimeSpan.FromSeconds(90);
 
     private readonly Dictionary<string, DateTime> _enemies = new(StringComparer.Ordinal);
+    /// <summary>The players who had us targeted, and when last (the killer is among them).</summary>
+    private readonly Dictionary<string, DateTime> _targetedBy = new(StringComparer.Ordinal);
+    /// <summary>Who had us targeted this shortly before the death counts as the killer.</summary>
+    internal static readonly TimeSpan TargetedBefore = TimeSpan.FromSeconds(15);
+    private bool _killerTold;
     private DateTime? _pvpDeathAt;
     private DateTime _enemySeenAt = DateTime.MinValue, _mobHitAt = DateTime.MinValue, _playerHitAt = DateTime.MinValue;
     private readonly List<(DateTime At, double Hp)> _hpTrail = [];
@@ -122,6 +128,13 @@ internal sealed partial class BotEngine
             return ChannelTick(state, p, now);
         }
 
+        if (!state.Dead)
+            foreach (var pl in players)
+                if (pl.TargetsMe && pl.Position.DistanceXY(me) <= KillerRange)
+                    _targetedBy[pl.Name] = now;
+        foreach (var gone in _targetedBy.Where(t => now - t.Value > TimeSpan.FromMinutes(1)).Select(t => t.Key).ToList())
+            _targetedBy.Remove(gone);
+
         if (state.Dead)
             return DeadTick(state, p, world, players, now);
         _pvpDeathAt = null;
@@ -171,18 +184,36 @@ internal sealed partial class BotEngine
         if (_pvpDeathAt == null)
         {
             var near = players.Where(pl => pl.Position.DistanceXY(me) <= KillerRange).ToList();
+            string? told = KillerTold(now);
+            var targeted = _targetedBy.Where(t => now - t.Value <= TargetedBefore).Select(t => t.Key).ToList();
+            var killers = told != null ? [told] : targeted;
             bool known = near.Any(pl => _enemies.ContainsKey(pl.Name));
             bool hostile = near.Any(pl => LooksHostile(pl, _ownEmpire));
             bool noMob = now - _mobHitAt > MobHitRecently;
-            if (near.Count == 0 || !(known || hostile || noMob || now - _playerHitAt < TimeSpan.FromSeconds(30)))
+            if (killers.Count == 0 && (near.Count == 0 || !(known || hostile || noMob || now - _playerHitAt < TimeSpan.FromSeconds(30))))
                 return null; // a mob's kill: revived as usual
             _pvpDeathAt = now;
             _enemySeenAt = now;
-            foreach (var pl in near)
-                _enemies[pl.Name] = now;
-            string names = string.Join(", ", near.Select(pl => pl.Name));
-            _log($"⚔ Karakter oyuncu tarafından öldürüldü ({names}); hemen dirilmiyor, gidip gitmedikleri izleniyor.");
-            Notify($"⚔ {world.MapName}: {CharacterName} oyuncu tarafından öldürüldü ({names}). Bot bekliyor; giderlerse dirilecek, kalırlarsa kanal değiştirecek.");
+            _killerTold = told != null;
+            // Watched: the killers when known, else the ones near that look hostile (else all near).
+            var watch = killers.Count > 0 ? killers
+                : near.Where(pl => LooksHostile(pl, _ownEmpire)).Select(pl => pl.Name).ToList();
+            if (watch.Count == 0)
+                watch = [.. near.Select(pl => pl.Name)];
+            foreach (string name in watch)
+                _enemies[name] = now;
+            string who = killers.Count > 0
+                ? $"öldüren: {string.Join(", ", killers)}{(told == null ? " (bizi hedef almıştı)" : "")}"
+                : $"öldüren kesin bilinmiyor; yakında {near.Count} oyuncu vardı";
+            _log($"⚔ Karakter oyuncu tarafından öldürüldü ({who}); hemen dirilmiyor, gidip gitmedikleri izleniyor.");
+            Notify($"⚔ {world.MapName}: {CharacterName} oyuncu tarafından öldürüldü ({who}). Bot bekliyor; giderlerse dirilecek, en geç 1 dakika sonra yine dirilecek.");
+        }
+        // The game's line naming the killer may come a moment after the death.
+        if (!_killerTold && KillerTold(now) is string late)
+        {
+            _killerTold = true;
+            _enemies[late] = now;
+            _log($"⚔ Oyun bildirdi: öldüren {late}.");
         }
         _holdRevive = true;
         if (now - _enemySeenAt >= EnemyGoneFor)
@@ -194,10 +225,23 @@ internal sealed partial class BotEngine
         }
         if (_pvpDeathAt is DateTime died && died != DateTime.MaxValue && now - died >= EnemyStaysFor)
         {
-            _log($"⚔ Öldüren oyuncu(lar) {EnemyStaysFor.TotalSeconds:0} saniyedir hâlâ yakında; kanal değiştiriliyor.");
-            return StartChannelChange(state, p, now);
+            // No channel change after a death (it never worked: the menu doesn't open while dead): revived here.
+            _log($"⚔ Öldüren oyuncu(lar) {EnemyStaysFor.TotalSeconds:0} saniyedir hâlâ yakında; yine de dirilip devam ediliyor (saldırırlarsa karşılık verilir).");
+            _holdRevive = false;
+            _pvpDeathAt = DateTime.MaxValue;
+            return null;
         }
         return null;
+    }
+
+    /// <summary>The killer the game named in its "X öldürdü: <us>" line just now; null when it said nothing.</summary>
+    private string? KillerTold(DateTime now)
+    {
+        string me = CharacterName;
+        if (me.Length == 0)
+            return null;
+        lock (_social)
+            return _social.Kills.LastOrDefault(k => now - k.At <= TargetedBefore && string.Equals(k.Victim, me, StringComparison.OrdinalIgnoreCase)).Killer;
     }
 
     private IReadOnlyList<BotAction> StartChannelChange(GameState state, BotProfile p, DateTime now)

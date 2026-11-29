@@ -62,6 +62,16 @@ internal sealed class SocialWatch
         FromGame(line) && line.Message.TrimStart().StartsWith("[SYSTEM]", StringComparison.OrdinalIgnoreCase)
         && !line.Message.Contains("chat blocked", StringComparison.OrdinalIgnoreCase);
 
+    private static readonly System.Text.RegularExpressions.Regex KillLine =
+        new(@"^\s*(?<killer>\S+) öldürdü: (?<victim>\S+?)\.?\s*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>The game's own line about a kill ("%s öldürdü: %s." — its text, found 2026-11-29): who killed whom.</summary>
+    internal static (string Killer, string Victim)? KillOf(ChatLine line) =>
+        FromGame(line) && KillLine.Match(line.Message) is { Success: true } m ? (m.Groups["killer"].Value, m.Groups["victim"].Value) : null;
+
+    /// <summary>The kills the game told about lately (killer, victim, when).</summary>
+    public List<(string Killer, string Victim, DateTime At)> Kills { get; } = [];
+
     internal static bool IsSkillWait(ChatLine line) =>
         FromGame(line) && line.Message.Trim().TrimEnd('!').Equals("WAIT", StringComparison.OrdinalIgnoreCase);
 
@@ -126,6 +136,10 @@ internal sealed class SocialWatch
         // The game's own lines the bot acts on.
         NotOurs = social.NewChat.Count(IsNotOurs);
         SkillWaits = social.NewChat.Count(IsSkillWait);
+        foreach (var line in social.NewChat)
+            if (KillOf(line) is var (killer, victim))
+                Kills.Add((killer, victim, now));
+        Kills.RemoveAll(k => now - k.At > TimeSpan.FromMinutes(2));
 
         // The game's system lines about bans: always in the log, on Telegram when chosen.
         foreach (var line in social.NewChat)
