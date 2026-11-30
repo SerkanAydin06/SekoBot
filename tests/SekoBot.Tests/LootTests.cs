@@ -356,6 +356,57 @@ public class JunkCloserTests
                 { Drops = [new GroundSpot(7, new Point(Center.X + 50, Center.Y))], Junk = [new Point(Center.X + 5, Center.Y)], Walking = true, AttackPower = 189 }));
         Assert.DoesNotContain(all, a => a is KeyTapAction k && k.Key == Keys.Z);
     }
+
+    private static GameState Scene(double t, GroundSpot drop, Point junk, Vec3? me = null, double? junkMetres = null) =>
+        new(TimeSpan.FromMilliseconds(t), 1920, 1080, 1, 1, 0, 1)
+        { Drops = [drop], Junk = [junk], Walking = true, AttackPower = 189, Position = me, JunkNearMetres = junkMetres };
+
+    [Fact]
+    public void Junk_near_but_farther_than_the_item_does_not_make_it_step_round_the_item()
+    {
+        // 2026-11-30: any junk within 3 m made it step right onto the item, and it circled round it.
+        var p = new BotProfile { LeashMeters = 0, SkillEverySec = new int[5], AutoSkills = false, PickUpDrops = true, PullGroups = false };
+        var brain = new Brain(() => p);
+        brain.Start(TimeSpan.Zero);
+        var all = new List<BotAction>();
+        for (double t = 0; t < 1000; t += 100)
+            all.AddRange(brain.Tick(Scene(t, new GroundSpot(7, new Point(Center.X + 15, Center.Y)), new Point(Center.X + 45, Center.Y), junkMetres: 2)));
+        Assert.Contains(all, a => a is KeyTapAction k && k.Key == Keys.Z);
+    }
+
+    [Fact]
+    public void Standing_on_the_item_by_memory_it_is_picked_up()
+    {
+        var p = new BotProfile { LeashMeters = 0, SkillEverySec = new int[5], AutoSkills = false, PickUpDrops = true, PullGroups = false };
+        var brain = new Brain(() => p);
+        brain.Start(TimeSpan.Zero);
+        var me = new Vec3(10000, 10000, 0);
+        var all = new List<BotAction>();
+        // The screen still shows the junk a little closer; memory says the character stands on the item.
+        for (double t = 0; t < 1000; t += 100)
+            all.AddRange(brain.Tick(Scene(t, new GroundSpot(7, new Point(Center.X + 50, Center.Y), At: me with { X = me.X + 30 }), new Point(Center.X + 5, Center.Y), me)));
+        Assert.Contains(all, a => a is KeyTapAction k && k.Key == Keys.Z);
+    }
+
+    [Fact]
+    public void An_item_left_twice_for_junk_is_not_gone_back_to_again_and_again()
+    {
+        var p = new BotProfile { LeashMeters = 0, SkillEverySec = new int[5], AutoSkills = false, PickUpDrops = true, PullGroups = false };
+        var brain = new Brain(() => p);
+        brain.Start(TimeSpan.Zero);
+        int early = 0, late = 0;
+        for (double t = 0; t < 70_000; t += 100)
+        {
+            brain.Tick(Scene(t, new GroundSpot(7, new Point(Center.X + 50, Center.Y)), new Point(Center.X + 5, Center.Y)));
+            if (brain.Phase == BotPhase.Looting)
+            {
+                if (t < 30_000) early++;
+                else late++;
+            }
+        }
+        Assert.True(early > 0);
+        Assert.Equal(0, late);   // before: back to it every 20 s
+    }
 }
 
 public class ItemListGroupTests

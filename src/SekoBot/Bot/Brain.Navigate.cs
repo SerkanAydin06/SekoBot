@@ -1011,15 +1011,22 @@ internal sealed partial class Brain
         double distance = Math.Sqrt(dx * dx + dy * dy);
         // An unwanted item lying closer would be taken instead: step right onto the wanted one first
         // (standing on it, it is pressed anyway).
-        // Also with any unwanted item within JunkClearMetres: the wanted one is stepped right onto first.
-        bool junkCloser = JunkCloser(state, drop.Spot) || !drop.Special && JunkClose(state);
-        if (junkCloser && (_junkStepDrop != drop.Id || _junkStepSince == Never))
+        // Only an unwanted item lying closer than this one matters here (the key takes the closest). Any junk within
+        // JunkClearMetres made it step right onto the item too, and with the 8 walking directions it circled round
+        // it (2026-11-30): that rule stays for the presses in a fight only.
+        bool junkCloser = JunkCloser(state, drop.Spot);
+        // Standing on it (from memory): it is the closest now, whatever the screen shows — pressed, no circling.
+        if (junkCloser && state.Position is Vec3 feet && drop.At is Vec3 lies && feet.DistanceXY(lies) <= DropOnTop)
+            junkCloser = false;
+        if (_junkStepDrop != drop.Id)
         {
             _junkStepDrop = drop.Id;
-            _junkStepSince = now;
-        }
-        else if (!junkCloser)
             _junkStepSince = Never;
+        }
+        // Counted from the first step and not started again when the junk comes and goes on the way (it was, and
+        // the circling went on).
+        if (junkCloser && _junkStepSince == Never)
+            _junkStepSince = now;
         // Couldn't get closer to it than the unwanted one, or junk lies right on it: a special item is taken with
         // the junk (thrown away later); an ordinary one is left — not worth filling the bag with junk (the user:
         // daggers, fans and bows came in this way, and the bag was emptied every 7 minutes).
@@ -1027,7 +1034,9 @@ internal sealed partial class Brain
         {
             if (!drop.Special)
             {
-                _ignoredDrops[drop.Id] = now + Ms(DropRetryMs);
+                // Left a while; the second time for good (before, it came back to it every 20 s).
+                int fails = _dropFails[drop.Id] = _dropFails.GetValueOrDefault(drop.Id) + 1;
+                _ignoredDrops[drop.Id] = now + Ms(fails < DropTries ? DropRetryMs : BadDropSpotMs);
                 _junkStepSince = Never;
                 SetMoves([], p, actions, refresh);
                 return false;
@@ -1252,6 +1261,8 @@ internal sealed partial class Brain
     internal const double JunkOnTopPx = 20;
     /// <summary>Stepping onto a wanted item this long with junk still closer: the key is pressed anyway.</summary>
     internal const int JunkStepMaxMs = 2500;
+    /// <summary>The character this close to a wanted item (world units, 100 = 1 m, from memory) stands on it.</summary>
+    internal const double DropOnTop = 50;
     private TimeSpan _junkStepSince = Never;
     private long _junkStepDrop;
 

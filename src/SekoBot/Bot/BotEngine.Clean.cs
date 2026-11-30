@@ -39,15 +39,13 @@ internal sealed partial class BotEngine
     /// <summary>A break empties the bag only with this many items to throw (or a tight bag): not for one or two
     /// (seen: the bot stepping aside for 1 item, then again a minute later).</summary>
     internal const int ThrowInBreakFrom = 5;
-    /// <summary>The bag tight with at most this many to throw while a market NPC is near: off to sell first (selling
-    /// frees far more room; seen: 2 + 1 items thrown in 40 s, then off to sell 33 anyway).</summary>
-    internal const int SellFirstUpTo = 3;
-
     private int ThrowCount(WorldSnapshot world, BotProfile profile) =>
         profile.NavigateMode ? (world.Progress?.Inventory ?? []).Count(i => ShouldThrow(i, profile, BotPicked)) : 0;
 
+    // With a sale to come (something to sell and a market NPC near) the junk isn't thrown in a break: it is sold there
+    // with the rest (the user: "satıcıya gittiği zaman atılacak şeyleri de satsın").
     private bool JunkInBag() => Profile.ThrowWhenInventoryFull && _world != null && World is { } world &&
-                                ThrowCount(world, Profile) is var n && (n >= ThrowInBreakFrom || n > 0 && BagTight(world));
+                                ThrowCount(world, Profile) is var n && (n > 0 && BagTight(world) || n >= ThrowInBreakFrom && !CanSellNear(world, Profile));
 
     /// <summary>"Şimdi at" was pressed with something to sell: sold after throwing, also with room in the bag.</summary>
     private bool _sellAsked;
@@ -461,8 +459,9 @@ internal sealed partial class BotEngine
             // One bot at a time: another one emptying its bag or selling is waited for.
             if (!TakeTurn())
                 return WaitingForTurn(state);
-            // What is to be thrown goes first, here; then what was picked for its price is taken to a market NPC.
-            if ((_sellInstead || World is not { } w || !HasThrowables(w, p) || ThrowCount(w, p) <= SellFirstUpTo && BagTight(w)) && TryStartSellTrip(p) is { } letGo)
+            // A sale possible: off to the market NPC, the junk sold there too (yang, and no stop to throw first: seen,
+            // 15 items thrown at 14:25 then a sale). No sale (no NPC near, nothing to sell, a trip just failed): thrown here.
+            if ((_sellInstead || World is not { } w || !HasThrowables(w, p) || BagTight(w) || _sellAsked) && TryStartSellTrip(p) is { } letGo)
                 return letGo;
             // A small game cuts the bag off: made big for the work first (a moment for its screens to settle).
             if (GrowForWork())
