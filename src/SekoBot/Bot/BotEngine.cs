@@ -268,6 +268,7 @@ internal sealed partial class BotEngine : IDisposable
                             PriorityMobs = view?.Priority ?? [],
                             Drops = view?.Drops ?? [],
                             Junk = view?.Junk ?? [],
+                            JunkNearMetres = NearestJunkMetres(world, profile, DumpSpot(now)),
                             Attackers = view?.Attackers ?? [],
                             // Players who attacked us, close by, are fought like a mob attacking us.
                             Targets = world != null ? [.. view?.Targets ?? [], .. EnemyTargets(world, profile, frame.Width, frame.Height)] : view?.Targets ?? [],

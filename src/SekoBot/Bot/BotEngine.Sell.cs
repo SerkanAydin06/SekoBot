@@ -262,12 +262,21 @@ internal sealed partial class BotEngine
 
         var sellBegan = _clock.Elapsed;
         string? interrupted = null;
+        // Counted over every start of the cleaner (the shop reopened: before, only the last start was told —
+        // "sağ tık ile 0 … satılamadı" with the whole bag sold, 2026-11-30).
+        int byRightClick = 0, byMenu = 0, rechecks = 0;
+        // At the shop the bag is emptied too: what would be thrown is sold instead (yang rather than the ground).
+        bool Sellable(InventoryItem item) => ShouldSell(item, profile, BotLooted) || ShouldThrow(item, profile, BotPicked);
+        List<InventoryItem> LeftToSell() => [.. (World?.Progress?.Inventory ?? [])
+            .Where(i => i.Slot >= CharacterProgress.FirstBagSlot && i.Count > 0 && Sellable(i))];
         // Sell, item by item, with the game in front the whole time (not back and forth).
         var cleaner = new BagCleaner(ReadBagNow) { Selling = true };
         cleaner.Start(_clock.Elapsed);
         input.HoldFront = true;
         try
         {
+          while (true)
+          {
             var lastProgress = _clock.Elapsed;
             int lastSold = 0;
             while (cleaner.Active)
@@ -286,6 +295,10 @@ internal sealed partial class BotEngine
                 // The shop window closed by itself (seen): the inventory question is let go, the NPC clicked again.
                 if (ReadBagNow() is { NpcShop: 0 } && reopened < 3)
                 {
+                    // Nothing left to sell (all sold before the window closed): done, not a problem — the shop
+                    // isn't opened again for nothing (counted once below, at the end).
+                    if (LeftToSell().Count == 0)
+                        break;
                     reopened++;
                     _log($"💰 {name} penceresi kapandı; yeniden açılıyor ({reopened}. kez).");
                     input.HoldFront = false;
@@ -306,18 +319,17 @@ internal sealed partial class BotEngine
                     }
                     input.HoldFront = true;
                     soldBefore += cleaner.Thrown;
+                    byRightClick += cleaner.ByRightClick;
+                    byMenu += cleaner.ByMenu;
                     cleaner.Start(_clock.Elapsed);
                     continue;
                 }
-                var picked = BotLooted;
-                var junk = BotPicked;
                 var full = (World?.Progress?.Inventory ?? []).Where(i => i.Slot >= CharacterProgress.FirstBagSlot)
                     .GroupBy(i => (i.Slot, i.Vnum)).ToDictionary(g => g.Key, g => g.First());
                 var state = State;
                 foreach (var action in cleaner.Tick(_clock.Elapsed, ReadBagNow(),
-                             // At the shop the bag is emptied too: what would be thrown is sold instead (yang rather than the ground).
                              i => full.GetValueOrDefault((i.Slot, i.Vnum), new InventoryItem(i.Slot, i.Vnum, i.Count)) is var item
-                                  && (ShouldSell(item, profile, picked) || ShouldThrow(item, profile, junk)),
+                                  && Sellable(item),
                              profile, new Size(state?.Width ?? 1920, state?.Height ?? 1080)))
                     input.Enqueue(action);
                 foreach (var (vnum, count) in cleaner.ThrownItems)
@@ -325,16 +337,46 @@ internal sealed partial class BotEngine
                 cleaner.ThrownItems.Clear();
                 await Task.Delay(80, token);
             }
+            if (cleaner.Active || interrupted != null)
+                break;
+            // The whole bag gone through: checked once more for anything skipped (the user: "baştan sona hepsini sattı,
+            // sonra tekrar bir kontrol etsin satmadığı, atladığı var mı diye"). Sold too while the shop is still open.
+            await Task.Delay(700, token);
+            var skipped = LeftToSell();
+            if (skipped.Count == 0)
+            {
+                _log("💰 Kontrol: çantada satılmadan kalan eşya yok ✓");
+                break;
+            }
+            if (rechecks >= SellRechecks || ReadBagNow() is not { NpcShop: > 0 })
+            {
+                _log($"💰 Kontrol: {skipped.Count} eşya satılamadan kaldı ({Names(skipped)}).");
+                break;
+            }
+            rechecks++;
+            _log($"💰 Kontrol: {skipped.Count} eşya atlanmış ({Names(skipped)}); bunlar da satılıyor.");
+            soldBefore += cleaner.Thrown;
+            byRightClick += cleaner.ByRightClick;
+            byMenu += cleaner.ByMenu;
+            cleaner.Start(_clock.Elapsed);
+          }
         }
         finally { input.HoldFront = false; }
         if (interrupted != null) cleaner.Abort(null, profile, interrupted);
-        interrupted ??= cleaner.Problem;
+        // Whatever the cleaner says at the end, the bag decides: nothing sellable left is a sale done.
+        bool allSold = LeftToSell().Count == 0;
+        if (cleaner.Problem is { } problem && !allSold)
+            interrupted ??= problem;
         _sessionItems.Save();
         int sold = soldBefore + cleaner.Thrown;
+        byRightClick += cleaner.ByRightClick;
+        byMenu += cleaner.ByMenu;
+        int? freeNow = World?.Progress?.FreeSlots();
         // How the sale went (seen: 12 items took 5 minutes; is the right click enough for every kind of item?).
-        _log($"💰 Satış: {sold} eşya, {(_clock.Elapsed - sellBegan).TotalSeconds:0} sn; sağ tık + Enter ile {cleaner.ByRightClick}, " +
-             $"menüden \"Sat\" ile {cleaner.ByMenu} (sağ tıkta soru gelmeyen), dükkan {reopened} kez yeniden açıldı" +
-             (cleaner.Problem is { } trouble ? $"; sorun: {trouble}" : "") + ".");
+        _log($"💰 Satış: {sold} eşya, {(_clock.Elapsed - sellBegan).TotalSeconds:0} sn; sağ tık + Enter ile {byRightClick}, " +
+             $"menüden \"Sat\" ile {byMenu} (sağ tıkta soru gelmeyen), dükkan {reopened} kez yeniden açıldı" +
+             (freeNow is int free ? $"; çantada {free} boş yer" : "") +
+             (interrupted is { } trouble ? $"; sorun: {trouble}" : "") + ".");
         // Still short (the bag was full before the sale): once more, when the shop is still open.
         if (PotionShops.Contains(npc.Vnum) && World is { } after && PotionNeeds(after, profile, topUp: true).Count > 0 && ReadBagNow() is { NpcShop: > 0 })
         {
@@ -378,6 +420,13 @@ internal sealed partial class BotEngine
             Notify(done);
         return done;
     }
+
+    /// <summary>After the whole bag was gone through, it is checked and sold again at most this many times.</summary>
+    internal const int SellRechecks = 2;
+
+    /// <summary>Item names for the log (the first few).</summary>
+    private static string Names(IReadOnlyList<InventoryItem> items) =>
+        string.Join(", ", items.Take(5).Select(i => ItemBook.NameOf(i.Vnum))) + (items.Count > 5 ? $" ve {items.Count - 5} eşya daha" : "");
 
     /// <summary>Closes what a sale left open (see <see cref="LeftOpen"/>) until the screen stays clean a second, 8 s at most.</summary>
     private async Task TidyAsync(InputExecutor input, BotProfile profile, CancellationToken token)
