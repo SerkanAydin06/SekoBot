@@ -800,16 +800,45 @@ internal sealed partial class BotEngine
             }
             TellDeals(shop);
         }
-        for (int i = 0; close && i < 3 && MarketWindowNow().Shop == shop.Id; i++)
-        {
-            await CloseMarketWindowAsync(input, Profile.Keys, MarketWindowNow(), token, shop.Id);
-            for (int waited = 0; waited < 1500 && MarketWindowNow().Shop == shop.Id; waited += 150)
-                await Task.Delay(150, token);
-        }
-        var after = close ? MarketWindowNow() : default;
-        if (close && (!after.Readable || after.Shop == shop.Id))
-            throw new InvalidOperationException($"{shop.Owner} dükkanı kapanmadı.");
+        // Closed with Esc, tried again and again (3 presses and one failed memory read ended the whole watch:
+        // "Pazar taraması hatası: … dükkanı kapanmadı", 2026-11-30); only a window that stays open ~45 s stops it.
+        if (close && !await CloseShopUntilGone(() => { var w = MarketWindowNow(); return (w.Readable, w.Shop); }, shop.Id,
+                () => CloseMarketWindowAsync(input, Profile.Keys, MarketWindowNow(), token, shop.Id),
+                ms => Task.Delay(ms, token),
+                () => _log($"{shop.Owner} dükkanı hemen kapanmadı; Esc ile yeniden deneniyor.")))
+            throw new InvalidOperationException($"{shop.Owner} dükkanı {ShopCloseRounds * 3 / 2} sn içinde kapanmadı; oyunda elle kapatıp yeniden başlat.");
         return shop;
+    }
+
+    /// <summary>Rounds of one Esc and 1.5 s of looking before a shop window that stays open stops the scan.</summary>
+    internal const int ShopCloseRounds = 30;
+
+    /// <summary>
+    /// Presses the close key until the shop window <paramref name="shopId"/> is gone: once a round (only while it is
+    /// read as open), looking every 150 ms. A read that failed is looked at again, not taken as "still open".
+    /// <paramref name="slow"/> is told once after the third round. False: still open after <paramref name="rounds"/>.
+    /// </summary>
+    internal static async Task<bool> CloseShopUntilGone(Func<(bool Readable, int? Shop)> read, int shopId, Func<Task> press,
+        Func<int, Task> wait, Action? slow = null, int rounds = ShopCloseRounds)
+    {
+        static bool Gone((bool Readable, int? Shop) w, int id) => w.Readable && w.Shop != id;
+        for (int round = 0; round < rounds; round++)
+        {
+            var now = read();
+            if (Gone(now, shopId))
+                return true;
+            if (round == 3)
+                slow?.Invoke();
+            if (now.Readable)
+                await press();
+            for (int waited = 0; waited < 1500; waited += 150)
+            {
+                await wait(150);
+                if (Gone(read(), shopId))
+                    return true;
+            }
+        }
+        return false;
     }
 
     private (bool Readable, string? Window, int? Shop) MarketWindowNow()
