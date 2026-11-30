@@ -1685,7 +1685,7 @@ internal sealed partial class MainForm : Form
             _sidePanel ??= new SidePanel(MiniInfoNow, SummaryNow,
                 () => [.. _logLines.TakeLast(200).Select(l => new SidePanel.Line(l.At, l.Tag, l.Tone, l.Text))],
                 new LiveMap(() => _engine, () => _profile) { Font = new Font("Segoe UI", 8.5f), ShowCenterButton = true },
-                ToggleBot, () => StopBot("kullanıcı durdurdu", byUser: true), GoBig, ArrangeAll, CloseFromMini);
+                ToggleBot, () => StopBot("kullanıcı durdurdu", byUser: true), GoBig, ArrangeAll, CloseFromMini, OpenMarketWindow);
             _mini?.Hide();
             if (!_sidePanel.Visible)
                 _sidePanel.Show();
@@ -2064,7 +2064,7 @@ internal sealed partial class MainForm : Form
             ExpPercent: _engine?.World is { Progress: { } p } && p.Exp + p.NeedExp > 0 && !BotEngine.IsLoginScreen(_engine.World.MapName) ? 100.0 * p.Exp / (p.Exp + p.NeedExp) : null,
             ToLevel: _engine?.Stats.Session?.ToLevel is TimeSpan toLevel ? "~" + Duration(toLevel) : "",
             ExpLeft: _engine?.World is { Progress: { NeedExp: > 0 } left } ? Short(left.NeedExp) : "",
-            WorkChips: chips);
+            WorkChips: chips, Board: work == MarketMode ? MarketBoardNow() : null);
     }
 
     protected override void WndProc(ref Message m)

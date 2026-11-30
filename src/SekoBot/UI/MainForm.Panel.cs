@@ -368,7 +368,12 @@ internal sealed partial class MainForm
             : !inGame ? ("Oyun yükleniyor", Tone.Amber)
             : e.BotRunning ? (e.ActivityText, Tone.Green)
             : e.Fishing ? ("🎣 Balık tutuluyor", Tone.Blue)
-            : e.ScanningMarket ? ("🛒 Pazar taranıyor", Tone.Blue)
+            : e.ScanningMarket ? (e.MarketRound switch
+                {
+                    { NextAt: DateTime next } => $"🔁 {e.MarketCounts.Round}. tur bitti · yeni tur {MarketBoard.Span(next - DateTime.Now)} sonra",
+                    { LastShop.Length: > 0 } r => $"🛒 {(e.MarketWatching ? $"{r.Round}. tur · " : "")}son okunan: {r.LastShop}",
+                    _ => "🛒 Pazar taranıyor",
+                }, Tone.Blue)
             : MiniMode() == MarketMode ? (e.MarketStatus.Length > 0 ? e.MarketStatus : "Pazar takibi duruyor", Tone.Neutral)
             : MiniMode() == FishingMode ? (e.FishingStatus.Length > 0 ? e.FishingStatus : "Balık tutma kapalı", Tone.Neutral)
             : ("Bot duruyor", Tone.Neutral);
@@ -445,6 +450,41 @@ internal sealed partial class MainForm
     }
 
     /// <summary>The side panel's DURUM for the market watch or fishing: their numbers on top, where and the connection under.</summary>
+    private (DateTime At, string Map, List<MarketBoard.Want> Wants, List<MarketBoard.Mover> Down, List<MarketBoard.Mover> Up,
+        int OnMap, int Never, DateTime? Oldest, int Shops, int Items) _boardCache;
+
+    /// <summary>The market watch at a glance (see <see cref="MarketBoard"/>); the list's parts looked at every 10 s.</summary>
+    private MarketBoard? MarketBoardNow()
+    {
+        if (_engine is not { } e)
+            return null;
+        var now = DateTime.Now;
+        var book = e.CurrentMarket();
+        if (book != null && (now - _boardCache.At > TimeSpan.FromSeconds(10) || _boardCache.Map != book.Map))
+        {
+            var wants = MarketBoard.Wants(_profile.MarketWanted, name => book.Find(name, 60)
+                .FirstOrDefault(l => l.Name.Contains(name, StringComparison.CurrentCultureIgnoreCase)));
+            var (down, up) = e.CurrentHistory() is { } history ? MarketBoard.Movers(e.MarketStats().Values, history.Trend) : ([], []);
+            var (onMap, never) = book.Coverage();
+            _boardCache = (now, book.Map, wants, down, up, onMap, never, book.OldestRead(), book.Shops, book.Items);
+        }
+        else if (book == null)
+            _boardCache = default;
+        var c = e.MarketCounts;
+        bool running = e.ScanningMarket;
+        var r = running ? e.MarketRound : null;
+        var roundTime = r != null ? now - r.Started : TimeSpan.Zero;
+        double pace = r != null ? MarketBoard.Pace(r.Read, roundTime) : 0;
+        if (pace <= 0 && running && e.MarketSince is DateTime since)
+            pace = MarketBoard.Pace(c.Read, now - since);
+        var finds = e.MarketFindsNow().Take(12).Select(f => new MarketBoard.Find(f.At, f.Text, f.Deal)).ToList();
+        var cache = _boardCache;
+        return new MarketBoard(running, running && e.MarketWatching, c.Round, r?.Read ?? 0, r is { NextAt: null } ? r.Left : 0, r?.Gone ?? 0, r?.NewWaiting ?? 0,
+            roundTime, pace, r is { NextAt: null } ? MarketBoard.Eta(r.Left, pace) : null, r?.NextAt is DateTime at ? at - now : null, r?.LastShop ?? "",
+            c.Read, c.Deals, c.Wanted, cache.Shops, cache.Items, cache.OnMap, cache.Never, cache.Oldest is DateTime old ? now - old : null,
+            cache.Wants ?? [], finds, cache.Down ?? [], cache.Up ?? []);
+    }
+
     private SidePanel.Summary WorkSummary(BotEngine e, string now, Tone tone, SekoBot.Memory.WorldSnapshot? world, bool inGame)
     {
         var tiles = new List<StatusSummary.Tile>();
@@ -454,10 +494,28 @@ internal sealed partial class MainForm
         {
             var c = e.MarketCounts;
             var book = e.CurrentMarket();
+            var board = MarketBoardNow();
             run = [("TUR", e.ScanningMarket && e.MarketWatching ? c.Round.ToString("N0") : "—", Tone.Neutral), ("DÜKKAN", c.Read.ToString("N0"), Tone.Neutral),
                    ("KELEPİR", c.Deals.ToString("N0"), c.Deals > 0 ? Tone.Green : Tone.Neutral), ("ARANAN", c.Wanted.ToString("N0"), c.Wanted > 0 ? Tone.Green : Tone.Neutral)];
             runTime = e.ScanningMarket && e.MarketSince is DateTime since ? Duration(DateTime.Now - since) : "";
             pace = e.ScanningMarket ? "Hiçbir şey satın alınmaz" : "";
+            if (board != null)
+            {
+                // Where the round is, the wanted items against the market, how fresh the list is.
+                tiles.Add(new("İLERLEME", board.Running && board.Progress is double share ? $"{board.RoundRead:N0} / {board.RoundRead + board.RoundLeft:N0} · %{share * 100:0}"
+                        : board.NextRoundIn is TimeSpan next ? $"yeni tur {MarketBoard.Span(next)} sonra" : "—",
+                    board.Running ? string.Join(" · ", new[] {
+                        board.PerMinute > 0 ? $"dk'da {board.PerMinute:0.#}" : "", board.RoundEta is TimeSpan eta ? $"~{MarketBoard.Span(eta)} kaldı" : "" }.Where(x => x.Length > 0)) : "takip duruyor",
+                    Bar: board.Running ? board.Progress : null, Icon: "refresh"));
+                int hits = board.Wanted.Count(w => w.Hit);
+                var best = board.Wanted.FirstOrDefault(w => w.Cheapest != null);
+                tiles.Add(new("ARANANLAR", board.Wanted.Count == 0 ? "liste boş" : $"{hits} / {board.Wanted.Count} hedefte",
+                    best is { Cheapest: double bc } ? $"{best.Name}: {MarketBoard.Short(bc)}" + (best.Over is double o && o > 0 ? $" (+%{o * 100:0})" : " ✓") : "",
+                    hits > 0 ? Tone.Green : Tone.Neutral, Icon: "target"));
+                tiles.Add(new("TAZELİK", board.Oldest is TimeSpan old ? $"en eski {MarketBoard.Span(old)}" : "—",
+                    board.OnMap > 0 ? $"{board.OnMap:N0} dükkan" + (board.NeverRead > 0 ? $" · {board.NeverRead} açılmadı" : "") : "",
+                    board.Oldest is TimeSpan o2 && o2 > TimeSpan.FromHours(2) ? Tone.Amber : Tone.Neutral, Icon: "eye"));
+            }
             tiles.Add(new("PAZAR LİSTESİ", book != null ? $"{book.Shops:N0} dükkan" : "—", book != null ? $"{book.Items:N0} ürün" : "", Icon: "list"));
         }
         else
@@ -473,7 +531,8 @@ internal sealed partial class MainForm
         tiles.Add(new("KONUM", inGame ? MapNames.Name(world!.MapName) : "—",
             inGame ? string.Join(" · ", new[] { MapNames.Kingdom(world!.MapName), world.Server, world.Channel > 0 ? $"Kanal {world.Channel}" : "" }.Where(x => x.Length > 0)) : "", Icon: "pin"));
         int players = inGame ? world!.OtherPlayers : 0;
-        tiles.Add(new("YAKINDA", inGame ? $"{players} oyuncu" : "—", "", Icon: "eye"));
+        if (MiniMode() != MarketMode)
+            tiles.Add(new("YAKINDA", inGame ? $"{players} oyuncu" : "—", "", Icon: "eye"));
         if (_link is { } link)
         {
             int? ms = inGame ? link.PingMs : null;

@@ -26,7 +26,7 @@ internal sealed class SidePanel : Form
     private readonly Func<MiniInfo> _read;
     private readonly Func<Summary> _summary;
     private readonly Func<IReadOnlyList<Line>> _log;
-    private readonly Action _start, _stop, _big, _close;
+    private readonly Action _start, _stop, _big, _close, _market;
     private readonly Control _map;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 500 };
     private MiniInfo _info = new("", "", Theme.Muted, null, null, "—", "—", false, null);
@@ -71,12 +71,18 @@ internal sealed class SidePanel : Form
     private static readonly string[] PageIcons = ["grid", "bag", "list", "map"];
     /// <summary>Hit areas: the page tabs 0–3, the buttons 10–13.</summary>
     private const int TabBase = 0, ButtonBase = 10;
-    private const int StartStop = 0, Big = 1, Arrange = 2, Close = 3;
+    private const int StartStop = 0, Big = 1, Arrange = 2, Close = 3, Market = 4;
+
+    /// <summary>The market watch: a button for PARDUS's market window too (the user: nothing opened it from the panel).</summary>
+    private bool MarketButtons => _info.Board != null;
+
+    /// <summary>The buttons in order (what each one does).</summary>
+    private int[] ButtonIds => MarketButtons ? [StartStop, Market, Big, Arrange, Close] : [StartStop, Big, Arrange, Close];
 
     public SidePanel(Func<MiniInfo> read, Func<Summary> summary, Func<IReadOnlyList<Line>> log, Control map,
-        Action start, Action stop, Action big, Action arrange, Action close)
+        Action start, Action stop, Action big, Action arrange, Action close, Action market)
     {
-        (_read, _summary, _log, _map, _start, _stop, _big, _arrangeAction, _close) = (read, summary, log, map, start, stop, big, arrange, close);
+        (_read, _summary, _log, _map, _start, _stop, _big, _arrangeAction, _close, _market) = (read, summary, log, map, start, stop, big, arrange, close, market);
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         FormBorderStyle = FormBorderStyle.None;
@@ -203,8 +209,9 @@ internal sealed class SidePanel : Form
     private RectangleF TabsRect => new(Pad, HeaderBottom, Width - 2 * Pad, 30 * S);
     private RectangleF ButtonRect(int i)
     {
-        float gap = 8 * S, h = 34 * S, w = (Width - 2 * Pad - gap) / 2;
-        int row = i / 2, col = i % 2;
+        float gap = 8 * S, h = 34 * S;
+        int row = i < 2 ? 0 : 1, cols = row == 1 && MarketButtons ? 3 : 2, col = row == 0 ? i : i - 2;
+        float w = (Width - 2 * Pad - gap * (cols - 1)) / cols;
         return new RectangleF(Pad + col * (w + gap), Height - Pad - (2 - row) * h - (1 - row) * gap, w, h);
     }
     private RectangleF ContentRect
@@ -242,7 +249,7 @@ internal sealed class SidePanel : Form
         for (int i = 0; i < Pages.Length; i++)
             if (TabRect(i).Contains(p))
                 return TabBase + i;
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < ButtonIds.Length; i++)
             if (ButtonRect(i).Contains(p))
                 return ButtonBase + i;
         return -1;
@@ -295,9 +302,10 @@ internal sealed class SidePanel : Form
             _scroll = _logBack = 0;
             PlaceMap();
         }
-        else if (hit >= ButtonBase)
-            switch (hit - ButtonBase)
+        else if (hit >= ButtonBase && hit - ButtonBase < ButtonIds.Length)
+            switch (ButtonIds[hit - ButtonBase])
             {
+                case Market: _market(); break;
                 case StartStop: if (_info.Running) _stop(); else _start(); break;
                 case Big: _big(); break;
                 case Arrange: _arrangeAction(); break;
@@ -394,9 +402,14 @@ internal sealed class SidePanel : Form
         {
             float full = Width - 2 * pad;
             bool fishing = _info.Market!.StartsWith("🎣", StringComparison.Ordinal);
-            TextRenderer.DrawText(g, fishing ? "BALIK" : "PAZAR TAKİBİ", tiny, Rectangle.Round(new RectangleF(pad, y, full, 14 * s)), Theme.Muted, left);
-            TextRenderer.DrawText(g, _info.Market, small, Rectangle.Round(new RectangleF(pad, y + 15 * s, full, 32 * s)), Theme.Text,
-                TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            if (_info.Board is { Running: true } board)
+                DrawRound(g, board, new RectangleF(pad, y, full, 46 * s), tiny, small);
+            else
+            {
+                TextRenderer.DrawText(g, fishing ? "BALIK" : "PAZAR TAKİBİ", tiny, Rectangle.Round(new RectangleF(pad, y, full, 14 * s)), Theme.Muted, left);
+                TextRenderer.DrawText(g, _info.Market, small, Rectangle.Round(new RectangleF(pad, y + 15 * s, full, 32 * s)), Theme.Text,
+                    TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            }
         }
         // ── EXP: how far into the level, how long to the next one (the user: "can ve mananın altına EXP çubuğu,
         // altına seviye atlamak için kalan süre") ──
@@ -487,27 +500,30 @@ internal sealed class SidePanel : Form
         var content = ContentRect;
         switch (_page)
         {
+            case PageStatus when _info.Board is { } board: DrawMarket(g, content, board, bold, small, tiny); break;
             case PageStatus: DrawStatus(g, content, bold, small, tiny); break;
             case PageItems: DrawItems(g, content, bold, small, tiny); break;
             case PageLog: DrawLog(g, content, tiny); break;
         }
 
         // ── The buttons ──
-        (string Text, string Icon, bool Gold, bool Danger)[] buttons =
-        [
-            (_info.Running ? "Durdur" : _info.Market is { } m ? (m.StartsWith("🎣", StringComparison.Ordinal) ? "Balık tut" : "Takibi başlat") : "Başlat",
-                _info.Running ? "stop" : "play", !_info.Running, _info.Running),
-            ("Büyük pencere", "expand", false, false),
-            ("Yerleştir", "layers", false, false),
-            ("Kapat", "x", false, false),
-        ];
+        bool three = MarketButtons;
+        var buttons = ButtonIds.Select(id => id switch
+        {
+            StartStop => (Text: _info.Running ? "Durdur" : _info.Market is { } m ? (m.StartsWith("🎣", StringComparison.Ordinal) ? "Balık tut" : "Takibi başlat") : "Başlat",
+                Icon: _info.Running ? "stop" : "play", Gold: !_info.Running, Danger: _info.Running),
+            Market => ("Pazar penceresi", "cart", false, false),
+            Big => (three ? "Büyük" : "Büyük pencere", "expand", false, false),
+            Arrange => ("Yerleştir", "layers", false, false),
+            _ => ("Kapat", "x", false, false),
+        }).ToArray();
         for (int i = 0; i < buttons.Length; i++)
         {
             var r = ButtonRect(i);
             var (text, icon, gold, danger) = buttons[i];
             bool over = _hover == ButtonBase + i;
             Color back = gold ? (over ? Theme.PrimaryHover : Theme.Gold) : danger ? (over ? Theme.DangerHover : Theme.Danger) : over ? Theme.SecondaryHover : Theme.Secondary;
-            Color fore = gold ? Theme.OnGold : danger ? Color.FromArgb(255, 200, 206) : i == Close && over ? Theme.Red : Theme.Text;
+            Color fore = gold ? Theme.OnGold : danger ? Color.FromArgb(255, 200, 206) : ButtonIds[i] == Close && over ? Theme.Red : ButtonIds[i] == Market ? Theme.GoldLight : Theme.Text;
             using (var path = Theme.RoundRect(r, 9 * s))
             {
                 if (gold)
@@ -531,6 +547,142 @@ internal sealed class SidePanel : Form
             float total = isz + 6 * s + textSize.Width, x0 = r.X + (r.Width - total) / 2;
             Icons.Draw(g, icon, new RectangleF(x0, r.Y + (r.Height - isz) / 2, isz, isz), fore);
             TextRenderer.DrawText(g, text, bold, new Point((int)(x0 + isz + 6 * s), (int)(r.Y + (r.Height - textSize.Height) / 2)), fore, TextFormatFlags.NoPrefix);
+        }
+    }
+
+    /// <summary>
+    /// The round in the header: "TUR 4 · TAKİP" and the share done, a bar, under it shops read / left and the time left
+    /// at this pace (between rounds: when the next one starts).
+    /// </summary>
+    private void DrawRound(Graphics g, MarketBoard b, RectangleF r, Font tiny, Font small)
+    {
+        float s = S;
+        var left = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        var right = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        bool between = b.NextRoundIn != null;
+        string caption = b.Watching ? $"TUR {b.Round}  ·  PAZAR TAKİBİ" : "PAZAR TARAMASI";
+        TextRenderer.DrawText(g, caption, tiny, Rectangle.Round(r with { Height = 14 * s }), Theme.Muted, left);
+        TextRenderer.DrawText(g, between ? "tur bitti" : b.Progress is double p ? $"%{p * 100:0}" : "—", tiny, Rectangle.Round(r with { Height = 14 * s }), Theme.GoldLight, right);
+        var track = new RectangleF(r.X, r.Y + 16 * s, r.Width, 9 * s);
+        using (var path = Theme.RoundRect(track, 4.5f * s))
+        using (var back = new SolidBrush(Theme.Inset))
+            g.FillPath(back, path);
+        double share = between ? 1 : b.Progress ?? 0;
+        if (share > 0.01)
+        {
+            var done = track with { Width = (float)(track.Width * Math.Clamp(share, 0, 1)) };
+            using var path = Theme.RoundRect(done, 4.5f * s);
+            using var fill = new LinearGradientBrush(done, between ? Theme.Muted : Color.FromArgb(61, 139, 255), between ? Theme.Faint : Theme.GoldLight, 0f);
+            g.FillPath(fill, path);
+            using var shine = new SolidBrush(Color.FromArgb(46, 255, 255, 255));
+            g.FillRectangle(shine, done.X + 3 * s, done.Y + 1.5f * s, Math.Max(0, done.Width - 6 * s), 2 * s);
+        }
+        var line = new RectangleF(r.X, r.Y + 28 * s, r.Width, 16 * s);
+        string said = between ? $"{b.RoundRead:N0} dükkan okundu" + (b.RoundGone > 0 ? $" · {b.RoundGone} kapandı" : "")
+            : $"{b.RoundRead:N0} okundu · {b.RoundLeft:N0} kaldı" + (b.NewWaiting > 0 ? $" · {b.NewWaiting} yeni" : "") + (b.PerMinute > 0 ? $" · dk'da {b.PerMinute:0.#}" : "");
+        string when = between && b.NextRoundIn is TimeSpan next ? $"yeni tur {MarketBoard.Span(next)}" : b.RoundEta is TimeSpan eta ? $"~{MarketBoard.Span(eta)}" : "ölçülüyor";
+        var whenSize = TextRenderer.MeasureText(when, small);
+        TextRenderer.DrawText(g, said, small, Rectangle.Round(line with { Width = line.Width - whenSize.Width - 6 * s }), Theme.Text, left);
+        TextRenderer.DrawText(g, when, small, Rectangle.Round(line), between ? Theme.Muted : Theme.GoldLight, right);
+    }
+
+    /// <summary>
+    /// DURUM in the market watch: ARANANLAR (each wanted item against the cheapest piece now), SON BULUNANLAR (the latest
+    /// deals and wanted items, with the time), FİYAT HAREKETİ (falling and rising most over a week) and a line on how
+    /// fresh the list is. Each card gets the rows the panel has room for, the wanted items first.
+    /// </summary>
+    private void DrawMarket(Graphics g, RectangleF area, MarketBoard b, Font bold, Font small, Font tiny)
+    {
+        float s = S, gap = 8 * s, head = 26 * s, rowH = 19 * s, padY = 6 * s;
+        var left = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        var right = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+
+        // The rows of each card: (left text, right text, right colour, left colour).
+        var wanted = b.Wanted.Select(w => (w.Name,
+            w.Cheapest is double c ? (w.Hit ? $"✓ {MarketBoard.Short(c)}" : $"{MarketBoard.Short(c)} · +%{(w.Over ?? 0) * 100:0}") : "pazarda yok",
+            w.Hit ? Theme.Green : w.Cheapest != null ? Tones.Of(Tone.Amber) : Theme.Faint, w.Hit ? Theme.Text : Theme.Muted)).ToList();
+        if (wanted.Count == 0)
+            wanted.Add(("Aranan eşya yok — Pazar penceresinden ekle", "", Theme.Faint, Theme.Faint));
+        var finds = b.Finds.Select(f => (MarketBoard.FindShort(f.Text), f.At.ToString("HH:mm"), Theme.Muted, f.Deal ? Theme.GoldLight : Theme.Green)).ToList();
+        if (finds.Count == 0)
+            finds.Add(("Bu takipte henüz kelepir ya da aranan çıkmadı", "", Theme.Faint, Theme.Faint));
+        var moves = b.Down.Select(m => (m.Name, $"▼ %{-m.Change * 100:0} · {MarketBoard.Short(m.Price)}", Theme.Green, Theme.Text))
+            .Concat(b.Up.Select(m => (m.Name, $"▲ %{m.Change * 100:0} · {MarketBoard.Short(m.Price)}", Tones.Of(Tone.Amber), Theme.Text))).ToList();
+        if (moves.Count == 0)
+            moves.Add(("Fiyat geçmişi birkaç gün sonra burada görünür", "", Theme.Faint, Theme.Faint));
+        var cards = new List<(string Title, string Icon, string Note, List<(string, string, Color, Color)> Rows)>
+        {
+            ("ARANANLAR", "target", b.Wanted.Count > 0 ? $"{b.Wanted.Count(w => w.Hit)} / {b.Wanted.Count} hedefte" : "", wanted),
+            ("SON BULUNANLAR", "spark", b.Deals + b.WantedHits > 0 ? $"{b.Deals} kelepir · {b.WantedHits} aranan" : "", finds),
+            ("FİYAT HAREKETİ", "coin", "son ~7 gün", moves),
+        };
+
+        // The freshness line at the bottom; then the cards, each with one row at least, the rest of the room to the
+        // wanted items, the finds, the moves in that order.
+        float freshH = 28 * s;
+        float room = area.Height - freshH - gap;
+        int[] rows = new int[cards.Count];
+        float used = 0;
+        for (int i = 0; i < cards.Count; i++)
+        {
+            float need = head + rowH + padY + (i > 0 ? gap : 0);
+            if (used + need > room)
+                break;
+            rows[i] = 1;
+            used += need;
+        }
+        for (bool more = true; more;)
+        {
+            more = false;
+            for (int i = 0; i < cards.Count; i++)
+                if (rows[i] > 0 && rows[i] < Math.Min(cards[i].Rows.Count, 6) && used + rowH <= room)
+                {
+                    rows[i]++;
+                    used += rowH;
+                    more = true;
+                }
+        }
+
+        float y = area.Y;
+        for (int i = 0; i < cards.Count; i++)
+        {
+            if (rows[i] == 0)
+                continue;
+            var (title, icon, note, list) = cards[i];
+            var card = new RectangleF(area.X, y, area.Width, head + rows[i] * rowH + padY);
+            Card(g, card);
+            float x = card.X + 10 * s, w = card.Width - 20 * s;
+            Icons.Draw(g, icon, new RectangleF(x, card.Y + 7 * s, 13 * s, 13 * s), Theme.GoldLight, 1.7f);
+            TextRenderer.DrawText(g, title, tiny, Rectangle.Round(new RectangleF(x + 18 * s, card.Y + 4 * s, w - 18 * s, 18 * s)), Theme.GoldLight, left);
+            TextRenderer.DrawText(g, note, tiny, Rectangle.Round(new RectangleF(x, card.Y + 4 * s, w, 18 * s)), Theme.Muted, right);
+            using (var line = new Pen(Theme.Border))
+                g.DrawLine(line, x, card.Y + head - 3 * s, x + w, card.Y + head - 3 * s);
+            for (int k = 0; k < rows[i]; k++)
+            {
+                var (text, value, valueColor, textColor) = list[k];
+                var row = new RectangleF(x, card.Y + head + k * rowH, w, rowH);
+                var valueSize = value.Length > 0 ? TextRenderer.MeasureText(value, small) : Size.Empty;
+                TextRenderer.DrawText(g, text, small, Rectangle.Round(row with { Width = row.Width - valueSize.Width - 8 * s }), textColor, left);
+                if (value.Length > 0)
+                    TextRenderer.DrawText(g, value, small, Rectangle.Round(row), valueColor, right);
+            }
+            y = card.Bottom + gap;
+        }
+
+        // How fresh the list is.
+        var fresh = new RectangleF(area.X, Math.Max(y, area.Bottom - freshH), area.Width, freshH);
+        if (fresh.Bottom <= area.Bottom + 1)
+        {
+            Card(g, fresh);
+            Icons.Draw(g, "eye", new RectangleF(fresh.X + 10 * s, fresh.Y + (freshH - 13 * s) / 2, 13 * s, 13 * s), Theme.Muted, 1.6f);
+            string said = b.Shops > 0 || b.OnMap > 0
+                ? $"{Math.Max(b.OnMap, b.Shops):N0} dükkan · {b.Items:N0} ürün" + (b.NeverRead > 0 ? $" · {b.NeverRead} açılmadı" : "")
+                : "Pazar listesi henüz yok";
+            string age = b.Oldest is TimeSpan old ? $"en eski {MarketBoard.Span(old)}" : "";
+            var ageSize = TextRenderer.MeasureText(age, small);
+            var text = new RectangleF(fresh.X + 28 * s, fresh.Y, fresh.Width - 38 * s, freshH);
+            TextRenderer.DrawText(g, said, small, Rectangle.Round(text with { Width = text.Width - ageSize.Width - 6 * s }), Theme.Muted, left);
+            TextRenderer.DrawText(g, age, small, Rectangle.Round(text), b.Oldest > TimeSpan.FromHours(2) ? Tones.Of(Tone.Amber) : Theme.Text, right);
         }
     }
 
