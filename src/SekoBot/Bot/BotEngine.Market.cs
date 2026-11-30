@@ -473,6 +473,21 @@ internal sealed partial class BotEngine
                 var cover = ScreenCoverNow();
                 if (await CloseChatHistoryAsync(input, cover, token))
                     continue;
+                // A game window open (an Esc too many opens the game's menu when the game is slow): closed before a
+                // stall is clicked; one that stays open ~30 s stops the scan.
+                if (MarketWindowNow() is { Window: not null } or { Readable: false })
+                {
+                    string? stuck = await ClearWindowsUntilGone(() => { var w = MarketWindowNow(); return (w.Readable, w.Window); },
+                        () => CloseMarketWindowAsync(input, profile.Keys, MarketWindowNow(), token),
+                        ms => Task.Delay(ms, token),
+                        window => _log($"Oyunda açık pencere var ({WindowName(window)}); dükkana tıklamadan önce kapatılıyor."));
+                    if (stuck != null)
+                    {
+                        why = $"oyunda açık pencere kapanmadı ({WindowName(stuck)}); elle kapatıp yeniden başlat";
+                        break;
+                    }
+                    continue;
+                }
                 // Shops never read (new in the market) come first.
                 var unread = shops.Where(s => !standing.Contains(s.Id) && !book.Has(s.Id) && !Done(s.Id)).Select(s => s.Id).ToHashSet();
                 var next = NextShop(shops, world, camera, state, unread.Count > 0 ? id => Done(id) || !unread.Contains(id) : Done);
@@ -806,12 +821,64 @@ internal sealed partial class BotEngine
                 () => CloseMarketWindowAsync(input, Profile.Keys, MarketWindowNow(), token, shop.Id),
                 ms => Task.Delay(ms, token),
                 () => _log($"{shop.Owner} dükkanı hemen kapanmadı; Esc ile yeniden deneniyor.")))
-            throw new InvalidOperationException($"{shop.Owner} dükkanı {ShopCloseRounds * 3 / 2} sn içinde kapanmadı; oyunda elle kapatıp yeniden başlat.");
+            throw new InvalidOperationException($"{shop.Owner} dükkanı {ShopCloseRounds * PressGapMs / 1000} sn içinde kapanmadı; oyunda elle kapatıp yeniden başlat.");
         return shop;
     }
 
-    /// <summary>Rounds of one Esc and 1.5 s of looking before a shop window that stays open stops the scan.</summary>
-    internal const int ShopCloseRounds = 30;
+    /// <summary>Rounds of one Esc and <see cref="PressGapMs"/> of looking before a shop window that stays open stops the scan.</summary>
+    internal const int ShopCloseRounds = 15;
+
+    /// <summary>
+    /// After a close key, this long before the next one: with the game or the computer slow, a second Esc 1.5 s later
+    /// came after the shop had closed and opened the game's menu (the user: "escye fazla basmış oluyor, esc menüsü açılıyor").
+    /// </summary>
+    internal const int PressGapMs = 3000;
+
+    /// <summary>Rounds of one close key and <see cref="PressGapMs"/> of looking before a game window that stays open stops the scan.</summary>
+    internal const int WindowClearRounds = 10;
+
+    /// <summary>
+    /// Closes the game's windows open over the market (its Esc menu, the bag, the map, a notice) with their own key, one
+    /// press a round, until none is open. The message window isn't pressed on (it is waited for); a failed read is looked
+    /// at again. Null: none open; else the window still open after <paramref name="rounds"/>.
+    /// </summary>
+    internal static async Task<string?> ClearWindowsUntilGone(Func<(bool Readable, string? Window)> read, Func<Task> press,
+        Func<int, Task> wait, Action<string>? closing = null, int rounds = WindowClearRounds)
+    {
+        static bool Clear((bool Readable, string? Window) w) => w.Readable && w.Window == null;
+        string? last = null;
+        for (int round = 0; round < rounds; round++)
+        {
+            var now = read();
+            if (Clear(now))
+                return null;
+            last = now.Readable ? now.Window : last ?? "pencere durumu okunamadı";
+            if (now.Readable && now.Window != GameWorldReader.MessageWindow)
+            {
+                if (round == 0)
+                    closing?.Invoke(now.Window!);
+                await press();
+            }
+            for (int waited = 0; waited < PressGapMs; waited += 150)
+            {
+                await wait(150);
+                if (Clear(read()))
+                    return null;
+            }
+        }
+        return last;
+    }
+
+    /// <summary>A game window's name in words.</summary>
+    internal static string WindowName(string window) => window switch
+    {
+        "EscMenu" => "Esc menüsü",
+        "inventory" => "envanter",
+        "equipment" => "ekipman",
+        "bigMap" => "büyük harita",
+        _ when window == GameWorldReader.MessageWindow => "mesaj penceresi",
+        _ => window,
+    };
 
     /// <summary>
     /// Presses the close key until the shop window <paramref name="shopId"/> is gone: once a round (only while it is
@@ -831,7 +898,7 @@ internal sealed partial class BotEngine
                 slow?.Invoke();
             if (now.Readable)
                 await press();
-            for (int waited = 0; waited < 1500; waited += 150)
+            for (int waited = 0; waited < PressGapMs; waited += 150)
             {
                 await wait(150);
                 if (Gone(read(), shopId))
