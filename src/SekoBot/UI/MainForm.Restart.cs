@@ -68,8 +68,10 @@ internal sealed partial class MainForm
     /// </summary>
     private string CloseGameCommand()
     {
+        bool waited = _ipBack != null;
+        _ipBack = null; // closed for good: not opened again when the address comes back
         if (_engine is not { } e)
-            return "Oyun zaten kapalı (bağlı oyun yok).";
+            return "Oyun zaten kapalı (bağlı oyun yok)." + (waited ? " Eski IP gelince de açılmayacak." : "");
         if (_restart != RestartStage.None)
             return _closeOnly ? "Oyun zaten kapatılıyor." : "Oyun şu an yeniden başlatılıyor; bitince yeniden dene.";
         if (_updating || _updatingAll)
@@ -98,10 +100,11 @@ internal sealed partial class MainForm
     /// logged in with the game's own saved details, the last character chosen; the farm started too for "başla".
     /// Null when a game is connected (the usual ways then).
     /// </summary>
-    private string? OpenGameCommand(bool work, string why)
+    private string? OpenGameCommand(bool work, string why, int? mode = null, string? character = null)
     {
         if (_engine != null)
             return null;
+        _ipBack = null; // opened now: the old address no longer waited for
         if (!_profile.AutoLogin)
             return "Oyun kapalı ve otomatik giriş kapalı; oyun açılamıyor (ayarlardan açılabilir).";
         string? folder = _gameFolder ?? (_profile.LastGameFolder.Length > 0 ? _profile.LastGameFolder : null);
@@ -109,16 +112,18 @@ internal sealed partial class MainForm
             return "Oyun kapalı ve oyunun klasörü bilinmiyor; oyunu bir kez elle aç.";
         if (_resume != null && _gameGoneAt != DateTime.MinValue)
             return "Oyun zaten açılıyor.";
-        string character = _lastCharacter.Length > 0 ? _lastCharacter : _profile.LastCharacter;
+        if (string.IsNullOrEmpty(character))
+            character = _lastCharacter.Length > 0 ? _lastCharacter : _profile.LastCharacter;
         if (character.Length == 0)
             return "Oyun kapalı ve hangi karakterle girileceği bilinmiyor; oyunu bir kez elle aç.";
+        int workMode = mode ?? _mode;
         _gameFolder = folder;
-        _resume = new ResumeWork(character, _mode, DateTime.Now, work, why);
+        _resume = new ResumeWork(character, workMode, DateTime.Now, work, why);
         _wrongCharTold = _selectStuckTold = false;
         _pickTries = 0;
         _launches = 0;
         _gameGoneAt = DateTime.Now - RestartAfter; // the launcher at once
-        string text = $"🟢 Oyun açılıyor: {character} ile girilecek" + (work ? $", sonra {ModeName(_mode)} başlayacak." : " (bot başlatılmayacak).");
+        string text = $"🟢 Oyun açılıyor: {character} ile girilecek" + (work ? $", sonra {ModeName(workMode)} başlayacak." : " (bot başlatılmayacak).");
         WriteLog(text);
         return text;
     }
@@ -142,6 +147,13 @@ internal sealed partial class MainForm
 
     private SekoBot.Native.ConnectionWatch? _link;
 
+    /// <summary>The game closed for a changed address: the old one waited for, then the game opened and the work gone on with.</summary>
+    private SekoBot.Native.AddressReturn? _ipBack;
+    private (int Mode, bool Work, string Character, uint Pid) _ipBackWork;
+
+    /// <summary>The old address stays this long before the game is opened again.</summary>
+    internal static readonly TimeSpan IpSteadyFor = TimeSpan.FromMinutes(3);
+
     /// <summary>
     /// The internet address changed: told; with "IP değişirse oyunu kapat" on and the game in play, the bot stopped and
     /// the game closed at once (no sale trip or quiet spot waited for) and not started again.
@@ -149,6 +161,13 @@ internal sealed partial class MainForm
     private void AddressChanged(string before, string now)
     {
         string text = $"🌐 IP değişti: {before} → {now}.";
+        if (_ipBack is { } back && _engine == null)
+        {
+            WriteLog(text + (now == back.ClosedOn
+                ? $" Eski IP geri geldi; {IpSteadyFor.TotalMinutes:0} dk böyle kalırsa oyun yeniden açılacak."
+                : $" Eski IP'nin ({back.ClosedOn}) geri gelmesi bekleniyor."));
+            return;
+        }
         bool inGame = _engine is { } e && e.World is { } w && w.MapName.Length > 0 && !BotEngine.IsLoginScreen(w.MapName) && !w.MapName.StartsWith('_');
         if (!_profile.QuitOnIpChange || !inGame || _engine is not { } game || _closeOnly)
         {
@@ -161,11 +180,45 @@ internal sealed partial class MainForm
         _restartWork = false;
         _restartPid = game.Window.ProcessId;
         _closingCharacter = game.CharacterName.Length > 0 ? game.CharacterName : _lastCharacter;
+        bool work = game.BotRunning || game.Fishing || game.FishingPaused || game.ScanningMarket;
+        int mode = game.Fishing || game.FishingPaused ? FishingMode : game.ScanningMarket ? MarketMode : game.BotRunning ? FarmMode : _mode;
         StopBot("IP değişti", byUser: true);
         CloseGameNow(game);
-        text += " Oyun hemen kapatılıyor (ayar: IP değişirse oyunu kapat). Yeniden açmak için: restart ya da başla.";
+        _ipBack = new SekoBot.Native.AddressReturn(before, IpSteadyFor);
+        _ipBackWork = (mode, work, _closingCharacter, game.Window.ProcessId);
+        text += " Oyun hemen kapatılıyor (ayar: IP değişirse oyunu kapat)." +
+                $" Eski IP ({before}) geri gelip {IpSteadyFor.TotalMinutes:0} dk sabit kalırsa oyun kendisi açılacak" +
+                (work ? $" ve {ModeName(mode)} devam edecek." : " (bot çalışmıyordu; başlatılmayacak).") +
+                " Beklemeden açmak için: restart ya da başla; beklemeyi iptal için: dur.";
         WriteLog("🔴 " + text);
         TellTelegram("🔴 " + text);
+    }
+
+    /// <summary>
+    /// Every 2 s with the game closed for a changed address: the old address back and steady → the game opened from its
+    /// launcher, the same character, the work it was doing. A game opened meanwhile (by hand) ends the wait.
+    /// </summary>
+    private void IpBackTick()
+    {
+        if (_ipBack is not { } back)
+            return;
+        if (_engine is { } e)
+        {
+            if (e.Window.ProcessId != _ipBackWork.Pid)
+            {
+                _ipBack = null;
+                WriteLog("🌐 Oyun açıldı; eski IP'nin dönmesi artık beklenmiyor.");
+            }
+            return; // the closed game still going away
+        }
+        if (_restart != RestartStage.None || _closeOnly || _link is not { } link || !back.Seen(link.PublicIp, DateTime.Now))
+            return;
+        _ipBack = null;
+        var (mode, work, character, _) = _ipBackWork;
+        string reply = OpenGameCommand(work, "IP eskiye döndü", mode, character) ?? "Oyun zaten bağlı.";
+        string text = $"🌐 Eski IP ({back.ClosedOn}) {IpSteadyFor.TotalMinutes:0} dk sabit kaldı. " + reply;
+        WriteLog(text);
+        TellTelegram(text);
     }
 
     /// <summary>A Telegram message from PARDUS itself (the game may be gone: no engine to send it).</summary>
