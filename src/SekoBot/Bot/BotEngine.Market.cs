@@ -40,6 +40,20 @@ internal sealed partial class BotEngine
             return [.. _marketFinds];
     }
 
+    /// <summary>The newest finds with when and what kind (a deal or a wanted item), newest first.</summary>
+    public List<(DateTime At, string Text, bool Deal)> MarketFindsNow()
+    {
+        lock (_marketFinds)
+            return [.. _marketFindItems];
+    }
+    private readonly List<(DateTime At, string Text, bool Deal)> _marketFindItems = [];
+
+    /// <summary>The round going on, for the status: shops read in it and left, closed ones, new ones waiting, when it
+    /// began, when the next one begins (between rounds), the shop read last.</summary>
+    internal sealed record MarketRoundNow(int Round, int Read, int Left, int Gone, int NewWaiting, DateTime Started, DateTime? NextAt, string LastShop);
+    public MarketRoundNow? MarketRound { get; private set; }
+    private string _lastShopRead = "";
+
     private void Found(string text, bool deal)
     {
         lock (_marketFinds)
@@ -47,6 +61,9 @@ internal sealed partial class BotEngine
             _marketFinds.Insert(0, $"{DateTime.Now:HH:mm}  {text}");
             if (_marketFinds.Count > 40)
                 _marketFinds.RemoveAt(_marketFinds.Count - 1);
+            _marketFindItems.Insert(0, (DateTime.Now, text, deal));
+            if (_marketFindItems.Count > 40)
+                _marketFindItems.RemoveAt(_marketFindItems.Count - 1);
         }
         var c = MarketCounts;
         MarketCounts = deal ? c with { Deals = c.Deals + 1 } : c with { Wanted = c.Wanted + 1 };
@@ -427,6 +444,8 @@ internal sealed partial class BotEngine
         int readNow = 0;
         int round = 1, roundRead = 0, roundGone = gone, missStreaks = 0;
         MarketCounts = (1, 0, 0, 0);
+        _lastShopRead = "";
+        MarketRound = new MarketRoundNow(1, 0, toRead, gone, 0, roundStarted, null, "");
         // Shops that open while the scan goes on are read first; those standing at the start are read
         // nearest first (going after every never-read one across the market zigzags: seen 5 s a shop).
         var standing = shops.Select(s => s.Id).ToHashSet();
@@ -467,6 +486,8 @@ internal sealed partial class BotEngine
                 }
                 shops = MarketShops();
                 roundGone += book.SetAllShops(shops); // shops closed meanwhile go out of the list at once
+                MarketRound = new MarketRoundNow(round, roundRead, shops.Count(s => !Done(s.Id)), roundGone,
+                    shops.Count(s => !standing.Contains(s.Id) && !book.Has(s.Id) && !Done(s.Id)), roundStarted, null, _lastShopRead);
                 _marketStatus = continuous
                     ? $"🔁 Takip {round}. tur: bu turda {roundRead} dükkan okundu, {shops.Count(s => !Done(s.Id))} kaldı · listede {book.Shops} dükkan, {book.Items} ürün."
                     : $"Pazar taranıyor: {readNow}/{toRead} dükkan okundu · listede {book.Shops} dükkan, {book.Items} ürün.";
@@ -507,6 +528,7 @@ internal sealed partial class BotEngine
                     for (var until = DateTime.Now + wait; DateTime.Now < until && !token.IsCancellationRequested;)
                     {
                         _marketStatus = $"🔁 {round}. tur bitti; yeni tur {(until - DateTime.Now).TotalSeconds:0} sn sonra (yeni açılan dükkan olursa hemen) · listede {book.Shops} dükkan, {book.Items} ürün.";
+                        MarketRound = new MarketRoundNow(round, roundRead, 0, roundGone, 0, roundStarted, until, _lastShopRead);
                         await Task.Delay(2000, token);
                         var now2 = MarketShops();
                         if (now2.Count > 0 && now2.Any(s => !standing.Contains(s.Id) && !book.Has(s.Id)))
@@ -533,10 +555,11 @@ internal sealed partial class BotEngine
                     {
                         missedInARow = 0;
                         missStreaks = 0;
-                        if (await TakeOpenShop(input, book, token, close: true) is not null)
+                        if (await TakeOpenShop(input, book, token, close: true) is { } read)
                         {
                             readNow++;
                             roundRead++;
+                            _lastShopRead = read.Owner;
                             MarketCounts = MarketCounts with { Round = round, Read = readNow };
                         }
                     }
