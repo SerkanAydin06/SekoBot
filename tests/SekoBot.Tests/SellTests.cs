@@ -127,8 +127,8 @@ public class SellTests
         cleaner.Start(TimeSpan.Zero);
         AssertSaleClick(cleaner.Tick(TimeSpan.Zero, Bag(false, true), _ => true, p, new Size(1204, 688)), new Point(720, 220), right: true);
         // No question after the right click: the item's menu instead.
-        AssertSaleClick(cleaner.Tick(TimeSpan.FromSeconds(1.5), Bag(false, true), _ => true, p, new Size(1204, 688)), new Point(720, 220));
-        var t0 = 1.5;
+        AssertSaleClick(cleaner.Tick(TimeSpan.FromSeconds(2.6), Bag(false, true), _ => true, p, new Size(1204, 688)), new Point(720, 220));
+        var t0 = 2.6;
         // The menu: "Sat", not "Yere at".
         Assert.Empty(cleaner.Tick(TimeSpan.FromSeconds(t0 + 1), Bag(true, true), _ => true, p, new Size(1204, 688))); // read once: waits
         AssertSaleClick(cleaner.Tick(TimeSpan.FromSeconds(t0 + 1.5), Bag(true, true), _ => true, p, new Size(1204, 688)), new Point(900, 340));

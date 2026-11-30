@@ -23,17 +23,33 @@ public class BagCleanerTests
     private static TimeSpan S(double s) => TimeSpan.FromSeconds(s);
 
     [Fact]
-    public void Queued_escape_only_cancels_the_original_sale_question()
+    public void A_late_sale_question_is_answered_yes_never_escaped()
     {
-        var live = Bag(true, 0, []) with { OtherConfirm = new Point(100, 90), NpcShop = 42 };
+        // 2026-11-30: the question came late, Esc was pressed — the shop and the bag shut, the question stayed.
+        var live = Bag(true, 0, []) with { OtherConfirm = new Point(100, 90), OtherConfirmBounds = new Rectangle(90, 80, 20, 20), NpcShop = 42 };
         var cleaner = new BagCleaner(() => live) { Selling = true };
         cleaner.Start(S(0));
-        var tap = Assert.IsType<KeyTapAction>(Assert.Single(cleaner.Tick(S(0), live, _ => true, new BotProfile(), Client)));
-        Assert.True(tap.StillWanted!());
-        live = live with { NpcShop = 43 };
-        Assert.False(tap.StillWanted());
-        live = live with { NpcShop = 42, OtherConfirm = null };
-        Assert.False(tap.StillWanted());
+        var yes = Assert.IsType<ClickAction>(Assert.Single(cleaner.Tick(S(0), live, _ => true, new BotProfile(), Client)));
+        Assert.True(yes.StillWanted!());
+        live = live with { NpcShop = 0 }; // the shop gone under it: still answered
+        Assert.True(yes.StillWanted());
+        live = live with { OtherConfirm = null };
+        Assert.False(yes.StillWanted());
+    }
+
+    [Fact]
+    public void A_sale_question_that_wont_go_ends_the_sale_without_escape()
+    {
+        var live = Bag(true, 0, []) with { OtherConfirm = new Point(100, 90), OtherConfirmBounds = new Rectangle(90, 80, 20, 20), NpcShop = 42 };
+        var cleaner = new BagCleaner(() => live) { Selling = true };
+        cleaner.Start(S(0));
+        var all = new List<BotAction>();
+        for (int i = 0; i < 10 && cleaner.Active; i++)
+            all.AddRange(cleaner.Tick(S(i * 3), live, _ => true, new BotProfile(), Client));
+        Assert.False(cleaner.Active);
+        Assert.Equal("satış sorusu kapanmıyor", cleaner.Problem);
+        Assert.DoesNotContain(all, a => a is KeyTapAction);
+        Assert.Equal(BagCleaner.LateYesTries, all.Count(a => a is ClickAction));
     }
 
     [Fact]
