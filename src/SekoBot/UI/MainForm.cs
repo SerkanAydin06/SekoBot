@@ -1996,6 +1996,15 @@ internal sealed partial class MainForm : Form
         return true;
     }
 
+    /// <summary>What the small bar is about: the work running (fishing, a market scan, the farm), else the page chosen.</summary>
+    private int MiniMode() => _engine switch
+    {
+        { Fishing: true } or { FishingPaused: true } => FishingMode,
+        { ScanningMarket: true } => MarketMode,
+        { BotRunning: true } => FarmMode,
+        _ => _mode,
+    };
+
     private MiniInfo MiniInfoNow()
     {
         Rectangle? game = null;
@@ -2003,23 +2012,36 @@ internal sealed partial class MainForm : Form
             game = WindowLayout.Visible(engine.Window.Handle);
         var state = _engine?.State;
         var (hpPotions, mpPotions) = _engine?.PotionsLeft() ?? (null, null);
+        // One PARDUS does farm, market and fishing: the small bar shows the work running now, else the page chosen —
+        // also with no game tied yet (before, a market page without a game showed farm numbers: EXP, potions, items).
+        int work = MiniMode();
         string? market = null;
-        if (_mode == MarketMode && _engine is { } m)
+        if (work == MarketMode)
         {
-            var c = m.MarketCounts;
-            var book = m.ScanningMarket ? m.CurrentMarket() : null;
-            market = (m.ScanningMarket && m.MarketWatching ? $"{c.Round}. tur · " : "") + $"{c.Read:N0} dükkan okundu · {c.Deals} kelepir · {c.Wanted} aranan" +
-                     (book != null ? $" · listede {book.Items:N0} ürün" : "");
+            if (_engine is not { } m)
+                market = "Pazar · oyun bağlı değil";
+            else
+            {
+                var c = m.MarketCounts;
+                var book = m.ScanningMarket ? m.CurrentMarket() : null;
+                market = (m.ScanningMarket && m.MarketWatching ? $"{c.Round}. tur · " : "") + $"{c.Read:N0} dükkan okundu · {c.Deals} kelepir · {c.Wanted} aranan" +
+                         (book != null ? $" · listede {book.Items:N0} ürün" : "");
+            }
         }
-        if (_mode == FishingMode && _engine is { } f)
+        if (work == FishingMode)
         {
-            var (casts, _, _, missed, caught) = f.FishCounts;
-            market = !f.Fishing ? "🎣 Balık tutma kapalı"
-                : $"🎣 {caught}/{casts} yakalandı · %{(casts > 0 ? 100.0 * caught / casts : 0):0} başarı · {missed} kaçtı" +
-                  (f.LastPullMs > 0 ? $" · son çekiş {f.LastPullMs / 1000.0:0.00} sn" : "");
+            if (_engine is not { } f)
+                market = "🎣 Balık · oyun bağlı değil";
+            else
+            {
+                var (casts, _, _, missed, caught) = f.FishCounts;
+                market = !f.Fishing ? "🎣 Balık tutma kapalı"
+                    : $"🎣 {caught}/{casts} yakalandı · %{(casts > 0 ? 100.0 * caught / casts : 0):0} başarı · {missed} kaçtı" +
+                      (f.LastPullMs > 0 ? $" · son çekiş {f.LastPullMs / 1000.0:0.00} sn" : "");
+            }
         }
         return new MiniInfo(_engine?.CharacterName ?? "", _status.Text, _status.ForeColor, state?.Hp, state?.Mp,
-            _statExpRate.Text, _statMobs.Text, _mode switch
+            _statExpRate.Text, _statMobs.Text, work switch
             {
                 MarketMode => _engine?.ScanningMarket == true,
                 FishingMode => _engine?.Fishing == true,
