@@ -221,6 +221,25 @@ internal sealed partial class MainForm
         TellTelegram(text);
     }
 
+    /// <summary>
+    /// Opened again by the watcher after PARDUS crashed: told (with the error), and the work it was doing noted the way
+    /// an update notes it — once its game is connected again and in play, that work goes on.
+    /// </summary>
+    private void ResumeAfterCrash()
+    {
+        if (!Watchdog.Restarted)
+            return;
+        string? error = Watchdog.TakeCrash();
+        var work = Watchdog.WorkBefore();
+        bool goOn = work is { Running: true, Character.Length: > 0 }
+            && SharedFile.Update<Dictionary<string, WorkBeforeUpdate>>(AfterUpdateFile,
+                all => all[work.Character] = new WorkBeforeUpdate { Mode = work.Mode, Running = true, At = DateTime.Now }) != null;
+        string text = "⚠ PARDUS beklenmedik şekilde kapanmıştı" + (error != null ? $" ({error})" : "") + "; kendisi yeniden açıldı" +
+                      (goOn ? $", {work!.Character} ile {ModeName(work.Mode)} devam edecek." : ".");
+        WriteLog(text);
+        TellTelegram(text);
+    }
+
     /// <summary>A Telegram message from PARDUS itself (the game may be gone: no engine to send it).</summary>
     private void TellTelegram(string text)
     {

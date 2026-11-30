@@ -1198,6 +1198,10 @@ internal sealed partial class MainForm : Form
         _statsTimer.Tick += async (_, _) =>
         {
             UpdateStats();
+            if (_engine is { } working)
+                Watchdog.NoteWork(new(working.CharacterName, working.Fishing || working.FishingPaused ? FishingMode
+                    : working.ScanningMarket ? MarketMode : working.BotRunning ? FarmMode : _mode,
+                    working.BotRunning || working.ScanningMarket || working.Fishing || working.FishingPaused));
             if (!_updating && !_updatingAll && !_checkingUpdate && ActiveWork == null && _pendingUpdate is { } ready)
                 await ApplyUpdateAsync(ready);
         };
@@ -1230,6 +1234,7 @@ internal sealed partial class MainForm : Form
             });
             LoadResumeNote();
             ResumeAfterWindowsStart();
+            ResumeAfterCrash();
             _link = new ConnectionWatch(() => _engine is { } connected && Win32.IsWindow(connected.Window.Handle) ? connected.Window.ProcessId : 0);
             _link.AddressChanged += (before, now) => PostUi(() => AddressChanged(before, now));
             RefreshWindows();
@@ -1248,6 +1253,7 @@ internal sealed partial class MainForm : Form
             if (_profile.MiniMode)
                 BeginInvoke(new Action(GoMini));
         };
+        FormClosed += (_, _) => Watchdog.ClosedOnPurpose();
         FormClosing += (_, _) =>
         {
             _link?.Dispose();
