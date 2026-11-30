@@ -52,7 +52,7 @@ public class MarketWatchTests
             Average: 100_000, Median: 90_000, Max: 1_000_000);
         Assert.True(BotEngine.IsDeal(55_000, stats, 40));
         Assert.False(BotEngine.IsDeal(70_000, stats, 40));
-        Assert.False(BotEngine.IsDeal(10_000, stats with { Listings = 3 }, 40));
+        Assert.False(BotEngine.IsDeal(10_000, stats with { Sellers = 2 }, 40));
         Assert.False(BotEngine.IsDeal(10_000, stats with { Shops = 2 }, 40));
     }
 

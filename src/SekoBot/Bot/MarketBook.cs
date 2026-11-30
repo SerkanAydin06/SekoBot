@@ -7,11 +7,22 @@ using SekoBot.Memory;
 
 namespace SekoBot.Bot;
 
-/// <summary>Prices of one item over the shops that sell it (per piece: stacks divided by their size).</summary>
-/// <param name="Average">The average without the odd prices at both ends (a tenth each side from 5
-/// listings on: troll prices like 1 billion for a fragment don't pull it up).</param>
+/// <summary>Prices of one price group (see <see cref="MarketPrice.Key"/>) over the shops that sell it (per piece).</summary>
+/// <param name="Name">The price group: the item's name, for a bonused item with its kinds of bonus after " ✦ ".</param>
+/// <param name="Average">The market price (see <see cref="MarketPrice"/>): the middle of the sellers' cheapest pieces,
+/// parked prices (100m for a 1m item, 9999999999) left out — not an average any more, kept under this name.</param>
+/// <param name="Low">The usual range's cheap end (a quarter of the sellers cheaper).</param>
+/// <param name="High">The usual range's dear end (a quarter of the sellers dearer).</param>
+/// <param name="Sellers">Different sellers (each counted once).</param>
+/// <param name="Parked">Listings left out as parked (over 3× the middle price).</param>
+/// <param name="TypicalBonus">A bonused group: the usual value of each bonus.</param>
 internal sealed record ItemStats(string Name, int Shops, int Listings, long Pieces, double Min, string MinSeller, int MinShop,
-    double Average, double Median, double Max);
+    double Average, double Median, double Max, int Sellers = 0, double Low = 0, double High = 0, int Parked = 0,
+    IReadOnlyDictionary<string, int>? TypicalBonus = null)
+{
+    /// <summary>Sellers enough for "the usual price" (older saved lists: by shops).</summary>
+    public bool Sure => (Sellers > 0 ? Sellers : Shops) >= MarketPrice.SureSellers;
+}
 
 /// <summary>One item for sale, found in the market list: what, for how much, in which shop and where.</summary>
 internal sealed record MarketListing(string Name, int Count, long Price, double UnitPrice, string Bonuses,
@@ -250,13 +261,17 @@ internal sealed class MarketBook
     {
         lock (_gate)
             return [.. _shops.Values.SelectMany(s => s.Items.Select(i => (Item: i, Shop: s)))
-                .GroupBy(x => x.Item.Name, NameComparer)
+                .GroupBy(x => MarketPrice.Key(x.Item.Name, x.Item.Bonuses), NameComparer)
                 .Select(g =>
                 {
                     var prices = g.Select(x => x.Item.UnitPrice).Order().ToList();
                     var cheapest = g.MinBy(x => x.Item.UnitPrice);
+                    var price = MarketPrice.Of(g.Select(x => (x.Item.UnitPrice, x.Shop.Owner)))!;
+                    bool bonused = g.Key.Contains(MarketPrice.BonusMark, StringComparison.Ordinal);
                     return new ItemStats(g.Key, g.Select(x => x.Shop.Id).Distinct().Count(), prices.Count, g.Sum(x => (long)x.Item.Count),
-                        prices[0], cheapest.Shop.Owner, cheapest.Shop.Id, TrimmedAverage(prices), prices[prices.Count / 2], prices[^1]);
+                        prices[0], cheapest.Shop.Owner, cheapest.Shop.Id, price.Market, prices[prices.Count / 2], prices[^1],
+                        price.Sellers, price.Low, price.High, price.Parked,
+                        bonused ? MarketPrice.TypicalBonuses(g.Select(x => x.Item.Bonuses)) : null);
                 })
                 .OrderBy(s => s.Name, StringComparer.Create(Turkish, true))];
     }
