@@ -1741,7 +1741,7 @@ internal sealed partial class MainForm : Form
     {
         if (_engine is not { } e)
             return "";
-        TimeSpan? t = _mode switch
+        TimeSpan? t = MiniMode() switch
         {
             FishingMode => e.Fishing || e.FishingPaused ? e.FishingTime : null,
             MarketMode => e.ScanningMarket && e.MarketSince is DateTime since ? DateTime.Now - since : null,
@@ -2016,6 +2016,7 @@ internal sealed partial class MainForm : Form
         // also with no game tied yet (before, a market page without a game showed farm numbers: EXP, potions, items).
         int work = MiniMode();
         string? market = null;
+        List<(string, string)>? chips = null;
         if (work == MarketMode)
         {
             if (_engine is not { } m)
@@ -2023,6 +2024,7 @@ internal sealed partial class MainForm : Form
             else
             {
                 var c = m.MarketCounts;
+                chips = [("OKUNAN DÜKKAN", c.Read.ToString("N0")), ("KELEPİR", c.Deals.ToString("N0")), ("ARANAN", c.Wanted.ToString("N0"))];
                 var book = m.ScanningMarket ? m.CurrentMarket() : null;
                 market = (m.ScanningMarket && m.MarketWatching ? $"{c.Round}. tur · " : "") + $"{c.Read:N0} dükkan okundu · {c.Deals} kelepir · {c.Wanted} aranan" +
                          (book != null ? $" · listede {book.Items:N0} ürün" : "");
@@ -2035,6 +2037,7 @@ internal sealed partial class MainForm : Form
             else
             {
                 var (casts, _, _, missed, caught) = f.FishCounts;
+                chips = [("YAKALANAN", $"{caught:N0} / {casts:N0}"), ("BAŞARI", $"%{(casts > 0 ? 100.0 * caught / casts : 0):0}"), ("KAÇAN", missed.ToString("N0"))];
                 market = !f.Fishing ? "🎣 Balık tutma kapalı"
                     : $"🎣 {caught}/{casts} yakalandı · %{(casts > 0 ? 100.0 * caught / casts : 0):0} başarı · {missed} kaçtı" +
                       (f.LastPullMs > 0 ? $" · son çekiş {f.LastPullMs / 1000.0:0.00} sn" : "");
@@ -2054,7 +2057,8 @@ internal sealed partial class MainForm : Form
             Place: _engine?.World is { Server.Length: > 0 } w ? w.Server + (w.Channel > 0 ? $" K{w.Channel}" : "") : "",
             ExpPercent: _engine?.World is { Progress: { } p } && p.Exp + p.NeedExp > 0 && !BotEngine.IsLoginScreen(_engine.World.MapName) ? 100.0 * p.Exp / (p.Exp + p.NeedExp) : null,
             ToLevel: _engine?.Stats.Session?.ToLevel is TimeSpan toLevel ? "~" + Duration(toLevel) : "",
-            ExpLeft: _engine?.World is { Progress: { NeedExp: > 0 } left } ? Short(left.NeedExp) : "");
+            ExpLeft: _engine?.World is { Progress: { NeedExp: > 0 } left } ? Short(left.NeedExp) : "",
+            WorkChips: chips);
     }
 
     protected override void WndProc(ref Message m)

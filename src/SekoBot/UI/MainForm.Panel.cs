@@ -369,7 +369,12 @@ internal sealed partial class MainForm
             : e.BotRunning ? (e.ActivityText, Tone.Green)
             : e.Fishing ? ("🎣 Balık tutuluyor", Tone.Blue)
             : e.ScanningMarket ? ("🛒 Pazar taranıyor", Tone.Blue)
+            : MiniMode() == MarketMode ? (e.MarketStatus.Length > 0 ? e.MarketStatus : "Pazar takibi duruyor", Tone.Neutral)
+            : MiniMode() == FishingMode ? (e.FishingStatus.Length > 0 ? e.FishingStatus : "Balık tutma kapalı", Tone.Neutral)
             : ("Bot duruyor", Tone.Neutral);
+        // The market watch and fishing: their own numbers, not the farm's (the user: "pazarda hâlâ farm bilgileri çıkıyor").
+        if (e != null && MiniMode() is MarketMode or FishingMode)
+            return WorkSummary(e, now, tone, world, inGame);
 
         var tiles = new List<StatusSummary.Tile>();
         // The bag: free places, what was sold this run.
@@ -436,6 +441,46 @@ internal sealed partial class MainForm
         string pace = session != null && hours >= 1 / 30.0
             ? $"{Short((long)(session.Exp / hours))} EXP/sa · {session.Kills / hours:N0} mob/sa" + (session.LevelsGained > 0 ? $" · +{session.LevelsGained} seviye" : "")
             : "";
+        return new SidePanel.Summary(now, tone, tiles, runTime, run, pace);
+    }
+
+    /// <summary>The side panel's DURUM for the market watch or fishing: their numbers on top, where and the connection under.</summary>
+    private SidePanel.Summary WorkSummary(BotEngine e, string now, Tone tone, SekoBot.Memory.WorldSnapshot? world, bool inGame)
+    {
+        var tiles = new List<StatusSummary.Tile>();
+        List<(string, string, Tone)> run;
+        string runTime, pace;
+        if (MiniMode() == MarketMode)
+        {
+            var c = e.MarketCounts;
+            var book = e.CurrentMarket();
+            run = [("TUR", e.ScanningMarket && e.MarketWatching ? c.Round.ToString("N0") : "—", Tone.Neutral), ("DÜKKAN", c.Read.ToString("N0"), Tone.Neutral),
+                   ("KELEPİR", c.Deals.ToString("N0"), c.Deals > 0 ? Tone.Green : Tone.Neutral), ("ARANAN", c.Wanted.ToString("N0"), c.Wanted > 0 ? Tone.Green : Tone.Neutral)];
+            runTime = e.ScanningMarket && e.MarketSince is DateTime since ? Duration(DateTime.Now - since) : "";
+            pace = e.ScanningMarket ? "Hiçbir şey satın alınmaz" : "";
+            tiles.Add(new("PAZAR LİSTESİ", book != null ? $"{book.Shops:N0} dükkan" : "—", book != null ? $"{book.Items:N0} ürün" : "", Icon: "list"));
+        }
+        else
+        {
+            var (casts, _, _, missed, caught) = e.FishCounts;
+            run = [("ATILAN", casts.ToString("N0"), Tone.Neutral), ("YAKALANAN", caught.ToString("N0"), caught > 0 ? Tone.Green : Tone.Neutral),
+                   ("KAÇAN", missed.ToString("N0"), Tone.Neutral), ("BAŞARI", $"%{(casts > 0 ? 100.0 * caught / casts : 0):0}", Tone.Neutral)];
+            runTime = e.Fishing || e.FishingPaused ? Duration(e.FishingTime) : "";
+            pace = e.LastPullMs > 0 ? $"son çekiş {e.LastPullMs / 1000.0:0.00} sn" : "";
+            int? free = inGame ? world!.Progress?.FreeSlots() : null;
+            tiles.Add(new("ÇANTA", free is int f ? $"{f} boş yer" : "—", "", free is <= 4 ? Tone.Amber : Tone.Neutral, Icon: "bag"));
+        }
+        tiles.Add(new("KONUM", inGame ? MapNames.Name(world!.MapName) : "—",
+            inGame ? string.Join(" · ", new[] { MapNames.Kingdom(world!.MapName), world.Server, world.Channel > 0 ? $"Kanal {world.Channel}" : "" }.Where(x => x.Length > 0)) : "", Icon: "pin"));
+        int players = inGame ? world!.OtherPlayers : 0;
+        tiles.Add(new("YAKINDA", inGame ? $"{players} oyuncu" : "—", "", Icon: "eye"));
+        if (_link is { } link)
+        {
+            int? ms = inGame ? link.PingMs : null;
+            var (words, bars, level) = SekoBot.Native.ConnectionWatch.Quality(ms);
+            tiles.Add(new("BAĞLANTI", ms is int m ? $"{m} ms · {words}" : inGame ? "ölçülüyor" : "—", link.PublicIp.Length > 0 ? "IP " + link.PublicIp : "",
+                level switch { 3 => Tone.Red, 2 => Tone.Amber, _ => Tone.Neutral }, ms != null ? bars : null, "globe"));
+        }
         return new SidePanel.Summary(now, tone, tiles, runTime, run, pace);
     }
 }

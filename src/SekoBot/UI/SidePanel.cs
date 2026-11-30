@@ -388,8 +388,19 @@ internal sealed class SidePanel : Form
         Vital(pad + half + 10 * s, "MP", _info.Mp, Color.FromArgb(61, 139, 255));
         y += 32 * s;
 
+        // The market watch and fishing: their line where the farm has its EXP, their numbers in the chips.
+        bool work = _info.Market != null;
+        if (work)
+        {
+            float full = Width - 2 * pad;
+            bool fishing = _info.Market!.StartsWith("🎣", StringComparison.Ordinal);
+            TextRenderer.DrawText(g, fishing ? "BALIK" : "PAZAR TAKİBİ", tiny, Rectangle.Round(new RectangleF(pad, y, full, 14 * s)), Theme.Muted, left);
+            TextRenderer.DrawText(g, _info.Market, small, Rectangle.Round(new RectangleF(pad, y + 15 * s, full, 32 * s)), Theme.Text,
+                TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
         // ── EXP: how far into the level, how long to the next one (the user: "can ve mananın altına EXP çubuğu,
         // altına seviye atlamak için kalan süre") ──
+        else
         {
             float full = Width - 2 * pad;
             string caption = _info.Level > 0 ? $"EXP  ·  Sv {_info.Level} → {_info.Level + 1}" : "EXP";
@@ -421,12 +432,14 @@ internal sealed class SidePanel : Form
         y += 50 * s;
 
         // ── The hour's numbers: three chips ──
-        (string Caption, string Value)[] chips =
-        [
-            ("SAATTE EXP", _info.ExpRate.Length > 0 ? _info.ExpRate : "—"),
-            ("MOB", _info.Mobs.Length > 0 ? _info.Mobs : "—"),
-            ("İKSİR HP · MP", _info.HpPotions is int hp && _info.MpPotions is int mp ? $"{hp:N0} · {mp:N0}" : "—"),
-        ];
+        (string Caption, string Value)[] chips = work
+            ? [.. (_info.WorkChips ?? []).Take(3)]
+            :
+            [
+                ("SAATTE EXP", _info.ExpRate.Length > 0 ? _info.ExpRate : "—"),
+                ("MOB", _info.Mobs.Length > 0 ? _info.Mobs : "—"),
+                ("İKSİR HP · MP", _info.HpPotions is int hp && _info.MpPotions is int mp ? $"{hp:N0} · {mp:N0}" : "—"),
+            ];
         float cw = (Width - 2 * pad - 16 * s) / 3, ch = 40 * s;
         for (int i = 0; i < chips.Length; i++)
         {
@@ -482,7 +495,8 @@ internal sealed class SidePanel : Form
         // ── The buttons ──
         (string Text, string Icon, bool Gold, bool Danger)[] buttons =
         [
-            (_info.Running ? "Durdur" : "Başlat", _info.Running ? "stop" : "play", !_info.Running, _info.Running),
+            (_info.Running ? "Durdur" : _info.Market is { } m ? (m.StartsWith("🎣", StringComparison.Ordinal) ? "Balık tut" : "Takibi başlat") : "Başlat",
+                _info.Running ? "stop" : "play", !_info.Running, _info.Running),
             ("Büyük pencere", "expand", false, false),
             ("Yerleştir", "layers", false, false),
             ("Kapat", "x", false, false),
@@ -574,13 +588,13 @@ internal sealed class SidePanel : Form
             y += heroH + gap;
         }
 
-        // ── The game's drop events ──
-        if (_info.Events is { } events)
+        // ── The game's drop events (the farm's) ──
+        if (_info.Market == null && _info.Events is { } events)
             y = DrawEvents(g, area, y, events, bold, small, tiny) + gap;
 
         // ── The tiles ──
         var tiles = _now.Tiles.Where(t => _now.Run == null || t.Caption != "BU OTURUM").ToList();
-        if (!tiles.Any(t => t.Caption == "SON 10 DAKİKA"))
+        if (_info.Market == null && !tiles.Any(t => t.Caption == "SON 10 DAKİKA"))
             tiles.Add(new("SON 10 DAKİKA", _info.Exp10.Length > 0 ? _info.Exp10 + " EXP" : "—", _info.Exp10.Length > 0 ? (_info.Exp10Average.Length > 0 ? _info.Exp10Average : "bu sürede kazanılan") : "ölçülüyor", Icon: "bolt"));
         // The connection (its addresses are long) last: alone on the whole row when the count is odd.
         if (tiles.FindIndex(t => t.Caption == "BAĞLANTI") is int link and >= 0 && tiles.Count % 2 == 1)
@@ -777,6 +791,12 @@ internal sealed class SidePanel : Form
         float s = S;
         Card(g, area);
         var items = _info.Items ?? [];
+        if (_info.Market is { } m && !m.StartsWith("🎣", StringComparison.Ordinal))
+        {
+            TextRenderer.DrawText(g, "Pazar takibinde eşya toplanmaz.\nBulunan kelepir ve aranan ürünler Günlük'te.", small, Rectangle.Round(area), Theme.Faint,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+            return;
+        }
         var flagsL = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
         var flagsR = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
         if (items.Count == 0)
