@@ -244,7 +244,7 @@ internal sealed class MarketBook
     /// Item names told apart the way the market window looks them up: "Işınlama Yüzüğü" written two ways (other letter
     /// case, a letter made of two characters) is one item — grouped apart, the window stopped on "same key added".
     /// </summary>
-    internal static readonly StringComparer NameComparer = StringComparer.CurrentCultureIgnoreCase;
+    internal static readonly StringComparer NameComparer = StringComparer.Create(Turkish, ignoreCase: true);
 
     public List<ItemStats> Stats()
     {
