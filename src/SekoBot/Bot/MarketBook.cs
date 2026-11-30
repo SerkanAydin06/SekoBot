@@ -240,11 +240,17 @@ internal sealed class MarketBook
     // ── Prices ──
 
     /// <summary>Per item name: who sells it and at what price per piece.</summary>
+    /// <summary>
+    /// Item names told apart the way the market window looks them up: "Işınlama Yüzüğü" written two ways (other letter
+    /// case, a letter made of two characters) is one item — grouped apart, the window stopped on "same key added".
+    /// </summary>
+    internal static readonly StringComparer NameComparer = StringComparer.CurrentCultureIgnoreCase;
+
     public List<ItemStats> Stats()
     {
         lock (_gate)
             return [.. _shops.Values.SelectMany(s => s.Items.Select(i => (Item: i, Shop: s)))
-                .GroupBy(x => x.Item.Name)
+                .GroupBy(x => x.Item.Name, NameComparer)
                 .Select(g =>
                 {
                     var prices = g.Select(x => x.Item.UnitPrice).Order().ToList();

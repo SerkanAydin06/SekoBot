@@ -199,7 +199,7 @@ internal sealed partial class BotEngine
             return _marketStats;
         if (CurrentMarket() is not { } book)
             return _marketStats;
-        _marketStats = book.Stats().ToDictionary(s => s.Name, StringComparer.CurrentCultureIgnoreCase);
+        _marketStats = book.Stats().DistinctBy(s => s.Name, MarketBook.NameComparer).ToDictionary(s => s.Name, MarketBook.NameComparer);
         _marketStatsAt = DateTime.Now;
         return _marketStats;
     }
