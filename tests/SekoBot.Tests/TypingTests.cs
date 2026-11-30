@@ -49,7 +49,20 @@ public class TypingTests
         // A setup holds the key 1.5 s (sent again after a second): two key-downs per setup.
         int once = CameraPresses(t => State(t));                                               // stays as set: only at the start
         Assert.Equal(2, once);
-        Assert.Equal(2 * once, CameraPresses(t => State(t, pitch: t < 40_000 ? -89 : -40)));   // tilted: set again, once
-        Assert.Equal(2 * once, CameraPresses(t => State(t, height: t < 40_000 ? 2000 : 900))); // zoomed in: set again, once
+        // Tilted or zoomed in, and the game never follows the keys: set again and then tried again, but not
+        // without end (at most CameraTries more within the next minute).
+        int most = 2 * (2 + Brain.CameraTries);
+        int tilted = CameraPresses(t => State(t, pitch: t < 40_000 ? -89 : -40));
+        Assert.InRange(tilted, 2 * once + 2, most);
+        int zoomed = CameraPresses(t => State(t, height: t < 40_000 ? 2000 : 900));
+        Assert.InRange(zoomed, 2 * once + 2, most);
+    }
+
+    [Fact]
+    public void A_camera_not_fully_set_is_tried_again_with_the_keys()
+    {
+        // 2026-11-30: "10 tries" were counted in 5 seconds with no key pressed (the camera stayed zoomed in).
+        int presses = CameraPresses(t => State(t, height: 900));
+        Assert.True(presses >= 2 * 5, $"only {presses} camera key presses");
     }
 }

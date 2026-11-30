@@ -115,18 +115,30 @@ internal sealed partial class Brain
             return;
         double distance = camera.Location.DistanceXY(me) + Math.Abs(camera.Location.Z - me.Z);
         string seen = $"açı {camera.Pitch:0}°, uzaklık {distance / 100:0.0} m";
-        if (!FullBirdView(camera.Pitch, distance) && _cameraRetries < CameraTries)
+        bool full = FullBirdView(camera.Pitch, distance);
+        if (!full && _cameraRetries < CameraTries)
         {
+            // The keys pressed again right away (before, only the count went up, tick after tick: "10 tries"
+            // in 5 seconds with no key pressed, 2026-11-30 after a power cut — the camera stayed at 8.7 m).
             _cameraRetries++;
-            _lastCameraSetup = now - Ms(Math.Max(0, _profile().CameraRefreshMs - 3000)); // tried again in a few seconds
+            ScheduleCamera(_profile(), now);
             return;
         }
-        actions.Add(new NoteAction(FullBirdView(camera.Pitch, distance)
-            ? $"📷 Kamera bellekten kontrol edildi: tam yukarıdan ve en uzaktan bakıyor ({seen})."
-            : $"📷 Kamera {CameraTries} denemede tam kuş bakışına gelmedi ({seen}); olduğu gibi bırakıldı."));
+        if (full)
+            actions.Add(new NoteAction(_cameraGaveUp != Never
+                ? $"📷 Kamera sonradan düzeldi: tam yukarıdan ve en uzaktan bakıyor ({seen})."
+                : $"📷 Kamera bellekten kontrol edildi: tam yukarıdan ve en uzaktan bakıyor ({seen})."));
+        else if (_cameraGaveUp == Never)
+            actions.Add(new NoteAction($"📷 Kamera {CameraTries} denemede tam kuş bakışına gelmedi ({seen}); {CameraAgainMs / 60000} dakikada bir yeniden denenecek."));
+        _cameraGaveUp = full ? Never : now;
         _cameraRetries = 0;
         _cameraSet = (camera.Pitch, distance);
     }
+
+    /// <summary>When the camera was last left not fully down from afar (tried again later); Never when it is.</summary>
+    private TimeSpan _cameraGaveUp = Never;
+    /// <summary>The camera not fully set: a new round of tries this often (ms).</summary>
+    internal const int CameraAgainMs = 120_000;
 
     private int _cameraRetries;
     /// <summary>The camera keys pressed again at most this often before the camera is left as it is.</summary>
@@ -301,6 +313,7 @@ internal sealed partial class Brain
         if (Phase == BotPhase.Setup)
         {
             _cameraRetries = 0;
+            _cameraGaveUp = Never;
             ScheduleCamera(p, now);
             Enter(BotPhase.Searching, now);
         }
@@ -308,7 +321,7 @@ internal sealed partial class Brain
         {
             // The camera can drift (a stray key, a cutscene): set again only when it really did (read
             // from memory), not every half minute (the keys ended up in the message box: "ggggg").
-            if (CameraMoved(state))
+            if (CameraMoved(state) || _cameraGaveUp != Never && now - _cameraGaveUp >= Ms(CameraAgainMs))
                 ScheduleCamera(p, now);
             else
                 _lastCameraSetup = now;
@@ -929,7 +942,9 @@ internal sealed partial class Brain
         double cx = state.Width / 2.0, cy = state.Height / 2.0;
         bool close = state.Drops.Any(d => !_ignoredDrops.ContainsKey(d.Id) && CleanPick(state, d) &&
                                           Math.Sqrt(Math.Pow(d.Spot.X - cx, 2) + Math.Pow(d.Spot.Y - cy, 2)) <= radius * 0.6);
-        if (!close)
+        // Mobs dying around drop new items at our feet all the time: with any unwanted one this close the key isn't
+        // pressed in the fight (2026-11-30: 73 of 134 unwanted items came in so); the wanted one is walked onto after.
+        if (!close || JunkClose(state))
             return;
         actions.Add(new KeyTapAction(p.Keys.Pickup));
         LastPickupWhy = "dövüşte ayak dibindeki eşya";
@@ -996,7 +1011,8 @@ internal sealed partial class Brain
         double distance = Math.Sqrt(dx * dx + dy * dy);
         // An unwanted item lying closer would be taken instead: step right onto the wanted one first
         // (standing on it, it is pressed anyway).
-        bool junkCloser = JunkCloser(state, drop.Spot);
+        // Also with any unwanted item within JunkClearMetres: the wanted one is stepped right onto first.
+        bool junkCloser = JunkCloser(state, drop.Spot) || !drop.Special && JunkClose(state);
         if (junkCloser && (_junkStepDrop != drop.Id || _junkStepSince == Never))
         {
             _junkStepDrop = drop.Id;
@@ -1242,6 +1258,15 @@ internal sealed partial class Brain
     /// <summary>A wanted item lies around this tick (on the screen, within the loot range) and no unwanted one closer.</summary>
     private bool _wantedDropsAround;
 
+    /// <summary>An unwanted item lies within <see cref="JunkClearMetres"/> of the character this tick.</summary>
+    private bool _junkClose;
+
+    /// <summary>With an unwanted item this close (metres) the pickup key isn't pressed in a fight, and an ordinary
+    /// wanted item is stepped right onto before it is.</summary>
+    internal const double JunkClearMetres = 3;
+
+    internal static bool JunkClose(GameState state) => state.JunkNearMetres is double j && j <= JunkClearMetres;
+
     /// <summary>Why the pickup key was pressed last (told when an unwanted item comes into the bag).</summary>
     internal volatile string LastPickupWhy = "bilinmiyor";
 
@@ -1261,7 +1286,7 @@ internal sealed partial class Brain
             actions.Add(new KeyTapAction(p.Keys.Pickup));
             LastPickupWhy = "eşya toplama kapalıyken dövüş sonu";
         }
-        else if (_wantedDropsAround)
+        else if (_wantedDropsAround && !_junkClose)
         {
             actions.Add(new KeyTapAction(p.Keys.Pickup));
             LastPickupWhy = "dövüş sonu";

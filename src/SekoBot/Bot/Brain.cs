@@ -101,6 +101,7 @@ internal sealed partial class Brain
         HearGame(state, actions);
         NoteWalking(state);
         _wantedDropsAround = state.Drops.Any(d => CleanPick(state, d));
+        _junkClose = JunkClose(state);
 
         // The message window is open (the user writing a message): no key at all, held ones let go.
         if (state.Typing)

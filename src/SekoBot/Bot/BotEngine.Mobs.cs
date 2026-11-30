@@ -77,7 +77,7 @@ internal sealed partial class BotEngine
         var junk = new List<Point>();
         if (profile.PickUpDrops)
             foreach (var item in world.Drops ?? [])
-                if ((!(WantedLoot(item, profile, world.Progress?.FreeSlots()) && item.Takeable != false && world.Progress?.Fits(item.Vnum) != false) || AtDump(item.Position)) &&
+                if (IsJunk(item, world, profile, avoid) &&
                     item.Position.DistanceXY(world.Player) <= profile.DropRangeMetres * 100 + 300 &&
                     camera.ToScreen(item.Position, width, height) is PointF j)
                     junk.Add(Point.Round(j));
@@ -208,6 +208,27 @@ internal sealed partial class BotEngine
     /// only in the bag): with "EXP bonusu ≥ 10" only necklaces, shoes and shields are picked up — the
     /// groups EXP comes on — not every sword. Nothing known yet about the item or the bonus: picked up.
     /// </summary>
+    /// <summary>An item on the ground the bot doesn't want (or one lying where items were thrown away).</summary>
+    internal static bool IsJunk(GroundItem item, WorldSnapshot world, BotProfile profile, Vec3? dump) =>
+        !(WantedLoot(item, profile, world.Progress?.FreeSlots()) && item.Takeable != false && world.Progress?.Fits(item.Vnum) != false) ||
+        dump is Vec3 at && item.Position.DistanceXY(at) <= DumpRange;
+
+    /// <summary>How far the closest unwanted item lies from the character (metres), or null with none around.</summary>
+    internal static double? NearestJunkMetres(WorldSnapshot? world, BotProfile profile, Vec3? dump)
+    {
+        if (world?.Drops is not { Count: > 0 } drops || !profile.PickUpDrops)
+            return null;
+        double? nearest = null;
+        foreach (var item in drops)
+            if (IsJunk(item, world, profile, dump))
+            {
+                double away = item.Position.DistanceXY(world.Player) / 100.0;
+                if (nearest is not double n || away < n)
+                    nearest = away;
+            }
+        return nearest;
+    }
+
     internal static bool MayCarryWantedBonus(int vnum, BotProfile profile)
     {
         if (profile.LootBonuses.Count == 0)
