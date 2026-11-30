@@ -2190,8 +2190,9 @@ internal sealed partial class MainForm : Form
             {
                 UpdateControls();
                 UpdateStats();
+                // The list shown in PARDUS's own market window (the user: not a browser page; that one stays in the menu).
                 if (BotEngine.LatestReport is { } report && DateTime.Now - File.GetLastWriteTime(report) < TimeSpan.FromMinutes(1))
-                    OpenFile(report);
+                    OpenMarketWindow();
             });
             engine.BotStopped += reason => PostUi(() => { _stopReason = reason; UpdateControls(); UpdateStats(); });
             engine.FishQuestion += showing => PostUi(() => FishQuestionShown(showing));

@@ -330,7 +330,7 @@ internal sealed class MarketForm : Form
         {
             _offline = MarketBook.Load(BotEngine.MarketFolder, map);
             _offlineHistory = MarketHistory.Load(BotEngine.MarketFolder, map);
-            _offlineStats = _offline.Stats().ToDictionary(x => x.Name, StringComparer.CurrentCultureIgnoreCase);
+            _offlineStats = _offline.Stats().DistinctBy(x => x.Name, MarketBook.NameComparer).ToDictionary(x => x.Name, MarketBook.NameComparer);
         }
         return _offline;
     }
