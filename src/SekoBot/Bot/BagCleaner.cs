@@ -38,7 +38,7 @@ internal sealed class BagCleaner(Func<BagLayout?>? readBagNow = null)
     private enum Step { Open, Pick, Menu, AwaitQuestion, Confirmed, Close }
     /// <summary>Selling: a right click on the item brings the sell question at once (Enter says yes) — the menu's
     /// "Sat" only for an item that showed no question this long after its right click.</summary>
-    public static readonly TimeSpan RightClickTimeout = TimeSpan.FromMilliseconds(1200);
+    public static readonly TimeSpan RightClickTimeout = TimeSpan.FromMilliseconds(2500);
     /// <summary>Looked at again this soon after the right click / the Enter.</summary>
     public static TimeSpan AfterRightClick => TimeSpan.FromMilliseconds(PressTime.Vary(120));
     /// <summary>After Enter the question goes within this (else "Evet" is clicked).</summary>
@@ -53,7 +53,10 @@ internal sealed class BagCleaner(Func<BagLayout?>? readBagNow = null)
 
     private Step _step;
     private TimeSpan _started, _waitUntil, _requestedAt, _yesAt;
-    private int _slot, _vnum, _opens, _closes, _noLayout, _yesClicks, _escapes, _leftoverYes;
+    private int _slot, _vnum, _opens, _closes, _noLayout, _yesClicks, _escapes, _leftoverYes, _lateYes;
+
+    /// <summary>A sale question coming late (the game or the computer slow) is answered "Evet" this many times at most.</summary>
+    internal const int LateYesTries = 3;
     private readonly Dictionary<int, int> _failed = [];
     private readonly Dictionary<int, int> _pageClicks = [];
 
@@ -87,7 +90,7 @@ internal sealed class BagCleaner(Func<BagLayout?>? readBagNow = null)
         _step = Step.Open;
         _started = now;
         _waitUntil = now;
-        _opens = _closes = _noLayout = _yesClicks = _escapes = _leftoverYes = Thrown = _openWaits = 0;
+        _opens = _closes = _noLayout = _yesClicks = _escapes = _leftoverYes = _lateYes = Thrown = _openWaits = 0;
         _skipNote = null;
         Problem = null;
         _failed.Clear();
@@ -135,12 +138,14 @@ internal sealed class BagCleaner(Func<BagLayout?>? readBagNow = null)
         return new ClickAction(target, Slow: true, Fast: true, StillWanted: readBagNow == null ? null : StillOpen);
     }
 
-    internal static ClickAction SaleConfirmation(Point yes, BagLayout bag, Func<BagLayout?>? readBagNow)
+    /// <param name="shopOpen">False: also with the shop gone (the question left over it — Esc doesn't close it, and
+    /// while it shows the NPC can't be clicked to open the shop again).</param>
+    internal static ClickAction SaleConfirmation(Point yes, BagLayout bag, Func<BagLayout?>? readBagNow, bool shopOpen = true)
     {
         var at = DropClickPoint(yes, bag.OtherConfirmBounds);
         return new ClickAction(at, Slow: true, Fast: true, StillWanted: readBagNow == null ? null :
-            () => readBagNow() is { NpcShop: > 0, Confirm: null, OtherConfirm: not null } live
-                && live.NpcShop == bag.NpcShop && live.OtherConfirm == yes && live.OtherConfirmBounds.Contains(at));
+            () => readBagNow() is { Confirm: null, OtherConfirm: not null } live
+                && (!shopOpen || live.NpcShop > 0 && live.NpcShop == bag.NpcShop) && live.OtherConfirm == yes && live.OtherConfirmBounds.Contains(at));
     }
 
     /// <summary>Stops at once (attacked, died); closes the inventory if it is open.</summary>
@@ -154,6 +159,8 @@ internal sealed class BagCleaner(Func<BagLayout?>? readBagNow = null)
         // answered "Evet" (Esc doesn't close it since the game's update; the item was to go anyway), another one closed.
         if (bag?.Confirm is Point yes)
             actions.Add(DropConfirmation(yes, bag.ConfirmBounds, readBagNow));
+        else if (Selling && bag?.OtherConfirm is Point sellYes)
+            actions.Add(SaleConfirmation(sellYes, bag, readBagNow, shopOpen: false)); // Esc would shut the shop, not the question
         else if (bag?.OtherConfirm != null)
             actions.Add(new KeyTapAction(p.Keys.CloseWindow) { StillWanted = When(b => b.OtherConfirm == bag.OtherConfirm && b.Confirm == null) });
         if (bag?.Open == true)
@@ -227,6 +234,23 @@ internal sealed class BagCleaner(Func<BagLayout?>? readBagNow = null)
                 actions.Add(DropConfirmation(leftover, bag.ConfirmBounds, readBagNow));
                 _leftoverYes++;
                 _waitUntil = now + AfterClick;
+            }
+            else if (Selling && bag.OtherConfirm is Point late)
+            {
+                // Selling, a question coming late (the game slow: it came after the wait for it, or "Evet" didn't take
+                // yet) is ours all the same — only items to sell are right clicked. Answered "Evet", never Esc: Esc
+                // shut the shop and the bag and left the question (seen 2026-11-30, the user: "satılacak ürün olduğu
+                // halde envanter ve satıcı menüsünü kapattı").
+                if (_lateYes >= LateYesTries)
+                {
+                    Finish("satış sorusu kapanmıyor");
+                    return actions;
+                }
+                actions.Add(SaleConfirmation(late, bag, readBagNow, shopOpen: false));
+                _lateYes++;
+                _waitUntil = now + AfterClick;
+                if (_step is Step.AwaitQuestion or Step.Confirmed or Step.Menu)
+                    _step = Step.Pick; // what it was for: the bag tells (gone: sold)
             }
             else if (_escapes < 3)
             {

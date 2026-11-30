@@ -362,8 +362,9 @@ internal sealed partial class BotEngine
     {
         if (bag.Confirm is Point yes)
             return BagCleaner.DropConfirmation(yes, bag.ConfirmBounds, readBagNow);
-        if (selling && bag.NpcShop > 0 && bag.OtherConfirm is Point sellYes)
-            return BagCleaner.SaleConfirmation(sellYes, bag, readBagNow);
+        // After a sale the question can be left with the shop gone too: "Evet" as well (Esc doesn't close it).
+        if (selling && bag.OtherConfirm is Point sellYes)
+            return BagCleaner.SaleConfirmation(sellYes, bag, readBagNow, shopOpen: false);
         bool escape = bag.OtherConfirm != null || bag.NpcShop > 0;
         return new KeyTapAction(escape ? p.Keys.CloseWindow : p.Keys.Inventory)
         {

@@ -293,26 +293,37 @@ internal sealed partial class BotEngine
                     break;
                 }
                 // The shop window closed by itself (seen): the inventory question is let go, the NPC clicked again.
-                if (ReadBagNow() is { NpcShop: 0 } && reopened < 3)
+                if (ReadBagNow() is { NpcShop: 0 } closedNow && reopened < ShopReopens)
                 {
                     // Nothing left to sell (all sold before the window closed): done, not a problem — the shop
                     // isn't opened again for nothing (counted once below, at the end).
                     if (LeftToSell().Count == 0)
                         break;
                     reopened++;
-                    _log($"💰 {name} penceresi kapandı; yeniden açılıyor ({reopened}. kez).");
+                    // What was on the screen as it closed (why it closes is to be learned).
+                    _log($"💰 {name} penceresi kapandı; yeniden açılıyor ({reopened}. kez). Kapanınca ekranda: " +
+                         (closedNow.OtherConfirm != null ? "satış sorusu açık" : "soru yok") + ", envanter " + (closedNow.Open ? "açık" : "kapalı") +
+                         (State is { Attackers.Count: > 0 } attacked ? $", {attacked.Attackers.Count} saldıran" : "") + ".");
                     input.HoldFront = false;
-                    if (ReadBagNow() is { OtherConfirm: not null } question)
-                    {
-                        input.Enqueue(TidyAction(question, profile, readBagNow: ReadBagNow));
-                        await Task.Delay(600, token);
-                    }
+                    // The sale question left over the closed shop: "Evet" (Esc doesn't close it, and while it shows
+                    // the NPC can't be clicked — "dükkan tekrar açılamadı" with the question still up).
+                    await AnswerLeftSaleQuestion(input, token);
                     if (ReadBagNow() is { Open: true, Confirm: null, OtherConfirm: null } openBag)
                     {
                         input.Enqueue(TidyAction(openBag, profile, readBagNow: ReadBagNow));
                         await Task.Delay(500, token);
                     }
-                    if (!await OpenShopAsync())
+                    bool open = false;
+                    for (int attempt = 0; attempt < 2 && !open; attempt++)
+                    {
+                        if (attempt > 0)
+                        {
+                            await Task.Delay(2000, token);
+                            await AnswerLeftSaleQuestion(input, token);
+                        }
+                        open = await OpenShopAsync();
+                    }
+                    if (!open)
                     {
                         interrupted = "dükkan tekrar açılamadı";
                         break;
@@ -419,6 +430,19 @@ internal sealed partial class BotEngine
         if (profile.NotifySells)
             Notify(done);
         return done;
+    }
+
+    /// <summary>The shop window closed during a sale: opened again this many times at most.</summary>
+    internal const int ShopReopens = 5;
+
+    /// <summary>A sale question left showing (the shop closed under it): answered "Evet" until it goes, three times at most.</summary>
+    private async Task AnswerLeftSaleQuestion(InputExecutor input, CancellationToken token)
+    {
+        for (int i = 0; i < 3 && ReadBagNow() is { OtherConfirm: Point yes } bag; i++)
+        {
+            input.Enqueue(BagCleaner.SaleConfirmation(yes, bag, ReadBagNow, shopOpen: false));
+            await Task.Delay(900, token);
+        }
     }
 
     /// <summary>After the whole bag was gone through, it is checked and sold again at most this many times.</summary>
