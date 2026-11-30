@@ -1,0 +1,81 @@
+using SekoBot.Bot;
+using Xunit;
+
+namespace SekoBot.Tests;
+
+/// <summary>
+/// The market price odd listings don't move (2026-12-01, the user: "normal fiyatı 1m olan eşyayı biri 100m'ye ya da
+/// 9999999999'a koyunca ortalama fırlıyor, bot normal fiyatı kelepir sanıyor"), and bonused items priced apart.
+/// </summary>
+public class MarketPriceTests
+{
+    private static string Shop(int id, string owner, params (string Name, long Price, string Bonuses)[] items) =>
+        $$"""{"id":{{id}},"owner":"{{owner}}","items":[{{string.Join(",", items.Select(i => $$"""{"name":"{{i.Name}}","vnum":1,"count":1,"price":{{i.Price}},"bonuses":"{{i.Bonuses}}"}"""))}}]}""";
+
+    private static MarketBook Book(params string[] shops) => MarketBook.FromJson($$"""{"map":"shop","shops":[{{string.Join(",", shops)}}]}""")!;
+
+    [Fact]
+    public void Parked_prices_dont_move_the_market_price()
+    {
+        // Seven sellers at about 1m, three parking the item at 100m and 9999999999.
+        var price = MarketPrice.Of([(900_000, "a"), (1_000_000, "b"), (1_000_000, "c"), (1_050_000, "d"), (1_100_000, "e"), (950_000, "f"),
+            (1_200_000, "g"), (100_000_000, "h"), (100_000_000, "i"), (9_999_999_999, "j")])!;
+        Assert.InRange(price.Market, 1_000_000, 1_100_000);
+        Assert.Equal(3, price.Parked);
+        Assert.Equal(10, price.Sellers);
+        Assert.True(price.High < 2_000_000);
+    }
+
+    [Fact]
+    public void One_seller_with_many_listings_counts_once()
+    {
+        var listings = Enumerable.Repeat((50_000_000.0, "spam"), 20).Concat([(1_000_000.0, "a"), (1_100_000.0, "b"), (900_000.0, "c")]);
+        var price = MarketPrice.Of(listings)!;
+        Assert.Equal(4, price.Sellers);
+        Assert.InRange(price.Market, 900_000, 1_100_000);
+    }
+
+    [Fact]
+    public void The_usual_price_holds_against_a_day_of_odd_prices()
+    {
+        Assert.Equal(1_000_000, MarketPrice.Usual(5_000_000, [1_000_000, 950_000, 1_050_000, 1_000_000]));
+        Assert.Equal(700, MarketPrice.Usual(700, []));
+    }
+
+    [Fact]
+    public void A_normal_price_is_no_deal_when_others_park_the_item_dear()
+    {
+        var book = Book(Shop(1, "a", ("Kılıç+5", 1_000_000, "")), Shop(2, "b", ("Kılıç+5", 1_100_000, "")), Shop(3, "c", ("Kılıç+5", 950_000, "")),
+            Shop(4, "d", ("Kılıç+5", 100_000_000, "")), Shop(5, "e", ("Kılıç+5", 9_999_999_999, "")));
+        var s = book.Stats().Single();
+        Assert.False(BotEngine.IsDeal(1_000_000, s, 40));
+        Assert.True(BotEngine.IsDeal(500_000, s, 40));
+    }
+
+    [Fact]
+    public void Bonused_items_are_priced_apart_from_plain_ones_and_by_their_kinds_of_bonus()
+    {
+        var book = Book(
+            Shop(1, "a", ("Kılıç+9", 2_000_000, ""), ("Kılıç+9", 50_000_000, "EXP bonusu +10")),
+            Shop(2, "b", ("Kılıç+9", 2_100_000, ""), ("Kılıç+9", 45_000_000, "EXP bonusu +12")),
+            Shop(3, "c", ("Kılıç+9", 1_900_000, ""), ("Kılıç+9", 3_000_000, "Ortalama zarar +5")),
+            Shop(4, "d", ("Kılıç+7", 900_000, "")));
+        var stats = book.Stats().ToDictionary(s => s.Name);
+        Assert.Equal(["Kılıç+7", "Kılıç+9", "Kılıç+9 ✦ EXP bonusu", "Kılıç+9 ✦ Ortalama zarar"], stats.Keys.Order().ToArray());
+        Assert.InRange(stats["Kılıç+9"].Average, 1_900_000, 2_100_000);
+        Assert.Equal(11, stats["Kılıç+9 ✦ EXP bonusu"].TypicalBonus!["EXP bonusu"]);
+        Assert.Equal(stats["Kılıç+9 ✦ EXP bonusu"].Name, MarketPrice.Key("Kılıç+9", "EXP bonusu +12"));
+        // The order of the bonuses doesn't make another group.
+        Assert.Equal(MarketPrice.Key("Kılıç+9", "Ortalama zarar +5, EXP bonusu +10"), MarketPrice.Key("Kılıç+9", "EXP bonusu +8, Ortalama zarar +3"));
+    }
+
+    [Fact]
+    public void A_cheap_bonused_item_is_a_deal_only_when_its_bonuses_are_as_good_as_usual()
+    {
+        var typical = new Dictionary<string, int> { ["EXP bonusu"] = 10, ["Beceri hasarı"] = -14 };
+        Assert.True(MarketPrice.AsGoodAsUsual("EXP bonusu +12, Beceri hasarı -13", typical));
+        Assert.False(MarketPrice.AsGoodAsUsual("EXP bonusu +6", typical));
+        Assert.False(MarketPrice.AsGoodAsUsual("EXP bonusu +12", null));
+        Assert.Equal([("Ortalama zarar", 26), ("Beceri hasarı", -13)], MarketPrice.Bonuses("Ortalama zarar +26, Beceri hasarı -13"));
+    }
+}

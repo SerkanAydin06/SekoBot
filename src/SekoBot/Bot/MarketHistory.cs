@@ -4,7 +4,9 @@ using System.Text.Json;
 namespace SekoBot.Bot;
 
 /// <summary>One day's prices of an item in the market (per piece).</summary>
-internal sealed record DayPrice(string Day, double Min, double Average, int Listings);
+/// <param name="Average">The day's market price (<see cref="MarketPrice"/>); before 0.4.1173 the trimmed average.</param>
+/// <param name="Way">2: the market price (parked prices left out); 0: the old average, not compared with it.</param>
+internal sealed record DayPrice(string Day, double Min, double Average, int Listings, int Way = 0);
 
 /// <summary>
 /// How an item's price went over the days: for every item name the day's cheapest and average price
@@ -30,7 +32,7 @@ internal sealed class MarketHistory
                 if (!_items.TryGetValue(s.Name, out var days))
                     _items[s.Name] = days = [];
                 days.RemoveAll(d => d.Day == day || string.CompareOrdinal(d.Day, oldest) < 0);
-                days.Add(new DayPrice(day, s.Min, s.Average, s.Listings));
+                days.Add(new DayPrice(day, s.Min, s.Average, s.Listings, MarketWay));
             }
     }
 
@@ -41,11 +43,23 @@ internal sealed class MarketHistory
             return _items.TryGetValue(name, out var days) ? [.. days.OrderBy(d => d.Day, StringComparer.Ordinal)] : [];
     }
 
-    /// <summary>The average now against the average about a week ago (the oldest day within 8 days):
-    /// +0.12 = 12 % dearer. Null when there is no earlier day.</summary>
+    /// <summary>The way prices are worked out now (see <see cref="DayPrice.Way"/>).</summary>
+    internal const int MarketWay = 2;
+
+    /// <summary>The market price of the days before <paramref name="today"/> within a week (the usual price's history).</summary>
+    public List<double> WeekBefore(string name, DateTime today)
+    {
+        string from = today.AddDays(-7).ToString("yyyy-MM-dd"), now = today.ToString("yyyy-MM-dd");
+        return [.. Of(name).Where(d => d.Way == MarketWay && string.CompareOrdinal(d.Day, from) >= 0 && string.CompareOrdinal(d.Day, now) < 0)
+            .Select(d => d.Average)];
+    }
+
+    /// <summary>The market price now against about a week ago (the oldest day within 8 days): +0.12 = 12 % dearer.
+    /// Null when there is no earlier day worked out the same way (an old average against a market price would be a
+    /// made-up move).</summary>
     public double? Trend(string name)
     {
-        var days = Of(name);
+        var days = Of(name).Where(d => d.Way == MarketWay).ToList();
         if (days.Count < 2)
             return null;
         var last = days[^1];

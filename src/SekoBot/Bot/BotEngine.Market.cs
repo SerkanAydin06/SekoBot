@@ -754,8 +754,6 @@ internal sealed partial class BotEngine
         }
     }
 
-    /// <summary>Least listings of an item before its average counts (fewer: no "usual price" yet).</summary>
-    internal const int DealMinListings = 5;
 
     /// <summary>
     /// A good deal: an item without bonuses (stackables, books, stones: their price is comparable) for
@@ -767,16 +765,26 @@ internal sealed partial class BotEngine
         if (!profile.MarketDeals || profile.MarketDealPercent <= 0)
             return;
         var stats = MarketStats();
+        var history = CurrentHistory();
         var found = new List<string>();
-        foreach (var item in shop.Items.Where(i => i.Bonuses.Count == 0))
+        foreach (var item in shop.Items)
         {
             string name = ItemBook.NameOf(item.Vnum);
-            // A skill book / spirit stone whose skill isn't known: all of them share the name, their average says nothing.
-            if (!PricedByName(name) || !stats.TryGetValue(name, out var s) || !IsDeal(item.UnitPrice, s, profile.MarketDealPercent) ||
-                !FirstTime($"deal|{shop.Id}|{item.Vnum}|{item.Price}"))
+            string bonuses = item.Bonuses.Count == 0 ? "" : ItemBonuses.Describe(item.Bonuses);
+            string key = MarketPrice.Key(name, bonuses);
+            // A skill book / spirit stone whose skill isn't known: all of them share the name, their price says nothing.
+            if (!PricedByName(name) || !stats.TryGetValue(key, out var s))
                 continue;
-            found.Add($"{name} — tanesi {MarketBook.Yang(item.UnitPrice)} yang (ortalama {MarketBook.Yang(s.Average)}, " +
-                      $"%{(1 - item.UnitPrice / s.Average) * 100:0} ucuz){(item.Count > 1 ? $", {item.Count} adet" : "")}");
+            // The usual price: today's market price with the last week's days (a day of odd prices doesn't move it).
+            double usual = MarketPrice.Usual(s.Average, history?.WeekBefore(key, DateTime.Now) ?? []);
+            // A bonused item: only against others with the same kinds of bonus, and only when its bonuses are as good
+            // as theirs usually are (else it is cheap for being a poorer roll, not a deal).
+            if (bonuses.Length > 0 && !MarketPrice.AsGoodAsUsual(bonuses, s.TypicalBonus))
+                continue;
+            if (!IsDeal(item.UnitPrice, s with { Average = usual }, profile.MarketDealPercent) || !FirstTime($"deal|{shop.Id}|{item.Vnum}|{item.Price}|{bonuses}"))
+                continue;
+            found.Add($"{name}{(bonuses.Length > 0 ? $" ({bonuses})" : "")} — tanesi {MarketBook.Yang(item.UnitPrice)} yang (piyasa {MarketBook.Yang(usual)}, " +
+                      $"{(s.Sellers > 0 ? s.Sellers : s.Shops)} satıcıya göre, %{(1 - item.UnitPrice / usual) * 100:0} ucuz){(item.Count > 1 ? $", {item.Count} adet" : "")}");
         }
         if (found.Count == 0)
             return;
@@ -795,10 +803,10 @@ internal sealed partial class BotEngine
     internal static bool PricedByName(string name) =>
         !((name.Contains("Kitab", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Ruh Taşı", StringComparison.OrdinalIgnoreCase)) && !name.Contains(':'));
 
-    /// <summary>Whether a piece price is a deal: at least <paramref name="percent"/> % under the usual price of an item seen often enough.</summary>
+    /// <summary>Whether a piece price is a deal: at least <paramref name="percent"/> % under the market price of an item
+    /// sold by enough different sellers (<see cref="MarketPrice.SureSellers"/>).</summary>
     internal static bool IsDeal(double unitPrice, ItemStats stats, int percent) =>
-        stats.Listings >= DealMinListings && stats.Shops >= 3 && stats.Average > 0 && unitPrice > 0 &&
-        unitPrice <= stats.Average * (1 - percent / 100.0);
+        stats.Sure && stats.Average > 0 && unitPrice > 0 && unitPrice <= stats.Average * (1 - percent / 100.0);
 
     /// <summary>The shop window is open: writes it into the list (and tells about wanted items);
     /// with <paramref name="close"/> closes it with Esc and waits until it is gone.</summary>
