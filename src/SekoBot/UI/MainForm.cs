@@ -1190,7 +1190,7 @@ internal sealed partial class MainForm : Form
 
         // ── Timers & hotkeys ─────────────────────────────────────
         _scanTimer = new System.Windows.Forms.Timer { Interval = 2000 };
-        _scanTimer.Tick += (_, _) => { if (_engine == null) RefreshWindows(); else LoginTick(); RestartTick(); ResumeTick(); RestTick(); };
+        _scanTimer.Tick += (_, _) => { if (_engine == null) RefreshWindows(); else LoginTick(); RestartTick(); IpBackTick(); ResumeTick(); RestTick(); };
         _previewTimer = new System.Windows.Forms.Timer { Interval = 33 };
         _previewTimer.Tick += (_, _) => RenderPreview();
         VisibleChanged += (_, _) => _engine?.ShowingPreview(GameViewShown);
@@ -3195,6 +3195,7 @@ internal sealed partial class MainForm : Form
             case "durum" or "status":
                 return AllStatuses();
             case "dur" or "stop":
+                if (_ipBack != null && _engine == null) { _ipBack = null; WriteLog("⏹ Eski IP beklenmiyor artık; oyun açılmayacak."); return "⏹ Eski IP'nin dönmesi beklenmiyor artık; oyun kendisi açılmayacak."; }
                 if (CancelGoingOn("Telegram'dan durduruldu")) return "⏹ Mola / yeniden giriş iptal edildi; bot durdu.";
                 if (ActiveWork is not string stopping) return "Bot zaten duruyor.";
                 StopBot("Telegram'dan durduruldu", byUser: true);
