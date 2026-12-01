@@ -8,6 +8,9 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>SekoBot</AssemblyName>
+    <!-- The name Task Manager shows (the file keeps its name: updates and starting with Windows find it by it). -->
+    <AssemblyTitle>PARDUS</AssemblyTitle>
+    <Product>PARDUS</Product>
     <RootNamespace>SekoBot</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationIcon>pardus.ico</ApplicationIcon>

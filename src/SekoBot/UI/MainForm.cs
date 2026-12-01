@@ -1701,6 +1701,15 @@ internal sealed partial class MainForm : Form
         GoMini();
     }
 
+    /// <summary>Why the small mode is the bar, not the panel (the windows taken for games named).</summary>
+    private string BarWhy()
+    {
+        if (!_profile.SingleGame)
+            return "Gelişmiş ayarlarda \"Tek oyun düzeni\" kapalı.";
+        var games = WindowService.GetOpenWindows().Where(w => w.IsMetin2).ToList();
+        return $"{games.Count} oyun penceresi görüldü: " + string.Join("; ", games.Select(g => $"\"{g.Title}\" (PID {g.ProcessId})")) + ".";
+    }
+
     /// <summary>The bot as one small bar under its game (the full window hidden).</summary>
     private void GoMini()
     {
@@ -1725,6 +1734,8 @@ internal sealed partial class MainForm : Form
             return;
         }
         _sidePanel?.Hide();
+        if (_mini is not { Visible: true })
+            WriteLog("🪟 Küçük mod alttaki bar: " + BarWhy());
         _mini ??= new MiniBar(MiniInfoNow, ToggleBot, () => StopBot("kullanıcı durdurdu", byUser: true), GoBig, ArrangeAll,
             () => { if (_mode == MarketMode) OpenMarketWindow(); else if (_mode == FarmMode) ToggleAttack(); }, CloseFromMini, FillWithGame);
         _mini.ChangeChannel ??= () => WriteLog(_engine?.ChangeChannelNow() ?? "Önce oyunu bağla.");
