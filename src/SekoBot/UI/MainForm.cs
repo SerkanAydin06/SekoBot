@@ -1190,7 +1190,7 @@ internal sealed partial class MainForm : Form
 
         // ── Timers & hotkeys ─────────────────────────────────────
         _scanTimer = new System.Windows.Forms.Timer { Interval = 2000 };
-        _scanTimer.Tick += (_, _) => { if (_engine == null) RefreshWindows(); else LoginTick(); RestartTick(); IpBackTick(); ResumeTick(); RestTick(); };
+        _scanTimer.Tick += (_, _) => { if (_engine == null) RefreshWindows(); else LoginTick(); RestartTick(); IpBackTick(); ResumeTick(); RestTick(); SmallModeTick(); };
         _previewTimer = new System.Windows.Forms.Timer { Interval = 33 };
         _previewTimer.Tick += (_, _) => RenderPreview();
         VisibleChanged += (_, _) => _engine?.ShowingPreview(GameViewShown);
@@ -1674,6 +1674,32 @@ internal sealed partial class MainForm : Form
 
     /// <summary>The small mode as a panel beside the game: one game on this computer and the single-game layout chosen.</summary>
     private bool UseSidePanel => _profile.SingleGame && WindowService.GetOpenWindows().Count(w => w.IsMetin2) <= 1;
+
+    /// <summary>Checks in a row the small mode's other look was wanted (a game opened or closed).</summary>
+    private int _smallModeOther;
+
+    /// <summary>Checks (2 s each) the game count must hold before the small mode changes its look (a game restarting
+    /// doesn't flip it).</summary>
+    private const int SmallModeSteady = 3;
+
+    /// <summary>
+    /// In the small mode, its look follows the games open (the user: "bazen mini bar bazen sağ panel oluyor" — it was
+    /// only chosen as it went small): one game, the panel beside it; two or more, the bar under them.
+    /// </summary>
+    private void SmallModeTick()
+    {
+        bool panel = _sidePanel is { Visible: true }, bar = _mini is { Visible: true };
+        if (IsDisposed || Visible || !(panel || bar) || UseSidePanel == panel)
+        {
+            _smallModeOther = 0;
+            return;
+        }
+        if (++_smallModeOther < SmallModeSteady)
+            return;
+        _smallModeOther = 0;
+        WriteLog(panel ? "🪟 Birden fazla oyun açık: küçük mod alttaki bara geçti." : "🪟 Tek oyun açık: küçük mod yan panele geçti.");
+        GoMini();
+    }
 
     /// <summary>The bot as one small bar under its game (the full window hidden).</summary>
     private void GoMini()
