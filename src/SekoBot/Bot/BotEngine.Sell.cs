@@ -188,42 +188,123 @@ internal sealed partial class BotEngine
         if (World is not { } there || there.MapName != start.MapName || there.Player.DistanceXY(at) > 600)
             return await FailedAway("NPC'ye varılamadı");
 
-        // Click the NPC: its shop opens (seen in the game: straight away).
-        async Task<bool> OpenShopAsync()
+        // Where the NPC really stands: its saved place can be a few metres off (the user, 2026-12-01: "ilk tıklamada
+        // satıcıya çok uzakta iken tıklıyor, sonra yaklaşıp tekrar tıklıyor").
+        Vec3 NpcNow() => (World?.TownNpcs ?? []).Where(n => n.Vnum == npc.Vnum).Select(n => (Vec3?)n.Position)
+            .OrderBy(p => p!.Value.DistanceXY(at)).FirstOrDefault() ?? at;
+        double NpcDistance() => World is { } me ? me.Player.DistanceXY(NpcNow()) : double.MaxValue;
+        Task<int> WalkUpTo(Vec3 to, double near) => WalkRouteAsync(input, to, NpcWalkLimit, token, near: near);
+
+        // The game's windows that belong to the sale (the bag, an item's menu, and what came up with the shop):
+        // never closed while selling. Any other window over the game is (an advert, the game menu, the map…).
+        var saleWindows = new HashSet<string>(SaleWindows, StringComparer.Ordinal);
+        List<string> WindowsNow()
         {
-        bool open = false;
-        for (int tries = 0; tries < 4 && !open; tries++)
+            lock (_worldGate)
+                return _world?.ReadWindowsNow() ?? [];
+        }
+        DateTime foreignClosedAt = DateTime.MinValue;
+        var foreignSince = new Dictionary<string, DateTime>(StringComparer.Ordinal);
+        // A window known to come over the game (the game menu, the map, an advert) is closed at once; one not known
+        // (it could be the game's own, e.g. an item's tooltip while selling) only when it stays and the sale is stuck.
+        string? CloseForeignWindow(bool stuck = true)
         {
-            token.ThrowIfCancellationRequested();
-            if (World is not { Camera: { } camera } world || State is not { } state)
+            var windows = WindowsNow().Where(w => !saleWindows.Contains(w) && !w.Contains("shop", StringComparison.OrdinalIgnoreCase)).ToList();
+            foreach (var gone in foreignSince.Keys.Except(windows).ToList())
+                foreignSince.Remove(gone);
+            if (PopupWatch.Target(windows) is not string window || DateTime.Now - foreignClosedAt < TimeSpan.FromSeconds(2.5))
+                return null;
+            var since = foreignSince.TryGetValue(window, out var seen) ? seen : foreignSince[window] = DateTime.Now;
+            bool known = KnownOverWindows.Contains(window) || window.StartsWith("popup", StringComparison.OrdinalIgnoreCase);
+            if (!known && !(stuck && DateTime.Now - since >= UnknownWindowAfter))
+                return null;
+            foreignClosedAt = DateTime.Now;
+            var key = PopupWatch.CloseKey(window, profile.Keys);
+            input.Enqueue(new KeyTapAction(key) { StillWanted = () => WindowsNow().Contains(window) });
+            _log($"💰 Ekranda satışa ait olmayan bir pencere var ({window}); kapatılıyor ({key}).");
+            return window;
+        }
+
+        // One click on the NPC; what kept it from being clicked, if anything.
+        async Task<string> ClickNpcAsync(int tries)
+        {
+            if (World is not { Camera: { } camera } || State is not { } state)
+                return "oyun okunamadı";
+            var npcAt = NpcNow();
+            // A little above its feet, a bit higher each try (round again after four).
+            double lift = 80 + tries % 4 * 40;
+            if (camera.ToScreen(npcAt with { Z = npcAt.Z + lift }, state.Width, state.Height) is not PointF p)
+                return "satıcı ekranda görünmüyor";
+            if (WorldClickPoint(Point.Round(p), state.Width, state.Height, ScreenCoverNow()) is not Point target)
+                return "satıcının üstü bir pencereyle kapalı";
+            bool StillClosed()
             {
-                await Task.Delay(300, token);
-                continue;
+                if (ReadBagNow() is not { NpcShop: 0 } || State is not { } current || World is not { Camera: { } view } live)
+                    return false;
+                var entity = live.TownNpcs?.Where(n => n.Vnum == npc.Vnum).OrderBy(n => n.Position.DistanceXY(at)).FirstOrDefault();
+                return entity is { } found && view.ToScreen(found.Position with { Z = found.Position.Z + lift }, current.Width, current.Height) is PointF pos
+                    && Math.Abs(pos.X - target.X) <= 6 && Math.Abs(pos.Y - target.Y) <= 6 && ScreenCoverNow()?.Covers(target) != true;
             }
-            var npcAt = (world.TownNpcs ?? []).Where(n => n.Vnum == npc.Vnum).Select(n => (Vec3?)n.Position)
-                .OrderBy(p => p!.Value.DistanceXY(at)).FirstOrDefault() ?? at;
-            // A little above its feet, a bit more each try.
-            if (camera.ToScreen(npcAt with { Z = npcAt.Z + 80 + tries * 40 }, state.Width, state.Height) is PointF p &&
-                WorldClickPoint(Point.Round(p), state.Width, state.Height, ScreenCoverNow()) is Point target)
+            await input.ClickAndWaitAsync(new ClickAction(target, Slow: true, StillWanted: StillClosed), token);
+            return "";
+        }
+
+        // The shop opened by clicking the NPC, patiently (the user: "satıcıyı açamadan gidiyor hemen; gelsin biraz uğraşsın
+        // açmaya"): close enough first, the screen clean before each click, a few steps round it when something is in
+        // the way, every try told when it fails.
+        async Task<bool> OpenShopAsync(bool reopen = false)
+        {
+            for (int tries = 0; tries < ShopOpenTries; tries++)
+            {
+                token.ThrowIfCancellationRequested();
+                if (ReadBagNow() is { NpcShop: > 0 })
+                    return true;
+                // The screen first: a window over the game closed; after a sale began, its question left over answered.
+                if (CloseForeignWindow() != null)
+                    await Task.Delay(700, token);
+                if (reopen)
+                    await AnswerLeftSaleQuestion(input, token);
+                double far = NpcDistance();
+                if (far > ClickNpcFrom)
                 {
-                bool StillClosed()
-                {
-                    if (ReadBagNow() is not { NpcShop: 0 } || State is not { } current || World is not { Camera: { } view } live)
-                        return false;
-                    var entity = live.TownNpcs?.Where(n => n.Vnum == npc.Vnum).OrderBy(n => n.Position.DistanceXY(at)).FirstOrDefault();
-                    return entity is { } found && view.ToScreen(found.Position with { Z = found.Position.Z + 80 + tries * 40 }, current.Width, current.Height) is PointF pos
-                        && Math.Abs(pos.X - target.X) <= 6 && Math.Abs(pos.Y - target.Y) <= 6 && ScreenCoverNow()?.Covers(target) != true;
+                    _log($"💰 {name} {far / 100:0.0} m uzakta; tıklamadan önce yanına gidiliyor.");
+                    await WalkUpTo(NpcNow(), NpcNear);
                 }
-                await input.ClickAndWaitAsync(new ClickAction(target, Slow: true, StillWanted: StillClosed), token);
+                else if (tries is 3 or 6)
+                {
+                    // Not opening from here (a mob, a player or the game's bar in the way): a few steps round it.
+                    var c = NpcNow();
+                    double angle = tries * 2.1;
+                    await WalkUpTo(c with { X = c.X + Math.Cos(angle) * 220, Y = c.Y + Math.Sin(angle) * 220 }, 80);
+                }
+                var before = WindowsNow();
+                string why = await ClickNpcAsync(tries);
+                // Up to 4 s for the shop, 6 s while the character still walks up to it.
+                for (int wait = 0; wait < 24; wait++)
+                {
+                    await Task.Delay(250, token);
+                    if (ReadBagNow() is { NpcShop: > 0 })
+                    {
+                        // What came up with the shop is part of it: never closed as "a window over the game".
+                        foreach (var w in WindowsNow().Except(before))
+                            saleWindows.Add(w);
+                        if (tries > 0)
+                            _log($"💰 {name} dükkanı {tries + 1}. denemede açıldı.");
+                        return true;
+                    }
+                    if (wait >= 15 && State is not { Walking: true })
+                        break;
+                }
+                var shown = PopupWatch.Target(WindowsNow());
+                _log($"💰 {name} dükkanı açılmadı ({tries + 1}/{ShopOpenTries}): satıcı {NpcDistance() / 100:0.0} m" +
+                     (why.Length > 0 ? $", {why}" : "") + (shown != null ? $", ekranda: {shown}" : "") +
+                     (ReadBagNow() is { OtherConfirm: not null } ? ", soru açık" : "") + ".");
             }
-            for (int wait = 0; wait < 12 && !open; wait++)
-            {
-                await Task.Delay(250, token);
-                open = ReadBagNow() is { NpcShop: > 0 };
-            }
+            return ReadBagNow() is { NpcShop: > 0 };
         }
-        return open;
-        }
+        // Close to the NPC itself before anything is clicked (its saved place can be a few metres off).
+        if (NpcDistance() > ClickNpcFrom)
+            await WalkUpTo(NpcNow(), NpcNear);
         if (!await WaitForTurnAsync(token))
             return Failed("sıra gelmedi (başka bir bot uzun süre fareyi kullandı)");
         // A small game cuts the bag and the shop off: made big for the sale, a moment for its screens to settle.
@@ -313,17 +394,7 @@ internal sealed partial class BotEngine
                         input.Enqueue(TidyAction(openBag, profile, readBagNow: ReadBagNow));
                         await Task.Delay(500, token);
                     }
-                    bool open = false;
-                    for (int attempt = 0; attempt < 2 && !open; attempt++)
-                    {
-                        if (attempt > 0)
-                        {
-                            await Task.Delay(2000, token);
-                            await AnswerLeftSaleQuestion(input, token);
-                        }
-                        open = await OpenShopAsync();
-                    }
-                    if (!open)
+                    if (!await OpenShopAsync(reopen: true))
                     {
                         interrupted = "dükkan tekrar açılamadı";
                         break;
@@ -333,6 +404,13 @@ internal sealed partial class BotEngine
                     byRightClick += cleaner.ByRightClick;
                     byMenu += cleaner.ByMenu;
                     cleaner.Start(_clock.Elapsed);
+                    continue;
+                }
+                // The screen looked at all through the sale: a window over the game (not the shop's, the bag's or an
+                // item's menu) is closed before the next item (the user: "satış sırasında da sürekli ekran kontrolü").
+                if (CloseForeignWindow(stuck: _clock.Elapsed - lastProgress >= UnknownWindowAfter) != null)
+                {
+                    await Task.Delay(700, token);
                     continue;
                 }
                 var full = (World?.Progress?.Inventory ?? []).Where(i => i.Slot >= CharacterProgress.FirstBagSlot)
@@ -359,10 +437,22 @@ internal sealed partial class BotEngine
                 _log("💰 Kontrol: çantada satılmadan kalan eşya yok ✓");
                 break;
             }
-            if (rechecks >= SellRechecks || ReadBagNow() is not { NpcShop: > 0 })
+            if (rechecks >= SellRechecks)
             {
                 _log($"💰 Kontrol: {skipped.Count} eşya satılamadan kaldı ({Names(skipped)}).");
                 break;
+            }
+            // Items left and the shop gone: opened again for them, not left with them (the user: "bazen satmadan gidiyor").
+            if (ReadBagNow() is not { NpcShop: > 0 })
+            {
+                input.HoldFront = false;
+                if (!await OpenShopAsync(reopen: true))
+                {
+                    _log($"💰 Kontrol: {skipped.Count} eşya satılamadan kaldı ({Names(skipped)}); dükkan yeniden açılamadı.");
+                    break;
+                }
+                input.HoldFront = true;
+                reopened++;
             }
             rechecks++;
             _log($"💰 Kontrol: {skipped.Count} eşya atlanmış ({Names(skipped)}); bunlar da satılıyor.");
@@ -431,6 +521,27 @@ internal sealed partial class BotEngine
             Notify(done);
         return done;
     }
+
+    /// <summary>Clicks on the NPC before its shop is given up (each up to 4–6 s, with steps round it: about 40 s).</summary>
+    internal const int ShopOpenTries = 8;
+
+    /// <summary>The NPC is clicked only from this close (game units, 100 a metre); farther, walked up to first.</summary>
+    internal const double ClickNpcFrom = 300;
+
+    /// <summary>Walking up to the NPC: this close.</summary>
+    internal const double NpcNear = 180;
+
+    /// <summary>A short walk at the NPC (up to it, a few steps round it).</summary>
+    internal static readonly TimeSpan NpcWalkLimit = TimeSpan.FromSeconds(20);
+
+    /// <summary>The game's windows of a sale itself: the bag, the equipment and an item's menu ("Sat").</summary>
+    internal static readonly string[] SaleWindows = ["inventory", "equipment", "pop_weaponArmor"];
+
+    /// <summary>Windows known to come over the game (the game menu, the M map, the channel window): closed at once at a sale.</summary>
+    internal static readonly HashSet<string> KnownOverWindows = ["EscMenu", "bigMap", "settings", "chChange"];
+
+    /// <summary>A window not known at a sale: closed only after it stayed this long with the sale not going on.</summary>
+    internal static readonly TimeSpan UnknownWindowAfter = TimeSpan.FromSeconds(4);
 
     /// <summary>The shop window closed during a sale: opened again this many times at most.</summary>
     internal const int ShopReopens = 5;
