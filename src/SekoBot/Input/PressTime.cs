@@ -9,8 +9,12 @@ internal static class PressTime
         return milliseconds + Random.Shared.Next(-spread, spread + 1);
     }
 
-    internal static int Tap() => Random.Shared.Next(90, 151);
-    internal static int Button(bool fast) => fast ? Random.Shared.Next(120, 181) : Random.Shared.Next(250, 341);
+    // Two samples favor the middle of each tested interval while still allowing its endpoints.
+    private static int Duration(int min, int max) =>
+        (Random.Shared.Next(min, max + 1) + Random.Shared.Next(min, max + 1)) / 2;
+
+    internal static int Tap() => Duration(90, 150);
+    internal static int Button(bool fast) => fast ? Duration(120, 180) : Duration(250, 340);
 
     internal static async Task HoldAsync(Action<bool> press, int milliseconds, CancellationToken token)
     {
