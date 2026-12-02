@@ -144,12 +144,14 @@ internal static class TouchTap
     }
 
     /// <summary>Whether the game itself is seen at this screen point (not minimized, no window over it).</summary>
-    public static bool Shows(WindowInfo window, Point screen)
+    public static bool Shows(WindowInfo window, Point screen) => Shows(window.Handle, screen);
+
+    internal static bool Shows(nint handle, Point screen)
     {
-        if (Win32.IsIconic(window.Handle))
+        if (Win32.IsIconic(handle))
             return false;
         nint at = N.WindowFromPoint(new Win32.POINT { X = screen.X, Y = screen.Y });
-        return at != 0 && N.GetAncestor(at, 2) == window.Handle;
+        return at != 0 && N.GetAncestor(at, 2) == handle;
     }
 
     private static bool Ready()

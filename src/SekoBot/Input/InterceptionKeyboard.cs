@@ -8,7 +8,7 @@ internal sealed class InterceptionKeyboard : IDisposable
 {
     internal static bool Enabled { get; set; }
     private nint _context;
-    private readonly int _device;
+    private readonly int _device, _mouse;
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct Stroke
@@ -30,16 +30,23 @@ internal sealed class InterceptionKeyboard : IDisposable
                     if (interception_get_hardware_id(_context, device, id, (uint)id.Length) > 0)
                     {
                         _device = device;
-                        return;
+                        break;
                     }
+                for (int device = 11; device <= 20; device++)
+                    if (interception_get_hardware_id(_context, device, id, (uint)id.Length) > 0)
+                    {
+                        _mouse = device;
+                        break;
+                    }
+                if (_device != 0 && _mouse != 0) return;
             }
-            throw new InvalidOperationException("Interception sürücüsü veya bağlı klavye bulunamadı.");
+            throw new InvalidOperationException("Interception sürücüsü veya bağlı klavye/fare bulunamadı.");
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
             throw new InvalidOperationException("EXE yanında resmi x64 interception.dll ve kurulu Interception sürücüsü gerekiyor.", ex);
         }
-        finally { if (_device == 0) Dispose(); }
+        finally { if (_device == 0 || _mouse == 0) Dispose(); }
     }
 
     internal static Stroke Encode(uint mapped, bool down)
@@ -55,6 +62,49 @@ internal sealed class InterceptionKeyboard : IDisposable
         if (interception_send(_context, _device, ref stroke, 1) != 1)
             throw new InvalidOperationException("Interception tuşu gönderemedi.");
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct MouseStroke
+    {
+        public ushort State, Flags;
+        public short Rolling;
+        public int X, Y;
+        public uint Information;
+    }
+
+    internal static MouseStroke Position(Point screen, Rectangle desktop)
+    {
+        static int Absolute(int pixel, int start, int length) =>
+            (int)Math.Clamp(((long)pixel - start) * 65536 / Math.Max(1, length)
+                + 32768 / Math.Max(1, length), 0, 65535);
+        return new MouseStroke { Flags = 3, X = Absolute(screen.X, desktop.Left, desktop.Width),
+            Y = Absolute(screen.Y, desktop.Top, desktop.Height) };
+    }
+
+    internal void Move(Point screen, nint window)
+    {
+        if (Win32.GetForegroundWindow() != window)
+            throw new InvalidOperationException("Fare hareketi için hedef pencere önde olmalı.");
+        SendMouse(Position(screen, SystemInformation.VirtualScreen));
+    }
+
+    internal void Button(bool right, bool down, Point expected, nint window)
+    {
+        if (down && (Win32.GetForegroundWindow() != window || !Win32.GetCursorPos(out var cursor)
+            || cursor.X != expected.X || cursor.Y != expected.Y || !TouchTap.Shows(window, expected)))
+            throw new InvalidOperationException("Fare hedefi değişti; tıklama iptal edildi.");
+        SendMouse(new MouseStroke { State = (ushort)(right ? (down ? 4 : 8) : (down ? 1 : 2)) });
+    }
+
+    private void SendMouse(MouseStroke stroke)
+    {
+        if (SendMouseStroke(_context, _mouse, ref stroke, 1) != 1)
+            throw new InvalidOperationException("Interception fare girdisini gönderemedi.");
+    }
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory)]
+    [DllImport("interception.dll", EntryPoint = "interception_send", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int SendMouseStroke(nint context, int device, ref MouseStroke stroke, uint count);
 
     internal static nint Layout(nint window) => GetKeyboardLayout(Win32.GetWindowThreadProcessId(window, out _));
 

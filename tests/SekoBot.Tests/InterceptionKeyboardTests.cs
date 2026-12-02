@@ -19,4 +19,18 @@ public class InterceptionKeyboardTests
         Assert.Equal((ushort)flags, stroke.State);
         Assert.Equal(8, Marshal.SizeOf<InterceptionKeyboard.Stroke>());
     }
+
+    [Theory]
+    [InlineData(-1920, 0)]
+    [InlineData(-1, 1919)]
+    [InlineData(0, 1920)]
+    [InlineData(1919, 3839)]
+    public void Driver_mouse_targets_the_correct_virtual_desktop_pixel(int screenX, int pixelX)
+    {
+        var stroke = InterceptionKeyboard.Position(new Point(screenX, 500), new Rectangle(-1920, 0, 3840, 1080));
+        Assert.Equal(pixelX, stroke.X * 3840 / 65536);
+        Assert.Equal(500, stroke.Y * 1080 / 65536);
+        Assert.Equal((ushort)3, stroke.Flags);
+        Assert.Equal(20, Marshal.SizeOf<InterceptionKeyboard.MouseStroke>());
+    }
 }

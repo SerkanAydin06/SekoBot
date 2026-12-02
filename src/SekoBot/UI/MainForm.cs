@@ -900,13 +900,13 @@ internal sealed partial class MainForm : Form
         }
         Theme.Label(keys, "Değiştirmek için tuşa tıkla, sonra yeni tuşa bas.", new Rectangle(0, 122, 736, 22), 8.5f, Theme.Muted);
 
-        Check(keys, "Tuşları Interception ile gönder (oyun önde olmalı)", 0, 152, 736,
+        Check(keys, "Klavye ve fareyi Interception ile gönder (oyun önde olmalı)", 0, 152, 736,
             () => _profile.InterceptionKeys, value =>
             {
                 _profile.InterceptionKeys = value;
-                WriteLog("Klavye yöntemi PARDUS yeniden açıldığında değişecek.");
+                WriteLog("Girdi yöntemi PARDUS yeniden açıldığında değişecek.");
                 if (value)
-                    try { using var probe = new InterceptionKeyboard(); WriteLog("Interception klavyesi hazır."); }
+                    try { using var probe = new InterceptionKeyboard(); WriteLog("Interception klavye ve fare hazır."); }
                     catch (InvalidOperationException ex) { WriteLog(ex.Message); }
             });
         Theme.Label(keys, "Sürücü kurulu olmalı. x64 interception.dll dosyasını EXE yanına koyup PARDUS’u yeniden aç.", new Rectangle(0, 184, 875, 30), 8.5f, Theme.Muted);
