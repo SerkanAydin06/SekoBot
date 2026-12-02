@@ -353,11 +353,12 @@ internal sealed class InputExecutor : IDisposable
                 button.Completion?.TrySetResult(clicked);
                 break;
             case ClickAction click:
-                await ClickAsync(click.Client, 30, 60, token);
+                bool sent = await ClickAsync(click.Client, 30, 60, token, click.StillWanted, click.Right);
+                click.Completion?.TrySetResult(sent);
                 break;
             case MouseDragAction drag:
                 if (drag.StillWanted?.Invoke() == false) break;
-                await DragAsync(drag.From, drag.To, token);
+                await DragAsync(drag.From, drag.To, token, drag.StillWanted);
                 break;
             case TypeTextAction type:
                 await TypeAsync(type.Text, token, type.ClearFirst, type.StillWanted);
@@ -453,15 +454,20 @@ internal sealed class InputExecutor : IDisposable
         nint lParam = (nint)((client.Y << 16) | (client.X & 0xFFFF));
         try
         {
-            // Come in with a few small moves so the button sees the cursor arrive (hover).
-            for (int i = 0; i < (fast ? 3 : 5); i++)
+            if (SmoothPointer)
+                await ApproachAsync(screen, token);
+            else
             {
-                int d = 8 - i * (fast ? 3 : 2);
-                MoveMouse(new Point(screen.X + d, screen.Y + d / 2));
-                if (!_driverMode) Win32.PostMessage(_window.Handle, Win32.WM_MOUSEMOVE, 0, lParam);
-                await Task.Delay(PressTime.Vary(fast ? 35 : 60), token);
+                // Come in with a few small moves so the button sees the cursor arrive (hover).
+                for (int i = 0; i < (fast ? 3 : 5); i++)
+                {
+                    int d = 8 - i * (fast ? 3 : 2);
+                    MoveMouse(new Point(screen.X + d, screen.Y + d / 2));
+                    if (!_driverMode) Win32.PostMessage(_window.Handle, Win32.WM_MOUSEMOVE, 0, lParam);
+                    await Task.Delay(PressTime.Vary(fast ? 35 : 60), token);
+                }
+                MoveMouse(screen);
             }
-            MoveMouse(screen);
             await Task.Delay(PressTime.Vary(fast ? 120 : 300), token);
             if (stillWanted?.Invoke() == false)
                 return false; // gone while coming in: no press
@@ -502,7 +508,7 @@ internal sealed class InputExecutor : IDisposable
     /// press, move over in small steps (the game only starts a drag after the cursor moved a bit
     /// with the button down), let go there. The cursor and the window in front are put back.
     /// </summary>
-    private async Task DragAsync(Point from, Point to, CancellationToken token)
+    private async Task DragAsync(Point from, Point to, CancellationToken token, Func<bool>? stillWanted)
     {
         using var guard = _driverMode ? null : MouseGuard.Hold(); // the user's mouse can't mix in meanwhile
         var previous = CursorBefore();
@@ -520,21 +526,32 @@ internal sealed class InputExecutor : IDisposable
         bool down = false;
         try
         {
-            for (int i = 0; i < 4; i++)
+            if (SmoothPointer)
+                await ApproachAsync(start, token);
+            else
             {
-                MoveMouse(new Point(start.X + 6 - i * 2, start.Y + 3 - i));
-                await Task.Delay(PressTime.Vary(50), token);
+                for (int i = 0; i < 4; i++)
+                {
+                    MoveMouse(new Point(start.X + 6 - i * 2, start.Y + 3 - i));
+                    await Task.Delay(PressTime.Vary(50), token);
+                }
+                MoveMouse(start);
             }
-            MoveMouse(start);
             await Task.Delay(PressTime.Vary(250), token);
+            if (stillWanted?.Invoke() == false) return;
             SendMouse(Win32.MOUSEEVENTF_LEFTDOWN);
             down = true;
             await Task.Delay(PressTime.Vary(200), token);
-            const int steps = 20;
-            for (int i = 1; i <= steps; i++)
+            if (SmoothPointer)
+                await ApproachAsync(end, token);
+            else
             {
-                MoveMouse(new Point(start.X + (end.X - start.X) * i / steps, start.Y + (end.Y - start.Y) * i / steps));
-                await Task.Delay(PressTime.Vary(25), token);
+                const int steps = 20;
+                for (int i = 1; i <= steps; i++)
+                {
+                    MoveMouse(new Point(start.X + (end.X - start.X) * i / steps, start.Y + (end.Y - start.Y) * i / steps));
+                    await Task.Delay(PressTime.Vary(25), token);
+                }
             }
             await Task.Delay(PressTime.Vary(250), token);
             SendMouse(Win32.MOUSEEVENTF_LEFTUP);
@@ -685,24 +702,43 @@ internal sealed class InputExecutor : IDisposable
 
     /// <summary>Left click at a point of the game's client area.</summary>
 
-    private async Task ClickAsync(Point client, int settleMin, int settleMax, CancellationToken token)
+    private async Task<bool> ClickAsync(Point client, int settleMin, int settleMax, CancellationToken token, Func<bool>? stillWanted = null, bool right = false)
     {
+        if (stillWanted?.Invoke() == false) return false;
         if (_background && !_driverMode)
         {
             // Client coordinates in lParam; the real cursor is left alone.
             nint lParam = (nint)((client.Y << 16) | (client.X & 0xFFFF));
             Win32.PostMessage(_window.Handle, Win32.WM_MOUSEMOVE, 0, lParam);
             await Task.Delay(_random.Next(settleMin, settleMax), token);
+            if (stillWanted?.Invoke() == false) return false;
             await PressTime.HoldAsync(down => Win32.PostMessage(_window.Handle,
-                down ? Win32.WM_LBUTTONDOWN : Win32.WM_LBUTTONUP, down ? Win32.MK_LBUTTON : 0, lParam),
+                right ? (down ? Win32.WM_RBUTTONDOWN : Win32.WM_RBUTTONUP) : (down ? Win32.WM_LBUTTONDOWN : Win32.WM_LBUTTONUP), down ? (right ? Win32.MK_RBUTTON : Win32.MK_LBUTTON) : 0, lParam),
                 PressTime.Tap(), token);
-            return;
+            return true;
         }
         using var guard = _driverMode ? null : MouseGuard.Hold();
-        MoveMouse(WindowService.ClientToScreen(_window, client));
+        var screen = WindowService.ClientToScreen(_window, client);
+        if (SmoothPointer) await ApproachAsync(screen, token);
+        else MoveMouse(screen);
         await Task.Delay(_random.Next(settleMin, settleMax), token);
-        await PressTime.HoldAsync(down => SendMouse(down ? Win32.MOUSEEVENTF_LEFTDOWN : Win32.MOUSEEVENTF_LEFTUP),
+        if (stillWanted?.Invoke() == false) return false;
+        await PressTime.HoldAsync(down => SendMouse(right ? (down ? Win32.MOUSEEVENTF_RIGHTDOWN : Win32.MOUSEEVENTF_RIGHTUP)
+            : (down ? Win32.MOUSEEVENTF_LEFTDOWN : Win32.MOUSEEVENTF_LEFTUP)),
             PressTime.Tap(), token);
+        return true;
+    }
+
+    private bool SmoothPointer => _driverMode && PointerPath.Enabled;
+
+    private async Task ApproachAsync(Point target, CancellationToken token)
+    {
+        foreach (var point in PointerPath.FromCursor(target))
+        {
+            token.ThrowIfCancellationRequested();
+            MoveMouse(point);
+            if (point != target) await Task.Delay(_random.Next(7, 14), token);
+        }
     }
 
     /// <summary>
