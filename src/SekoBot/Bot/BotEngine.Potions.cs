@@ -32,13 +32,35 @@ internal sealed partial class BotEngine
         var needs = new List<PotionNeed>();
         if (!p.BuyPotions || !BagRead(world))
             return needs;
+        long yang = world.Progress?.Yang ?? 0;
         foreach (var (kind, key) in new[] { ("HP", p.Keys.HpPotion), ("MP", p.Keys.MpPotion) })
             if (Potion(world, key) is { Vnum: int vnum } potion
                 && (!_unconfirmedPotions.TryGetValue((CharacterName, vnum), out int previous) || !StockStillPending(previous, potion.InBag))
+                // Not bought last time (not sold there, or the yang didn't reach): no trip for it alone for a while.
+                // At the shop anyway (topUp) it is tried again.
+                && (topUp || !CouldntBuy(vnum, yang, DateTime.Now))
                 && potion.InBag < (topUp ? p.BuyPotionsUpTo * TopUpShare : p.BuyPotionsBelow))
                 needs.Add(new PotionNeed(kind, vnum, potion.InBag, p.BuyPotionsUpTo));
         return needs;
     }
+
+    /// <summary>
+    /// A potion that couldn't be bought at the shop (when, with how much yang). Seen 2026-12-01: the HP potion's pack
+    /// was dearer than the yang left over the yang to keep; the bot walked 190 m for it three times in 15 minutes, once
+    /// nearly dying on the way.
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Character, int Vnum), (DateTime At, long Yang)> _couldntBuy = new();
+
+    /// <summary>A potion not bought isn't walked for again before this long, unless the yang grew well.</summary>
+    internal static readonly TimeSpan CouldntBuyFor = TimeSpan.FromHours(1);
+
+    private bool CouldntBuy(int vnum, long yangNow, DateTime now) =>
+        _couldntBuy.TryGetValue((CharacterName, vnum), out var miss) && StillCouldntBuy(miss.At, miss.Yang, yangNow, now);
+
+    /// <summary>Whether a potion not bought at <paramref name="at"/> with <paramref name="yangThen"/> is still not worth a trip:
+    /// within <see cref="CouldntBuyFor"/>, and the yang not grown by half again (at least 10 000).</summary>
+    internal static bool StillCouldntBuy(DateTime at, long yangThen, long yangNow, DateTime now) =>
+        now - at < CouldntBuyFor && yangNow < Math.Max(yangThen * 3 / 2, yangThen + 10_000);
 
     /// <summary>
     /// Whether the bag was really read: the character always wears something, so nothing at all means it wasn't (seen
@@ -56,8 +78,11 @@ internal sealed partial class BotEngine
         if (!p.BuyPotions || _selling || SellWaiting || World is not { } world || state.Dead || state.Attackers.Count > 0
             || state.Targets.Any(t => t.AttacksMe))
             return false; // on the way to the farm area too: the potions first (the user), then on to the area
-        return PotionNeeds(world, p).Count > 0 && PotionShop(world) != null && (world.Progress?.Yang ?? 0) >= MinPotionYang;
+        return PotionNeeds(world, p).Count > 0 && PotionShop(world) != null && SpareYang(world, p) >= MinPotionYang;
     }
+
+    /// <summary>The yang that may be spent: what there is over the yang to keep (the user's setting).</summary>
+    private static long SpareYang(WorldSnapshot world, BotProfile p) => (world.Progress?.Yang ?? 0) - Math.Max(0, p.KeepYang);
 
     /// <summary>Not worth the walk with less yang than this.</summary>
     internal const long MinPotionYang = 3000;
@@ -78,6 +103,7 @@ internal sealed partial class BotEngine
             return "";
         foreach (var need in PotionNeeds(world, p, topUp: true))
         {
+            string why = "";
             int have = need.Have, got = 0;
             var key = (CharacterName, need.Vnum);
             bool pending = false;
@@ -93,11 +119,21 @@ internal sealed partial class BotEngine
                 // The biggest pack not overshooting much (200 / 20 / 5).
                 var packs = shop.Slots.Where(s => s.Vnum == need.Vnum).OrderByDescending(s => s.Count).ToList();
                 if (packs.Count == 0)
-                    break; // not sold here
+                {
+                    why = "bu dükkânda satılmıyor";
+                    break;
+                }
                 long yang = World?.Progress?.Yang ?? 0;
                 var pack = packs.FirstOrDefault(s => have + s.Count <= need.Want + s.Count / 2 && (long)s.Price * s.Count <= yang - p.KeepYang);
                 if (pack.Vnum == 0)
-                    break; // the yang doesn't reach, or the rest is too small for a pack
+                {
+                    // The yang doesn't reach, or the rest is too small for a pack.
+                    long cheapest = packs.Min(s => (long)s.Price * s.Count);
+                    if (got == 0 && cheapest > yang - p.KeepYang)
+                        why = $"yang yetmiyor: en küçük paket {cheapest:N0}, harcanabilir {Math.Max(0, yang - p.KeepYang):N0} yang" +
+                              (p.KeepYang > 0 ? $" (cepte kalacak {p.KeepYang:N0})" : "");
+                    break;
+                }
                 var center = new Point(pack.At.X + pack.At.Width / 2, pack.At.Y + pack.At.Height / 2);
                 var target = BagCleaner.DropClickPoint(center, pack.At);
                 if (Count(need.Vnum) is not int before)
@@ -146,9 +182,19 @@ internal sealed partial class BotEngine
                 have = now;
             }
             if (got > 0)
+            {
                 bought.Add($"{got} {ItemBook.NameOf(need.Vnum)} ({spent:N0} yang)");
-            else if (!pending)
-                _log($"🧪 {ItemBook.NameOf(need.Vnum)} alınamadı (dükkânda yok, yang yetmiyor ya da çanta dolu).");
+                _couldntBuy.TryRemove(key, out _);
+            }
+            else if (!pending && have < need.Want * TopUpShare)
+            {
+                // Remembered: no trip for this one alone for a while (the loop of 2026-12-01).
+                bool told = _couldntBuy.ContainsKey(key);
+                _couldntBuy[key] = (DateTime.Now, World?.Progress?.Yang ?? 0);
+                if (!told)
+                    _log($"🧪 {ItemBook.NameOf(need.Vnum)} alınamadı ({(why.Length > 0 ? why : "dükkânda yok, yang yetmiyor ya da çanta dolu")}); " +
+                         $"{CouldntBuyFor.TotalMinutes:0} dakika sadece bunun için dükkâna gidilmeyecek (yang artarsa daha önce).");
+            }
         }
         return string.Join(", ", bought);
 

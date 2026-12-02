@@ -1713,7 +1713,8 @@ internal sealed partial class MainForm : Form
         if (++_smallModeOther < SmallModeSteady)
             return;
         _smallModeOther = 0;
-        WriteLog(panel ? "🪟 Birden fazla oyun açık: küçük mod alttaki bara geçti." : "🪟 Tek oyun açık: küçük mod yan panele geçti.");
+        if (!panel)
+            WriteLog("🪟 Tek oyun açık: küçük mod yan panele geçti."); // to the bar: GoMini tells why
         GoMini();
     }
 
