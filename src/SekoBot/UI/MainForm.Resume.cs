@@ -518,24 +518,32 @@ internal sealed partial class MainForm
         Win32.SetForegroundWindow(window);
         System.Threading.Thread.Sleep(400);
         if (Win32.GetForegroundWindow() != window) return;
-        Color colour;
-        using (var bmp = new Bitmap(1, 1))
+        bool ReadyAtTarget()
         {
-            using (var g = Graphics.FromImage(bmp))
-                g.CopyFromScreen(point.X, point.Y, 0, 0, new Size(1, 1));
-            colour = bmp.GetPixel(0, 0);
+            using var bmp = new Bitmap(1, 1);
+            using var g = Graphics.FromImage(bmp);
+            g.CopyFromScreen(point.X, point.Y, 0, 0, new Size(1, 1));
+            var colour = bmp.GetPixel(0, 0);
+            return colour.B > 150 && colour.B > colour.R + 60;
         }
-        // Ready: the button's blue (updating it is grey / dim).
-        if (!(colour.B > 150 && colour.B > colour.R + 60))
-            return;
+        if (!ReadyAtTarget()) return;
         if (SekoBot.Input.InterceptionKeyboard.Enabled)
         {
             try
             {
                 using var driver = new SekoBot.Input.InterceptionKeyboard();
                 var screen = new Point(point.X, point.Y);
-                driver.Move(screen, window);
+                if (SekoBot.Input.PointerPath.Enabled)
+                {
+                    foreach (var step in SekoBot.Input.PointerPath.FromCursor(screen))
+                    {
+                        driver.Move(step, window);
+                        if (step != screen) System.Threading.Thread.Sleep(Random.Shared.Next(7, 14));
+                    }
+                }
+                else driver.Move(screen, window);
                 System.Threading.Thread.Sleep(SekoBot.Input.PressTime.Vary(150));
+                if (!ReadyAtTarget()) return;
                 driver.Button(false, true, screen, window);
                 try { System.Threading.Thread.Sleep(SekoBot.Input.PressTime.Button(fast: true)); }
                 finally { driver.Button(false, false, screen, window); }
