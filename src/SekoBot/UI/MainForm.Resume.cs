@@ -520,6 +520,9 @@ internal sealed partial class MainForm
         if (Win32.GetForegroundWindow() != window) return;
         bool ReadyAtTarget()
         {
+            var mapped = new Win32.POINT { X = target.X, Y = target.Y };
+            if (!Win32.ClientToScreen(window, ref mapped) || mapped.X != point.X || mapped.Y != point.Y
+                || Win32.GetForegroundWindow() != window || !SekoBot.Input.TouchTap.Shows(window, new Point(point.X, point.Y))) return false;
             using var bmp = new Bitmap(1, 1);
             using var g = Graphics.FromImage(bmp);
             g.CopyFromScreen(point.X, point.Y, 0, 0, new Size(1, 1));
@@ -553,8 +556,18 @@ internal sealed partial class MainForm
         else using (SekoBot.Input.MouseGuard.Hold())
         {
             Win32.GetCursorPos(out var previous);
-            Win32.SetCursorPos(point.X, point.Y);
+            var screen = new Point(point.X, point.Y);
+            if (SekoBot.Input.PointerPath.Enabled)
+            {
+                foreach (var step in SekoBot.Input.PointerPath.FromCursor(screen))
+                {
+                    if (!Win32.SetCursorPos(step.X, step.Y)) return;
+                    if (step != screen) System.Threading.Thread.Sleep(Random.Shared.Next(7, 14));
+                }
+            }
+            else if (!Win32.SetCursorPos(point.X, point.Y)) return;
             System.Threading.Thread.Sleep(SekoBot.Input.PressTime.Vary(150));
+            if (!ReadyAtTarget() || !Win32.GetCursorPos(out var cursor) || cursor.X != point.X || cursor.Y != point.Y) return;
             var down = new Win32.INPUT { type = Win32.INPUT_MOUSE };
             down.u.mi.dwFlags = Win32.MOUSEEVENTF_LEFTDOWN;
             var up = down;

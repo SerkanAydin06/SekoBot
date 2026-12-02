@@ -13,6 +13,11 @@ internal static class PressTime
     private static int Duration(int min, int max) =>
         (Random.Shared.Next(min, max + 1) + Random.Shared.Next(min, max + 1)) / 2;
 
+    internal static int CharacterHold() => Duration(18, 45);
+    internal static int CharacterGap(char previous) =>
+        char.IsPunctuation(previous) ? Duration(55, 115) :
+        char.IsWhiteSpace(previous) ? Duration(45, 90) : Duration(30, 75);
+
     internal static int Tap() => Duration(90, 150);
     internal static int Button(bool fast) => fast ? Duration(120, 180) : Duration(250, 340);
 

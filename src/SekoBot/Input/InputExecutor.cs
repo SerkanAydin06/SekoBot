@@ -188,7 +188,7 @@ internal sealed class InputExecutor : IDisposable
     /// goes back, unless the game is held in front (then it goes back at the end).</summary>
     private void PutBack(nint before)
     {
-        if (before == _window.Handle || before == 0)
+        if (before == _window.Handle || before == 0 || Win32.GetForegroundWindow() != _window.Handle)
             return;
         if (_holdFront)
         {
@@ -469,7 +469,7 @@ internal sealed class InputExecutor : IDisposable
                 MoveMouse(screen);
             }
             await Task.Delay(PressTime.Vary(fast ? 120 : 300), token);
-            if (stillWanted?.Invoke() == false)
+            if (stillWanted?.Invoke() == false || (front && !AtClickTarget(client, screen)))
                 return false; // gone while coming in: no press
             // A right click (buying in an NPC's shop) or the usual left one.
             void PressButton(bool down)
@@ -538,7 +538,7 @@ internal sealed class InputExecutor : IDisposable
                 MoveMouse(start);
             }
             await Task.Delay(PressTime.Vary(250), token);
-            if (stillWanted?.Invoke() == false) return;
+            if (stillWanted?.Invoke() == false || !AtClickTarget(from, start)) return;
             SendMouse(Win32.MOUSEEVENTF_LEFTDOWN);
             down = true;
             await Task.Delay(PressTime.Vary(200), token);
@@ -592,9 +592,10 @@ internal sealed class InputExecutor : IDisposable
         }
         if (before != _window.Handle)
             await Task.Delay(PressTime.Vary(300), token);
+        bool CanType() => !token.IsCancellationRequested && stillWanted?.Invoke() != false && Win32.GetForegroundWindow() == _window.Handle;
         try
         {
-            if (stillWanted?.Invoke() == false) return;
+            if (!CanType()) return;
             nint layout = _driverMode ? InterceptionKeyboard.Layout(_window.Handle) : 0;
             short[]? chords = _driverMode ? text.Select(c => InterceptionKeyboard.Character(c, layout)).ToArray() : null;
             if (chords?.Any(v => v < 0 || (v >> 8) > 7) == true)
@@ -606,6 +607,7 @@ internal sealed class InputExecutor : IDisposable
                 try { await PressTime.HoldAsync(down => VirtualKey(0x41, down), PressTime.Tap(), token); }
                 finally { VirtualKey(0x11, false); }
                 await Task.Delay(PressTime.Vary(60), token);
+                if (!CanType()) return;
                 await PressTime.HoldAsync(down => VirtualKey(0x08, down), PressTime.Tap(), token);
                 await Task.Delay(PressTime.Vary(80), token);
             }
@@ -613,7 +615,7 @@ internal sealed class InputExecutor : IDisposable
             {
                 for (int i = 0; i < chords.Length; i++)
                 {
-                    if (stillWanted?.Invoke() == false) return;
+                    if (!CanType()) return;
                     int mods = chords[i] >> 8;
                     if (char.IsLetter(text[i]) && Control.IsKeyLocked(Keys.CapsLock)) mods ^= 1;
                     var pressed = new Stack<Keys>();
@@ -625,29 +627,29 @@ internal sealed class InputExecutor : IDisposable
                                 SendKey(key, true);
                                 pressed.Push(key);
                             }
-                        await PressTime.HoldAsync(down => SendKey((Keys)(chords[i] & 255), down), _random.Next(18, 36), token);
+                        await PressTime.HoldAsync(down => SendKey((Keys)(chords[i] & 255), down), PressTime.CharacterHold(), token);
                     }
                     finally { while (pressed.TryPop(out var key)) SendKey(key, false); }
-                    await Task.Delay(_random.Next(35, 70), token);
+                    await Task.Delay(PressTime.CharacterGap(text[i]), token);
                 }
                 return;
             }
             foreach (char c in text)
             {
-                if (stillWanted?.Invoke() == false) return;
+                if (!CanType()) return;
                 var down = new Win32.INPUT { type = Win32.INPUT_KEYBOARD };
                 down.u.ki.wScan = c;
                 down.u.ki.dwFlags = Win32.KEYEVENTF_UNICODE;
                 var up = down;
                 up.u.ki.dwFlags = Win32.KEYEVENTF_UNICODE | Win32.KEYEVENTF_KEYUP;
                 await PressTime.HoldAsync(pressed => Win32.SendInput(1, [pressed ? down : up], Marshal.SizeOf<Win32.INPUT>()),
-                    _random.Next(18, 36), token);
-                await Task.Delay(_random.Next(35, 70), token);
+                    PressTime.CharacterHold(), token);
+                await Task.Delay(PressTime.CharacterGap(c), token);
             }
         }
         finally
         {
-            if (before != _window.Handle && before != 0)
+            if (before != _window.Handle && before != 0 && Win32.GetForegroundWindow() == _window.Handle)
                 Win32.SetForegroundWindow(before);
         }
     }
@@ -722,14 +724,23 @@ internal sealed class InputExecutor : IDisposable
         if (SmoothPointer) await ApproachAsync(screen, token);
         else MoveMouse(screen);
         await Task.Delay(_random.Next(settleMin, settleMax), token);
-        if (stillWanted?.Invoke() == false) return false;
+        if (stillWanted?.Invoke() == false || !AtClickTarget(client, screen)) return false;
         await PressTime.HoldAsync(down => SendMouse(right ? (down ? Win32.MOUSEEVENTF_RIGHTDOWN : Win32.MOUSEEVENTF_RIGHTUP)
             : (down ? Win32.MOUSEEVENTF_LEFTDOWN : Win32.MOUSEEVENTF_LEFTUP)),
             PressTime.Tap(), token);
         return true;
     }
 
-    private bool SmoothPointer => _driverMode && PointerPath.Enabled;
+    private bool AtClickTarget(Point client, Point screen)
+    {
+        var mapped = new Win32.POINT { X = client.X, Y = client.Y };
+        return Win32.ClientToScreen(_window.Handle, ref mapped)
+            && mapped.X == screen.X && mapped.Y == screen.Y
+            && Win32.GetForegroundWindow() == _window.Handle && TouchTap.Shows(_window, screen)
+            && Win32.GetCursorPos(out var cursor) && cursor.X == screen.X && cursor.Y == screen.Y;
+    }
+
+    private bool SmoothPointer => PointerPath.Enabled;
 
     private async Task ApproachAsync(Point target, CancellationToken token)
     {
@@ -755,12 +766,10 @@ internal sealed class InputExecutor : IDisposable
             return;
         }
         Win32.SetCursorPos(screen.X, screen.Y);
-        int vx = Win32.GetSystemMetrics(Win32.SM_XVIRTUALSCREEN), vy = Win32.GetSystemMetrics(Win32.SM_YVIRTUALSCREEN);
-        int vw = Math.Max(2, Win32.GetSystemMetrics(Win32.SM_CXVIRTUALSCREEN));
-        int vh = Math.Max(2, Win32.GetSystemMetrics(Win32.SM_CYVIRTUALSCREEN));
+        var position = InterceptionKeyboard.Position(screen, SystemInformation.VirtualScreen);
         var input = new Win32.INPUT { type = Win32.INPUT_MOUSE };
-        input.u.mi.dx = (int)((screen.X - vx) * 65535L / (vw - 1));
-        input.u.mi.dy = (int)((screen.Y - vy) * 65535L / (vh - 1));
+        input.u.mi.dx = position.X;
+        input.u.mi.dy = position.Y;
         input.u.mi.dwFlags = Win32.MOUSEEVENTF_MOVE | Win32.MOUSEEVENTF_ABSOLUTE | Win32.MOUSEEVENTF_VIRTUALDESK;
         Win32.SendInput(1, [input], Marshal.SizeOf<Win32.INPUT>());
     }

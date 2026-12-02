@@ -912,7 +912,7 @@ internal sealed partial class MainForm : Form
             });
         Theme.Label(keys, "Sürücü kurulu olmalı. x64 interception.dll dosyasını EXE yanına koyup PARDUS’u yeniden aç.", new Rectangle(0, 184, 875, 30), 8.5f, Theme.Muted);
 
-        Check(keys, "Yumuşak fare hareketi (Interception)", 0, 218, 736,
+        Check(keys, "Yumuşak fare hareketi (normal fare ve Interception)", 0, 218, 736,
             () => _profile.SmoothInterceptionPointer, value => PointerPath.Enabled = _profile.SmoothInterceptionPointer = value);
 
         // Gelişmiş
