@@ -1,0 +1,80 @@
+using System.Runtime.InteropServices;
+using SekoBot.Native;
+
+namespace SekoBot.Input;
+
+// Each executor owns a context. Select an attached keyboard without intercepting user input.
+internal sealed class InterceptionKeyboard : IDisposable
+{
+    internal static bool Enabled { get; set; }
+    private nint _context;
+    private readonly int _device;
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct Stroke
+    {
+        public ushort Code;
+        public ushort State;
+        public uint Information;
+    }
+
+    internal InterceptionKeyboard()
+    {
+        try
+        {
+            _context = interception_create_context();
+            if (_context != 0)
+            {
+                var id = new byte[1024];
+                for (int device = 1; device <= 10; device++)
+                    if (interception_get_hardware_id(_context, device, id, (uint)id.Length) > 0)
+                    {
+                        _device = device;
+                        return;
+                    }
+            }
+            throw new InvalidOperationException("Interception sürücüsü veya bağlı klavye bulunamadı.");
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            throw new InvalidOperationException("EXE yanında resmi x64 interception.dll ve kurulu Interception sürücüsü gerekiyor.", ex);
+        }
+        finally { if (_device == 0) Dispose(); }
+    }
+
+    internal static Stroke Encode(uint mapped, bool down)
+    {
+        if ((mapped & 255) == 0) throw new InvalidOperationException("Tuşun tarama kodu bulunamadı.");
+        return new Stroke { Code = (ushort)(mapped & 255),
+            State = (ushort)((down ? 0 : 1) | ((mapped >> 8) switch { 0xe0 => 2, 0xe1 => 4, _ => 0 })) };
+    }
+
+    internal void Send(Keys key, bool down, nint layout)
+    {
+        var stroke = Encode(MapVirtualKeyEx((uint)(key & Keys.KeyCode), 4, layout), down);
+        if (interception_send(_context, _device, ref stroke, 1) != 1)
+            throw new InvalidOperationException("Interception tuşu gönderemedi.");
+    }
+
+    internal static nint Layout(nint window) => GetKeyboardLayout(Win32.GetWindowThreadProcessId(window, out _));
+
+    public void Dispose()
+    {
+        if (_context == 0) return;
+        interception_destroy_context(_context);
+        _context = 0;
+    }
+
+    [DllImport("user32.dll")] private static extern nint GetKeyboardLayout(uint thread);
+    [DllImport("user32.dll", EntryPoint = "MapVirtualKeyExW")] private static extern uint MapVirtualKeyEx(uint key, uint mode, nint layout);
+    [DllImport("user32.dll", EntryPoint = "VkKeyScanExW", CharSet = CharSet.Unicode)] internal static extern short Character(char value, nint layout);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory)]
+    [DllImport("interception.dll", CallingConvention = CallingConvention.Cdecl)] private static extern nint interception_create_context();
+    [DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory)]
+    [DllImport("interception.dll", CallingConvention = CallingConvention.Cdecl)] private static extern void interception_destroy_context(nint context);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory)]
+    [DllImport("interception.dll", CallingConvention = CallingConvention.Cdecl)] private static extern uint interception_get_hardware_id(nint context, int device, [Out] byte[] buffer, uint bytes);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory)]
+    [DllImport("interception.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int interception_send(nint context, int device, ref Stroke stroke, uint count);
+}
