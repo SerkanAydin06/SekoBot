@@ -107,11 +107,11 @@ internal sealed partial class BotEngine
         var picked = BotLooted;
         int toSell = p.SellToNpc ? (world.Progress?.Inventory ?? []).Count(i => ShouldSell(i, p, picked)) : 0;
         // Potions running low: to the shop selling them (selling there too).
-        bool potions = PotionNeeds(world, p).Count > 0 && (world.Progress?.Yang ?? 0) >= MinPotionYang && PotionShop(world) != null;
+        bool potions = PotionNeeds(world, p).Count > 0 && SpareYang(world, p) >= MinPotionYang && PotionShop(world) != null;
         if (toSell == 0 && !potions)
             return null;
         // Going to sell anyway: to the shop with potions when any is short of the target (filled up there).
-        bool topUp = p.BuyPotions && PotionNeeds(world, p, topUp: true).Count > 0 && (world.Progress?.Yang ?? 0) >= MinPotionYang;
+        bool topUp = p.BuyPotions && PotionNeeds(world, p, topUp: true).Count > 0 && SpareYang(world, p) >= MinPotionYang;
         var npc = (potions || topUp) && PotionShop(world) is { } potionShop ? potionShop : NearShop(world);
         if (npc == null)
         {
@@ -277,6 +277,10 @@ internal sealed partial class BotEngine
                     double angle = tries * 2.1;
                     await WalkUpTo(c with { X = c.X + Math.Cos(angle) * 220, Y = c.Y + Math.Sin(angle) * 220 }, 80);
                 }
+                // The character standing still first (a click while it still walks up went to the ground: seen
+                // 2026-12-01, the first click at 2,1 m didn't open the shop, the second did).
+                for (int still = 0; still < 8 && State is { Walking: true }; still++)
+                    await Task.Delay(200, token);
                 var before = WindowsNow();
                 string why = await ClickNpcAsync(tries);
                 // Up to 4 s for the shop, 6 s while the character still walks up to it.
