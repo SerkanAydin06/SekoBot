@@ -379,6 +379,7 @@ internal sealed class BotProfile
     /// <summary>Recording: stop storing frames above this size; bar values keep being recorded.</summary>
     public int RecordMaxMb { get; set; } = 1500;
 
+    public bool InterceptionKeys { get; set; }
     public KeyBindings Keys { get; set; } = new();
 }
 

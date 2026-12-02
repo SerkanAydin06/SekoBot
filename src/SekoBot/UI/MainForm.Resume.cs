@@ -507,13 +507,17 @@ internal sealed partial class MainForm
         var point = new Win32.POINT { X = target.X, Y = target.Y };
         Win32.ClientToScreen(window, ref point);
         // Brought forward, the button looked at, pressed.
-        var alt = new Win32.INPUT { type = Win32.INPUT_KEYBOARD };
-        alt.u.ki.wVk = 0x12;
-        var altUp = alt;
-        altUp.u.ki.dwFlags = Win32.KEYEVENTF_KEYUP;
-        Win32.SendInput(2, [alt, altUp], System.Runtime.InteropServices.Marshal.SizeOf<Win32.INPUT>());
+        if (!SekoBot.Input.InterceptionKeyboard.Enabled)
+        {
+            var alt = new Win32.INPUT { type = Win32.INPUT_KEYBOARD };
+            alt.u.ki.wVk = 0x12;
+            var altUp = alt;
+            altUp.u.ki.dwFlags = Win32.KEYEVENTF_KEYUP;
+            Win32.SendInput(2, [alt, altUp], System.Runtime.InteropServices.Marshal.SizeOf<Win32.INPUT>());
+        }
         Win32.SetForegroundWindow(window);
         System.Threading.Thread.Sleep(400);
+        if (Win32.GetForegroundWindow() != window) return;
         Color colour;
         using (var bmp = new Bitmap(1, 1))
         {

@@ -32,6 +32,10 @@ internal sealed class InputExecutor : IDisposable
     private readonly Action<Point> _selected;
     private readonly Func<double?> _targetHp;
     private bool _warnedFocus, _learnedLogged;
+    private readonly bool _driverMode;
+    private InterceptionKeyboard? _driver;
+    private string? _driverError;
+    private DateTime _nextDriverProbe;
     private readonly bool _background;
     private readonly Task? _repeater;
 
@@ -42,6 +46,7 @@ internal sealed class InputExecutor : IDisposable
     public InputExecutor(WindowInfo window, bool dryRun, Action<string> log, Func<bool?> hasTarget,
         Func<double?> targetHp, Action<Point> missed, Action<Point> selected, bool background = false)
     {
+        _driverMode = InterceptionKeyboard.Enabled && !dryRun;
         _background = background && !dryRun;
         _targetHp = targetHp;
         _selected = selected;
@@ -51,7 +56,7 @@ internal sealed class InputExecutor : IDisposable
         _hasTarget = hasTarget;
         _missed = missed;
         _worker = Task.Run(RunAsync);
-        if (_background)
+        if (_background || _driverMode)
             _repeater = Task.Run(RepeatHeldKeysAsync);
     }
 
@@ -214,7 +219,7 @@ internal sealed class InputExecutor : IDisposable
                     if (held) SendKey(up.Key, down: false);
                     continue;
                 }
-                if (!_background && Win32.GetForegroundWindow() != _window.Handle)
+                if ((!_background || _driverMode) && Win32.GetForegroundWindow() != _window.Handle)
                 {
                     if (!_warnedFocus)
                     {
@@ -227,7 +232,23 @@ internal sealed class InputExecutor : IDisposable
                     continue;
                 }
                 _warnedFocus = false;
-                try { await ExecuteAsync(action, _cts.Token); }
+                try
+                {
+                    if (_driverMode && _driver == null)
+                    {
+                        if (DateTime.UtcNow < _nextDriverProbe) continue;
+                        _nextDriverProbe = DateTime.UtcNow.AddSeconds(5);
+                        _driver = new InterceptionKeyboard();
+                    }
+                    await ExecuteAsync(action, _cts.Token);
+                    _driverError = null;
+                }
+                catch (InvalidOperationException ex) when (_driverMode)
+                {
+                    ReleaseAll();
+                    if (_driverError != ex.Message) _log(ex.Message);
+                    _driverError = ex.Message;
+                }
                 finally { action.Completion?.TrySetResult(false); }
             }
         }
@@ -241,7 +262,11 @@ internal sealed class InputExecutor : IDisposable
             _queue.Writer.TryComplete();
             while (_queue.Reader.TryRead(out var pending))
                 pending.Completion?.TrySetResult(false);
-            ReleaseAll();
+            lock (_held)
+            {
+                try { ReleaseAll(); }
+                finally { _driver?.Dispose(); _driver = null; }
+            }
         }
     }
 
@@ -530,8 +555,9 @@ internal sealed class InputExecutor : IDisposable
     /// work), with the game in front. The window that was in front is put back afterwards.
     /// </summary>
     /// <summary>One virtual key down or up, as a real keyboard event (the game in front).</summary>
-    private static void VirtualKey(ushort vk, bool down)
+    private void VirtualKey(ushort vk, bool down)
     {
+        if (_driverMode) { SendKey((Keys)vk, down); return; }
         var input = new Win32.INPUT { type = Win32.INPUT_KEYBOARD };
         input.u.ki.wVk = vk;
         input.u.ki.dwFlags = down ? 0u : Win32.KEYEVENTF_KEYUP;
@@ -552,6 +578,10 @@ internal sealed class InputExecutor : IDisposable
         try
         {
             if (stillWanted?.Invoke() == false) return;
+            nint layout = _driverMode ? InterceptionKeyboard.Layout(_window.Handle) : 0;
+            short[]? chords = _driverMode ? text.Select(c => InterceptionKeyboard.Character(c, layout)).ToArray() : null;
+            if (chords?.Any(v => v < 0 || (v >> 8) > 7) == true)
+                throw new InvalidOperationException("Metin etkin klavye düzeniyle yazılamıyor.");
             if (clearFirst)
             {
                 // Empty the box first: Ctrl+A selects what is in it, Backspace removes it.
@@ -561,6 +591,29 @@ internal sealed class InputExecutor : IDisposable
                 await Task.Delay(PressTime.Vary(60), token);
                 await PressTime.HoldAsync(down => VirtualKey(0x08, down), PressTime.Tap(), token);
                 await Task.Delay(PressTime.Vary(80), token);
+            }
+            if (chords != null)
+            {
+                for (int i = 0; i < chords.Length; i++)
+                {
+                    if (stillWanted?.Invoke() == false) return;
+                    int mods = chords[i] >> 8;
+                    if (char.IsLetter(text[i]) && Control.IsKeyLocked(Keys.CapsLock)) mods ^= 1;
+                    var pressed = new Stack<Keys>();
+                    try
+                    {
+                        foreach (var (mask, key) in new[] { (1, Keys.ShiftKey), (2, Keys.ControlKey), (4, Keys.Menu) })
+                            if ((mods & mask) != 0)
+                            {
+                                SendKey(key, true);
+                                pressed.Push(key);
+                            }
+                        await PressTime.HoldAsync(down => SendKey((Keys)(chords[i] & 255), down), _random.Next(18, 36), token);
+                    }
+                    finally { while (pressed.TryPop(out var key)) SendKey(key, false); }
+                    await Task.Delay(_random.Next(35, 70), token);
+                }
+                return;
             }
             foreach (char c in text)
             {
@@ -596,6 +649,7 @@ internal sealed class InputExecutor : IDisposable
     /// a key event, hence the Alt tap first.</summary>
     private bool BringGameToFront()
     {
+        if (_driverMode) return Win32.GetForegroundWindow() == _window.Handle;
         var alt = new Win32.INPUT { type = Win32.INPUT_KEYBOARD };
         alt.u.ki.wVk = 0x12; // VK_MENU
         var altUp = alt;
@@ -677,6 +731,18 @@ internal sealed class InputExecutor : IDisposable
 
     private void SendKey(Keys key, bool down)
     {
+        if (_driverMode)
+        {
+            lock (_held)
+            {
+                if (down && Win32.GetForegroundWindow() != _window.Handle)
+                    throw new InvalidOperationException("Interception için oyun penceresi önde olmalı.");
+                if (!down && !_held.Contains(key)) return;
+                _driver!.Send(key, down, InterceptionKeyboard.Layout(_window.Handle));
+                if (down) _held.Add(key); else _held.Remove(key);
+            }
+            return;
+        }
         uint vk = (uint)(key & Keys.KeyCode);
         // Games read DirectInput scan codes, so send the scan code rather than the virtual key.
         ushort scan = (ushort)Win32.MapVirtualKey(vk, 0);
@@ -734,6 +800,11 @@ internal sealed class InputExecutor : IDisposable
                 await Task.Delay(PressTime.Vary(100), _cts.Token);
                 lock (_held)
                 {
+                    if (_driverMode)
+                    {
+                        if (Win32.GetForegroundWindow() != _window.Handle) ReleaseAll();
+                        continue;
+                    }
                     foreach (var key in _held)
                     {
                         uint vk = (uint)(key & Keys.KeyCode);
