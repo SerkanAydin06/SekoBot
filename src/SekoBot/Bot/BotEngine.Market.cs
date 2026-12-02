@@ -685,7 +685,7 @@ internal sealed partial class BotEngine
     private async Task<bool> OpenStallAsync(InputExecutor input, Point p, bool yieldMouse, CancellationToken token, Func<Point?> retryPoint, Func<Point, bool> wanted)
     {
         await WaitForOtherMouseJobsAsync(token);
-        if (!_touchRefused)
+        if (!InterceptionKeyboard.Enabled && !_touchRefused)
         {
             var player = World?.Player;
             var result = await TouchTap.TapAsync(_window, p, token, wanted: () => wanted(p));

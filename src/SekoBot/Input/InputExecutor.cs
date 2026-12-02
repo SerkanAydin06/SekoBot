@@ -97,7 +97,7 @@ internal sealed class InputExecutor : IDisposable
     /// <summary>After a click or drag: the cursor back where the user had it — at once, or at the job's end.</summary>
     private void CursorBack((Point Back, bool Held) before)
     {
-        if (before.Held && _holdFront)
+        if (_driverMode || (before.Held && _holdFront))
             return; // the job goes on: the cursor stays with it
         Win32.SetCursorPos(before.Back.X, before.Back.Y);
     }
@@ -108,7 +108,7 @@ internal sealed class InputExecutor : IDisposable
         Point? back;
         lock (_cursorGate)
             (back, _jobCursor) = (_jobCursor, null);
-        if (back is { } p)
+        if (!_driverMode && back is { } p)
             Win32.SetCursorPos(p.X, p.Y);
     }
 
@@ -131,13 +131,13 @@ internal sealed class InputExecutor : IDisposable
             else
                 MouseUse.End();
             // The user's mouse stays held for the whole job, not freed between the clicks.
-            if (value)
+            if (value && !_driverMode)
                 Interlocked.Exchange(ref _jobGuard, MouseGuard.Hold(JobMouseHold))?.Dispose();
             else
                 Interlocked.Exchange(ref _jobGuard, null)?.Dispose();
             // The game kept in front for the whole job: brought back at once when something else comes forward
             // (seen: dropped behind in the middle of a job, the clicks then went in from the back and mixed up).
-            if (value)
+            if (value && !_driverMode)
                 _ = KeepInFrontAsync();
             if (!value)
             {
@@ -437,12 +437,12 @@ internal sealed class InputExecutor : IDisposable
     {
         if (stillWanted?.Invoke() == false)
             return false;
-        using var guard = MouseGuard.Hold(); // the user's mouse held first, then the game brought forward
+        using var guard = _driverMode ? null : MouseGuard.Hold(); // the user's mouse held first, then the game brought forward
         await LetGoOfUserButtonsAsync(token);
         var previous = CursorBefore();
         nint before = Win32.GetForegroundWindow();
         bool front = await FrontForClickAsync(before, token);
-        if (!front && _holdFront)
+        if (!front && (_holdFront || _driverMode))
         {
             _log("Oyun penceresi öne getirilemedi; tıklama yapılmadı (arkadan tıklanırsa yanlış yere basabilir).");
             return false;
@@ -458,7 +458,7 @@ internal sealed class InputExecutor : IDisposable
             {
                 int d = 8 - i * (fast ? 3 : 2);
                 MoveMouse(new Point(screen.X + d, screen.Y + d / 2));
-                Win32.PostMessage(_window.Handle, Win32.WM_MOUSEMOVE, 0, lParam);
+                if (!_driverMode) Win32.PostMessage(_window.Handle, Win32.WM_MOUSEMOVE, 0, lParam);
                 await Task.Delay(PressTime.Vary(fast ? 35 : 60), token);
             }
             MoveMouse(screen);
@@ -504,7 +504,7 @@ internal sealed class InputExecutor : IDisposable
     /// </summary>
     private async Task DragAsync(Point from, Point to, CancellationToken token)
     {
-        using var guard = MouseGuard.Hold(); // the user's mouse can't mix in meanwhile
+        using var guard = _driverMode ? null : MouseGuard.Hold(); // the user's mouse can't mix in meanwhile
         var previous = CursorBefore();
         nint before = Win32.GetForegroundWindow();
         bool front = before == _window.Handle || BringGameToFront();
@@ -687,7 +687,7 @@ internal sealed class InputExecutor : IDisposable
 
     private async Task ClickAsync(Point client, int settleMin, int settleMax, CancellationToken token)
     {
-        if (_background)
+        if (_background && !_driverMode)
         {
             // Client coordinates in lParam; the real cursor is left alone.
             nint lParam = (nint)((client.Y << 16) | (client.X & 0xFFFF));
@@ -698,7 +698,7 @@ internal sealed class InputExecutor : IDisposable
                 PressTime.Tap(), token);
             return;
         }
-        using var guard = MouseGuard.Hold();
+        using var guard = _driverMode ? null : MouseGuard.Hold();
         MoveMouse(WindowService.ClientToScreen(_window, client));
         await Task.Delay(_random.Next(settleMin, settleMax), token);
         await PressTime.HoldAsync(down => SendMouse(down ? Win32.MOUSEEVENTF_LEFTDOWN : Win32.MOUSEEVENTF_LEFTUP),
@@ -709,8 +709,15 @@ internal sealed class InputExecutor : IDisposable
     /// Moves the cursor and also sends a real mouse-move input event: some games ignore a
     /// bare cursor jump and only react (hover, attack cursor) to actual mouse input.
     /// </summary>
-    private static void MoveMouse(Point screen)
+    private Point _mouseTarget;
+    private void MoveMouse(Point screen)
     {
+        if (_driverMode)
+        {
+            _driver!.Move(screen, _window.Handle);
+            _mouseTarget = screen;
+            return;
+        }
         Win32.SetCursorPos(screen.X, screen.Y);
         int vx = Win32.GetSystemMetrics(Win32.SM_XVIRTUALSCREEN), vy = Win32.GetSystemMetrics(Win32.SM_YVIRTUALSCREEN);
         int vw = Math.Max(2, Win32.GetSystemMetrics(Win32.SM_CXVIRTUALSCREEN));
@@ -722,8 +729,15 @@ internal sealed class InputExecutor : IDisposable
         Win32.SendInput(1, [input], Marshal.SizeOf<Win32.INPUT>());
     }
 
-    private static void SendMouse(uint flags)
+    private void SendMouse(uint flags)
     {
+        if (_driverMode)
+        {
+            bool right = flags is Win32.MOUSEEVENTF_RIGHTDOWN or Win32.MOUSEEVENTF_RIGHTUP;
+            bool down = flags is Win32.MOUSEEVENTF_LEFTDOWN or Win32.MOUSEEVENTF_RIGHTDOWN;
+            _driver!.Button(right, down, _mouseTarget, _window.Handle);
+            return;
+        }
         var input = new Win32.INPUT { type = Win32.INPUT_MOUSE };
         input.u.mi.dwFlags = flags;
         Win32.SendInput(1, [input], Marshal.SizeOf<Win32.INPUT>());

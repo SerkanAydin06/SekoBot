@@ -528,7 +528,21 @@ internal sealed partial class MainForm
         // Ready: the button's blue (updating it is grey / dim).
         if (!(colour.B > 150 && colour.B > colour.R + 60))
             return;
-        using (SekoBot.Input.MouseGuard.Hold())
+        if (SekoBot.Input.InterceptionKeyboard.Enabled)
+        {
+            try
+            {
+                using var driver = new SekoBot.Input.InterceptionKeyboard();
+                var screen = new Point(point.X, point.Y);
+                driver.Move(screen, window);
+                System.Threading.Thread.Sleep(SekoBot.Input.PressTime.Vary(150));
+                driver.Button(false, true, screen, window);
+                try { System.Threading.Thread.Sleep(SekoBot.Input.PressTime.Button(fast: true)); }
+                finally { driver.Button(false, false, screen, window); }
+            }
+            catch (InvalidOperationException ex) { WriteLog(ex.Message); return; }
+        }
+        else using (SekoBot.Input.MouseGuard.Hold())
         {
             Win32.GetCursorPos(out var previous);
             Win32.SetCursorPos(point.X, point.Y);
