@@ -12,14 +12,19 @@ internal static class PointerPath
         double distance = Math.Sqrt(dx * dx + dy * dy);
         if (distance > 4)
         {
-            int steps = Math.Clamp((int)Math.Ceiling(Math.Sqrt(distance)), 3, 32);
-            double bend = distance < 20 ? 0 : (random.NextDouble() * 2 - 1) * Math.Min(36, distance * 0.10);
+            int steps = Math.Clamp((int)Math.Ceiling(Math.Sqrt(distance) * (0.8 + 0.4 * random.NextDouble())), 3, 32);
+            double width = Math.Min(36, distance * 0.10);
+            double firstBend = (2 * random.NextDouble() - 1) * width;
+            double lastBend = (2 * random.NextDouble() - 1) * width;
+            double pace = 0.85 + 0.30 * random.NextDouble();
             var previous = start;
             for (int i = 1; i < steps; i++)
             {
                 double t = (double)i / steps;
+                t = Math.Pow(t, pace);
                 double u = t * t * (3 - 2 * t);
-                double offset = 4 * u * (1 - u) * bend / distance;
+                // Cubic lateral displacement goes to zero at both endpoints.
+                double offset = 3 * u * (1 - u) * ((1 - u) * firstBend + u * lastBend) / distance;
                 var p = new Point((int)Math.Round(start.X + dx * u - dy * offset),
                     (int)Math.Round(start.Y + dy * u + dx * offset));
                 if (p == previous || p == end) continue;

@@ -19,6 +19,28 @@ public class PointerPathTests
     }
 
     [Theory]
+    [InlineData(12)]
+    [InlineData(100)]
+    [InlineData(1800)]
+    public void Progress_toward_a_target_stays_ordered_and_bounded(int distance)
+    {
+        for (int seed = 0; seed < 64; seed++)
+        {
+            Point start = new(-20, 50), end = new(start.X + distance, start.Y);
+            var path = PointerPath.Between(start, end, new Random(seed)).ToArray();
+            var previous = start;
+            foreach (var pixel in path)
+            {
+                Assert.InRange(pixel.X, previous.X, end.X);
+                Assert.InRange(Math.Abs(pixel.Y - start.Y), 0, (int)Math.Ceiling(Math.Min(36, distance * 0.1)));
+                Assert.NotEqual(previous, pixel);
+                previous = pixel;
+            }
+            Assert.Equal(end, previous);
+        }
+    }
+
+    [Theory]
     [InlineData(0, 0)]
     [InlineData(2, -1)]
     public void Nearby_points_need_no_detour(int x, int y)
