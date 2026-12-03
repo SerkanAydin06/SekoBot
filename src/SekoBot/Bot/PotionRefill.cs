@@ -132,8 +132,7 @@ internal sealed class PotionRefill
                         Finish("iksirin bulunduğu çanta sayfası açılamadı");
                         break;
                     }
-                    var target = bag.PageButtonBounds is { } bounds && page < bounds.Count
-                        ? BagCleaner.ClickPoint(bounds[page]) : bag.PageButtons[page];
+                    var target = BagCleaner.PageClickPoint(bag, page);
                     actions.Add(new ClickAction(target, Slow: true, StillWanted: When(live => live.Open && live.Page == bag.Page)));
                     _pageClicks++;
                     _waitUntil = now + AfterKey;

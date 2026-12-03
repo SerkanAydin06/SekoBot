@@ -380,7 +380,6 @@ internal sealed class BotProfile
     public int RecordMaxMb { get; set; } = 1500;
 
     public bool KeepInterceptionFocus { get; set; } = true;
-    public bool SmoothInterceptionPointer { get; set; }
     public bool InterceptionKeys { get; set; }
     public KeyBindings Keys { get; set; } = new();
 }

@@ -108,6 +108,14 @@ internal sealed class BagCleaner(Func<BagLayout?>? readBagNow = null)
     internal static Point ClickPoint(Rectangle bounds) =>
         DropClickPoint(new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), bounds);
 
+    internal static Point PageClickPoint(BagLayout bag, int page)
+    {
+        if (bag.PageButtonBounds is { } buttons && page < buttons.Count && !buttons[page].IsEmpty)
+            return ClickPoint(buttons[page]);
+        var center = bag.PageButtons[page];
+        return DropClickPoint(center, bag.Window);
+    }
+
     internal static Point DropClickPoint(Point center, Rectangle bounds)
     {
         if (!bounds.Contains(center))
@@ -423,7 +431,8 @@ internal sealed class BagCleaner(Func<BagLayout?>? readBagNow = null)
                         .Select(i => (BagSlotView?)i).FirstOrDefault() is { } here)
                 {
                     var from = new Point(here.Rect.X + here.Rect.Width / 2, here.Rect.Y + here.Rect.Height / 2);
-                    var visible = Rectangle.Intersect(here.Rect, new Rectangle(Point.Empty, client));
+                    var visible = client.Width > 0 && client.Height > 0
+                        ? Rectangle.Intersect(here.Rect, new Rectangle(Point.Empty, client)) : here.Rect;
                     from = DropClickPoint(from, visible);
                     var slotWanted = When(live => live.Open && live.Page == here.Page && live.NpcShop == bag.NpcShop
                         && live.Confirm == null && live.OtherConfirm == null && (live.MenuSlot != here.Slot || (live.DropButton == null && live.SellButton == null))
@@ -457,9 +466,7 @@ internal sealed class BagCleaner(Func<BagLayout?>? readBagNow = null)
                 int page = left.Min(i => i.Page);
                 if (page >= 0 && page < bag.PageButtons.Count && _pageClicks.GetValueOrDefault(page) < 3)
                 {
-                    var target = bag.PageButtonBounds is { } bounds && page < bounds.Count
-                        ? ClickPoint(bounds[page]) : DropClickPoint(bag.PageButtons[page],
-                            Rectangle.Intersect(bag.Window, new Rectangle(bag.PageButtons[page].X - 2, bag.PageButtons[page].Y - 2, 5, 5)));
+                    var target = PageClickPoint(bag, page);
                     actions.Add(new ClickAction(target, Slow: true, StillWanted: When(live => live.Open && live.Page == bag.Page && live.Confirm == null && live.OtherConfirm == null
                         && live.PageButtonBounds is { } buttons && page < buttons.Count && buttons[page].Contains(target))));
                     _pageClicks[page] = _pageClicks.GetValueOrDefault(page) + 1;

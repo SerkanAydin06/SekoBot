@@ -387,8 +387,8 @@ internal sealed partial class BotEngine
         {
             if (showing.Upright is not { } picture)
                 return false;
-            var at = new Point(picture.X + picture.Width / 2 + random.Next(-picture.Width / 6, picture.Width / 6 + 1),
-                picture.Y + picture.Height / 2 + random.Next(-picture.Height / 6, picture.Height / 6 + 1));
+            if (picture.Width <= 0 || picture.Height <= 0) return false;
+            var at = BagCleaner.ClickPoint(picture);
             input.Enqueue(new ClickAction(at, Slow: true, Fast: true,
                 StillWanted: () => FishingNow() is { Asking: true, Upright: { } still } && still.Contains(at)));
             var clickedAt = DateTime.Now;

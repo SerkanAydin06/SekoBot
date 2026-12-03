@@ -40,7 +40,6 @@ internal sealed class InputExecutor : IDisposable
     private string? _driverError;
     private DateTime _nextDriverProbe;
     private readonly bool _background;
-    private readonly bool _smoothDriverPointer;
     internal bool UsesInterception => _driverMode;
     private readonly Task? _repeater;
 
@@ -49,12 +48,10 @@ internal sealed class InputExecutor : IDisposable
     /// <param name="selected">Called with the spot whose click selected a mob.</param>
     /// <param name="background">Post messages to the game window instead of SendInput (experimental).</param>
     public InputExecutor(WindowInfo window, bool dryRun, Action<string> log, Func<bool?> hasTarget,
-        Func<double?> targetHp, Action<Point> missed, Action<Point> selected, bool background = false, bool verifyDriver = false,
-        bool smoothDriverPointer = false)
+        Func<double?> targetHp, Action<Point> missed, Action<Point> selected, bool background = false, bool verifyDriver = false)
     {
         _driverMode = InterceptionKeyboard.Enabled && !dryRun;
         _background = background && !dryRun;
-        _smoothDriverPointer = _driverMode && smoothDriverPointer;
         _targetHp = targetHp;
         _selected = selected;
         _window = window;
@@ -500,7 +497,7 @@ internal sealed class InputExecutor : IDisposable
         nint lParam = (nint)((client.Y << 16) | (client.X & 0xFFFF));
         try
         {
-            if (SmoothPointer)
+            if (_driverMode)
                 await ApproachAsync(screen, token);
             else
             {
@@ -574,7 +571,7 @@ internal sealed class InputExecutor : IDisposable
         bool down = false;
         try
         {
-            if (SmoothPointer)
+            if (_driverMode)
                 await ApproachAsync(start, token);
             else
             {
@@ -595,7 +592,7 @@ internal sealed class InputExecutor : IDisposable
             var end = WindowService.ClientToScreen(_window, to);
             bool WindowUnchanged() => Win32.GetForegroundWindow() == _window.Handle
                 && WindowService.ClientToScreen(_window, from) == start;
-            if (SmoothPointer)
+            if (_driverMode)
             {
                 if (!await ApproachAsync(end, token, WindowUnchanged)) return;
             }
@@ -622,7 +619,12 @@ internal sealed class InputExecutor : IDisposable
                 try
                 {
                     var origin = WindowService.ClientToScreen(_window, from);
-                    if (SourceValid() && TouchTap.Shows(_window, origin)) MoveMouse(origin);
+                    if (SourceValid() && TouchTap.Shows(_window, origin))
+                    {
+                        if (!_driverMode) MoveMouse(origin);
+                        else if (!token.IsCancellationRequested)
+                            await ApproachAsync(origin, token, SourceValid);
+                    }
                 }
                 finally { SendMouse(Win32.MOUSEEVENTF_LEFTUP); }
             }
@@ -797,7 +799,7 @@ internal sealed class InputExecutor : IDisposable
         }
         using var guard = _driverMode ? null : MouseGuard.Hold();
         var screen = WindowService.ClientToScreen(_window, client);
-        if (SmoothPointer) await ApproachAsync(screen, token);
+        if (_driverMode) await ApproachAsync(screen, token);
         else MoveMouse(screen);
         await Task.Delay(_random.Next(settleMin, settleMax), token);
         if (stillWanted?.Invoke() == false || !AtClickTarget(client, screen)) return false;
@@ -815,8 +817,6 @@ internal sealed class InputExecutor : IDisposable
             && Win32.GetForegroundWindow() == _window.Handle && TouchTap.Shows(_window, screen)
             && Win32.GetCursorPos(out var cursor) && cursor.X == screen.X && cursor.Y == screen.Y;
     }
-
-    private bool SmoothPointer => _smoothDriverPointer || PointerPath.Enabled;
 
     private async Task<bool> ApproachAsync(Point target, CancellationToken token, Func<bool>? canMove = null)
     {

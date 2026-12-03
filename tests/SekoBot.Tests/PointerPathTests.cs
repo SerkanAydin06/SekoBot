@@ -28,6 +28,8 @@ public class PointerPathTests
         {
             Point start = new(-20, 50), end = new(start.X + distance, start.Y);
             var path = PointerPath.Between(start, end, new Random(seed)).ToArray();
+            if (distance >= 100)
+                Assert.Contains(path, pixel => pixel.Y != start.Y);
             var previous = start;
             foreach (var pixel in path)
             {

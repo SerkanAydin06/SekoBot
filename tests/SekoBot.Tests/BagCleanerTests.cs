@@ -140,8 +140,8 @@ public class BagCleanerTests
         var page = cleaner.Tick(S(1.5), Bag(true, 0, [Item(11, Keep, 0, true), junkClosed]), toThrow, p, Client);
         var pageClick = Assert.IsType<ClickAction>(Assert.Single(page));
         Assert.NotEqual(Pages[1], pageClick.Client);
-        Assert.InRange(Math.Abs(pageClick.Client.X - Pages[1].X), 0, 2);
-        Assert.InRange(Math.Abs(pageClick.Client.Y - Pages[1].Y), 0, 2);
+        Assert.InRange(Math.Abs(pageClick.Client.X - Pages[1].X), 0, 5);
+        Assert.InRange(Math.Abs(pageClick.Client.Y - Pages[1].Y), 0, 5);
         var shown = Item(104, Junk, 1, true);
         var click = Assert.IsType<ClickAction>(Assert.Single(cleaner.Tick(S(3.5), Bag(true, 1, [shown]), toThrow, p, Client)));
         Assert.False(click.Right);

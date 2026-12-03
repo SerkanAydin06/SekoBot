@@ -121,7 +121,6 @@ internal sealed partial class MainForm : Form
 
     public MainForm()
     {
-        PointerPath.Enabled = _profile.SmoothInterceptionPointer;
         InterceptionKeyboard.Enabled = _profile.InterceptionKeys;
         if (!string.IsNullOrWhiteSpace(_profile.GameWindowTitle))
             WindowService.GameTitles = [_profile.GameWindowTitle.Trim(), "Mobile2 Global", "Metin2"];
@@ -912,10 +911,7 @@ internal sealed partial class MainForm : Form
             });
         Theme.Label(keys, "Sürücü kurulu olmalı. x64 interception.dll dosyasını EXE yanına koyup PARDUS’u yeniden aç.", new Rectangle(0, 184, 875, 30), 8.5f, Theme.Muted);
 
-        Check(keys, "Yumuşak fare hareketi (normal fare ve Interception)", 0, 218, 736,
-            () => _profile.SmoothInterceptionPointer, value => PointerPath.Enabled = _profile.SmoothInterceptionPointer = value);
-
-        Check(keys, "Interception kullanırken çalışan oyunu odakta tut", 0, 250, 736,
+        Check(keys, "Interception kullanırken çalışan oyunu odakta tut", 0, 218, 736,
             () => _profile.KeepInterceptionFocus, value => _profile.KeepInterceptionFocus = value);
 
         // Gelişmiş

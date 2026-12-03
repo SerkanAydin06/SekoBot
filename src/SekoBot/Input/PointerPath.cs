@@ -4,8 +4,6 @@ namespace SekoBot.Input;
 
 internal static class PointerPath
 {
-    internal static volatile bool Enabled;
-
     internal static IEnumerable<Point> Between(Point start, Point end, Random random)
     {
         double dx = (double)end.X - start.X, dy = (double)end.Y - start.Y;
@@ -14,8 +12,9 @@ internal static class PointerPath
         {
             int steps = Math.Clamp((int)Math.Ceiling(Math.Sqrt(distance) * (0.8 + 0.4 * random.NextDouble())), 3, 32);
             double width = Math.Min(36, distance * 0.10);
-            double firstBend = (2 * random.NextDouble() - 1) * width;
-            double lastBend = (2 * random.NextDouble() - 1) * width;
+            double bend = random.Next(2) == 0 ? -width : width;
+            double firstBend = bend * (0.4 + 0.6 * random.NextDouble());
+            double lastBend = bend * (0.4 + 0.6 * random.NextDouble());
             double pace = 0.85 + 0.30 * random.NextDouble();
             var previous = start;
             for (int i = 1; i < steps; i++)

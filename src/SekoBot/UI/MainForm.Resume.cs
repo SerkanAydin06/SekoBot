@@ -503,7 +503,7 @@ internal sealed partial class MainForm
             return;
         }
         var center = new Point((int)(client.Right * LauncherStart.X), (int)(client.Bottom * LauncherStart.Y));
-        var target = BagCleaner.DropClickPoint(center, new Rectangle(center.X - 4, center.Y - 4, 9, 9));
+        var target = BagCleaner.DropClickPoint(center, new Rectangle(center.X - 5, center.Y - 5, 11, 11));
         var point = new Win32.POINT { X = target.X, Y = target.Y };
         Win32.ClientToScreen(window, ref point);
         // Brought forward, the button looked at, pressed.
@@ -536,15 +536,11 @@ internal sealed partial class MainForm
             {
                 using var driver = new SekoBot.Input.InterceptionKeyboard();
                 var screen = new Point(point.X, point.Y);
-                if (SekoBot.Input.PointerPath.Enabled)
+                foreach (var step in SekoBot.Input.PointerPath.FromCursor(screen))
                 {
-                    foreach (var step in SekoBot.Input.PointerPath.FromCursor(screen))
-                    {
-                        driver.Move(step, window);
-                        if (step != screen) System.Threading.Thread.Sleep(Random.Shared.Next(7, 14));
-                    }
+                    driver.Move(step, window);
+                    if (step != screen) System.Threading.Thread.Sleep(Random.Shared.Next(7, 14));
                 }
-                else driver.Move(screen, window);
                 System.Threading.Thread.Sleep(SekoBot.Input.PressTime.Vary(150));
                 if (!ReadyAtTarget()) return;
                 driver.Button(false, true, screen, window);
@@ -556,16 +552,7 @@ internal sealed partial class MainForm
         else using (SekoBot.Input.MouseGuard.Hold())
         {
             Win32.GetCursorPos(out var previous);
-            var screen = new Point(point.X, point.Y);
-            if (SekoBot.Input.PointerPath.Enabled)
-            {
-                foreach (var step in SekoBot.Input.PointerPath.FromCursor(screen))
-                {
-                    if (!Win32.SetCursorPos(step.X, step.Y)) return;
-                    if (step != screen) System.Threading.Thread.Sleep(Random.Shared.Next(7, 14));
-                }
-            }
-            else if (!Win32.SetCursorPos(point.X, point.Y)) return;
+            if (!Win32.SetCursorPos(point.X, point.Y)) return;
             System.Threading.Thread.Sleep(SekoBot.Input.PressTime.Vary(150));
             if (!ReadyAtTarget() || !Win32.GetCursorPos(out var cursor) || cursor.X != point.X || cursor.Y != point.Y) return;
             var down = new Win32.INPUT { type = Win32.INPUT_MOUSE };
