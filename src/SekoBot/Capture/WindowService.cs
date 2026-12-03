@@ -8,7 +8,7 @@ internal sealed record WindowInfo(nint Handle, uint ProcessId, string Title,
     int Width, int Height, bool IsMinimized)
 {
     /// <summary>The game window ("Mobile2 Global", or any Metin2 client) — not its launcher, which has the same title
-    /// (seen: the launcher arranged among the games as one of them).</summary>
+    /// (seen: the launcher arranged among the games as one of them), nor a folder or a browser tab named after it.</summary>
     public bool IsMetin2 => WindowService.IsGameTitle(Title) && !WindowService.IsLauncher(ProcessId);
 
     public override string ToString() => $"{Title} · {Width}×{Height} · PID {ProcessId}";
@@ -28,7 +28,19 @@ internal static class WindowService
 
     private static readonly Dictionary<uint, bool> _launchers = [];
 
-    /// <summary>Whether the process is the game's launcher (Mobile2Launcher, a patcher).</summary>
+    /// <summary>
+    /// Programs whose windows are never the game, whatever their title: a folder open in Explorer
+    /// ("C:\…\Mobile2Global - Dosya Gezgini" was taken for a game on 2026-12-03: PARDUS 1 attached to it and couldn't
+    /// read its memory, and the small mode went to the bar for "2 games"), browsers, editors, chat programs.
+    /// </summary>
+    internal static readonly HashSet<string> NotGamePrograms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "explorer", "chrome", "msedge", "firefox", "opera", "opera_gx", "brave", "vivaldi", "iexplore",
+        "notepad", "notepad++", "code", "discord", "telegram", "whatsapp", "skype", "ms-teams", "teams",
+    };
+
+    /// <summary>Whether the process is not the game: its launcher (Mobile2Launcher, a patcher), or a program of
+    /// <see cref="NotGamePrograms"/>.</summary>
     public static bool IsLauncher(uint processId)
     {
         lock (_launchers)
@@ -40,7 +52,8 @@ internal static class WindowService
             {
                 using var process = System.Diagnostics.Process.GetProcessById((int)processId);
                 launcher = process.ProcessName.Contains("Launcher", StringComparison.OrdinalIgnoreCase)
-                           || process.ProcessName.Contains("Patcher", StringComparison.OrdinalIgnoreCase);
+                           || process.ProcessName.Contains("Patcher", StringComparison.OrdinalIgnoreCase)
+                           || NotGamePrograms.Contains(process.ProcessName);
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { launcher = false; }
             if (_launchers.Count > 500)
