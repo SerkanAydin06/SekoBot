@@ -29,6 +29,9 @@ internal sealed class KeyBindings
     public Keys CameraTop { get; set; } = Keys.G;
     /// <summary>Held at start: zooms the camera out.</summary>
     public Keys ZoomOut { get; set; } = Keys.F;
+    /// <summary>Zooms the camera in: tried with <see cref="RotateCamera"/> when the character can't move (in some places
+    /// the camera catches on a building and the character stands still until the camera is moved).</summary>
+    public Keys ZoomIn { get; set; } = Keys.R;
     /// <summary>Buff skills, pressed in a loop (see <see cref="BotProfile.SkillEverySec"/>).</summary>
     public Keys[] Skills { get; set; } = [Keys.F1, Keys.F2, Keys.F3, Keys.F4, Keys.F5];
     /// <summary>Closes a window opened over the game (shop advert after a level-up).</summary>
@@ -341,6 +344,8 @@ internal sealed class BotProfile
     public bool NotifySells { get; set; } = false;
     /// <summary>The game's system lines about a player banned: sent to Telegram too (always written in the log).</summary>
     public bool NotifyBans { get; set; } = true;
+    /// <summary>Send "🧱 sıkıştı" to Telegram when the character stays pinned in one place and the bot stops for it.</summary>
+    public bool NotifyStuck { get; set; } = true;
     /// <summary>Pick up the item of a drop event going on now (level allowing), like "Topla".</summary>
     public bool EventLoot { get; set; } = true;
     /// <summary>Stop the bot when the inventory has no free slot left (loot would be lost).</summary>

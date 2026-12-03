@@ -28,6 +28,10 @@ internal sealed partial class Brain
     private TimeSpan _walkStartedAt = Never, _blockCheckedAt = Never, _attackReleasedAt = Never;
     private HashSet<Keys> _sidestepKeys = [];
     private int _sidesteps;
+    /// <summary>Where the character got held up and since when (it hasn't got 3 m away since); the camera was moved.</summary>
+    private Vec3? _pinnedAt;
+    private TimeSpan _pinnedSince = Never, _pinnedLast = Never;
+    private bool _cameraMoved;
 
     /// <summary>Short text for the UI: where the bot is relative to its starting area.</summary>
     public string AreaStatus =>
@@ -72,7 +76,16 @@ internal sealed partial class Brain
             if (_movingOkSince == Never)
                 _movingOkSince = now;
             else if (now - _movingOkSince >= Ms(3000))
+            {
                 _sidesteps = 0; // walking freely again
+                if (_cameraMoved)
+                {
+                    // The camera as it was: straight down, from far.
+                    _cameraMoved = false;
+                    PressFor(p.Keys.CameraTop, now, p.CameraSetupHoldMs);
+                    PressFor(p.Keys.ZoomOut, now, p.CameraSetupHoldMs);
+                }
+            }
             return false;
         }
         _movingOkSince = Never;
@@ -91,6 +104,29 @@ internal sealed partial class Brain
         else if (_way != null || Traveling)
             StuckOnWay(state);
         _sidesteps++;
+        if (state.Position is Vec3 me)
+        {
+            if (_pinnedAt is not Vec3 pin || pin.DistanceXY(me) > BotEngine.PinnedSamePlace || now - _pinnedLast > Ms(15000))
+            {
+                _pinnedAt = me;
+                _pinnedSince = now;
+            }
+            _pinnedLast = now;
+            if (now - _pinnedSince >= BotEngine.PinnedStopAfter)
+            {
+                actions.Add(new StopAction(BotEngine.PinnedStop(state.MapName ?? "", me, now - _pinnedSince)));
+                return true;
+            }
+        }
+        // Side steps not helping: the camera moved (in some places it catches on a building and the character can't
+        // walk until it is; the user: "kamera ile oynayınca düzeliyor"), turned or zoomed in by turns.
+        if (_sidesteps >= 3 && _sidesteps % 2 == 1)
+        {
+            bool zoom = _sidesteps % 4 == 1;
+            PressFor(zoom ? p.Keys.ZoomIn : p.Keys.RotateCamera, now, zoom ? 500 : 600 + 300 * (_sidesteps / 4 % 3));
+            _cameraMoved = true;
+            actions.Add(new NoteAction(zoom ? "📷 Karakter kıpırdamıyor; kamera yakınlaştırıldı." : "📷 Karakter kıpırdamıyor; kamera çevrildi."));
+        }
         bool vertical = _heldMoves.Contains(p.Keys.MoveForward) || _heldMoves.Contains(p.Keys.MoveBack);
         bool first = _sidesteps % 2 == 1;
         var side = vertical ? (first ? p.Keys.MoveRight : p.Keys.MoveLeft) : (first ? p.Keys.MoveForward : p.Keys.MoveBack);

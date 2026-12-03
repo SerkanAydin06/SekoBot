@@ -115,6 +115,19 @@ internal sealed class ObstacleMap
                 : [];
     }
 
+    /// <summary>
+    /// The sure obstacles near <paramref name="me"/> as circles that grow with how often the character was held up
+    /// there (seen 2026-12-03: a building in c2's town taken for a 0,6 m spot, walked into 116 times).
+    /// </summary>
+    public List<(double X, double Y, double Radius)> Sized(string map, Vec3 me, double range)
+    {
+        lock (_gate)
+            return _maps.TryGetValue(map, out var spots)
+                ? [.. spots.Where(s => s.Hits >= Sure && Dist(s, me.X, me.Y) <= range)
+                    .Select(s => (s.X, s.Y, Math.Min(500.0, 60 + 30.0 * (s.Hits - 1))))]
+                : [];
+    }
+
     /// <summary>How many spots were noted on a map (sure or not).</summary>
     public int Noted(string map)
     {

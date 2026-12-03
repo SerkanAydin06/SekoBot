@@ -26,6 +26,19 @@ public class ObstacleTests
     }
 
     [Fact]
+    public void A_spot_run_into_again_and_again_grows_up_to_five_metres()
+    {
+        var map = new ObstacleMap();
+        map.Stuck("c2", 500, 0, Now);
+        map.Stuck("c2", 500, 0, Now);
+        var two = Assert.Single(map.Sized("c2", Me, 1500));
+        Assert.Equal(90, two.Radius);
+        for (int i = 0; i < 30; i++)
+            map.Stuck("c2", 500, 0, Now);
+        Assert.Equal(500, Assert.Single(map.Sized("c2", Me, 1500)).Radius); // a house, not a stone; never more
+    }
+
+    [Fact]
     public void Walking_freely_over_a_spot_wears_it_off()
     {
         var map = new ObstacleMap();
