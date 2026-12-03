@@ -12,6 +12,22 @@ public class WindowLayoutTests
     private const int Band = 86;                        // the bot's bar under each game
 
     [Theory]
+    [InlineData(1024, 560, 144, 680)]
+    [InlineData(1280, 680, 144, 568)]
+    [InlineData(1366, 728, 120, 490)]
+    [InlineData(1920, 1040, 96, 420)]
+    [InlineData(3840, 2080, 192, 680)]
+    public void Status_cards_fit_above_the_buttons_without_scrolling(int width, int height, int dpi, int content)
+    {
+        float preferred = WindowLayout.SideScale(new Size(width, height), dpi);
+        int panelWidth = (int)Math.Ceiling(WindowLayout.SidePanelWidth * preferred);
+        float scale = SidePanel.FitScale(preferred, new Size(panelWidth, height), content);
+        Assert.True(scale > 0 && scale <= preferred);
+        Assert.True(content * scale <= height - 374 * scale + 0.001f);
+        Assert.True(WindowLayout.SidePanelWidth * scale <= panelWidth + 0.001f);
+    }
+
+    [Theory]
     [InlineData(1920, 1040, 96)]
     [InlineData(1366, 728, 120)]
     [InlineData(1280, 680, 144)]

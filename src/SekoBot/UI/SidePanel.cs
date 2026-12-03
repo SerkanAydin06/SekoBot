@@ -138,7 +138,8 @@ internal sealed class SidePanel : Form
     }
 
     private float S { get; set; } = 1f;
-    private float _statusOffset, _statusLimit;
+    private RectangleF _previousPage, _nextPage;
+    private int _previousOffset, _nextOffset;
     private Font PanelFont(float points, FontStyle style = FontStyle.Regular) =>
         new("Segoe UI", points * (96f / 72f) * S, style, GraphicsUnit.Pixel);
 
@@ -183,12 +184,12 @@ internal sealed class SidePanel : Form
         Tie(_info.GameWindow);
         var work = (_info.Game is { IsEmpty: false } seen ? Screen.FromRectangle(seen) : Screen.FromControl(this)).WorkingArea;
         float scale = WindowLayout.SideScale(work.Size, _info.GameWindow == 0 ? DeviceDpi : WindowLayout.GameDpi(_info.GameWindow));
-        if (scale != S) _logHeights.Clear();
-        S = scale;
-        int width = Math.Min(work.Width, (int)Math.Ceiling(WindowLayout.SidePanelWidth * S));
+        int width = Math.Min(work.Width, (int)Math.Ceiling(WindowLayout.SidePanelWidth * scale));
+        float statusHeight = _page == PageStatus ? StatusHeight() : 0;
+        int preferredHeight = (int)Math.Ceiling(Math.Max(920, 374 + statusHeight) * scale);
         if (_info.Game is { IsEmpty: false } game)
         {
-            int height = Math.Min(work.Height, Math.Max((int)(920 * S), game.Height));
+            int height = Math.Min(work.Height, Math.Max(preferredHeight, game.Height));
             int top = Math.Clamp(game.Top, work.Top, work.Bottom - height);
             // On the game's right; no room there: on its left; neither: over its right edge.
             int x = game.Right + width <= work.Right ? game.Right : game.Left - width >= work.Left ? game.Left - width : work.Right - width;
@@ -198,10 +199,13 @@ internal sealed class SidePanel : Form
         }
         else if (_info.GameWindow == 0)
         {
-            var bounds = new Rectangle(work.Right - width, work.Top, width, Math.Min(work.Height, (int)(920 * S)));
+            var bounds = new Rectangle(work.Right - width, work.Top, width, Math.Min(work.Height, preferredHeight));
             if (Bounds != bounds)
                 Bounds = bounds;
         }
+        float fitted = FitScale(scale, ClientSize, statusHeight);
+        if (fitted != S) _logHeights.Clear();
+        S = fitted;
         PlaceMap();
         if (_page == PageMap)
             _map.Invalidate();
@@ -235,24 +239,31 @@ internal sealed class SidePanel : Form
         return new RectangleF(t.X + 3 * S + i * w, t.Y + 3 * S, w, t.Height - 6 * S);
     }
 
-    private float EventHeight(EventCard events)
+    // Header, tabs, gaps and pinned buttons together use 374 logical pixels.
+    internal static float FitScale(float preferred, Size client, float statusHeight) =>
+        Math.Min(preferred, Math.Min(Math.Max(1, client.Width) / (float)WindowLayout.SidePanelWidth,
+            Math.Max(1, client.Height) / (374f + statusHeight)));
+
+    private static float EventHeight(EventCard events)
     {
         int live = Math.Min(events.Live.Count, 2);
-        return (live == 0 ? 34 : 32 + live * 54 + events.Next.Count * 17 + (events.Next.Count > 0 ? 8 : 0)) * S;
+        return live == 0 ? 34 : 32 + live * 54 + events.Next.Count * 17 + (events.Next.Count > 0 ? 8 : 0);
     }
 
-    private RectangleF StatusArea(Graphics g, RectangleF viewport, float required)
+    private float StatusHeight()
     {
-        _statusLimit = Math.Max(0, required - viewport.Height);
-        _statusOffset = Math.Clamp(_statusOffset, 0, _statusLimit);
-        g.SetClip(viewport, CombineMode.Intersect);
-        if (_statusLimit > 0)
+        if (_info.Board is { } board)
         {
-            float h = viewport.Height * viewport.Height / required;
-            using var brush = new SolidBrush(Theme.Muted);
-            g.FillRectangle(brush, viewport.Right - 3 * S, viewport.Y + (viewport.Height - h) * _statusOffset / _statusLimit, 3 * S, h);
+            int rows = Math.Clamp(board.Wanted.Count, 1, 6) + Math.Clamp(board.Finds.Count, 1, 6)
+                + Math.Clamp(board.Down.Count + board.Up.Count, 1, 6);
+            return 28 + 3 * (26 + 6 + 8) + rows * 19;
         }
-        return new(viewport.X, viewport.Y - _statusOffset, viewport.Width - (_statusLimit > 0 ? 6 * S : 0), Math.Max(viewport.Height, required));
+        int count = _now.Tiles.Count(t => _now.Run == null || t.Caption != "BU OTURUM");
+        if (_info.Market == null && !_now.Tiles.Any(t => t.Caption == "SON 10 DAKİKA")) count++;
+        int tileRows = (count + 1) / 2;
+        return (_now.Run is { Count: > 0 } ? 108 : 0)
+            + (_info.Market == null && _info.Events is { } events ? EventHeight(events) + 8 : 0)
+            + tileRows * 80 + Math.Max(0, tileRows - 1) * 8;
     }
 
     private void PlaceMap()
@@ -285,7 +296,7 @@ internal sealed class SidePanel : Form
     {
         base.OnMouseMove(e);
         int hover = HitTest(e.Location);
-        Cursor = hover >= 0 ? Cursors.Hand : Cursors.Default;
+        Cursor = hover >= 0 || _previousPage.Contains(e.Location) || _nextPage.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
         if (hover != _hover)
         {
             _hover = hover;
@@ -303,12 +314,7 @@ internal sealed class SidePanel : Form
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
-        if (_page == PageStatus)
-        {
-            _statusOffset = Math.Clamp(_statusOffset - Math.Sign(e.Delta) * 56 * S, 0, _statusLimit);
-            Invalidate();
-        }
-        else if (_page == PageItems)
+        if (_page == PageItems)
         {
             _scroll = Math.Max(0, _scroll - Math.Sign(e.Delta) * 3);
             Invalidate();
@@ -326,12 +332,20 @@ internal sealed class SidePanel : Form
         base.OnMouseClick(e);
         if (e.Button != MouseButtons.Left)
             return;
+        if (_previousPage.Contains(e.Location) || _nextPage.Contains(e.Location))
+        {
+            int offset = _previousPage.Contains(e.Location) ? _previousOffset : _nextOffset;
+            if (_page == PageItems) _scroll = offset;
+            if (_page == PageLog) _logBack = offset;
+            Invalidate();
+            return;
+        }
         int hit = HitTest(e.Location);
         if (hit is >= TabBase and < TabBase + 4)
         {
             _page = hit - TabBase;
             _scroll = _logBack = 0;
-            _statusOffset = 0;
+            _previousPage = _nextPage = RectangleF.Empty;
             PlaceMap();
         }
         else if (hit >= ButtonBase && hit - ButtonBase < ButtonIds.Length)
@@ -535,6 +549,7 @@ internal sealed class SidePanel : Form
 
         // ── The page ──
         var content = ContentRect;
+        _previousPage = _nextPage = RectangleF.Empty;
         var pageState = g.Save();
         switch (_page)
         {
@@ -661,8 +676,7 @@ internal sealed class SidePanel : Form
         // wanted items, the finds, the moves in that order.
         float freshH = 28 * s;
         var rows = cards.Select(card => Math.Min(card.Rows.Count, 6)).ToArray();
-        float required = freshH + cards.Count * (head + padY + gap) + rows.Sum() * rowH;
-        area = StatusArea(g, area, required);
+
 
         float y = area.Y;
         for (int i = 0; i < cards.Count; i++)
@@ -732,13 +746,6 @@ internal sealed class SidePanel : Form
         var tiles = _now.Tiles.Where(t => _now.Run == null || t.Caption != "BU OTURUM").ToList();
         if (_info.Market == null && !tiles.Any(t => t.Caption == "SON 10 DAKİKA"))
             tiles.Add(new("SON 10 DAKİKA", _info.Exp10.Length > 0 ? _info.Exp10 + " EXP" : "—", _info.Exp10.Length > 0 ? (_info.Exp10Average.Length > 0 ? _info.Exp10Average : "bu sürede kazanılan") : "ölçülüyor", Icon: "bolt"));
-        int tileRows = (tiles.Count + 1) / 2;
-        float required = (_now.Run is { Count: > 0 } ? 100 * s + gap : 0)
-            + (_info.Market == null && _info.Events is { } shown ? EventHeight(shown) + gap : 0)
-            + tileRows * 80 * s + Math.Max(0, tileRows - 1) * gap;
-        area = StatusArea(g, area, required);
-        y = area.Y;
-
         // ── This run ──
         if (_now.Run is { Count: > 0 } run)
         {
@@ -864,7 +871,7 @@ internal sealed class SidePanel : Form
         }
 
         using var name = PanelFont(11f, FontStyle.Bold);
-        float h = EventHeight(events);
+        float h = EventHeight(events) * s;
         var card = new RectangleF(area.X, y, area.Width, h);
         using (var path = Theme.RoundRect(card, 10 * s))
         {
@@ -944,6 +951,19 @@ internal sealed class SidePanel : Form
         Color.FromArgb((int)(a.R + (b.R - a.R) * k), (int)(a.G + (b.G - a.G) * k), (int)(a.B + (b.B - a.B) * k));
 
     /// <summary>EŞYALAR: this run's items — picked, thrown, sold — as a table (the wheel scrolls it), the totals under it.</summary>
+    private void DrawPager(Graphics g, RectangleF footer, Font font, int previous, int next, string range)
+    {
+        float w = 56 * S;
+        _previousPage = new RectangleF(footer.Left, footer.Top, w, footer.Height);
+        _nextPage = new RectangleF(footer.Right - w, footer.Top, w, footer.Height);
+        _previousOffset = previous;
+        _nextOffset = next;
+        var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
+        TextRenderer.DrawText(g, "‹ Geri", font, Rectangle.Round(_previousPage), Theme.GoldLight, flags);
+        TextRenderer.DrawText(g, range, font, Rectangle.Round(footer), Theme.Muted, flags);
+        TextRenderer.DrawText(g, "İleri ›", font, Rectangle.Round(_nextPage), Theme.GoldLight, flags);
+    }
+
     private void DrawItems(Graphics g, RectangleF area, Font bold, Font small, Font tiny)
     {
         float s = S;
@@ -977,6 +997,15 @@ internal sealed class SidePanel : Form
             g.DrawLine(line, x, top + rowH + 2 * s, x + w, top + rowH + 2 * s);
         float listTop = top + rowH + 6 * s, totalsH = rowH + 8 * s;
         int fit = Math.Max(1, (int)((area.Bottom - listTop - totalsH) / rowH));
+        if (items.Count > fit)
+        {
+            var footer = new RectangleF(area.X, area.Bottom - 24 * s, area.Width, 24 * s);
+            area.Height -= footer.Height;
+            fit = Math.Max(1, (int)((area.Bottom - listTop - totalsH) / rowH));
+            int first = Math.Clamp(_scroll, 0, Math.Max(0, items.Count - fit));
+            DrawPager(g, footer, tiny, Math.Max(0, first - fit), Math.Min(items.Count - fit, first + fit),
+                $"{first + 1}–{Math.Min(first + fit, items.Count)} / {items.Count}");
+        }
         _scroll = Math.Clamp(_scroll, 0, Math.Max(0, items.Count - fit));
         for (int i = 0; i < fit && i + _scroll < items.Count; i++)
         {
@@ -1039,9 +1068,11 @@ internal sealed class SidePanel : Form
             return h;
         }
         var heights = _lines.Select(Height).ToList();
+        bool paged = heights.Sum() > bottom - top;
+        if (paged) bottom -= 24 * s;
         (int first, int last, _logBack) = LogPage(heights, bottom - top, _logBack);
         var state = g.Save();
-        g.SetClip(RectangleF.Inflate(area, -1, -1));
+        g.SetClip(RectangleF.FromLTRB(area.Left + 1, area.Top + 1, area.Right - 1, bottom));
         float y = top;
         for (int i = first; i <= last; i++)
         {
@@ -1074,16 +1105,16 @@ internal sealed class SidePanel : Form
             float barY = area.Y + 8 * s + (trackH - barH) * (1 - (float)_logBack / Math.Max(1, _lines.Count - 1));
             using (var bar = new SolidBrush(Theme.BorderStrong))
                 g.FillRectangle(bar, area.Right - 5 * s, barY, 2.5f * s, barH);
-            var pill = new RectangleF(area.X + (area.Width - 160 * s) / 2, area.Bottom - 26 * s, 160 * s, 20 * s);
-            using (var path = Theme.RoundRect(pill, pill.Height / 2))
-            {
-                using var fill = new SolidBrush(Theme.Secondary);
-                g.FillPath(fill, path);
-                using var pen = new Pen(Theme.BorderStrong);
-                g.DrawPath(pen, path);
-            }
-            TextRenderer.DrawText(g, $"↓ {_logBack} yeni satır · tekerlekle in", tiny, Rectangle.Round(pill), Theme.Text,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+
+        }
+        if (paged)
+        {
+            int newer = last + 1;
+            float used = 0;
+            while (newer < heights.Count && (used + heights[newer] <= bottom - top || newer == last + 1))
+                used += heights[newer++];
+            DrawPager(g, new RectangleF(area.X, area.Bottom - 24 * s, area.Width, 24 * s), tiny,
+                Math.Max(0, heights.Count - first), Math.Max(0, heights.Count - newer), $"{first + 1}–{last + 1} / {heights.Count}");
         }
     }
 
