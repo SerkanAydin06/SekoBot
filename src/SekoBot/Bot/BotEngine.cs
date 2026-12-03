@@ -150,7 +150,7 @@ internal sealed partial class BotEngine : IDisposable
     private bool _previewShown = true;
 
     /// <summary>
-    /// The live picture on screen or not (the small bar hides it): unseen, the game is captured only as
+    /// The live picture on screen or not (the side panel hides it): unseen, the game is captured only as
     /// often as the bot looks (Perception fps) instead of 30 times a second — less work with many bots.
     /// </summary>
     public void ShowingPreview(bool shown)

@@ -22,6 +22,9 @@ internal static class WindowLayout
     public static readonly uint AllMessage = Win32.RegisterWindowMessage("SekoBot.All");
     public const int AllStart = 1, AllPause = 2, AllStop = 3, AllUpdate = 4;
 
+    /// <summary>wParam for "a second PARDUS was opened: show yourself" (only one PARDUS runs).</summary>
+    public const int ShowYourself = 5;
+
     /// <summary>Tells every SekoBot open (this one too) to start, pause or stop its work (each in its own tab).</summary>
     public static void TellAll(int what, nint except = 0) => Win32.PostMessage(Win32.HWND_BROADCAST, AllMessage, what, except);
 

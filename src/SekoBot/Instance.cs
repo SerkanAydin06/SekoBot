@@ -34,6 +34,29 @@ internal static class Instance
         Number = MaxInstances + 1;
     }
 
+    /// <summary>
+    /// Only one PARDUS runs for now (the user: "şimdilik sadece 1 adet açılsın"): true when this one is it. Opened after
+    /// a crash or an update, the one before may still be closing, so it waits up to <paramref name="wait"/> for it.
+    /// </summary>
+    public static bool ClaimOnly(TimeSpan wait)
+    {
+        var until = DateTime.UtcNow + wait;
+        while (true)
+        {
+            var mark = new EventWaitHandle(false, EventResetMode.ManualReset, @"Local\SekoBot-instance-1", out bool created);
+            if (created)
+            {
+                _instanceMark = mark;
+                Number = 1;
+                return true;
+            }
+            mark.Dispose();
+            if (DateTime.UtcNow >= until)
+                return false;
+            Thread.Sleep(500);
+        }
+    }
+
     /// <summary>"profile.json" for number 1, "profile-2.json" for number 2…</summary>
     public static string FileName(string name, string extension) =>
         Number == 1 ? $"{name}.{extension}" : $"{name}-{Number}.{extension}";

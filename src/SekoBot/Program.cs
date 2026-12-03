@@ -12,7 +12,14 @@ internal static class Program
             return;
         }
         ApplicationConfiguration.Initialize();
-        Instance.Claim();
+        // One PARDUS at a time: opened again, the one running is shown instead (after a crash or an update the one
+        // before may still be closing: waited for).
+        bool restarted = UI.Watchdog.Restarted || Environment.GetEnvironmentVariable("SEKOBOT_UPDATED_VERSION") != null;
+        if (!Instance.ClaimOnly(TimeSpan.FromSeconds(restarted ? 20 : 2)))
+        {
+            UI.WindowLayout.TellAll(UI.WindowLayout.ShowYourself);
+            return;
+        }
         // An error ends PARDUS (noted) instead of leaving it on an error box: the watcher then opens it again.
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => UI.Watchdog.NoteCrash(e.ExceptionObject);
