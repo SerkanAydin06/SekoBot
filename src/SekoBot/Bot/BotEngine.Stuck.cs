@@ -55,6 +55,35 @@ internal sealed partial class BotEngine
             _stuckStop = $"{(int)still.TotalMinutes} dakikadır hiç EXP gelmedi (takılmış ya da yakında vurulacak mob yok)";
     }
 
+    /// <summary>The stop reason when the character stays in one place however it tries (told on Telegram only with
+    /// <see cref="BotProfile.NotifyStuck"/>).</summary>
+    internal const string PinnedReason = "karakter sıkıştı";
+    /// <summary>How long the character may stay pinned (walking, not getting anywhere) before the bot stops.</summary>
+    internal static readonly TimeSpan PinnedStopAfter = TimeSpan.FromMinutes(2);
+    /// <summary>Moved less than this from where it got stuck: still the same place (3 m).</summary>
+    internal const double PinnedSamePlace = 300;
+    private Vec3? _pinnedAt;
+    private TimeSpan _pinnedSince, _pinnedLast;
+
+    /// <summary>
+    /// A walk was held up at <paramref name="me"/>: how long the character has been pinned around there (held up again
+    /// and again without getting 3 m away; a hold-up more than 15 s after the last one starts a new count).
+    /// </summary>
+    private TimeSpan NotePinned(Vec3 me, TimeSpan now)
+    {
+        if (_pinnedAt is not Vec3 at || at.DistanceXY(me) > PinnedSamePlace || now - _pinnedLast > TimeSpan.FromSeconds(15))
+        {
+            _pinnedAt = me;
+            _pinnedSince = now;
+        }
+        _pinnedLast = now;
+        return now - _pinnedSince;
+    }
+
+    /// <summary>The stop for a pinned character, with where it is.</summary>
+    internal static string PinnedStop(string map, Vec3 at, TimeSpan forTime) =>
+        $"{PinnedReason}: {(int)forTime.TotalMinutes} dakikadır aynı yerden çıkamıyor ({map}, {at.X / 100:0}, {at.Y / 100:0}); kamera ve yön değiştirmek işe yaramadı, elle kurtarılmalı";
+
     private void Report(string text)
     {
         _log(text);

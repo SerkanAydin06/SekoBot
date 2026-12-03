@@ -411,6 +411,12 @@ internal sealed partial class BotEngine : IDisposable
             BotStopped?.Invoke(stopReason);
             if (hold)
                 Notify("⏸ " + char.ToUpper(stopReason[0]) + stopReason[1..] + "; oyuna yeniden girilince kaldığı yerden devam edilecek.");
+            else if (stopReason.StartsWith(PinnedReason, StringComparison.Ordinal))
+            {
+                // Its own setting (the user: "sıkışma bildirimi isteğe bağlı olsun, varsayılan açık").
+                if (Profile.NotifyStuck)
+                    Notify("🧱 Bot durdu: " + stopReason + (_lastSummary is { } s0 ? "\n" + s0 : ""));
+            }
             else
                 Notify("⏹ Bot durdu: " + stopReason + (_lastSummary is { } s1 ? "\n" + s1 : ""));
         }

@@ -171,6 +171,8 @@ internal sealed partial class BotEngine
         using var input = new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
         using var cancelInput = token.Register(input.SuspendInput);
         int stuck = await WalkRouteAsync(input, at, WalkLimit(start.Player, at), token, near: 250);
+        if (_stuckStop != null)
+            return Failed("karakter sıkıştı");
         if (World is { } w && w.Player.DistanceXY(at) > 600)
             _log($"💰 {name} NPC'sine varılamadı: {w.Player.DistanceXY(at) / 100:0} m kaldı, yolda {stuck} kez takıldı.");
         // Not sold: walked back to the farm area all the same (seen: left at a wrong shop place 50 m off, below a
@@ -642,6 +644,21 @@ internal sealed partial class BotEngine
         List<Vec3>? way = null, walked = null;
         var wayAt = TimeSpan.FromDays(-1);
         int stuck = 0;
+        // Held up again and again in one place (not 3 m away since): the camera moved first — in some places it
+        // catches on a building and the character can't walk until it is moved (the user, 2026-12-03: "kamera ile
+        // oynayınca düzeliyor"); then longer steps back and aside.
+        Vec3? spot = null;
+        int atSpot = 0;
+        bool cameraMoved = false;
+        // The camera set back to look straight down from far once the character walks again.
+        void CameraBack()
+        {
+            if (!cameraMoved)
+                return;
+            cameraMoved = false;
+            input.Enqueue(new KeyHoldAction(keys.CameraTop, Profile.CameraSetupHoldMs));
+            input.Enqueue(new KeyHoldAction(keys.ZoomOut, Profile.CameraSetupHoldMs));
+        }
         // Time up but still getting closer: walked on (seen: given up 83 m before the shop after a detour, then
         // 106 m walked back to the farm — the bag full for 10 more minutes). At most twice the time.
         double closest = double.MaxValue, closestThen = double.MaxValue;
@@ -684,12 +701,51 @@ internal sealed partial class BotEngine
                 if (me.DistanceXY(target) < near)
                     break;
                 closest = Math.Min(closest, me.DistanceXY(target));
+                if (spot is Vec3 s && me.DistanceXY(s) > PinnedSamePlace)
+                {
+                    // Out of there: the camera as it was.
+                    spot = null;
+                    atSpot = 0;
+                    CameraBack();
+                }
                 if (last is Vec3 l && me.DistanceXY(l) > 30)
                     lastMove = _clock.Elapsed;
                 else if (_clock.Elapsed - lastMove > TimeSpan.FromSeconds(1.5))
                 {
                     // Held up: noted where (just ahead), a step back, and a route around it.
                     stuck++;
+                    spot ??= me;
+                    atSpot++;
+                    var pinned = NotePinned(me, _clock.Elapsed);
+                    if (pinned >= PinnedStopAfter)
+                    {
+                        _stuckStop ??= PinnedStop(world.MapName, me, pinned);
+                        break;
+                    }
+                    if (pinned >= TimeSpan.FromSeconds(60))
+                    {
+                        _log($"🧱 Karakter 1 dakikadır aynı yerden çıkamıyor ({atSpot} deneme); bu yürüyüş bırakıldı.");
+                        break;
+                    }
+                    if (atSpot is >= 2 and <= 7)
+                    {
+                        // The camera: turned, zoomed in, turned further… (the character's keys follow the camera, read anew).
+                        var (key, ms, what) = (atSpot % 3) switch
+                        {
+                            2 => (keys.RotateCamera, 600, "çevrildi"),
+                            0 => (keys.ZoomIn, 500, "yakınlaştırıldı"),
+                            _ => (keys.RotateCamera, 1200, "biraz daha çevrildi"),
+                        };
+                        Let([]);
+                        input.Enqueue(new KeyHoldAction(key, ms));
+                        cameraMoved = true;
+                        _log($"📷 Karakter kıpırdamıyor; kamera {what} ({atSpot - 1}. deneme).");
+                        await Task.Delay(ms + 300, token);
+                        way = walked = null;
+                        lastMove = _clock.Elapsed;
+                        last = null;
+                        continue;
+                    }
                     var ahead = way is { Count: > 0 } ? _terrain.Of(world.MapName)?.Aim(way, me) ?? target : target;
                     double d = Math.Max(1, me.DistanceXY(ahead));
                     double sx = me.X + (ahead.X - me.X) / d * ObstacleMap.Ahead, sy = me.Y + (ahead.Y - me.Y) / d * ObstacleMap.Ahead;
@@ -700,9 +756,21 @@ internal sealed partial class BotEngine
                     bool again = stuckHere.Count(c => Math.Abs(c.X - sx) < 150 && Math.Abs(c.Y - sy) < 150) >= Brain.SameSpotStucks;
                     if ((again || _terrain.Of(world.MapName)?.Roads?.OnRoad(sx, sy) != true) && !world.Mobs.Any(m => m.Hp > 0 && (m.Position.DistanceXY(me) < Brain.MobFreeAround || m.Position.DistanceXY(new Vec3(sx, sy, me.Z)) < Brain.MobFreeAround)))
                         _obstacles.Stuck(world.MapName, sx, sy, DateTime.Now);
-                    stuckHere.Add(new MapTerrain.Circle(sx, sy, 60 + 30 * Math.Min(4, stuckHere.Count(c => Math.Abs(c.X - sx) < 150 && Math.Abs(c.Y - sy) < 150))));
-                    Let([keys.MoveBack]);
-                    await Task.Delay(450, token);
+                    // Each hold-up at the same place a bigger circle round it (up to 6,6 m: a house, not a stone).
+                    stuckHere.Add(new MapTerrain.Circle(sx, sy, 60 + 100 * Math.Min(6, stuckHere.Count(c => Math.Abs(c.X - sx) < 150 && Math.Abs(c.Y - sy) < 150))));
+                    if (atSpot >= 8)
+                    {
+                        // The camera didn't help: a long step back, then aside (one side, the other the next time).
+                        Let([keys.MoveBack]);
+                        await Task.Delay(1500, token);
+                        Let([atSpot % 2 == 0 ? keys.MoveLeft : keys.MoveRight]);
+                        await Task.Delay(2000, token);
+                    }
+                    else
+                    {
+                        Let([keys.MoveBack]);
+                        await Task.Delay(450, token);
+                    }
                     Let([]);
                     way = walked = null;
                     lastMove = _clock.Elapsed;
@@ -756,6 +824,7 @@ internal sealed partial class BotEngine
         {
             foreach (var k in held)
                 input.Enqueue(new KeyUpAction(k));
+            CameraBack();
             await Task.Delay(300, CancellationToken.None);
         }
         return stuck;
@@ -781,7 +850,7 @@ internal sealed partial class BotEngine
             return null;
         var me = world.Player;
         double reach = me.DistanceXY(target) + 3000;
-        var learned = _obstacles.Near(world.MapName, me, reach).Select(o => new MapTerrain.Circle(o.X, o.Y, 60))
+        var learned = _obstacles.Sized(world.MapName, me, reach).Select(o => new MapTerrain.Circle(o.X, o.Y, o.Radius))
             .Concat(_noGo.Places(world.MapName, DateTime.Now).Where(p => Math.Abs(p.X - me.X) < reach && Math.Abs(p.Y - me.Y) < reach)
                 .Select(p => new MapTerrain.Circle(p.X, p.Y, NoGoMap.Radius * 0.6)))
             .Concat(stuckHere).ToList();

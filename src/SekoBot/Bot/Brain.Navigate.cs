@@ -64,6 +64,9 @@ internal sealed partial class Brain
         _sidestepUntil = _notMovingSince = _walkStartedAt = _blockCheckedAt = _attackReleasedAt = Never;
         _sidestepKeys = [];
         _sidesteps = 0;
+        _pinnedAt = null;
+        _pinnedSince = _pinnedLast = Never;
+        _cameraMoved = false;
         ResetLeash();
         ResetTerrain();
     }
