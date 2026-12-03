@@ -67,6 +67,9 @@ internal sealed partial class Brain
         _pinnedAt = null;
         _pinnedSince = _pinnedLast = Never;
         _cameraMoved = false;
+        _stillAt = null;
+        _stillSince = _cameraAt = Never;
+        _cameraTries = 0;
         ResetLeash();
         ResetTerrain();
     }

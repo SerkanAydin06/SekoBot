@@ -622,6 +622,8 @@ internal sealed partial class BotEngine
     /// <summary>A mob this near the way ahead: the way is found again often (mobs move; seen: a way found 20 s before
     /// led straight into a group that had come onto the road meanwhile).</summary>
     internal static readonly TimeSpan MobWayRefresh = TimeSpan.FromSeconds(1.5);
+    /// <summary>A mob's body (world units, 1,5 m): a mob right by the character is kept at least this far off.</summary>
+    internal const double MobBody = 150;
     /// <summary>A town NPC is passed this far off (world units): not walked into.</summary>
     internal const double PassNpcsBy = 120;
 
@@ -648,8 +650,11 @@ internal sealed partial class BotEngine
         // catches on a building and the character can't walk until it is moved (the user, 2026-12-03: "kamera ile
         // oynayınca düzeliyor"); then longer steps back and aside.
         Vec3? spot = null;
-        int atSpot = 0;
+        int atSpot = 0, cameraTries = 0;
         bool cameraMoved = false;
+        // Where the character stands and since when it hasn't moved 1 m from there (the camera's last resort).
+        Vec3? stillAt = null;
+        var stillSince = started;
         // The camera set back to look straight down from far once the character walks again.
         void CameraBack()
         {
@@ -701,6 +706,12 @@ internal sealed partial class BotEngine
                 if (me.DistanceXY(target) < near)
                     break;
                 closest = Math.Min(closest, me.DistanceXY(target));
+                if (stillAt is not Vec3 still || me.DistanceXY(still) > FrozenMoves)
+                {
+                    stillAt = me;
+                    stillSince = _clock.Elapsed;
+                    cameraTries = 0;
+                }
                 if (spot is Vec3 s && me.DistanceXY(s) > PinnedSamePlace)
                 {
                     // Out of there: the camera as it was.
@@ -727,44 +738,64 @@ internal sealed partial class BotEngine
                         _log($"🧱 Karakter 1 dakikadır aynı yerden çıkamıyor ({atSpot} deneme); bu yürüyüş bırakıldı.");
                         break;
                     }
-                    if (atSpot is >= 2 and <= 7)
+                    var ahead = way is { Count: > 0 } ? _terrain.Of(world.MapName)?.Aim(way, me) ?? target : target;
+                    double d = Math.Max(1, me.DistanceXY(ahead));
+                    double sx = me.X + (ahead.X - me.X) / d * ObstacleMap.Ahead, sy = me.Y + (ahead.Y - me.Y) / d * ObstacleMap.Ahead;
+                    // The mob that holds us up, if one stands by us or right where we walk.
+                    Vec3? blocker = world.Mobs.Where(m => m.Hp > 0 && (m.Position.DistanceXY(me) < Brain.MobFreeAround
+                            || m.Position.DistanceXY(new Vec3(sx, sy, me.Z)) < Brain.MobFreeAround))
+                        .OrderBy(m => m.Position.DistanceXY(me)).Select(m => (Vec3?)m.Position).FirstOrDefault();
+                    if (blocker == null && _clock.Elapsed - stillSince >= CameraAfter && cameraTries < CameraTriesMost)
                     {
-                        // The camera: turned, zoomed in, turned further… (the character's keys follow the camera, read anew).
-                        var (key, ms, what) = (atSpot % 3) switch
+                        // The last resort: 20 s without moving a metre, no mob by us — the camera caught on something
+                        // (seen in c2's town: the character stood still until the camera was moved). Turned, zoomed in,
+                        // turned further… (the walking keys follow the camera, read anew).
+                        cameraTries++;
+                        var (key, ms, what) = (cameraTries % 3) switch
                         {
-                            2 => (keys.RotateCamera, 600, "çevrildi"),
-                            0 => (keys.ZoomIn, 500, "yakınlaştırıldı"),
+                            1 => (keys.RotateCamera, 600, "çevrildi"),
+                            2 => (keys.ZoomIn, 500, "yakınlaştırıldı"),
                             _ => (keys.RotateCamera, 1200, "biraz daha çevrildi"),
                         };
                         Let([]);
                         input.Enqueue(new KeyHoldAction(key, ms));
                         cameraMoved = true;
-                        _log($"📷 Karakter kıpırdamıyor; kamera {what} ({atSpot - 1}. deneme).");
+                        _log($"📷 Karakter {(_clock.Elapsed - stillSince).TotalSeconds:0} sn'dir hiç kıpırdamıyor; kamera {what} ({cameraTries}. deneme).");
                         await Task.Delay(ms + 300, token);
                         way = walked = null;
                         lastMove = _clock.Elapsed;
                         last = null;
                         continue;
                     }
-                    var ahead = way is { Count: > 0 } ? _terrain.Of(world.MapName)?.Aim(way, me) ?? target : target;
-                    double d = Math.Max(1, me.DistanceXY(ahead));
-                    double sx = me.X + (ahead.X - me.X) / d * ObstacleMap.Ahead, sy = me.Y + (ahead.Y - me.Y) / d * ObstacleMap.Ahead;
                     // A mob next to us or the spot: it was the mob, not the ground (it moves on) — walked round this
                     // time, not kept for good (the user: "moblar hareketli, takılma olarak görmemeli").
                     // On a road: a mob too (the user: "yolda engel varsa çok büyük ihtimalle mobtur").
                     // Held up at the same spot of a road again and again: no mob (mobs move on) — kept after all.
                     bool again = stuckHere.Count(c => Math.Abs(c.X - sx) < 150 && Math.Abs(c.Y - sy) < 150) >= Brain.SameSpotStucks;
-                    if ((again || _terrain.Of(world.MapName)?.Roads?.OnRoad(sx, sy) != true) && !world.Mobs.Any(m => m.Hp > 0 && (m.Position.DistanceXY(me) < Brain.MobFreeAround || m.Position.DistanceXY(new Vec3(sx, sy, me.Z)) < Brain.MobFreeAround)))
+                    if ((again || _terrain.Of(world.MapName)?.Roads?.OnRoad(sx, sy) != true) && blocker == null)
                         _obstacles.Stuck(world.MapName, sx, sy, DateTime.Now);
                     // Each hold-up at the same place a bigger circle round it (up to 6,6 m: a house, not a stone).
                     stuckHere.Add(new MapTerrain.Circle(sx, sy, 60 + 100 * Math.Min(6, stuckHere.Count(c => Math.Abs(c.X - sx) < 150 && Math.Abs(c.Y - sy) < 150))));
-                    if (atSpot >= 8)
+                    if (blocker is Vec3 mob)
                     {
-                        // The camera didn't help: a long step back, then aside (one side, the other the next time).
+                        // A mob in the way: a step to the side away from it (not back into the others); held up here
+                        // again, back off first — the new way goes round the group.
+                        var (mobRight, _) = camera.ToScreenDirection(mob.X - me.X, mob.Y - me.Y);
+                        if (atSpot >= 3)
+                        {
+                            Let([keys.MoveBack]);
+                            await Task.Delay(900, token);
+                        }
+                        Let([mobRight > 0 ? keys.MoveLeft : keys.MoveRight]);
+                        await Task.Delay(800, token);
+                    }
+                    else if (atSpot >= 3)
+                    {
+                        // The same place again: a long step back, then aside (one side, the other the next time).
                         Let([keys.MoveBack]);
-                        await Task.Delay(1500, token);
+                        await Task.Delay(1000, token);
                         Let([atSpot % 2 == 0 ? keys.MoveLeft : keys.MoveRight]);
-                        await Task.Delay(2000, token);
+                        await Task.Delay(1200, token);
                     }
                     else
                     {
@@ -854,8 +885,11 @@ internal sealed partial class BotEngine
             .Concat(_noGo.Places(world.MapName, DateTime.Now).Where(p => Math.Abs(p.X - me.X) < reach && Math.Abs(p.Y - me.Y) < reach)
                 .Select(p => new MapTerrain.Circle(p.X, p.Y, NoGoMap.Radius * 0.6)))
             .Concat(stuckHere).ToList();
+        // A mob right by the character is kept away from too, with a smaller circle (it was left out, the character
+        // walked into it and got held up): never one the character stands in, which the way would leave out.
         var mobs = world.Mobs.Where(m => m.Hp > 0 && m.Position.DistanceXY(me) < reach)
-            .Select(m => new MapTerrain.Circle(m.Position.X, m.Position.Y, PassMobsBy))
+            .Select(m => new MapTerrain.Circle(m.Position.X, m.Position.Y,
+                Math.Min(PassMobsBy, Math.Max(MobBody, m.Position.DistanceXY(me) - MapTerrain.Margin - 30))))
             // The town's NPCs too (the one we go to stands in the goal's circle and doesn't count).
             .Concat((world.TownNpcs ?? []).Where(n => n.Position.DistanceXY(me) < reach)
                 .Select(n => new MapTerrain.Circle(n.Position.X, n.Position.Y, PassNpcsBy))).ToList();
