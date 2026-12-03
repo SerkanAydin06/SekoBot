@@ -915,6 +915,9 @@ internal sealed partial class MainForm : Form
         Check(keys, "Yumuşak fare hareketi (normal fare ve Interception)", 0, 218, 736,
             () => _profile.SmoothInterceptionPointer, value => PointerPath.Enabled = _profile.SmoothInterceptionPointer = value);
 
+        Check(keys, "Interception kullanırken çalışan oyunu odakta tut", 0, 250, 736,
+            () => _profile.KeepInterceptionFocus, value => _profile.KeepInterceptionFocus = value);
+
         // Gelişmiş
         var advanced = _tabPages[8];
         advanced.AutoScroll = true;
@@ -1213,6 +1216,7 @@ internal sealed partial class MainForm : Form
         _statsTimer = new System.Windows.Forms.Timer { Interval = 400 };
         _statsTimer.Tick += async (_, _) =>
         {
+            MaintainGameFocus();
             UpdateStats();
             if (_engine is { } working)
                 Watchdog.NoteWork(new(working.CharacterName, working.Fishing || working.FishingPaused ? FishingMode
@@ -1470,6 +1474,20 @@ internal sealed partial class MainForm : Form
                 _fPulls.Items.AddRange([.. pulls]);
             _fPulls.EndUpdate();
         }
+    }
+
+    private void MaintainGameFocus()
+    {
+        if (!InterceptionKeyboard.Enabled || !_profile.KeepInterceptionFocus || _engine is not { } engine
+            || ActiveWork == null || (engine.BotRunning && engine.FarmDryRun))
+            return;
+
+        var window = engine.Window;
+        if (!WindowService.IsAlive(window, out _)) return;
+        if (WindowService.IsMinimized(window))
+            WindowService.RestoreQuietly(window);
+        if (Win32.GetForegroundWindow() != window.Handle)
+            Win32.SetForegroundWindow(window.Handle);
     }
 
     /// <summary>A fish is hooked: the player answers the game's picture question — a sound and the game in front.</summary>
