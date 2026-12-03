@@ -125,8 +125,8 @@ internal sealed partial class Brain
         }
         // The camera only as the last resort: the character's place unchanged (not 1 m) for 20 s whatever the side
         // steps did (in some places the camera catches on a building and the character can't walk until it is moved;
-        // the user: "kamera ile oynayınca düzeliyor" — but "moblar yan yana duruyor, bi süre denesin"). Turned or
-        // zoomed in by turns, a few seconds apart.
+        // the user: "kamera ile oynayınca düzeliyor" — but "moblar yan yana duruyor, bi süre denesin"). Tilted down (T) or
+        // turned (E) by turns, a few seconds apart.
         if (state.Position is Vec3 here && (_stillAt is not Vec3 still || still.DistanceXY(here) > BotEngine.FrozenMoves))
         {
             _stillAt = here;
@@ -138,10 +138,11 @@ internal sealed partial class Brain
         {
             _cameraTries++;
             _cameraAt = now;
-            bool zoom = _cameraTries % 3 == 2;
-            PressFor(zoom ? p.Keys.ZoomIn : p.Keys.RotateCamera, now, zoom ? 500 : _cameraTries % 3 == 1 ? 600 : 1200);
+            // Tilted down (T) and turned (E) by turns: only these get it free (the user).
+            bool down = _cameraTries % 2 == 1;
+            PressFor(down ? p.Keys.CameraDown : p.Keys.RotateCamera, now, down ? 500 : _cameraTries % 4 == 0 ? 1200 : 600);
             _cameraMoved = true;
-            actions.Add(new NoteAction($"📷 Karakter {(now - _stillSince).TotalSeconds:0} sn'dir hiç kıpırdamıyor; kamera {(zoom ? "yakınlaştırıldı" : "çevrildi")} ({_cameraTries}. deneme)."));
+            actions.Add(new NoteAction($"📷 Karakter {(now - _stillSince).TotalSeconds:0} sn'dir hiç kıpırdamıyor; kamera {(down ? "yere doğru indirildi" : "çevrildi")} ({_cameraTries}. deneme)."));
         }
         bool vertical = _heldMoves.Contains(p.Keys.MoveForward) || _heldMoves.Contains(p.Keys.MoveBack);
         bool first = _sidesteps % 2 == 1;
