@@ -42,8 +42,19 @@ internal sealed partial class MainForm : Form
     private readonly Label _pageTitle, _pageInfo, _bagState, _events, _identity;
 
     // ── Modes: what this SekoBot does (farm, market, fishing), one tab each at the top ──
-    private const int FarmMode = 0, MarketMode = 1, FishingMode = 2;
+    private const int FarmMode = 0, MarketMode = 1, FishingMode = 2, SettingsMode = 3;
+    /// <summary>The work page chosen (farm, market, fishing); the Ayarlar page leaves it as it was.</summary>
     private int _mode;
+    /// <summary>The Ayarlar page is shown (the settings of every mode: notifications, keys, safety, window, system).</summary>
+    private bool _inSettings;
+    /// <summary>The Ayarlar page's last page (opened again there).</summary>
+    private int _settingsTab = NotifyTab;
+    /// <summary>The settings pages in the left menu: the farm's own, and the ones of the Ayarlar page (the user: "farm
+    /// sekmesinde sadece farm ile ilgili şeyler olsun").</summary>
+    private static readonly int[] FarmTabs = [0, 1, 2, 3, 4], GeneralTabs = [NotifyTab, 7, 5, 10, SystemTab];
+    private const int NotifyTab = 6, SystemTab = 8, MarketTab = 9;
+    private Label _railCaption = null!;
+    private TextBox _search = null!;
     private readonly NavButton[] _modeButtons;
     private readonly Panel _side;
     // ── The new panel: the card at the top (who, what, how long, start / stop), the numbers, what just happened ──
@@ -90,8 +101,9 @@ internal sealed partial class MainForm : Form
         "Ne zaman durulacağı, molalar ve oyundan atılınca yeniden giriş.",
         "Telegram'a bildirim ve Telegram'dan komut (/ekran, /guncelle, durum, dur, başla, restart).",
         "Oyunda kullandığın tuşlar. Değiştirmek için kutuya tıkla, sonra yeni tuşa bas.",
-        "Deneme, kayıt ve teknik araçlar.",
+        "Oturum raporları, bilgisayar bilgileri, ayar klasörü, güncelleme ve teknik araçlar.",
         "Pazardaki bütün dükkanları açıp fiyatları toplama, aranan ürünleri bulma (hiçbir şey satın alınmaz).",
+        "Oyun penceresinin yeri ve boyutu; bilgisayar açılınca PARDUS'un kendiliğinden başlaması.",
     ];
     private readonly RichTextBox _log;
     private readonly System.Windows.Forms.Timer _scanTimer, _previewTimer, _statsTimer, _updateTimer;
@@ -148,19 +160,19 @@ internal sealed partial class MainForm : Form
         var mark = new Mark { Bounds = new Rectangle(18, 16, 32, 32) };
         header.Controls.Add(mark);
         var title = Theme.Label(header, "PARDUS", new Rectangle(58, 16, 104, 32), 11.5f, Theme.Text, FontStyle.Bold);
-        var modes = new Card { Bounds = new Rectangle(168, 12, 380, 40), BackColor = Theme.Inset };
+        var modes = new Card { Bounds = new Rectangle(168, 12, 422, 40), BackColor = Theme.Inset };
         header.Controls.Add(modes);
-        (string Name, string Icon)[] modeNames = [("Farm", "sword"), ("Pazar", "cart"), ("Balıkçılık", "fish")];
+        (string Name, string Icon)[] modeNames = [("Farm", "sword"), ("Pazar", "cart"), ("Balıkçılık", "fish"), ("Ayarlar", "cog")];
         _modeButtons = new NavButton[modeNames.Length];
         for (int i = 0; i < modeNames.Length; i++)
         {
             int mode = i;
-            _modeButtons[i] = new NavButton { Text = modeNames[i].Name, Icon = modeNames[i].Icon, Segment = true, Bounds = new Rectangle(4 + i * 124, 4, 122, 32), Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+            _modeButtons[i] = new NavButton { Text = modeNames[i].Name, Icon = modeNames[i].Icon, Segment = true, Bounds = new Rectangle(4 + i * 104, 4, 102, 32), Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
             _modeButtons[i].Click += (_, _) => SetMode(mode);
             modes.Controls.Add(_modeButtons[i]);
         }
         // The game's server and channel (market prices are kept per server); the dot: connected or not.
-        _connection = new Chip { Text = "○  Oyun bekleniyor", Bounds = new Rectangle(556, 12, 228, 40), Font = new Font("Segoe UI", 9f), ForeColor = Theme.Muted };
+        _connection = new Chip { Text = "○  Oyun bekleniyor", Bounds = new Rectangle(598, 12, 186, 40), Font = new Font("Segoe UI", 9f), ForeColor = Theme.Muted };
         header.Controls.Add(_connection);
         _gameButton = new ProButton { Text = "Oyunu seç", Icon = "user", Kind = ButtonKind.Ghost, Bounds = new Rectangle(792, 12, 188, 40), Font = new Font("Segoe UI", 9f) };
         _gameButton.Click += (_, _) => ShowGameMenu();
@@ -200,9 +212,18 @@ internal sealed partial class MainForm : Form
         _dashButton = new NavButton { Text = "Panel", Icon = "grid", Bounds = new Rectangle(10, 14, 172, 40), Font = new Font("Segoe UI", 9.5f) };
         _dashButton.Click += (_, _) => SelectTab(-1);
         side.Controls.Add(_dashButton);
-        Theme.Label(side, "AYARLAR", new Rectangle(22, 66, 150, 20), 7.5f, Theme.Faint, FontStyle.Bold);
+        _railCaption = Theme.Label(side, "", new Rectangle(22, 66, 150, 20), 7.5f, Theme.Faint, FontStyle.Bold);
+        // On the Ayarlar page: a search over every setting (its page opens, the setting scrolled into view).
+        _search = new TextBox
+        {
+            Bounds = new Rectangle(10, 20, 172, 28), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
+            Font = new Font("Segoe UI", 9.5f), PlaceholderText = "🔍  Ayar ara…", Visible = false,
+        };
+        _search.TextChanged += (_, _) => SearchSettings();
+        side.Controls.Add(_search);
         (string Name, string Icon)[] tabNames = [("Saldırı", "sword"), ("Hedef", "target"), ("Eşya", "bag"), ("İksir · Beceri", "flask"), ("Alan", "pin"),
-                             ("Güvenlik · Mola", "shield"), ("Bildirim", "bell"), ("Tuşlar", "key"), ("Gelişmiş", "cog"), ("Pazar", "cart")];
+                             ("Güvenlik · Mola", "shield"), ("Bildirim", "bell"), ("Tuşlar", "key"), ("Sistem", "cog"), ("Pazar", "cart"),
+                             ("Pencere · Başlangıç", "layers")];
         _tabButtons = new NavButton[tabNames.Length];
         _tabPages = new Panel[tabNames.Length];
         _events = new Label { Visible = false };
@@ -956,16 +977,17 @@ internal sealed partial class MainForm : Form
             checkUpdate.Click += async (_, _) => await CheckForUpdatesAsync(startup: false);
         }
         openFolder.Click += (_, _) => OpenProfileFolder();
-        // ── The window layout for one game on the computer; starting with Windows ──
-        Section(advanced, "PENCERE DÜZENİ", 150);
-        Check(advanced, "Tek oyun düzeni: oyun sabit boyutta sol üstte, PARDUS ve küçük mod paneli yanında", 0, 174, 918,
+        // ── Pencere · Başlangıç: the window layout for one game on the computer; starting with Windows ──
+        var windowPage = _tabPages[10];
+        Section(windowPage, "PENCERE DÜZENİ", 0);
+        Check(windowPage, "Tek oyun düzeni: oyun sabit boyutta sol üstte, PARDUS ve küçük mod paneli yanında", 0, 24, 918,
             () => _profile.SingleGame, v => _profile.SingleGame = v);
-        Theme.Label(advanced, "Oyunun boyutu", new Rectangle(0, 208, 190, 26), 9f, Theme.Muted);
+        Theme.Label(windowPage, "Oyunun boyutu", new Rectangle(0, 58, 190, 26), 9f, Theme.Muted);
         // (A size that is no longer in the list — set by hand — shows as automatic.)
         (int W, int H)[] sizes = [(1024, 576), (1280, 720), (1366, 768), (1600, 900), (1920, 1080)];
         var gameSize = new ComboBox
         {
-            Bounds = new Rectangle(196, 208, 164, 26),
+            Bounds = new Rectangle(196, 58, 164, 26),
             DropDownStyle = ComboBoxStyle.DropDownList,
             BackColor = Theme.Inset,
             ForeColor = Theme.Text,
@@ -984,11 +1006,11 @@ internal sealed partial class MainForm : Form
             SaveProfile();
         };
         _reloads.Add(() => gameSize.SelectedIndex = SizeIndex());
-        advanced.Controls.Add(gameSize);
-        var placeNow = Theme.Button(advanced, "⤢  Şimdi yerleştir", new Rectangle(478, 207, 214, 28), Theme.Secondary, Theme.SecondaryHover);
+        windowPage.Controls.Add(gameSize);
+        var placeNow = Theme.Button(windowPage, "⤢  Şimdi yerleştir", new Rectangle(478, 57, 214, 28), Theme.Secondary, Theme.SecondaryHover);
         placeNow.Click += (_, _) => ArrangeAll();
-        Section(advanced, "OTOMATİK BAŞLAMA", 252);
-        Check(advanced, "Bilgisayar açılınca PARDUS'u başlat ve son karakterle kaldığı yerden devam et", 0, 276, 918,
+        Section(windowPage, "OTOMATİK BAŞLAMA", 102);
+        Check(windowPage, "Bilgisayar açılınca PARDUS'u başlat ve son karakterle kaldığı yerden devam et", 0, 126, 918,
             () => _profile.AutoStart, v =>
             {
                 string? error = AutoStart.Set(v);
@@ -1001,12 +1023,12 @@ internal sealed partial class MainForm : Form
                 WriteLog(v ? "🖥 Bilgisayar açılınca PARDUS da açılacak ve son karakterle kaldığı yerden devam edecek."
                            : "Bilgisayar açılınca PARDUS artık kendiliğinden açılmayacak.");
             });
-        Hint(advanced, "Tek oyun düzeni: bu bilgisayarda tek oyun açıkken oyun seçtiğin boyutta sol üst köşeye yerleşir, PARDUS sağında durur; " +
+        Hint(windowPage, "Tek oyun düzeni: bu bilgisayarda tek oyun açıkken oyun seçtiğin boyutta sol üst köşeye yerleşir, PARDUS sağında durur; " +
             "küçük mod da oyunun yanında bir panel olur (ne yapıyor, HP / MP, çanta, iksir, mola, başlat / durdur). Birden fazla oyun açılırsa " +
             "eski ızgara düzeni kullanılır. Oyunu oyunun ayarlarından pencere (başlıklı) modunda aç.\n" +
             "Otomatik başlama: Windows'a giriş yapılınca PARDUS yönetici olarak açılır, oyunu başlatıcıdan açar, oyunun kayıtlı bilgileriyle " +
             "giriş yapar (şifreye dokunmaz) ve son karakterle devam eder. Bilgisayar kendi başına açılacaksa Windows'un kendiliğinden " +
-            "oturum açması gerekir (bunu Windows ayarlarından sen açmalısın).", 320);
+            "oturum açması gerekir (bunu Windows ayarlarından sen açmalısın).", 170);
 
         // The mobs the bot sees in memory, listed in the log.
         _scanMobs = Theme.Button(advanced, "🔍  Mobları göster", new Rectangle(450, 100, 180, 30), Theme.Secondary, Theme.SecondaryHover);
@@ -1329,7 +1351,7 @@ internal sealed partial class MainForm : Form
         _logCardFarm = _logCard.Bounds;
         _logFarm = _log.Bounds;
         // The market settings page lives in the PAZAR tab now.
-        _tabButtons[^1].Visible = false;
+        _tabButtons[MarketTab].Visible = false;
         ResumeLayout(false);
         SetMode(Math.Clamp(_profile.UiMode, FarmMode, FishingMode), save: false);
         UpdateControls();
@@ -1339,24 +1361,29 @@ internal sealed partial class MainForm : Form
     /// <summary>Shows one mode: FARM (the hunting bot with its pages), PAZAR (the market watch), BALIKÇILIK.</summary>
     private void SetMode(int mode, bool save = true)
     {
-        _mode = mode;
-        bool farm = mode == FarmMode, market = mode == MarketMode;
+        _inSettings = mode == SettingsMode;
+        if (!_inSettings)
+            _mode = mode;
+        bool farm = mode == FarmMode, market = mode == MarketMode, rail = farm || _inSettings;
         SuspendLayout();
-        _side.Visible = farm;
+        _side.Visible = rail;
         _dashboard.Visible = farm;
-        if (!farm)
-            _settingsCard.Visible = false;
-        else
+        LayoutRail(null);
+        if (_inSettings)
+            SelectTab(_settingsTab);
+        else if (farm)
             SelectTab(-1);
+        else
+            _settingsCard.Visible = false;
         _marketDash.Visible = market;
         _fishingDash.Visible = mode == FishingMode;
         // Away from the market (no watch, no market window): its big list out of memory.
         if (!market && _marketWindow is not { Visible: true })
             _engine?.ReleaseMarket();
         // The log: under the farm view (beside this run's items), or across the whole width under the market.
-        _dashBottom.Visible = true;
+        _dashBottom.Visible = !_inSettings;
         _itemsCard.Visible = farm;
-        if (!farm)
+        if (!rail)
         {
             // The page's card on the left; on the right its list above, the log under it.
             var dash = market ? _marketDash : _fishingDash;
@@ -1377,7 +1404,7 @@ internal sealed partial class MainForm : Form
             _log.Bounds = _logFarm;
         }
         // The card at the top as wide as the page under it (beside the menu on the farm page).
-        var under = farm ? _dashBottomFarm : (market ? _marketDash : _fishingDash).Bounds;
+        var under = rail ? _dashBottomFarm : (market ? _marketDash : _fishingDash).Bounds;
         _hero.Bounds = new Rectangle(under.Left, _hero.Top, under.Width, _hero.Height);
         // The attack button in the live view (farm); "Pazar penceresi" in the top card (market); none for fishing.
         Control host = market ? _hero : _previewCard;
@@ -1389,19 +1416,21 @@ internal sealed partial class MainForm : Form
         _attackButton.Bounds = market
             ? new Rectangle(_startBot.Left - (_stopBot.Left - _startBot.Right) - _startBot.Width, _startBot.Top, _startBot.Width, _startBot.Height)
             : _attackInPreview;
-        _attackButton.Visible = mode != FishingMode;
+        _attackButton.Visible = farm || market;
         _timer.Visible = _timerNote.Visible = !market;
         _status.Width = (market ? _attackButton.Left : _timer.Left) - _status.Left - 12;
         _heroName.Width = _status.Width;
         _fishDashAt = DateTime.MinValue;
         for (int i = 0; i < _modeButtons.Length; i++)
             _modeButtons[i].Selected = i == mode;
+        if (_inSettings)
+            _search.Focus();
         ResumeLayout(true);
         if (market)
             ShowAttack();
         else if (farm)
             ShowAttack();
-        if (save && _profile.UiMode != mode)
+        if (save && !_inSettings && _profile.UiMode != mode)
         {
             _profile.UiMode = mode;
             SaveProfile();
@@ -1684,9 +1713,68 @@ internal sealed partial class MainForm : Form
         return button;
     }
 
+    /// <summary>
+    /// The left menu's pages: the farm's (with "Panel"), or the Ayarlar page's (with the search box). <paramref name="only"/>:
+    /// the pages a search found (any page, a farm one too), in their order.
+    /// </summary>
+    private void LayoutRail(IReadOnlyList<int>? only)
+    {
+        var order = only ?? (_inSettings ? GeneralTabs : FarmTabs);
+        foreach (var button in _tabButtons)
+            button.Visible = false;
+        for (int k = 0; k < order.Count; k++)
+        {
+            var button = _tabButtons[order[k]];
+            button.Top = 90 + k * 44;
+            button.Visible = true;
+        }
+        _dashButton.Visible = !_inSettings;
+        _search.Visible = _inSettings;
+        if (!_inSettings && _search.Text.Length > 0)
+            _search.Text = "";
+        _railCaption.Text = only != null ? (only.Count == 0 ? "SONUÇ  YOK" : "BULUNANLAR") : _inSettings ? "GENEL  AYARLAR" : "FARM  AYARLARI";
+    }
+
+    /// <summary>Every word on a page (its captions, choices and hints), for the search.</summary>
+    private static string WordsOf(Control control)
+    {
+        var words = new System.Text.StringBuilder(control is TextBoxBase ? "" : control.Text);
+        foreach (Control child in control.Controls)
+            words.Append(' ').Append(WordsOf(child));
+        return words.ToString();
+    }
+
+    private static readonly System.Globalization.CultureInfo Turkish = new("tr-TR");
+
+    /// <summary>"telegram", "mola", "tuş"… typed on the Ayarlar page: the pages that have it, the first opened at it.</summary>
+    private void SearchSettings()
+    {
+        string query = string.Join(' ', _search.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToLower(Turkish);
+        if (query.Length < 2)
+        {
+            LayoutRail(null);
+            SelectTab(_settingsTab);
+            return;
+        }
+        static string Plain(string text) => string.Join(' ', text.Split((char[])[' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries)).ToLower(Turkish);
+        bool Has(int i) => Plain(_tabButtons[i].Text + " " + PageInfo[i] + " " + WordsOf(_tabPages[i])).Contains(query, StringComparison.Ordinal);
+        var found = GeneralTabs.Concat(FarmTabs).Where(Has).ToList();
+        LayoutRail(found);
+        if (found.Count == 0)
+            return;
+        int first = found[0];
+        SelectTab(first);
+        // The setting itself scrolled into view.
+        var hit = _tabPages[first].Controls.Cast<Control>().FirstOrDefault(c => Plain(WordsOf(c)).Contains(query, StringComparison.Ordinal));
+        if (hit != null)
+            _tabPages[first].ScrollControlIntoView(hit);
+    }
+
     /// <summary>-1: the dashboard (preview, stats); otherwise a settings page.</summary>
     private void SelectTab(int index)
     {
+        if (_inSettings && index >= 0 && _search.Text.Trim().Length < 2)
+            _settingsTab = index;
         // The card at the top stays (start / stop); under it the panel or the settings page.
         _dashBottom.Visible = index < 0;
         _dashboard.Visible = index < 0;
@@ -1704,8 +1792,8 @@ internal sealed partial class MainForm : Form
         }
 
         static void Mark(NavButton button, bool on) => button.Selected = on;
-        // The computer's details fresh each time the Gelişmiş page opens.
-        if (index == 7)
+        // The computer's details fresh each time the Sistem page opens.
+        if (index == SystemTab)
             ShowMachine();
     }
 
