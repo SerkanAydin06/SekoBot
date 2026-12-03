@@ -166,6 +166,18 @@ internal static class WindowLayout
     /// <summary>The side panel's width (96-dpi units) beside a single game.</summary>
     public const int SidePanelWidth = 360;
 
+    internal static float SideScale(Size work, int dpi) =>
+        Math.Min(Math.Max(1, dpi) / 96f, Math.Max(0.8f, Math.Min(work.Width / 1660f, work.Height / 920f)));
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint hwnd);
+
+    internal static int GameDpi(nint hwnd)
+    {
+        int dpi = (int)GetDpiForWindow(hwnd);
+        return dpi > 0 ? dpi : 96;
+    }
+
     /// <summary>
     /// One game on this computer (the user: one game per device now): its picture <paramref name="picture"/> big, in
     /// the top left corner of its screen, a strip kept free on its right for the side panel. Smaller when the screen
@@ -180,11 +192,16 @@ internal static class WindowLayout
         var frame = Win32.GetClientRect(hwnd, out var c) && !seen.IsEmpty
             ? new Size(Math.Max(0, seen.Width - (c.Right - c.Left)), Math.Max(0, seen.Height - (c.Bottom - c.Top)))
             : Size.Empty;
-        double k = Math.Min(1, Math.Min((double)(work.Width - sideRoom - frame.Width) / picture.Width, (double)(work.Height - frame.Height) / picture.Height));
-        var size = new Size((int)(picture.Width * k) + frame.Width, (int)(picture.Height * k) + frame.Height);
-        var target = new Rectangle(work.Left, work.Top, size.Width, size.Height);
+        var target = SingleBounds(work, picture, frame, sideRoom);
         MoveVisible(hwnd, target);
         return target;
+    }
+
+    internal static Rectangle SingleBounds(Rectangle work, Size picture, Size frame, int sideRoom)
+    {
+        double k = Math.Min(1, Math.Min((double)(work.Width - sideRoom - frame.Width) / picture.Width, (double)(work.Height - frame.Height) / picture.Height));
+        var size = new Size((int)(picture.Width * k) + frame.Width, (int)(picture.Height * k) + frame.Height);
+        return new Rectangle(work.Left, work.Top, size.Width, size.Height);
     }
 
     /// <summary>

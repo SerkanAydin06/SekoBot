@@ -11,6 +11,24 @@ public class WindowLayoutTests
     private static readonly Size Frame = new(2, 32);   // title bar and borders
     private const int Band = 86;                        // the bot's bar under each game
 
+    [Theory]
+    [InlineData(1920, 1040, 96)]
+    [InlineData(1366, 728, 120)]
+    [InlineData(1280, 680, 144)]
+    [InlineData(1024, 728, 96)]
+    [InlineData(3840, 2080, 192)]
+    public void Single_game_and_scaled_side_panel_fit_the_monitor(int width, int height, int dpi)
+    {
+        var work = new Rectangle(-width, 50, width, height);
+        var scale = WindowLayout.SideScale(work.Size, dpi);
+        int panel = (int)Math.Ceiling(WindowLayout.SidePanelWidth * scale);
+        var game = WindowLayout.SingleBounds(work, new Size(3840, 2160), Frame, panel + 8);
+        Assert.True(work.Contains(game));
+        Assert.True(game.Right + panel <= work.Right);
+        Assert.InRange(Math.Abs(game.Width - Frame.Width - (game.Height - Frame.Height) * 16d / 9), 0, 2);
+        if (width == 1920) Assert.Equal(360, panel);
+    }
+
     [Fact]
     public void Six_games_are_laid_out_480_high_so_their_screens_show_whole()
     {

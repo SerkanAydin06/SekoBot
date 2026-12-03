@@ -1217,6 +1217,17 @@ internal sealed partial class MainForm : Form
         _statsTimer.Tick += async (_, _) =>
         {
             if (_engine?.FarmInputError is string error) StopBot("girdi durdu: " + error);
+            if (_sidePanel is { Visible: true } && _engine is { } active)
+            {
+                var hwnd = active.Window.Handle;
+                var layout = (hwnd, Screen.FromHandle(hwnd).WorkingArea, WindowLayout.GameDpi(hwnd));
+                if (_sideLayout != layout && Win32.IsWindow(hwnd) && !Win32.IsIconic(hwnd))
+                {
+                    _sideLayout = layout;
+                    ArrangeSingle();
+                }
+            }
+            else _sideLayout = default;
             MaintainGameFocus();
             UpdateStats();
             if (_engine is { } working)
@@ -1706,6 +1717,7 @@ internal sealed partial class MainForm : Form
     private MiniBar? _mini;
     /// <summary>The small mode with one game: a panel beside it.</summary>
     private SidePanel? _sidePanel;
+    private (nint Window, Rectangle Work, int Dpi) _sideLayout;
 
     /// <summary>The small mode as a panel beside the game: one game on this computer and the single-game layout chosen.</summary>
     private bool UseSidePanel => _profile.SingleGame && WindowService.GetOpenWindows().Count(w => w.IsMetin2) <= 1;
@@ -2058,7 +2070,8 @@ internal sealed partial class MainForm : Form
             return false;
         if (WindowService.GetOpenWindows().Count(w => w.IsMetin2) > 1)
             return false;
-        int side = (int)(WindowLayout.SidePanelWidth * DeviceDpi / 96f) + 8;
+        var monitor = Screen.FromHandle(e.Window.Handle).WorkingArea;
+        int side = (int)Math.Ceiling(WindowLayout.SidePanelWidth * WindowLayout.SideScale(monitor.Size, WindowLayout.GameDpi(e.Window.Handle))) + 8;
         // Automatic: as big as the screen holds (a 16:9 picture made smaller to fit, never bigger than 4K).
         bool auto = _profile.SingleGameWidth <= 0 || _profile.SingleGameHeight <= 0;
         var want = auto ? new Size(3840, 2160) : new Size(_profile.SingleGameWidth, _profile.SingleGameHeight);
