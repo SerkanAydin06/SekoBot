@@ -110,8 +110,11 @@ internal sealed record GameState(
     /// <summary>Items on the ground not wanted (on screen, may be off the playfield).</summary>
     public IReadOnlyList<Point> Junk { get; init; } = [];
 
-    /// <summary>How far the closest unwanted item lies from the character (metres, from memory); null with none.</summary>
+    /// <summary>The item on the ground right by the character to pick up with a second key press after a fight
+    /// (picking up off); null with none.</summary>
     public long? NearbyPickupId { get; init; }
+
+    /// <summary>How far the closest unwanted item lies from the character (metres, from memory); null with none.</summary>
     public double? JunkNearMetres { get; init; }
 
     /// <summary>The character is moving (its position changed a moment ago) — null when not known.</summary>

@@ -746,12 +746,15 @@ internal sealed partial class BotEngine : IDisposable
             lock (_botGate)
             {
                 _input?.SuspendInput();
-                _sellCts?.Cancel();
                 if (_input != null) _input.HoldFront = false;
             }
         }
         if (now - _statsFailSince < TimeSpan.FromSeconds(2))
             return false;
+        // Gone for 2 s (not one read missed, which a sale rides out): the sale trip is given up as well.
+        if (!_statsWarned)
+            lock (_botGate)
+                _sellCts?.Cancel();
         Volatile.Write(ref _statsOk, false);
         if (!_statsWarned)
         {
