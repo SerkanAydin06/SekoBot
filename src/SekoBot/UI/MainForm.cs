@@ -165,7 +165,7 @@ internal sealed partial class MainForm : Form
         _gameButton = new ProButton { Text = "Oyunu seç", Icon = "user", Kind = ButtonKind.Ghost, Bounds = new Rectangle(792, 12, 188, 40), Font = new Font("Segoe UI", 9f) };
         _gameButton.Click += (_, _) => ShowGameMenu();
         header.Controls.Add(_gameButton);
-        // The window's buttons in one capsule like the mode switch: the small bar, full screen | minimise, close
+        // The window's buttons in one capsule like the mode switch: the side panel, full screen | minimise, close
         // (the user: make them look as one, of good quality).
         var windowButtons = new Card { Bounds = new Rectangle(988, 12, 180, 40), BackColor = Theme.Inset };
         header.Controls.Add(windowButtons);
@@ -178,7 +178,7 @@ internal sealed partial class MainForm : Form
             windowButtons.Controls.Add(button);
             return button;
         }
-        WindowButton("layers", 6, "Küçük çubuk (mini mod)", GoMini);
+        WindowButton("layers", 6, "Yan panel (mini mod)", GoMini);
         // The window over the whole screen, everything in it bigger (again: back to its size).
         _bigButton = WindowButton("expand", 48, "Tam ekran", ToggleBig);
         windowButtons.Controls.Add(new Panel { Bounds = new Rectangle(90, 10, 1, 20), BackColor = Theme.Border });
@@ -254,7 +254,7 @@ internal sealed partial class MainForm : Form
         _kYang = Stat("YANG", kx[2], 130);
         _kPotion = Stat("İKSİR", kx[3], LeftW - kx[3]);
         _kLevel = Stat("SEVİYE", kx[4], RightW);
-        // The old tiles' values are still worked out (the small bar and the reports read them); the cards show them.
+        // The old tiles' values are still worked out (the side panel and the reports read them); the cards show them.
         _statTime = new Label(); _statMobs = new Label(); _statRate = new Label(); _statExp = new Label(); _statExpRate = new Label();
         _statLevel = new Label(); _statYang = new Label(); _statPotions = new Label(); _statDeaths = new Label();
 
@@ -1205,7 +1205,7 @@ internal sealed partial class MainForm : Form
 
         // ── Timers & hotkeys ─────────────────────────────────────
         _scanTimer = new System.Windows.Forms.Timer { Interval = 2000 };
-        _scanTimer.Tick += (_, _) => { if (_engine == null) RefreshWindows(); else LoginTick(); RestartTick(); IpBackTick(); ResumeTick(); RestTick(); SmallModeTick(); };
+        _scanTimer.Tick += (_, _) => { if (_engine == null) RefreshWindows(); else LoginTick(); RestartTick(); IpBackTick(); ResumeTick(); RestTick(); };
         _previewTimer = new System.Windows.Forms.Timer { Interval = 33 };
         _previewTimer.Tick += (_, _) => RenderPreview();
         VisibleChanged += (_, _) => _engine?.ShowingPreview(GameViewShown);
@@ -1284,8 +1284,9 @@ internal sealed partial class MainForm : Form
         FormClosed += (_, _) => Watchdog.ClosedOnPurpose();
         FormClosing += (_, _) =>
         {
+            // Marked first: an error while closing doesn't make the watcher open PARDUS again.
+            Watchdog.ClosedOnPurpose();
             _link?.Dispose();
-            _mini?.Close();
             _sidePanel?.Close();
             foreach (var t in new[] { _scanTimer, _previewTimer, _statsTimer, _updateTimer }) t.Stop();
             _telegramCts.Cancel();
@@ -1710,81 +1711,25 @@ internal sealed partial class MainForm : Form
 
     // ── Windows ──────────────────────────────────────────────────
 
-    private MiniBar? _mini;
-    /// <summary>The small mode with one game: a panel beside it.</summary>
+    /// <summary>The small mode: a panel beside the game (the bar under it was taken out; the user: "alt panel olayını
+    /// kaldıralım").</summary>
     private SidePanel? _sidePanel;
     private (nint Window, Rectangle Work, int Dpi) _sideLayout;
 
-    /// <summary>The small mode as a panel beside the game: one game on this computer and the single-game layout chosen.</summary>
-    private bool UseSidePanel => _profile.SingleGame && WindowService.GetOpenWindows().Count(w => w.IsMetin2) <= 1;
+    /// <summary>The band left free under the games when they are arranged (where the bar was).</summary>
+    private int BottomBand => (int)Math.Ceiling(34 * DeviceDpi / 96.0) + 2;
 
-    /// <summary>Checks in a row the small mode's other look was wanted (a game opened or closed).</summary>
-    private int _smallModeOther;
-
-    /// <summary>Checks (2 s each) the game count must hold before the small mode changes its look (a game restarting
-    /// doesn't flip it).</summary>
-    private const int SmallModeSteady = 3;
-
-    /// <summary>
-    /// In the small mode, its look follows the games open (the user: "bazen mini bar bazen sağ panel oluyor" — it was
-    /// only chosen as it went small): one game, the panel beside it; two or more, the bar under them.
-    /// </summary>
-    private void SmallModeTick()
-    {
-        bool panel = _sidePanel is { Visible: true }, bar = _mini is { Visible: true };
-        if (IsDisposed || Visible || !(panel || bar) || UseSidePanel == panel)
-        {
-            _smallModeOther = 0;
-            return;
-        }
-        if (++_smallModeOther < SmallModeSteady)
-            return;
-        _smallModeOther = 0;
-        if (!panel)
-            WriteLog("🪟 Tek oyun açık: küçük mod yan panele geçti."); // to the bar: GoMini tells why
-        GoMini();
-    }
-
-    /// <summary>Why the small mode is the bar, not the panel (the windows taken for games named).</summary>
-    private string BarWhy()
-    {
-        if (!_profile.SingleGame)
-            return "Gelişmiş ayarlarda \"Tek oyun düzeni\" kapalı.";
-        var games = WindowService.GetOpenWindows().Where(w => w.IsMetin2).ToList();
-        return $"{games.Count} oyun penceresi görüldü: " + string.Join("; ", games.Select(g => $"\"{g.Title}\" (PID {g.ProcessId})")) + ".";
-    }
-
-    /// <summary>The bot as one small bar under its game (the full window hidden).</summary>
+    /// <summary>The bot as the side panel beside its game (the full window hidden).</summary>
     private void GoMini()
     {
         if (IsDisposed)
             return;
-        if (UseSidePanel)
-        {
-            _sidePanel ??= new SidePanel(MiniInfoNow, SummaryNow,
-                () => [.. _logLines.TakeLast(200).Select(l => new SidePanel.Line(l.At, l.Tag, l.Tone, l.Text))],
-                new LiveMap(() => _engine, () => _profile) { Font = new Font("Segoe UI", 8.5f), ShowCenterButton = true },
-                ToggleBot, () => StopBot("kullanıcı durdurdu", byUser: true), GoBig, ArrangeAll, CloseFromMini, OpenMarketWindow);
-            _mini?.Hide();
-            if (!_sidePanel.Visible)
-                _sidePanel.Show();
-            if (Visible)
-                Hide();
-            if (!_profile.MiniMode)
-            {
-                _profile.MiniMode = true;
-                SaveProfile();
-            }
-            return;
-        }
-        _sidePanel?.Hide();
-        if (_mini is not { Visible: true })
-            WriteLog("🪟 Küçük mod alttaki bar: " + BarWhy());
-        _mini ??= new MiniBar(MiniInfoNow, ToggleBot, () => StopBot("kullanıcı durdurdu", byUser: true), GoBig, ArrangeAll,
-            () => { if (_mode == MarketMode) OpenMarketWindow(); else if (_mode == FarmMode) ToggleAttack(); }, CloseFromMini, FillWithGame);
-        _mini.ChangeChannel ??= () => WriteLog(_engine?.ChangeChannelNow() ?? "Önce oyunu bağla.");
-        if (!_mini.Visible)
-            _mini.Show();
+        _sidePanel ??= new SidePanel(MiniInfoNow, SummaryNow,
+            () => [.. _logLines.TakeLast(200).Select(l => new SidePanel.Line(l.At, l.Tag, l.Tone, l.Text))],
+            new LiveMap(() => _engine, () => _profile) { Font = new Font("Segoe UI", 8.5f), ShowCenterButton = true },
+            ToggleBot, () => StopBot("kullanıcı durdurdu", byUser: true), GoBig, ArrangeAll, CloseFromMini, OpenMarketWindow);
+        if (!_sidePanel.Visible)
+            _sidePanel.Show();
         if (Visible)
             Hide();
         if (!_profile.MiniMode)
@@ -1792,6 +1737,24 @@ internal sealed partial class MainForm : Form
             _profile.MiniMode = true;
             SaveProfile();
         }
+    }
+
+    /// <summary>Another PARDUS was opened (only one runs): this one is shown instead.</summary>
+    private void ShowThisOne()
+    {
+        if (IsDisposed)
+            return;
+        if (_sidePanel is { Visible: true } panel)
+        {
+            Win32.SetForegroundWindow(panel.Handle);
+            return;
+        }
+        if (!Visible)
+            Show();
+        if (WindowState == FormWindowState.Minimized)
+            WindowState = FormWindowState.Normal;
+        Win32.SetForegroundWindow(Handle);
+        Activate();
     }
 
     /// <summary>The small bar's ✕: closes SekoBot (asks first while the bot or a scan is running).</summary>
@@ -1804,12 +1767,12 @@ internal sealed partial class MainForm : Form
     }
 
     /// <summary>
-    /// A yes / no question shown over everything, next to the small bar: the bar never takes the focus (it
+    /// A yes / no question shown over everything, next to the side panel: the bar never takes the focus (it
     /// mustn't take it from the game), so a question it owned opened behind the games (seen).
     /// </summary>
     private bool AskOnTop(string question)
     {
-        var near = _mini is { Visible: true } bar ? bar.Bounds : Bounds;
+        var near = _sidePanel is { Visible: true } panel ? panel.Bounds : Bounds;
         using var owner = new Form
         {
             FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, TopMost = true, Opacity = 0,
@@ -1837,7 +1800,7 @@ internal sealed partial class MainForm : Form
         return t is TimeSpan v ? (v.TotalHours >= 1 ? $"{(int)v.TotalHours}:{v.Minutes:00}:{v.Seconds:00}" : v.ToString(@"mm\:ss")) : "";
     }
 
-    // ── EXP of the last 10 minutes (the small bar) ──
+    // ── EXP of the last 10 minutes (the side panel) ──
     private readonly Queue<(DateTime At, long Exp)> _expSamples = new();
 
     /// <summary>The session's EXP now and then; what the last 10 minutes gave ("" until a minute is known).</summary>
@@ -1886,7 +1849,6 @@ internal sealed partial class MainForm : Form
     /// <summary>The full window again.</summary>
     private void GoBig()
     {
-        _mini?.Hide();
         _sidePanel?.Hide();
         Show();
         if (WindowState == FormWindowState.Minimized)
@@ -1968,7 +1930,7 @@ internal sealed partial class MainForm : Form
                 if (_grownTo.IsEmpty)
                 {
                     // Big enough already, still cut off: the whole work area as before.
-                    WindowLayout.FillWithGame(e.Window.Handle, MiniBar.HeightAt(DeviceDpi) + 2);
+                    WindowLayout.FillWithGame(e.Window.Handle, BottomBand);
                     _grownTo = WindowLayout.Visible(e.Window.Handle);
                 }
                 _loginEnlarged = true;
@@ -2037,7 +1999,7 @@ internal sealed partial class MainForm : Form
             WriteLog("Oyun bağlı değil.");
             return;
         }
-        if (!WindowLayout.FillWithGame(e.Window.Handle, MiniBar.HeightAt(DeviceDpi) + 2))
+        if (!WindowLayout.FillWithGame(e.Window.Handle, BottomBand))
             ArrangeAll();
         WindowLayout.TellAllMini();
     }
@@ -2047,12 +2009,12 @@ internal sealed partial class MainForm : Form
     {
         if (_profile.SingleGame && ArrangeSingle())
             return;
-        int band = MiniBar.HeightAt(DeviceDpi) + 2;
+        int band = BottomBand;
         var near = _engine != null && Win32.IsWindow(_engine.Window.Handle) ? WindowLayout.Visible(_engine.Window.Handle) : Bounds;
         int count = WindowLayout.ArrangeGames(near, band);
         WriteLog(count == 0
             ? "Açık oyun penceresi bulunamadı."
-            : $"{count} oyun penceresi ızgaraya dizildi (her biri kendi oranında küçüldü, sıkıştırılmadı); her PARDUS kendi oyununun altına küçüldü. Büyütmek için şeride çift tıkla.");
+            : $"{count} oyun penceresi ızgaraya dizildi (her biri kendi oranında küçüldü, sıkıştırılmadı); PARDUS oyunun yanında yan panele küçüldü.");
         WindowLayout.TellAllMini();
     }
 
@@ -2084,7 +2046,7 @@ internal sealed partial class MainForm : Form
         return true;
     }
 
-    /// <summary>What the small bar is about: the work running (fishing, a market scan, the farm), else the page chosen.</summary>
+    /// <summary>What the side panel is about: the work running (fishing, a market scan, the farm), else the page chosen.</summary>
     private int MiniMode() => _engine switch
     {
         { Fishing: true } or { FishingPaused: true } => FishingMode,
@@ -2100,7 +2062,7 @@ internal sealed partial class MainForm : Form
             game = WindowLayout.Visible(engine.Window.Handle);
         var state = _engine?.State;
         var (hpPotions, mpPotions) = _engine?.PotionsLeft() ?? (null, null);
-        // One PARDUS does farm, market and fishing: the small bar shows the work running now, else the page chosen —
+        // One PARDUS does farm, market and fishing: the side panel shows the work running now, else the page chosen —
         // also with no game tied yet (before, a market page without a game showed farm numbers: EXP, potions, items).
         int work = MiniMode();
         string? market = null;
@@ -2337,6 +2299,11 @@ internal sealed partial class MainForm : Form
         if (what == WindowLayout.AllUpdate)
         {
             _ = UpdateAndResumeAsync();
+            return;
+        }
+        if (what == WindowLayout.ShowYourself)
+        {
+            ShowThisOne();
             return;
         }
         if (_engine == null)
@@ -2649,7 +2616,7 @@ internal sealed partial class MainForm : Form
             _preview.State = null;
             _preview.Invalidate();
         }
-        // The game view's window closed (or the small bar): no picture to draw.
+        // The game view's window closed (or the side panel): no picture to draw.
         if (minimized || !GameViewShown)
             return;
         if (_engine.TryCopyLatest(ref _frameBitmap, ref _frameSequence))

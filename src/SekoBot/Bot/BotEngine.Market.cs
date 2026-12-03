@@ -30,7 +30,7 @@ internal sealed partial class BotEngine
     private readonly HashSet<string> _marketTold = [];
     private readonly List<string> _marketFinds = [];
 
-    /// <summary>The market scan's numbers now (for the main window and the small bar).</summary>
+    /// <summary>The market scan's numbers now (for the main window and the side panel).</summary>
     public (int Round, int Read, int Deals, int Wanted) MarketCounts { get; private set; }
 
     /// <summary>The newest finds (wanted items and deals), newest first, with the time.</summary>

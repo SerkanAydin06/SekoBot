@@ -189,6 +189,9 @@ internal sealed class SidePanel : Form
 
     private void Pull()
     {
+        // Closed already (seen: its ✕ closed PARDUS, then the same click measured the closed panel and PARDUS crashed).
+        if (IsDisposed || Disposing)
+            return;
         _info = _read();
         _now = _summary();
         _lines = _log();
@@ -368,7 +371,8 @@ internal sealed class SidePanel : Form
                 case Arrange: _arrangeAction(); break;
                 case Close: _close(); break;
             }
-        Pull();
+        if (!IsDisposed && !Disposing)
+            Pull();
     }
 
     // ── Drawing ──
