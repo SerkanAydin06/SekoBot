@@ -46,6 +46,8 @@ internal sealed partial class Brain
         _crowdTarget = _lastCrowd = null;
         _targetId = 0;
         _toHotspot = false;
+        _trackedHotspot = _idleGoal = null;
+        _hotspotRetryAt = _idleGoalUntil = _idleNextMove = Never;
         _atFarmSpot = _travelNoted = _travelLate = false;
         Traveling = false;
         _travelSince = Never;
@@ -438,7 +440,7 @@ internal sealed partial class Brain
             {
                 var (right, up) = camera.ToScreenDirection(spot.X - me.X, spot.Y - me.Y);
                 double length = Math.Sqrt(right * right + up * up);
-                if (length > 0)
+                if (length > 0 && CanApproachHotspot(spot, me, now, actions))
                 {
                     if (!_toHotspot)
                         actions.Add(new NoteAction("Etrafta mob yok; mobların çok olduğu yere gidiliyor."));
@@ -451,6 +453,7 @@ internal sealed partial class Brain
                 }
             }
             _toHotspot = false;
+            _trackedHotspot = null;
             // Knowing where we are: a calm wait for the mobs to come back, now and then a few steps to an open spot
             // inside the area (seen: zigzagging and turning round and round there, plainly a bot).
             if (state.Position is Vec3 here && state.Camera is CameraView view)
@@ -479,6 +482,7 @@ internal sealed partial class Brain
         }
 
         _lastSeen = now;
+        _trackedHotspot = null;
         _toHotspot = false;
         _exploreStep = 0;
         _exploreUntil = Never;
@@ -609,6 +613,29 @@ internal sealed partial class Brain
 
     private int _targetId;
     private bool _toHotspot;
+    private Vec3? _trackedHotspot;
+    private double _hotspotDistance;
+    private TimeSpan _hotspotProgressAt, _hotspotRetryAt = Never;
+
+    private bool CanApproachHotspot(Vec3 spot, Vec3 me, TimeSpan now, List<BotAction> actions)
+    {
+        if (now < _hotspotRetryAt) return false;
+        double distance = me.DistanceXY(spot);
+        if (_trackedHotspot is not Vec3 previous || previous.DistanceXY(spot) > 1
+            || distance <= _hotspotDistance - 100)
+        {
+            _trackedHotspot = spot;
+            _hotspotDistance = distance;
+            _hotspotProgressAt = now;
+        }
+        if (now - _hotspotProgressAt < Ms(ApproachGiveUpMs)) return true;
+        _hotspotRetryAt = now + Ms(15000);
+        _idleGoal = null;
+        _idleNextMove = Never;
+        actions.Add(new NoteAction("Mob bölgesine yaklaşılamadı; alanda yeniden aranıyor."));
+        return false;
+    }
+
     private Vec3? _idleGoal;
     private TimeSpan _idleGoalUntil = Never, _idleNextMove = Never;
 

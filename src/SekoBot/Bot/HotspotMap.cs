@@ -20,7 +20,13 @@ internal sealed class HotspotMap
 
     public int Count => _cells.Count;
 
-    public void Clear() => _cells.Clear();
+    private (int X, int Y)? _preferred;
+
+    public void Clear()
+    {
+        _cells.Clear();
+        _preferred = null;
+    }
 
     private static (int, int) Key(double x, double y) => ((int)Math.Floor(x / Cell), (int)Math.Floor(y / Cell));
 
@@ -82,12 +88,14 @@ internal sealed class HotspotMap
             if (value < 0.5)
                 continue;
             double score = value / (1 + distance / 3000);
+            if (_preferred == key) score *= 1.25;
             if (score > bestScore)
             {
                 bestScore = score;
                 best = centre;
             }
         }
+        _preferred = best is Vec3 point ? Key(point.X, point.Y) : null;
         return best;
     }
 }

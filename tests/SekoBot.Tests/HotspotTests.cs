@@ -51,6 +51,18 @@ public class HotspotTests
     }
 
     [Fact]
+    public void Small_distance_changes_do_not_reverse_the_search_direction()
+    {
+        var map = new HotspotMap();
+        var me = new Vec3(20500, 18500, 900);
+        map.Observe(me, [Mob(18500, 18500), Mob(22500, 18500)], S(0));
+        var chosen = map.Best(me with { X = 20450 }, S(0));
+        Assert.Equal(18500d, chosen!.Value.X);
+        Assert.Equal(chosen, map.Best(me with { X = 20550 }, S(1)));
+        Assert.Equal(22500d, map.Best(me with { X = 18500 }, S(2))!.Value.X);
+    }
+
+    [Fact]
     public void Walks_towards_the_hotspot_instead_of_zigzagging()
     {
         var p = new BotProfile { LeashMeters = 0, SkillEverySec = new int[5], PickUpDrops = false };
@@ -69,5 +81,9 @@ public class HotspotTests
         Assert.Contains(actions, a => a is NoteAction n && n.Text.Contains("çok olduğu yere"));
         Assert.Contains(actions, a => a is KeyDownAction d && d.Key == p.Keys.MoveRight);
         Assert.DoesNotContain(actions, a => a is KeyDownAction d && d.Key == p.Keys.MoveLeft);
+        // Walking animation without any world-space progress must eventually abandon the approach.
+        for (double t = 6000; t < 20000; t += 100)
+            actions.AddRange(brain.Tick(At(t)));
+        Assert.Single(actions.OfType<NoteAction>().Where(n => n.Text.Contains("Mob bölgesine yaklaşılamadı")));
     }
 }
