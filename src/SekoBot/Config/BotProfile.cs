@@ -29,9 +29,10 @@ internal sealed class KeyBindings
     public Keys CameraTop { get; set; } = Keys.G;
     /// <summary>Held at start: zooms the camera out.</summary>
     public Keys ZoomOut { get; set; } = Keys.F;
-    /// <summary>Zooms the camera in: tried with <see cref="RotateCamera"/> when the character can't move (in some places
-    /// the camera catches on a building and the character stands still until the camera is moved).</summary>
-    public Keys ZoomIn { get; set; } = Keys.R;
+    /// <summary>Tilts the camera down from the bird's-eye view towards the ground: tried with <see cref="RotateCamera"/>
+    /// when the character can't move (in some places the camera catches on a building and the character stands still
+    /// until the camera is moved; the user: only T and E get it free, the other camera keys don't).</summary>
+    public Keys CameraDown { get; set; } = Keys.T;
     /// <summary>Buff skills, pressed in a loop (see <see cref="BotProfile.SkillEverySec"/>).</summary>
     public Keys[] Skills { get; set; } = [Keys.F1, Keys.F2, Keys.F3, Keys.F4, Keys.F5];
     /// <summary>Closes a window opened over the game (shop advert after a level-up).</summary>

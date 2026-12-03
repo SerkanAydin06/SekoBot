@@ -748,15 +748,12 @@ internal sealed partial class BotEngine
                     if (blocker == null && _clock.Elapsed - stillSince >= CameraAfter && cameraTries < CameraTriesMost)
                     {
                         // The last resort: 20 s without moving a metre, no mob by us — the camera caught on something
-                        // (seen in c2's town: the character stood still until the camera was moved). Turned, zoomed in,
-                        // turned further… (the walking keys follow the camera, read anew).
+                        // (seen in c2's town: the character stood still until the camera was moved). Tilted down (T) and
+                        // turned (E) by turns — only these get it free (the user); the walking keys follow the camera.
                         cameraTries++;
-                        var (key, ms, what) = (cameraTries % 3) switch
-                        {
-                            1 => (keys.RotateCamera, 600, "çevrildi"),
-                            2 => (keys.ZoomIn, 500, "yakınlaştırıldı"),
-                            _ => (keys.RotateCamera, 1200, "biraz daha çevrildi"),
-                        };
+                        var (key, ms, what) = cameraTries % 2 == 1
+                            ? (keys.CameraDown, 500, "yere doğru indirildi")
+                            : (keys.RotateCamera, cameraTries % 4 == 0 ? 1200 : 600, "çevrildi");
                         Let([]);
                         input.Enqueue(new KeyHoldAction(key, ms));
                         cameraMoved = true;
