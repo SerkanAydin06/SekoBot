@@ -6,6 +6,20 @@ namespace SekoBot.Tests;
 public class LogPageTests
 {
     [Fact]
+    public void Long_entries_keep_every_character_and_do_not_split_combining_characters()
+    {
+        string text = string.Concat(Enumerable.Repeat("A😀e\u0301 ", 20));
+        var parts = SidePanel.SplitLogText(text, part => part.Length <= 17).ToArray();
+        Assert.Equal(text, string.Concat(parts));
+        Assert.All(parts, part =>
+        {
+            Assert.InRange(part.Length, 1, 17);
+            Assert.False(char.IsLowSurrogate(part[0]));
+            Assert.NotEqual('\u0301', part[0]);
+        });
+    }
+
+    [Fact]
     public void Few_lines_all_shown_from_the_top()
     {
         Assert.Equal((0, 2, 0), SidePanel.LogPage([20, 20, 20], 100, 5));

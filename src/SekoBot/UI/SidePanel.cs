@@ -35,6 +35,27 @@ internal sealed class SidePanel : Form
     private int _hover = -1, _page, _scroll;
     /// <summary>How many lines the log is gone back from the newest (0: follows the newest).</summary>
     private int _logBack;
+    private IReadOnlyList<Line> _logParts = [];
+
+    internal static IEnumerable<string> SplitLogText(string text, Func<string, bool> fits)
+    {
+        if (fits(text) || text.Length == 0) { yield return text; yield break; }
+        int[] starts = System.Globalization.StringInfo.ParseCombiningCharacters(text);
+        for (int first = 0; first < starts.Length;)
+        {
+            int low = first + 1, high = starts.Length;
+            string Slice(int end) => text[starts[first]..(end == starts.Length ? text.Length : starts[end])];
+            while (low < high)
+            {
+                int mid = low + (high - low + 1) / 2;
+                if (fits(Slice(mid))) low = mid;
+                else high = mid - 1;
+            }
+            yield return Slice(low);
+            first = low;
+        }
+    }
+
     private readonly Dictionary<(string, int), float> _logHeights = [];
 
     /// <summary>
@@ -170,17 +191,7 @@ internal sealed class SidePanel : Form
     {
         _info = _read();
         _now = _summary();
-        var lines = _log();
-        // Gone back in the log: the same lines stay in view while new ones come in below.
-        if (_logBack > 0 && _lines.Count > 0 && lines.Count > 0)
-        {
-            var last = _lines[^1];
-            int at = -1;
-            for (int k = lines.Count - 1; k >= 0; k--)
-                if (lines[k].At == last.At && lines[k].Text == last.Text) { at = k; break; }
-            _logBack += at >= 0 ? lines.Count - 1 - at : 0;
-        }
-        _lines = lines;
+        _lines = _log();
         Tie(_info.GameWindow);
         var work = (_info.Game is { IsEmpty: false } seen ? Screen.FromRectangle(seen) : Screen.FromControl(this)).WorkingArea;
         float scale = WindowLayout.SideScale(work.Size, _info.GameWindow == 0 ? DeviceDpi : WindowLayout.GameDpi(_info.GameWindow));
@@ -1069,14 +1080,32 @@ internal sealed class SidePanel : Form
         }
         var heights = _lines.Select(Height).ToList();
         bool paged = heights.Sum() > bottom - top;
-        if (paged) bottom -= 24 * s;
+        IReadOnlyList<Line> parts = _lines;
+        if (paged)
+        {
+            bottom -= 24 * s;
+            float room = bottom - top;
+            if (heights.Any(h => h > room))
+            {
+                parts = _lines.SelectMany(line => SplitLogText(line.Text,
+                    part => Height(line with { Text = part }) <= room)
+                    .Select(part => line with { Text = part })).ToList();
+                heights = parts.Select(Height).ToList();
+            }
+        }
+        if (_logBack > 0 && _logParts.Count > 0 && parts.Count > 0 && _logParts[^1] != parts[^1])
+        {
+            for (int i = parts.Count - 1; i >= 0; i--)
+                if (parts[i] == _logParts[^1]) { _logBack += parts.Count - 1 - i; break; }
+        }
+        _logParts = parts;
         (int first, int last, _logBack) = LogPage(heights, bottom - top, _logBack);
         var state = g.Save();
         g.SetClip(RectangleF.FromLTRB(area.Left + 1, area.Top + 1, area.Right - 1, bottom));
         float y = top;
         for (int i = first; i <= last; i++)
         {
-            var l = _lines[i];
+            var l = parts[i];
             float h = heights[i];
             var color = l.Tone == Tone.Neutral ? Theme.Faint : Tones.Of(l.Tone);
             if (l.Tone != Tone.Neutral)
@@ -1101,8 +1130,8 @@ internal sealed class SidePanel : Form
         // Gone back in the log: where (a thin bar), and how to come back.
         if (_logBack > 0)
         {
-            float trackH = area.Height - 16 * s, barH = Math.Max(14 * s, trackH / Math.Max(1, _lines.Count / 8f));
-            float barY = area.Y + 8 * s + (trackH - barH) * (1 - (float)_logBack / Math.Max(1, _lines.Count - 1));
+            float trackH = area.Height - 16 * s, barH = Math.Max(14 * s, trackH / Math.Max(1, parts.Count / 8f));
+            float barY = area.Y + 8 * s + (trackH - barH) * (1 - (float)_logBack / Math.Max(1, parts.Count - 1));
             using (var bar = new SolidBrush(Theme.BorderStrong))
                 g.FillRectangle(bar, area.Right - 5 * s, barY, 2.5f * s, barH);
 

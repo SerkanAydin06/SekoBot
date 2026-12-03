@@ -21,9 +21,12 @@ internal sealed class InputExecutor : IDisposable
     // Keep releases in FIFO order with their presses, even when the normal input budget is full.
     private const int NormalCapacity = 32;
     private int _queuedNormal;
-    private readonly Channel<BotAction> _queue = Channel.CreateUnbounded<BotAction>(
+    private readonly Channel<(BotAction? Action, CancellationToken Token, CancellationTokenSource? Ended)> _queue = Channel.CreateUnbounded<(BotAction?, CancellationToken, CancellationTokenSource?)>(
         new UnboundedChannelOptions { SingleReader = true });
     private readonly CancellationTokenSource _cts = new();
+    private readonly object _generationGate = new();
+    private CancellationTokenSource? _generation;
+    private bool _disposed;
     private readonly HashSet<Keys> _held = [];
     private readonly Random _random = new();
     private readonly Task _worker;
@@ -44,7 +47,7 @@ internal sealed class InputExecutor : IDisposable
     /// <param name="selected">Called with the spot whose click selected a mob.</param>
     /// <param name="background">Post messages to the game window instead of SendInput (experimental).</param>
     public InputExecutor(WindowInfo window, bool dryRun, Action<string> log, Func<bool?> hasTarget,
-        Func<double?> targetHp, Action<Point> missed, Action<Point> selected, bool background = false)
+        Func<double?> targetHp, Action<Point> missed, Action<Point> selected, bool background = false, bool verifyDriver = false)
     {
         _driverMode = InterceptionKeyboard.Enabled && !dryRun;
         _background = background && !dryRun;
@@ -55,6 +58,8 @@ internal sealed class InputExecutor : IDisposable
         _log = log;
         _hasTarget = hasTarget;
         _missed = missed;
+        if (_driverMode && verifyDriver) _driver = new InterceptionKeyboard();
+        _generation = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
         _worker = Task.Run(RunAsync);
         if (_background || _driverMode)
             _repeater = Task.Run(RepeatHeldKeysAsync);
@@ -73,13 +78,35 @@ internal sealed class InputExecutor : IDisposable
 
     public void Enqueue(BotAction action)
     {
-        bool normal = action is not KeyUpAction;
-        bool accepted = !normal || Interlocked.Increment(ref _queuedNormal) <= NormalCapacity;
-        if (accepted && _queue.Writer.TryWrite(action))
-            return;
-        if (normal)
-            Interlocked.Decrement(ref _queuedNormal);
+        lock (_generationGate)
+        {
+            if (_generation != null && !_disposed)
+            {
+                bool normal = action is not KeyUpAction;
+                bool accepted = !normal || Interlocked.Increment(ref _queuedNormal) <= NormalCapacity;
+                if (accepted && _queue.Writer.TryWrite((action, _generation.Token, null))) return;
+                if (normal) Interlocked.Decrement(ref _queuedNormal);
+            }
+        }
         action.Completion?.TrySetResult(false);
+    }
+
+    internal void SuspendInput()
+    {
+        lock (_generationGate)
+        {
+            if (_generation == null || _disposed) return;
+            var ended = _generation;
+            _generation = null;
+            ended.Cancel();
+            if (!_queue.Writer.TryWrite((null, default, ended))) ended.Dispose();
+        }
+    }
+
+    internal void ResumeInput()
+    {
+        lock (_generationGate)
+            if (!_disposed) _generation ??= CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
     }
 
     private volatile bool _holdFront;
@@ -211,9 +238,16 @@ internal sealed class InputExecutor : IDisposable
     {
         try
         {
-            await foreach (var action in _queue.Reader.ReadAllAsync(_cts.Token))
+            await foreach (var (action, token, ended) in _queue.Reader.ReadAllAsync(_cts.Token))
             {
+                if (action == null)
+                {
+                    try { ReleaseAll(); }
+                    finally { ended?.Dispose(); }
+                    continue;
+                }
                 if (action is not KeyUpAction) Interlocked.Decrement(ref _queuedNormal);
+                if (token.IsCancellationRequested) { action.Completion?.TrySetResult(false); continue; }
                 if (DryRun)
                 {
                     action.Completion?.TrySetResult(false);
@@ -253,9 +287,10 @@ internal sealed class InputExecutor : IDisposable
                         _nextDriverProbe = DateTime.UtcNow.AddSeconds(5);
                         _driver = new InterceptionKeyboard();
                     }
-                    await ExecuteAsync(action, _cts.Token);
+                    await ExecuteAsync(action, token);
                     _driverError = null;
                 }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { }
                 catch (InvalidOperationException ex) when (_driverMode && ex is not InterceptionSendException)
                 {
                     ReleaseAll();
@@ -274,7 +309,10 @@ internal sealed class InputExecutor : IDisposable
         {
             _queue.Writer.TryComplete();
             while (_queue.Reader.TryRead(out var pending))
-                pending.Completion?.TrySetResult(false);
+            {
+                pending.Action?.Completion?.TrySetResult(false);
+                pending.Ended?.Dispose();
+            }
             lock (_held)
             {
                 try { ReleaseAll(); }
@@ -338,6 +376,7 @@ internal sealed class InputExecutor : IDisposable
                     return;
                 }
             }
+            token.ThrowIfCancellationRequested();
             await ExecuteCoreAsync(action, token);
         }
         finally
@@ -931,11 +970,17 @@ internal sealed class InputExecutor : IDisposable
 
     public void Dispose()
     {
+        lock (_generationGate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+        }
         Interlocked.Exchange(ref _jobGuard, null)?.Dispose();
         _queue.Writer.TryComplete();
         _cts.Cancel();
         try { _worker.Wait(1500); } catch { }
         try { _repeater?.Wait(500); } catch { }
+        _generation?.Dispose();
         _cts.Dispose();
     }
 }

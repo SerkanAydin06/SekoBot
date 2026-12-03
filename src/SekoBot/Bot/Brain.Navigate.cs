@@ -606,6 +606,8 @@ internal sealed partial class Brain
     private int _targetId;
     private bool _toHotspot;
     private Vec3? _trackedHotspot;
+    private Vec3 _searchAnchor;
+    private TimeSpan _searchMovedAt;
     private double _hotspotDistance;
     private TimeSpan _hotspotProgressAt, _hotspotRetryAt = Never;
 
@@ -613,6 +615,11 @@ internal sealed partial class Brain
     {
         if (now < _hotspotRetryAt) return false;
         double distance = me.DistanceXY(spot);
+        if (_trackedHotspot == null || me.DistanceXY(_searchAnchor) >= 100)
+        {
+            _searchAnchor = me;
+            _searchMovedAt = now;
+        }
         if (_trackedHotspot is not Vec3 previous || previous.DistanceXY(spot) > 1
             || distance <= _hotspotDistance - 100)
         {
@@ -620,7 +627,7 @@ internal sealed partial class Brain
             _hotspotDistance = distance;
             _hotspotProgressAt = now;
         }
-        if (now - _hotspotProgressAt < Ms(ApproachGiveUpMs)) return true;
+        if (now - _hotspotProgressAt < Ms(ApproachGiveUpMs) && now - _searchMovedAt < Ms(ApproachGiveUpMs)) return true;
         _hotspotRetryAt = now + Ms(15000);
         _idleGoal = null;
         _idleNextMove = Never;

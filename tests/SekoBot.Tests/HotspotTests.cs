@@ -62,8 +62,10 @@ public class HotspotTests
         Assert.Equal(22500d, map.Best(me with { X = 18500 }, S(2))!.Value.X);
     }
 
-    [Fact]
-    public void Walks_towards_the_hotspot_instead_of_zigzagging()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Walks_towards_the_hotspot_instead_of_zigzagging(bool alternating)
     {
         var p = new BotProfile { LeashMeters = 0, SkillEverySec = new int[5], PickUpDrops = false };
         var brain = new Brain(() => p);
@@ -83,7 +85,7 @@ public class HotspotTests
         Assert.DoesNotContain(actions, a => a is KeyDownAction d && d.Key == p.Keys.MoveLeft);
         // Walking animation without any world-space progress must eventually abandon the approach.
         for (double t = 6000; t < 20000; t += 100)
-            actions.AddRange(brain.Tick(At(t)));
+            actions.AddRange(brain.Tick(At(t) with { Hotspot = new Vec3(me.X, me.Y + (!alternating || t % 200 == 0 ? 3000 : -3000), 900) }));
         Assert.Single(actions.OfType<NoteAction>().Where(n => n.Text.Contains("Mob bölgesine yaklaşılamadı")));
     }
 }

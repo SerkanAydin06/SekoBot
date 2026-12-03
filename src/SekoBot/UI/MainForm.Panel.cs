@@ -376,7 +376,7 @@ internal sealed partial class MainForm
                 }, Tone.Blue)
             : MiniMode() == MarketMode ? (e.MarketStatus.Length > 0 ? e.MarketStatus : "Pazar takibi duruyor", Tone.Neutral)
             : MiniMode() == FishingMode ? (e.FishingStatus.Length > 0 ? e.FishingStatus : "Balık tutma kapalı", Tone.Neutral)
-            : ("Bot duruyor", Tone.Neutral);
+            : _stopReason is { Length: > 0 } reason ? (reason, Tone.Amber) : ("Bot duruyor", Tone.Neutral);
         // The market watch and fishing: their own numbers, not the farm's (the user: "pazarda hâlâ farm bilgileri çıkıyor").
         if (e != null && MiniMode() is MarketMode or FishingMode)
             return WorkSummary(e, now, tone, world, inGame);

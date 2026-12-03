@@ -169,6 +169,7 @@ internal sealed partial class BotEngine
         ShrinkAfterWork(); // grown for emptying the bag just before: back in its place for the walk
         FrontTurn.Shared.LetGo();
         using var input = new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
+        using var cancelInput = token.Register(input.SuspendInput);
         int stuck = await WalkRouteAsync(input, at, WalkLimit(start.Player, at), token, near: 250);
         if (World is { } w && w.Player.DistanceXY(at) > 600)
             _log($"💰 {name} NPC'sine varılamadı: {w.Player.DistanceXY(at) / 100:0} m kaldı, yolda {stuck} kez takıldı.");

@@ -231,6 +231,7 @@ internal sealed partial class BotEngine : IDisposable
                     {
                         var watch = Stopwatch.StartNew();
                         var world = ReadWorld(now);
+                        bool memoryReady = TrackMemory(world != null, now);
                         var state = new GameState(now, frame.Width, frame.Height,
                             world?.Stats?.HpFraction, world?.Stats?.MpFraction, world?.TargetHp, 0)
                         {
@@ -287,7 +288,7 @@ internal sealed partial class BotEngine : IDisposable
                         };
                         Volatile.Write(ref _state, state);
                         // No memory (loading screen): the bot waits.
-                        if (TrackMemory(world != null, now))
+                        if (memoryReady)
                         {
                             if (world != null && BotRunning)
                             {
@@ -466,12 +467,13 @@ internal sealed partial class BotEngine : IDisposable
             return false;
         }
         // Memory is only read on the perception thread; here just look at what it last saw.
-        if (World == null)
+        var world = World;
+        if (world == null)
         {
             error = "Oyunun belleği okunamıyor (" + _memoryStatus + "). PARDUS'u yönetici olarak aç ve karakterle oyuna gir.";
             return false;
         }
-        if (IsLoginScreen(World.MapName))
+        if (IsLoginScreen(world.MapName))
         {
             error = "Oyun giriş ekranında; önce karakterle oyuna gir.";
             return false;
@@ -482,7 +484,7 @@ internal sealed partial class BotEngine : IDisposable
             return false;
         }
         // In town with a farm area saved on this map: started all the same, it walks there (the user: from anywhere).
-        if (World.InSafeZone && Profile.StopInSafeZone && !GoingToFarm(World, Profile))
+        if (world.InSafeZone && Profile.StopInSafeZone && !GoingToFarm(world, Profile))
         {
             error = "Karakter güvenli bölgede (şehirde). Önce avlanma alanına git.";
             return false;
@@ -491,12 +493,25 @@ internal sealed partial class BotEngine : IDisposable
         {
             if (_input != null)
                 return true;
-            _input = new InputExecutor(_window, dryRun, _log,
-                () => State is { TargetHp: not null } s ? s.HasTarget : null,
-                () => State?.TargetHp,
-                MarkMiss,
-                _ => { }, // the selected mob's place on screen comes from memory
-                background);
+            if (World == null)
+            {
+                error = "Oyun belleği okunamıyor. Karakter verisi gelince tekrar dene.";
+                return false;
+            }
+            try
+            {
+                _input = new InputExecutor(_window, dryRun, _log,
+                    () => State is { TargetHp: not null } s ? s.HasTarget : null,
+                    () => State?.TargetHp,
+                    MarkMiss,
+                    _ => { }, // the selected mob's place on screen comes from memory
+                    background, verifyDriver: true);
+            }
+            catch (InvalidOperationException ex)
+            {
+                error = ex.Message;
+                return false;
+            }
             bool goOn = _sessionHeld && _sessionStarted;
             _sessionHeld = false;
             var away = goOn ? _clock.Elapsed - _heldAt : TimeSpan.Zero;
@@ -712,6 +727,10 @@ internal sealed partial class BotEngine : IDisposable
     {
         if (ok)
         {
+            if (_statsFailSince >= TimeSpan.Zero)
+            {
+                lock (_botGate) _input?.ResumeInput();
+            }
             _statsFailSince = TimeSpan.FromDays(-1);
             Volatile.Write(ref _statsOk, true);
             if (_statsWarned)
@@ -722,7 +741,15 @@ internal sealed partial class BotEngine : IDisposable
             return true;
         }
         if (_statsFailSince < TimeSpan.Zero)
+        {
             _statsFailSince = now;
+            lock (_botGate)
+            {
+                _input?.SuspendInput();
+                _sellCts?.Cancel();
+                if (_input != null) _input.HoldFront = false;
+            }
+        }
         if (now - _statsFailSince < TimeSpan.FromSeconds(2))
             return false;
         Volatile.Write(ref _statsOk, false);
