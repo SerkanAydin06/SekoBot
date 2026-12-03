@@ -456,7 +456,7 @@ internal sealed partial class BotEngine
                                $"son {(continuous ? $"{refresh.TotalMinutes:0} dakikada" : "2 saatte")} okunanlar atlanıyor)" : "") +
              ". Hiçbir şey satın alınmaz. Durdurmak için " + StopKeys + " ya da DURDUR." +
              (book.Wanted.Count > 0 ? $" Aranan: {string.Join(", ", book.Wanted.Select(w => w.Name.Trim() + (w.MaxPrice > 0 ? $" (≤ {MarketBook.Yang(w.MaxPrice)})" : "")))}." : ""));
-        using var input = new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
+        using var input = new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true, smoothDriverPointer: true);
         bool Done(int id) => Read(id) || tries.GetValueOrDefault(id) >= ShopTries;
         string why = "";
         int missedInARow = 0;
@@ -685,7 +685,7 @@ internal sealed partial class BotEngine
     private async Task<bool> OpenStallAsync(InputExecutor input, Point p, bool yieldMouse, CancellationToken token, Func<Point?> retryPoint, Func<Point, bool> wanted)
     {
         await WaitForOtherMouseJobsAsync(token);
-        if (!InterceptionKeyboard.Enabled && !_touchRefused)
+        if (!input.UsesInterception && !_touchRefused)
         {
             var player = World?.Player;
             var result = await TouchTap.TapAsync(_window, p, token, wanted: () => wanted(p));
@@ -1024,7 +1024,7 @@ internal sealed partial class BotEngine
             return $"🚶 {owner} dükkanını kapatmış; listeden çıkarıldı. Listede başka satıcıya bak.";
         }
         _log($"🚶 {owner} dükkanına gidiliyor ({item}). Durdurmak için " + StopKeys + " ya da DURDUR.");
-        using var input = new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
+        using var input = new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true, smoothDriverPointer: true);
         await PrepareForMarket(input, Profile, token);
         var began = DateTime.Now;
         double best = double.MaxValue;
