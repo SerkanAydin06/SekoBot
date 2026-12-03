@@ -21,11 +21,11 @@ internal sealed partial class Brain
     private TimeSpan _tickTime;
     private double _lootJitter = 1;
     private TimeSpan _pauseUntil = Never, _lastSeen = Never, _lastLootTap = Never, _lastKeyRefresh = Never;
-    private TimeSpan _movingSince = Never, _lastCameraSetup = Never, _exploreUntil = Never;
-    private HashSet<Keys> _exploreKeys = [];
+    private TimeSpan _movingSince = Never, _lastCameraSetup = Never;
+    private bool _waitingForNavigation;
     /// <summary>Centre of the crowd being walked to (kept between ticks so the bot doesn't dither).</summary>
     private Point? _crowdTarget, _lastCrowd;
-    private int _exploreStep;
+
 
     private sealed class TimedKey(Keys key, TimeSpan start, TimeSpan end)
     {
@@ -40,9 +40,9 @@ internal sealed partial class Brain
         _heldMoves.Clear();
         _timed.Clear();
         _attackHeld = _wasFighting = false;
-        _pauseUntil = _lastSeen = _lastLootTap = _lastKeyRefresh = _movingSince = _lastCameraSetup = _exploreUntil = Never;
-        _exploreKeys = [];
-        _exploreStep = 0;
+        _pauseUntil = _lastSeen = _lastLootTap = _lastKeyRefresh = _movingSince = _lastCameraSetup = Never;
+        _waitingForNavigation = false;
+        _firstPickup = null;
         _crowdTarget = _lastCrowd = null;
         _targetId = 0;
         _toHotspot = false;
@@ -423,6 +423,7 @@ internal sealed partial class Brain
         if (PullTick(state, p, actions, refresh, radius))
             return;
 
+        if (state.Position != null && state.Camera != null) _waitingForNavigation = false;
         if (target is not Point t)
         {
             SetAttack(false, p, actions, refresh);
@@ -463,19 +464,11 @@ internal sealed partial class Brain
                     Enter(BotPhase.Searching, now);
                 return;
             }
-            if (now >= _exploreUntil)
-            {
-                // Zigzag forward (W, D, W, A, ...) to look around; names that show up meanwhile
-                // are picked up on the very next tick. The camera is never turned (E): the
-                // area check relies on its direction staying the same.
-                _exploreStep++;
-                var keys = new[] { p.Keys.MoveForward, p.Keys.MoveRight, p.Keys.MoveForward, p.Keys.MoveLeft };
-                _exploreKeys = [keys[(_exploreStep - 1) % keys.Length]];
-                _exploreUntil = now + Ms(p.ExploreWalkMs);
-            }
-            SetMoves(_exploreKeys, p, actions, refresh);
-            if (CheckBlocked(state, p, actions))
-                _exploreUntil = now; // pick another direction next time
+            SetMoves([], p, actions, refresh);
+            if (!_waitingForNavigation)
+                actions.Add(new NoteAction("Mob araması için konum ve kamera bilgisi bekleniyor."));
+            _waitingForNavigation = true;
+            Did("Konum ve kamera bekleniyor");
             if (Phase != BotPhase.Searching)
                 Enter(BotPhase.Searching, now);
             return;
@@ -484,8 +477,7 @@ internal sealed partial class Brain
         _lastSeen = now;
         _trackedHotspot = null;
         _toHotspot = false;
-        _exploreStep = 0;
-        _exploreUntil = Never;
+        _waitingForNavigation = false;
         double dx = t.X - cx, dy = t.Y - cy;
         // Once attacking, keep at it a bit further out so it doesn't flip between walk and attack.
         // From memory: walk in to a little inside the reach, keep hitting up to 1.4 × the reach.
@@ -1308,6 +1300,31 @@ internal sealed partial class Brain
     /// <summary>Why the pickup key was pressed last (told when an unwanted item comes into the bag).</summary>
     internal volatile string LastPickupWhy = "bilinmiyor";
 
+    private TaskCompletionSource<bool>? _firstPickup;
+    private TimeSpan _pickupObservedAt, _pickupExpires;
+    internal Func<GameState?>? LatestState { get; init; }
+
+    private void CheckSecondPickup(GameState state, BotProfile p, List<BotAction> actions)
+    {
+        if (_firstPickup == null) return;
+        if (p.PickUpDrops || state.Dead || state.Typing || state.WindowsUnreadable || state.PopupTarget != null || state.Time >= _pickupExpires)
+        {
+            _firstPickup = null;
+            return;
+        }
+        if (!_firstPickup.Task.IsCompleted) return;
+        if (_pickupObservedAt == Never && _firstPickup.Task.Result)
+        {
+            _pickupObservedAt = state.Time;
+            return;
+        }
+        if (state.Time == _pickupObservedAt) return;
+        bool sent = _firstPickup.Task.Result;
+        _firstPickup = null;
+        if (sent && state.NearbyPickupId is long item)
+            actions.Add(new KeyTapAction(p.Keys.Pickup) { StillWanted = () => LatestState?.Invoke() is { Dead: false, Typing: false, WindowsUnreadable: false, PopupTarget: null } live && live.NearbyPickupId == item && live.Time < _pickupExpires });
+    }
+
     private void FinishFight(BotProfile p, List<BotAction> actions, TimeSpan now)
     {
         if (!_wasFighting)
@@ -1320,8 +1337,10 @@ internal sealed partial class Brain
         // mostly junk (2026-11-30: bows and daggers for a warrior, the bag emptied every 15 minutes).
         if (!p.PickUpDrops)
         {
-            actions.Add(new KeyTapAction(p.Keys.Pickup));
-            actions.Add(new KeyTapAction(p.Keys.Pickup));
+            _firstPickup = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pickupObservedAt = Never;
+            _pickupExpires = now + Ms(2000);
+            actions.Add(new KeyTapAction(p.Keys.Pickup) { Completion = _firstPickup });
             LastPickupWhy = "eşya toplama kapalıyken dövüş sonu";
         }
         else if (_wantedDropsAround && !_junkClose)

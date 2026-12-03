@@ -77,7 +77,7 @@ internal sealed partial class BotEngine : IDisposable
         _whisper = new WhisperSender(ReadMessagesNow);
         Profile = profile;
         _log = log;
-        _brain = new Brain(() => Profile) { SamePopupOpen = SamePopupOpen, ReviveState = () => World is { Dead: true, ReviveReady: true } && !_holdRevive ? State : null, JunkInBag = JunkInBag, Obstacles = _obstacles, Terrain = _terrain, NoGo = _noGo, Lore = SkillLore.Shared };
+        _brain = new Brain(() => Profile) { LatestState = () => State, SamePopupOpen = SamePopupOpen, ReviveState = () => World is { Dead: true, ReviveReady: true } && !_holdRevive ? State : null, JunkInBag = JunkInBag, Obstacles = _obstacles, Terrain = _terrain, NoGo = _noGo, Lore = SkillLore.Shared };
         if (ItemBook.FilePath == null)
             ItemBook.Load(Path.Combine(ProfileStore.Directory, "esya-bilgisi.json"));
         _session.PotionsRanOut += kind =>
@@ -268,6 +268,7 @@ internal sealed partial class BotEngine : IDisposable
                             PriorityMobs = view?.Priority ?? [],
                             Drops = view?.Drops ?? [],
                             Junk = view?.Junk ?? [],
+                            NearbyPickupId = profile.PickUpDrops ? null : NearbyPickup(world, profile, DumpSpot(now)),
                             JunkNearMetres = NearestJunkMetres(world, profile, DumpSpot(now)),
                             Attackers = view?.Attackers ?? [],
                             // Players who attacked us, close by, are fought like a mob attacking us.

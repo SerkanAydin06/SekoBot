@@ -375,7 +375,8 @@ internal sealed class InputExecutor : IDisposable
                 await DragAsync(drag, token);
                 break;
             case TypeTextAction type:
-                await TypeAsync(type.Text, token, type.ClearFirst, type.StillWanted);
+                bool typed = await TypeAsync(type.Text, token, type.ClearFirst, type.StillWanted);
+                type.Completion?.TrySetResult(typed);
                 break;
             case KeyTapAction tap:
                 if (tap.StillWanted?.Invoke() == false) break;
@@ -386,7 +387,7 @@ internal sealed class InputExecutor : IDisposable
                 SendKey(keyDown.Key, down: true);
                 break;
             case FindTargetAction find:
-                await ClickCandidatesAsync(find.Candidates, token);
+                await ClickCandidateAsync(find.Candidate, token, find.StillWanted);
                 break;
             case KeyHoldAction hold:
                 SendKey(hold.Key, down: true);
@@ -397,48 +398,36 @@ internal sealed class InputExecutor : IDisposable
         await Task.Delay(_random.Next(30, 70), token);
     }
 
-    /// <summary>
-    /// Clicks mobs (nearest first) and waits until memory shows one selected after each click.
-    /// Stops at the first one that gets selected. A miss usually makes the character walk,
-    /// which moves the camera and makes the other candidates stale, so give up after two.
-    /// </summary>
-    private async Task ClickCandidatesAsync(IReadOnlyList<Point> candidates, CancellationToken token)
+    private async Task ClickCandidateAsync(Point spot, CancellationToken token, Func<bool>? stillWanted)
     {
-        int misses = 0;
-        foreach (var spot in candidates)
-        {
-            if ((!_background && Win32.GetForegroundWindow() != _window.Handle) || misses >= 2)
-                return;
-            // A bar that was already showing before the click doesn't prove this click selected anything.
-            bool hadTarget = _hasTarget() == true;
-            double? before = _targetHp();
-            if (BotEngine.WorldClickPoint(spot, _window.Width, _window.Height) is not Point target)
-                continue;
-            if (!await ClickAsync(target, 40, 70, token)) return;
+        // A bar that was already showing before the click doesn't prove this click selected anything.
+        bool hadTarget = _hasTarget() == true;
+        double? before = _targetHp();
+        if (BotEngine.WorldClickPoint(spot, _window.Width, _window.Height) is not Point target)
+            return;
+        if (!await ClickAsync(target, 40, 70, token, stillWanted)) return;
 
-            // When it can't be told whether something got selected, wait a bit longer.
-            int wait = _hasTarget() == null ? 1500 : 800;
-            for (int waited = 0; waited < wait; waited += 50)
+        // When it can't be told whether something got selected, wait a bit longer.
+        int wait = _hasTarget() == null ? 1500 : 800;
+        for (int waited = 0; waited < wait; waited += 50)
+        {
+            bool fresh = !hadTarget ||
+                (before is double b && _targetHp() is double n && Math.Abs(n - b) > 0.02);
+            if (_hasTarget() == true && fresh)
             {
-                bool fresh = !hadTarget ||
-                    (before is double b && _targetHp() is double n && Math.Abs(n - b) > 0.02);
-                if (_hasTarget() == true && fresh)
+                _selected(spot);
+                if (!_learnedLogged)
                 {
-                    _selected(spot);
-                    if (!_learnedLogged)
-                    {
-                        _learnedLogged = true;
-                        _log("Mob bulundu ve seçildi ✓");
-                    }
-                    return;
+                    _learnedLogged = true;
+                    _log("Mob bulundu ve seçildi ✓");
                 }
-                await Task.Delay(50, token);
+                return;
             }
-            // Only a click that left nothing selected at all hit empty ground.
-            if (_hasTarget() == false)
-                _missed(spot);
-            misses++;
+            await Task.Delay(50, token);
         }
+        // Only a click that left nothing selected at all hit empty ground.
+        if (_hasTarget() == false)
+            _missed(spot);
     }
 
     /// <summary>
@@ -610,24 +599,30 @@ internal sealed class InputExecutor : IDisposable
         var input = new Win32.INPUT { type = Win32.INPUT_KEYBOARD };
         input.u.ki.wVk = vk;
         input.u.ki.dwFlags = down ? 0u : Win32.KEYEVENTF_KEYUP;
-        Win32.SendInput(1, [input], Marshal.SizeOf<Win32.INPUT>());
+        SendTypingInput(input);
     }
 
-    private async Task TypeAsync(string text, CancellationToken token, bool clearFirst, Func<bool>? stillWanted)
+    private static void SendTypingInput(Win32.INPUT input)
+    {
+        if (Win32.SendInput(1, [input], Marshal.SizeOf<Win32.INPUT>()) != 1)
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+    }
+
+    private async Task<bool> TypeAsync(string text, CancellationToken token, bool clearFirst, Func<bool>? stillWanted)
     {
         nint before = Win32.GetForegroundWindow();
         bool front = before == _window.Handle || BringGameToFront();
         if (!front)
         {
             _log("Oyun penceresi öne getirilemedi; mesaj yazılamadı.");
-            return;
+            return false;
         }
         if (before != _window.Handle)
             await Task.Delay(PressTime.Vary(300), token);
         bool CanType() => !token.IsCancellationRequested && stillWanted?.Invoke() != false && Win32.GetForegroundWindow() == _window.Handle;
         try
         {
-            if (!CanType()) return;
+            if (!CanType()) return false;
             nint layout = _driverMode ? InterceptionKeyboard.Layout(_window.Handle) : 0;
             short[]? chords = _driverMode ? text.Select(c => InterceptionKeyboard.Character(c, layout)).ToArray() : null;
             if (chords?.Any(v => v < 0 || (v >> 8) > 7) == true)
@@ -639,7 +634,7 @@ internal sealed class InputExecutor : IDisposable
                 try { await PressTime.HoldAsync(down => VirtualKey(0x41, down), PressTime.Tap(), token); }
                 finally { VirtualKey(0x11, false); }
                 await Task.Delay(PressTime.Vary(60), token);
-                if (!CanType()) return;
+                if (!CanType()) return false;
                 await PressTime.HoldAsync(down => VirtualKey(0x08, down), PressTime.Tap(), token);
                 await Task.Delay(PressTime.Vary(80), token);
             }
@@ -647,7 +642,7 @@ internal sealed class InputExecutor : IDisposable
             {
                 for (int i = 0; i < chords.Length; i++)
                 {
-                    if (!CanType()) return;
+                    if (!CanType()) return false;
                     int mods = chords[i] >> 8;
                     if (char.IsLetter(text[i]) && Control.IsKeyLocked(Keys.CapsLock)) mods ^= 1;
                     var pressed = new Stack<Keys>();
@@ -664,20 +659,26 @@ internal sealed class InputExecutor : IDisposable
                     finally { while (pressed.TryPop(out var key)) SendKey(key, false); }
                     await Task.Delay(PressTime.CharacterGap(text[i]), token);
                 }
-                return;
+                return CanType();
             }
             foreach (char c in text)
             {
-                if (!CanType()) return;
+                if (!CanType()) return false;
                 var down = new Win32.INPUT { type = Win32.INPUT_KEYBOARD };
                 down.u.ki.wScan = c;
                 down.u.ki.dwFlags = Win32.KEYEVENTF_UNICODE;
                 var up = down;
                 up.u.ki.dwFlags = Win32.KEYEVENTF_UNICODE | Win32.KEYEVENTF_KEYUP;
-                await PressTime.HoldAsync(pressed => Win32.SendInput(1, [pressed ? down : up], Marshal.SizeOf<Win32.INPUT>()),
+                await PressTime.HoldAsync(pressed => SendTypingInput(pressed ? down : up),
                     PressTime.CharacterHold(), token);
                 await Task.Delay(PressTime.CharacterGap(c), token);
             }
+            return CanType();
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            _log("Metin girdisi gönderilemedi: " + ex.Message);
+            return false;
         }
         finally
         {

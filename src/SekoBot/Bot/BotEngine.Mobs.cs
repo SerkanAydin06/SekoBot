@@ -213,6 +213,14 @@ internal sealed partial class BotEngine
         !(WantedLoot(item, profile, world.Progress?.FreeSlots()) && item.Takeable != false && world.Progress?.Fits(item.Vnum) != false) ||
         dump is Vec3 at && item.Position.DistanceXY(at) <= DumpRange;
 
+    private static long? NearbyPickup(WorldSnapshot? world, BotProfile profile, Vec3? dump)
+    {
+        if (world?.Drops is not { Count: > 0 } drops) return null;
+        var nearest = drops.MinBy(item => item.Position.DistanceXY(world.Player));
+        return nearest.Position.DistanceXY(world.Player) <= Brain.JunkClearMetres * 100
+            && !IsJunk(nearest, world, profile, dump) ? nearest.Id : null;
+    }
+
     /// <summary>How far the closest unwanted item lies from the character (metres), or null with none around.</summary>
     internal static double? NearestJunkMetres(WorldSnapshot? world, BotProfile profile, Vec3? dump)
     {

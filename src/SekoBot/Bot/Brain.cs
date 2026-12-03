@@ -30,14 +30,15 @@ internal sealed partial class Brain
     private int _reviveTries;
     // When each low-bar condition was first seen; a single bad frame must not trigger anything.
     private TimeSpan _hpLowSince = Never, _mpLowSince = Never;
-    private TimeSpan _targetGoneSince = Never, _searchSentAt = Never, _lastProgress = Never;
+    private TimeSpan _targetGoneSince = Never, _lastProgress = Never;
     private double _targetHpBest = 1;
     /// <summary>A target HP given up on (stuck or unreachable mob); ignored until the target
     /// changes or its HP does.</summary>
     private double? _ignoredTargetHp;
     private int _reclicks;
     private int _lootPresses, _failedSearches;
-    private bool _searchSent, _blindFight;
+    private TaskCompletionSource<bool>? _searchPending;
+    private bool _blindFight;
 
     public Brain(Func<BotProfile> profile) => _profile = profile;
 
@@ -102,6 +103,7 @@ internal sealed partial class Brain
         NoteWalking(state);
         _wantedDropsAround = state.Drops.Any(d => CleanPick(state, d));
         _junkClose = JunkClose(state);
+        CheckSecondPickup(state, p, actions);
 
         // The message window is open (the user writing a message): no key at all, held ones let go.
         if (state.Typing)
@@ -482,15 +484,21 @@ internal sealed partial class Brain
             Fight(state, p, actions);
             return;
         }
-        // A click attempt takes up to ~1.5 s per candidate; allow fresh candidates after that.
-        if (_searchSent && now - _searchSentAt >= Ms(2500))
-            _searchSent = false;
-        // Give the camera a moment to settle after turning.
-        if (!_searchSent && now - _phaseSince >= Ms(600) && state.MobCandidates.Count > 0)
+        if (_searchPending != null)
         {
-            actions.Add(new FindTargetAction(state.MobCandidates.Take(3).ToArray()));
-            _searchSent = true;
-            _searchSentAt = now;
+            if (!_searchPending.Task.IsCompleted) return;
+            _searchPending = null;
+            return; // The next perception tick supplies a frame taken after completion.
+        }
+        if (now - _phaseSince >= Ms(600) && now - _phaseSince < Ms(p.SearchTimeoutMs) && state.MobCandidates.Count > 0)
+        {
+            var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _searchPending = pending;
+            var spot = state.MobCandidates[0];
+            actions.Add(new FindTargetAction(spot) { Completion = pending,
+                StillWanted = () => ReferenceEquals(Volatile.Read(ref _searchPending), pending)
+                    && (LatestState == null || LatestState() is { Dead: false, Typing: false, PopupTarget: null, WindowsUnreadable: false } live
+                        && !RealTarget(live) && live.MobCandidates.Contains(spot)) });
             return;
         }
         if (now - _phaseSince < Ms(p.SearchTimeoutMs))
@@ -537,8 +545,7 @@ internal sealed partial class Brain
 
     private void Enter(BotPhase phase, TimeSpan now)
     {
-        if (phase == BotPhase.Searching)
-            _searchSent = false;
+        _searchPending = null;
         if (phase == BotPhase.Fighting)
         {
             _targetGoneSince = Never;

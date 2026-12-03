@@ -35,8 +35,9 @@ public class WhisperSenderTests
         var live = Open(incoming, old);
         var sender = new WhisperSender(() => live);
         sender.Start(S(-1), "OxyyGeN", "tamam");
-        foreach (int time in new[] { 0, 3, 6 })
-            sender.Tick(S(time), live);
+        sender.Tick(S(0), live);
+        sender.Tick(S(3), live);
+        Assert.IsType<TypeTextAction>(Assert.Single(sender.Tick(S(6), live))).Completion!.SetResult(true);
         var enter = Assert.IsType<KeyTapAction>(Assert.Single(sender.Tick(S(9), live)));
         sender.Tick(S(12), live);
         Assert.False(sender.Sent);
@@ -89,7 +90,10 @@ public class WhisperSenderTests
         Assert.True(Box.Contains(focus.Client));
         Assert.InRange(focus.Client.X, 241, 251);
         Assert.InRange(focus.Client.Y, 301, 311);
-        Assert.Equal([new TypeTextAction("selam, birazdan dönerim", ClearFirst: true)], sender.Tick(S(6), Open()));
+        var typed = Assert.IsType<TypeTextAction>(Assert.Single(sender.Tick(S(6), Open())));
+        Assert.Equal("selam, birazdan dönerim", typed.Text);
+        Assert.Empty(sender.Tick(S(8), Open()));
+        typed.Completion!.SetResult(true);
         Assert.Equal([new KeyTapAction(Keys.Enter)], sender.Tick(S(9), Open() with { Send = Rectangle.Empty }));
         // It shows up as ours: close the window (we opened it).
         Assert.Equal([new ClickAction(Opener, Slow: true)], sender.Tick(S(11), Open(new DmShown("KAiZER06", "selam, birazdan dönerim", true))));
@@ -106,7 +110,7 @@ public class WhisperSenderTests
         sender.Start(S(-1), "oxyygen", "tamam");
         sender.Tick(S(0), Open());                                   // the conversation (window already open)
         sender.Tick(S(2), Open());                                   // the text box
-        sender.Tick(S(4), Open());                                   // typed
+        Assert.Single(sender.Tick(S(4), Open())).Completion!.SetResult(true);
         sender.Tick(S(7), Open());                                   // Gönder
         Assert.Equal([new ClickAction(Opener, Slow: true)], sender.Tick(S(9), Open(new DmShown("KAiZER06", "tamam", true))));
         Assert.Equal([new ClickAction(Opener, Slow: true)], sender.Tick(S(11), Open()));      // still open: again
@@ -125,7 +129,11 @@ public class WhisperSenderTests
         Assert.Equal([new ClickAction(Opener, Slow: true)], sender.Tick(S(1), Closed));
         sender.Tick(S(3), Open());
         sender.Tick(S(5), Open());
-        Assert.Equal([new TypeTextAction("As", ClearFirst: true)], sender.Tick(S(7), Open()));   // a stray "s" goes first
+        var typed = Assert.IsType<TypeTextAction>(Assert.Single(sender.Tick(S(7), Open())));
+        Assert.True(typed.ClearFirst);
+        typed.Completion!.SetResult(false);
+        Assert.DoesNotContain(sender.Tick(S(9), Open()), a => a is KeyTapAction { Key: Keys.Enter });
+        Assert.Contains("tamamlanamadı", sender.Problem);
     }
 
     [Fact]

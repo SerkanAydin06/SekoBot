@@ -111,6 +111,7 @@ internal sealed record GameState(
     public IReadOnlyList<Point> Junk { get; init; } = [];
 
     /// <summary>How far the closest unwanted item lies from the character (metres, from memory); null with none.</summary>
+    public long? NearbyPickupId { get; init; }
     public double? JunkNearMetres { get; init; }
 
     /// <summary>The character is moving (its position changed a moment ago) — null when not known.</summary>

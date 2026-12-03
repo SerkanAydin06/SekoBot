@@ -23,7 +23,7 @@ internal sealed class WhisperSender(Func<DmLayout?>? readNow = null)
     private TimeSpan _started, _waitUntil;
     private int _opens, _selects, _checks, _closes;
     private int _matchingBeforeSend;
-    private TaskCompletionSource<bool>? _sendPending;
+    private TaskCompletionSource<bool>? _typingPending, _sendPending;
     private int Matching(DmLayout layout) => layout.Shown.Count(m => m.Mine && m.Message.Trim() == Text);
     private bool _openedByUs;
 
@@ -36,7 +36,7 @@ internal sealed class WhisperSender(Func<DmLayout?>? readNow = null)
 
     public void Start(TimeSpan now, string to, string text)
     {
-        _sendPending = null;
+        _typingPending = _sendPending = null;
         Active = true;
         To = to.Trim();
         Text = text.Trim();
@@ -52,7 +52,7 @@ internal sealed class WhisperSender(Func<DmLayout?>? readNow = null)
 
     public void Abort(string why)
     {
-        _sendPending = null;
+        _typingPending = _sendPending = null;
         Active = false;
         Problem ??= why;
     }
@@ -137,12 +137,22 @@ internal sealed class WhisperSender(Func<DmLayout?>? readNow = null)
                 break;
 
             case Step.Type:
-                actions.Add(new TypeTextAction(Text, ClearFirst: true) { StillWanted = When(live => Conversation(live, recipient) && live.TextBox == dm.TextBox) });
+                var typing = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                _typingPending = typing;
+                var sameBox = When(live => Conversation(live, recipient) && live.TextBox == dm.TextBox);
+                actions.Add(new TypeTextAction(Text, ClearFirst: true) { Completion = typing,
+                    StillWanted = () => ReferenceEquals(Volatile.Read(ref _typingPending), typing) && sameBox?.Invoke() != false });
                 _step = Step.Send;
-                _waitUntil = now + TimeSpan.FromMilliseconds(PressTime.Vary(800) + Text.Length * 60);
                 break;
 
             case Step.Send:
+                if (_typingPending?.Task.IsCompleted != true) break;
+                if (!_typingPending.Task.Result)
+                {
+                    Close("metin tamamlanamadı");
+                    goto case Step.Close;
+                }
+                _typingPending = null;
                 if (!dm.Open || dm.TextBox.IsEmpty)
                 {
                     Close("mesaj yazı alanı kapandı");
@@ -218,7 +228,7 @@ internal sealed class WhisperSender(Func<DmLayout?>? readNow = null)
 
     private void Close(string? problem)
     {
-        _sendPending = null;
+        _typingPending = _sendPending = null;
         _step = Step.Close;
         Problem ??= problem;
     }

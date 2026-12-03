@@ -99,7 +99,10 @@ public class NavigateTests
         // Mob dead, nothing else around: release Space, pick up, count the kill.
         var after = Run(brain, 7000, 7500, _ => []);
         Assert.Contains(after, a => a is KeyUpAction u && u.Key == p.Keys.Attack);
-        Assert.True(after.OfType<KeyTapAction>().Count(a => a.Key == p.Keys.Pickup) >= 2);
+        var first = Assert.Single(after.OfType<KeyTapAction>().Where(a => a.Key == p.Keys.Pickup));
+        first.Completion!.SetResult(true);
+        Assert.DoesNotContain(brain.Tick(State(7500) with { NearbyPickupId = 123 }), a => a is KeyTapAction k && k.Key == p.Keys.Pickup);
+        Assert.Contains(brain.Tick(State(7600) with { NearbyPickupId = 123 }), a => a is KeyTapAction k && k.Key == p.Keys.Pickup);
         Assert.Equal(1, brain.Cycles);
     }
 
@@ -118,6 +121,22 @@ public class NavigateTests
     }
 
     [Fact]
+    public void Search_waits_for_a_new_frame_after_the_first_candidate()
+    {
+        var p = new BotProfile { NavigateMode = false, AutoTarget = true, SkillEverySec = new int[5] };
+        var brain = new Brain(() => p);
+        brain.Start(TimeSpan.Zero);
+        var first = new Point(100, 100);
+        var next = new Point(300, 150);
+        var attempt = Assert.Single(brain.Tick(State(700, first, Center)).OfType<FindTargetAction>());
+        Assert.Equal(first, attempt.Candidate);
+        Assert.Empty(brain.Tick(State(3300, next)).OfType<FindTargetAction>());
+        attempt.Completion!.SetResult(false);
+        Assert.Empty(brain.Tick(State(3400, Center)).OfType<FindTargetAction>());
+        Assert.Equal(next, Assert.Single(brain.Tick(State(3500, next)).OfType<FindTargetAction>()).Candidate);
+    }
+
+    [Fact]
     public void Goes_to_the_next_mob_after_a_kill()
     {
         var (brain, p) = Ready();
@@ -129,13 +148,13 @@ public class NavigateTests
     }
 
     [Fact]
-    public void Explores_when_no_red_name_is_on_screen()
+    public void Waits_for_navigation_when_no_target_or_position_is_available()
     {
-        var (brain, p) = Ready();
-        var actions = Run(brain, 4000, 9000, _ => []);
-        Assert.Contains(actions, a => a is KeyDownAction d && d.Key == p.Keys.MoveForward);
-        // Zigzag instead of turning the camera (the area check needs the camera's direction).
-        Assert.Contains(actions, a => a is KeyDownAction d && (d.Key == p.Keys.MoveLeft || d.Key == p.Keys.MoveRight));
+        var actions = new List<BotAction>();
+        var (brain, p) = Ready(actions);
+        actions.AddRange(Run(brain, 4000, 9000, _ => []));
+        Assert.Single(actions.OfType<NoteAction>().Where(a => a.Text.Contains("konum ve kamera")));
+        Assert.DoesNotContain(actions, a => a is KeyDownAction d && (d.Key == p.Keys.MoveForward || d.Key == p.Keys.MoveLeft || d.Key == p.Keys.MoveRight));
         Assert.DoesNotContain(actions, a => a is KeyDownAction d && d.Key == p.Keys.RotateCamera);
         Assert.DoesNotContain(actions, a => a is KeyDownAction d && d.Key == p.Keys.Attack);
     }

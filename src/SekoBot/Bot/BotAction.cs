@@ -56,10 +56,11 @@ internal sealed record KeyHoldAction(Keys Key, int Milliseconds) : BotAction
     public override string ToString() => $"Basılı tut {Key} {Milliseconds} ms";
 }
 
-/// <summary>Click the probable mobs (nearest first) until one gets selected (memory shows a selected mob).</summary>
-internal sealed record FindTargetAction(IReadOnlyList<Point> Candidates) : BotAction
+/// <summary>Try one candidate from the latest search frame.</summary>
+internal sealed record FindTargetAction(Point Candidate) : BotAction
 {
-    public override string ToString() => $"Mob ara ({Candidates.Count} aday)";
+    internal Func<bool>? StillWanted { get; init; }
+    public override string ToString() => $"Mob ara ({Candidate.X}, {Candidate.Y})";
 }
 
 /// <summary>A message for the log (why the bot did something); not sent to the game.</summary>
