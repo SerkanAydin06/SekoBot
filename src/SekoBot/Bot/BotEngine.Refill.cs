@@ -13,6 +13,15 @@ internal sealed partial class BotEngine
 {
     private readonly PotionRefill _refill = new();
     private IReadOnlyList<Rectangle?>? _quickRects;
+    private Rectangle? ReadSlotNow(int key)
+    {
+        lock (_worldGate)
+        {
+            var slots = _world?.ReadQuickSlotRects();
+            return slots != null && key >= 1 && key <= slots.Count ? slots[key - 1] : null;
+        }
+    }
+
     /// <summary>Since when each kind's key reads empty (the game empties it for a moment when it moves to the next stack).</summary>
     private readonly Dictionary<string, TimeSpan> _keyEmptySince = [];
     /// <summary>Not tried again before (after a failure).</summary>
@@ -81,7 +90,7 @@ internal sealed partial class BotEngine
         {
             if (attacked)
                 _refill.Abort("saldırı geldi");
-            var actions = _refill.Tick(state.Time, _bagLayout, _quickRects, World?.Progress?.QuickSlotVnum(_refill.Key), p.Keys, ReadBagNow);
+            var actions = _refill.Tick(state.Time, _bagLayout, _quickRects, World?.Progress?.QuickSlotVnum(_refill.Key), p.Keys, ReadBagNow, ReadSlotNow);
             if (!_refill.Active)
                 RefillDone(state.Time);
             return actions;

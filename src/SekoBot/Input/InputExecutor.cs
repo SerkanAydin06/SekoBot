@@ -61,6 +61,15 @@ internal sealed class InputExecutor : IDisposable
     }
 
     public bool DryRun { get; }
+    private string? _fatalError;
+    internal string? FatalError => Volatile.Read(ref _fatalError);
+
+    private void Fail(Exception error)
+    {
+        if (Interlocked.CompareExchange(ref _fatalError, error.Message, null) == null)
+            _log("Girdi hatası: " + error.Message);
+        _cts.Cancel();
+    }
 
     public void Enqueue(BotAction action)
     {
@@ -216,7 +225,11 @@ internal sealed class InputExecutor : IDisposable
                     // Releasing is always safe and must never be skipped.
                     bool held;
                     lock (_held) held = _held.Contains(up.Key);
-                    if (held) SendKey(up.Key, down: false);
+                    if (held)
+                    {
+                        try { SendKey(up.Key, down: false); }
+                        catch (InvalidOperationException) when (_driverMode) { ReleaseAll(); }
+                    }
                     continue;
                 }
                 if ((!_background || _driverMode) && Win32.GetForegroundWindow() != _window.Handle)
@@ -243,7 +256,7 @@ internal sealed class InputExecutor : IDisposable
                     await ExecuteAsync(action, _cts.Token);
                     _driverError = null;
                 }
-                catch (InvalidOperationException ex) when (_driverMode)
+                catch (InvalidOperationException ex) when (_driverMode && ex is not InterceptionSendException)
                 {
                     ReleaseAll();
                     if (_driverError != ex.Message) _log(ex.Message);
@@ -255,7 +268,7 @@ internal sealed class InputExecutor : IDisposable
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            _log("Girdi hatası: " + ex.Message);
+            Fail(ex);
         }
         finally
         {
@@ -265,7 +278,8 @@ internal sealed class InputExecutor : IDisposable
             lock (_held)
             {
                 try { ReleaseAll(); }
-                finally { _driver?.Dispose(); _driver = null; }
+                catch (InvalidOperationException ex) { Fail(ex); }
+                finally { _driver?.Dispose(); _driver = null; _held.Clear(); }
             }
         }
     }
@@ -358,7 +372,7 @@ internal sealed class InputExecutor : IDisposable
                 break;
             case MouseDragAction drag:
                 if (drag.StillWanted?.Invoke() == false) break;
-                await DragAsync(drag.From, drag.To, token, drag.StillWanted);
+                await DragAsync(drag, token);
                 break;
             case TypeTextAction type:
                 await TypeAsync(type.Text, token, type.ClearFirst, type.StillWanted);
@@ -400,7 +414,7 @@ internal sealed class InputExecutor : IDisposable
             double? before = _targetHp();
             if (BotEngine.WorldClickPoint(spot, _window.Width, _window.Height) is not Point target)
                 continue;
-            await ClickAsync(target, 40, 70, token);
+            if (!await ClickAsync(target, 40, 70, token)) return;
 
             // When it can't be told whether something got selected, wait a bit longer.
             int wait = _hasTarget() == null ? 1500 : 800;
@@ -508,8 +522,10 @@ internal sealed class InputExecutor : IDisposable
     /// press, move over in small steps (the game only starts a drag after the cursor moved a bit
     /// with the button down), let go there. The cursor and the window in front are put back.
     /// </summary>
-    private async Task DragAsync(Point from, Point to, CancellationToken token, Func<bool>? stillWanted)
+    private async Task DragAsync(MouseDragAction drag, CancellationToken token)
     {
+        var from = drag.From;
+        Point? Destination() => drag.LiveDestination == null ? drag.To : drag.LiveDestination();
         using var guard = _driverMode ? null : MouseGuard.Hold(); // the user's mouse can't mix in meanwhile
         var previous = CursorBefore();
         nint before = Win32.GetForegroundWindow();
@@ -522,7 +538,7 @@ internal sealed class InputExecutor : IDisposable
         if (before != _window.Handle)
             await Task.Delay(PressTime.Vary(300), token);
         var start = WindowService.ClientToScreen(_window, from);
-        var end = WindowService.ClientToScreen(_window, to);
+        bool SourceValid() => drag.StillWanted?.Invoke() != false && Win32.GetForegroundWindow() == _window.Handle;
         bool down = false;
         try
         {
@@ -538,22 +554,31 @@ internal sealed class InputExecutor : IDisposable
                 MoveMouse(start);
             }
             await Task.Delay(PressTime.Vary(250), token);
-            if (stillWanted?.Invoke() == false || !AtClickTarget(from, start)) return;
+            if (!SourceValid() || !AtClickTarget(from, start) || Destination() == null) return;
             SendMouse(Win32.MOUSEEVENTF_LEFTDOWN);
             down = true;
             await Task.Delay(PressTime.Vary(200), token);
+            if (!SourceValid() || Destination() is not Point to
+                || WindowService.ClientToScreen(_window, from) != start) return;
+            var end = WindowService.ClientToScreen(_window, to);
+            bool WindowUnchanged() => Win32.GetForegroundWindow() == _window.Handle
+                && WindowService.ClientToScreen(_window, from) == start;
             if (SmoothPointer)
-                await ApproachAsync(end, token);
+            {
+                if (!await ApproachAsync(end, token, WindowUnchanged)) return;
+            }
             else
             {
                 const int steps = 20;
                 for (int i = 1; i <= steps; i++)
                 {
+                    if (!WindowUnchanged()) return;
                     MoveMouse(new Point(start.X + (end.X - start.X) * i / steps, start.Y + (end.Y - start.Y) * i / steps));
                     await Task.Delay(PressTime.Vary(25), token);
                 }
             }
             await Task.Delay(PressTime.Vary(250), token);
+            if (!SourceValid() || Destination() != to || !AtClickTarget(to, end)) return;
             SendMouse(Win32.MOUSEEVENTF_LEFTUP);
             down = false;
             await Task.Delay(PressTime.Vary(400), token);
@@ -561,7 +586,14 @@ internal sealed class InputExecutor : IDisposable
         finally
         {
             if (down)
-                SendMouse(Win32.MOUSEEVENTF_LEFTUP);
+            {
+                try
+                {
+                    var origin = WindowService.ClientToScreen(_window, from);
+                    if (SourceValid() && TouchTap.Shows(_window, origin)) MoveMouse(origin);
+                }
+                finally { SendMouse(Win32.MOUSEEVENTF_LEFTUP); }
+            }
             CursorBack(previous);
             PutBack(before);
         }
@@ -742,14 +774,16 @@ internal sealed class InputExecutor : IDisposable
 
     private bool SmoothPointer => PointerPath.Enabled;
 
-    private async Task ApproachAsync(Point target, CancellationToken token)
+    private async Task<bool> ApproachAsync(Point target, CancellationToken token, Func<bool>? canMove = null)
     {
         foreach (var point in PointerPath.FromCursor(target))
         {
             token.ThrowIfCancellationRequested();
+            if (canMove?.Invoke() == false) return false;
             MoveMouse(point);
             if (point != target) await Task.Delay(_random.Next(7, 14), token);
         }
+        return true;
     }
 
     /// <summary>
@@ -873,6 +907,7 @@ internal sealed class InputExecutor : IDisposable
             }
         }
         catch (OperationCanceledException) { }
+        catch (InvalidOperationException ex) { Fail(ex); }
     }
 
     private static bool IsExtended(Keys key) => key is Keys.Left or Keys.Right or Keys.Up or Keys.Down
@@ -883,8 +918,14 @@ internal sealed class InputExecutor : IDisposable
     {
         Keys[] held;
         lock (_held) held = [.. _held];
+        InvalidOperationException? failure = null;
         foreach (var key in held)
-            SendKey(key, down: false);
+        {
+            try { SendKey(key, down: false); }
+            catch (InvalidOperationException ex) { failure ??= ex; }
+        }
+        if (failure != null)
+            throw new InvalidOperationException("Basılı tuşlar bırakılamadı: " + failure.Message, failure);
     }
 
     public void Dispose()

@@ -621,6 +621,8 @@ internal sealed partial class BotEngine : IDisposable
         }
     }
 
+    public string? FarmInputError { get { lock (_botGate) return _input?.FatalError; } }
+
     public bool FarmDryRun { get { lock (_botGate) return _input?.DryRun == true; } }
 
     public bool BotRunning

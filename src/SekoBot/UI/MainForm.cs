@@ -102,7 +102,7 @@ internal sealed partial class MainForm : Form
     private long _frameSequence;
     private bool _autoAttached, _updating, _gameMinimized, _replaying;
     private DateTime _restoreSince = DateTime.MinValue;
-    private int _restoreTries;
+    private DateTime _nextRestore;
     private List<WindowInfo> _games = [], _others = [];
     /// <summary>Why the bot last stopped (shown in the status line until it starts again).</summary>
     private string? _stopReason;
@@ -1216,6 +1216,7 @@ internal sealed partial class MainForm : Form
         _statsTimer = new System.Windows.Forms.Timer { Interval = 400 };
         _statsTimer.Tick += async (_, _) =>
         {
+            if (_engine?.FarmInputError is string error) StopBot("girdi durdu: " + error);
             MaintainGameFocus();
             UpdateStats();
             if (_engine is { } working)
@@ -2275,6 +2276,7 @@ internal sealed partial class MainForm : Form
             engine.ShowingPreview(GameViewShown);
             _frameSequence = 0;
             _gameMinimized = false;
+            _restoreSince = _nextRestore = DateTime.MinValue;
             _autoAttached = true;
             Reconnected(engine);
             _previewTimer.Start();
@@ -2612,27 +2614,25 @@ internal sealed partial class MainForm : Form
         if (minimized && _engine.BotRunning)
         {
             var now = DateTime.UtcNow;
-            if (now - _restoreSince > TimeSpan.FromSeconds(20))
+            if (_restoreSince == DateTime.MinValue)
             {
                 _restoreSince = now;
-                _restoreTries = 0;
+                WriteLog("Oyun simge durumuna alındı; pencere geri açılıyor.");
             }
-            if (++_restoreTries <= 60)
+            if (now >= _nextRestore)
             {
-                if (_restoreTries == 1)
-                    WriteLog("Oyun simge durumuna alındı; bot pencereyi geri açıp devam ediyor.");
+                _nextRestore = now.AddMilliseconds(400);
                 WindowService.RestoreQuietly(_engine.Window);
                 minimized = _engine.GameMinimized;
             }
+            if (minimized && now - _restoreSince >= TimeSpan.FromSeconds(20))
+                StopBot("oyun penceresi 20 saniyede geri açılamadı");
         }
+        if (!minimized || !_engine.BotRunning)
+            _restoreSince = _nextRestore = DateTime.MinValue;
         if (minimized != _gameMinimized)
         {
             _gameMinimized = minimized;
-            if (minimized && _engine.BotRunning)
-            {
-                StopBot("oyun simge durumunda kaldı");
-                WriteLog("Oyun simge durumundan geri açılamadı: Windows küçültülmüş pencereyi çizmez, görüntü alınamaz.");
-            }
             _preview.Placeholder = minimized
                 ? "Oyun simge durumunda\n\nWindows küçültülmüş pencereyi çizmediği için görüntü yok.\nOyunu geri açmak için buraya tıkla."
                 : "Oyun penceresi bekleniyor";

@@ -67,7 +67,7 @@ internal sealed class PotionRefill
     /// <param name="quick">Where each quick slot is drawn (null: not read).</param>
     /// <param name="onKey">The item the key shows now (null: nothing).</param>
     public IReadOnlyList<BotAction> Tick(TimeSpan now, BagLayout? bag, IReadOnlyList<Rectangle?>? quick, int? onKey, KeyBindings keys,
-        Func<BagLayout?>? readBagNow = null)
+        Func<BagLayout?>? readBagNow = null, Func<int, Rectangle?>? readSlotNow = null)
     {
         if (!Active || now < _waitUntil)
             return [];
@@ -144,11 +144,18 @@ internal sealed class PotionRefill
                     Finish("iksir hızlı slota sürüklenemedi");
                     break;
                 }
-                var from = new Point(item.Rect.X + item.Rect.Width / 2, item.Rect.Y + item.Rect.Height / 2);
-                var to = new Point(slot.X + slot.Width / 2, slot.Y + slot.Height / 2);
+                var from = BagCleaner.ClickPoint(item.Rect);
+                var to = BagCleaner.ClickPoint(slot);
+                int key = Key;
+                Point? Destination()
+                {
+                    if (!Active || Key != key || _step == Step.Close || readSlotNow!(key) is not { } live || live.IsEmpty) return null;
+                    var point = new Point(live.Left + to.X - slot.Left, live.Top + to.Y - slot.Top);
+                    return live.Contains(point) ? point : null;
+                }
                 int itemSlot = item.Slot;
                 actions.Add(new MouseDragAction(from, to, When(live => live.Open && live.Page == bag.Page
-                    && live.Items.Any(i => i.Slot == itemSlot && i.Vnum == Vnum && i.Rect.Contains(from)))));
+                    && live.Items.Any(i => i.Slot == itemSlot && i.Vnum == Vnum && i.Rect.Contains(from))), readSlotNow == null ? null : Destination));
                 _drags++;
                 _step = Step.Check;
                 _waitUntil = now + AfterDrag;

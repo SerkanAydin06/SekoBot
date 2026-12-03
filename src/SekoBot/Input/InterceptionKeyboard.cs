@@ -60,7 +60,7 @@ internal sealed class InterceptionKeyboard : IDisposable
     {
         var stroke = Encode(MapVirtualKeyEx((uint)(key & Keys.KeyCode), 4, layout), down);
         if (interception_send(_context, _device, ref stroke, 1) != 1)
-            throw new InvalidOperationException("Interception tuşu gönderemedi.");
+            throw new InterceptionSendException("Interception tuşu gönderemedi.");
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -99,7 +99,7 @@ internal sealed class InterceptionKeyboard : IDisposable
     private void SendMouse(MouseStroke stroke)
     {
         if (SendMouseStroke(_context, _mouse, ref stroke, 1) != 1)
-            throw new InvalidOperationException("Interception fare girdisini gönderemedi.");
+            throw new InterceptionSendException("Interception fare girdisini gönderemedi.");
     }
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory)]
@@ -128,3 +128,5 @@ internal sealed class InterceptionKeyboard : IDisposable
     [DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory)]
     [DllImport("interception.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int interception_send(nint context, int device, ref Stroke stroke, uint count);
 }
+
+internal sealed class InterceptionSendException(string message) : InvalidOperationException(message) { }

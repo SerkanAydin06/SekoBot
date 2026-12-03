@@ -29,8 +29,10 @@ public class PotionRefillTests
         var potion = new BagSlotView(40, 27002, 200, 0, new Rectangle(1300, 500, 40, 40));
         a = r.Tick(T(1), Bag(true, 0, potion), Quick, null, Keys);
         var drag = Assert.IsType<MouseDragAction>(Assert.Single(a));
-        Assert.Equal(new Point(1320, 520), drag.From);
-        Assert.Equal(new Point(520, 920), drag.To);
+        Assert.True(potion.Rect.Contains(drag.From));
+        Assert.NotEqual(new Point(1320, 520), drag.From);
+        Assert.True(Quick[0]!.Value.Contains(drag.To));
+        Assert.NotEqual(new Point(520, 920), drag.To);
         // The key shows the potion: done, the bag closed.
         a = r.Tick(T(3), Bag(true, 0, potion), Quick, 27002, Keys);
         Assert.Equal(Keys.Inventory, Assert.IsType<KeyTapAction>(Assert.Single(a)).Key);
@@ -49,13 +51,29 @@ public class PotionRefillTests
         var a = r.Tick(T(0), Bag(true, 0, onPage2 with { Rect = Rectangle.Empty }), Quick, null, Keys);
         Assert.IsType<ClickAction>(Assert.Single(a)); // the page button
         a = r.Tick(T(1), Bag(true, 1, onPage2), Quick, null, Keys);
-        Assert.Equal(new Point(565, 920), Assert.IsType<MouseDragAction>(Assert.Single(a)).To);
+        Assert.True(Quick[1]!.Value.Contains(Assert.IsType<MouseDragAction>(Assert.Single(a)).To));
         a = r.Tick(T(3), Bag(true, 1, onPage2), Quick, null, Keys);
         Assert.IsType<MouseDragAction>(Assert.Single(a));       // once more
         Assert.Empty(r.Tick(T(5), Bag(true, 1, onPage2), Quick, null, Keys)); // given up
         a = r.Tick(T(6), Bag(true, 1, onPage2), Quick, null, Keys);
         Assert.IsType<KeyTapAction>(Assert.Single(a));          // the bag closed
         Assert.Equal("iksir hızlı slota sürüklenemedi", r.Problem);
+    }
+
+    [Fact]
+    public void Drag_tracks_the_same_slot_and_aborts_if_it_disappears()
+    {
+        var refill = new PotionRefill();
+        refill.Start(T(0), "HP", 1, 27002);
+        var bag = Bag(true, 0, new BagSlotView(40, 27002, 200, 0, new Rectangle(100, 100, 40, 40)));
+        Rectangle? live = Quick[0];
+        var drag = Assert.IsType<MouseDragAction>(Assert.Single(refill.Tick(T(0), bag, Quick, null, Keys,
+            () => bag, key => key == 1 ? live : null)));
+        Assert.Equal(drag.To, drag.LiveDestination!());
+        live = new Rectangle(600, 900, 40, 40);
+        Assert.Equal(new Point(drag.To.X + 100, drag.To.Y), drag.LiveDestination());
+        live = null;
+        Assert.Null(drag.LiveDestination());
     }
 
     [Fact]
