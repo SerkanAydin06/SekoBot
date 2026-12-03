@@ -32,6 +32,10 @@ internal sealed partial class Brain
     private Vec3? _pinnedAt;
     private TimeSpan _pinnedSince = Never, _pinnedLast = Never;
     private bool _cameraMoved;
+    /// <summary>Where the character stood still (not 1 m away since) and since when; the camera's tries there.</summary>
+    private Vec3? _stillAt;
+    private TimeSpan _stillSince = Never, _cameraAt = Never;
+    private int _cameraTries;
 
     /// <summary>Short text for the UI: where the bot is relative to its starting area.</summary>
     public string AreaStatus =>
@@ -78,6 +82,7 @@ internal sealed partial class Brain
             else if (now - _movingOkSince >= Ms(3000))
             {
                 _sidesteps = 0; // walking freely again
+                _stillAt = null;
                 if (_cameraMoved)
                 {
                     // The camera as it was: straight down, from far.
@@ -118,14 +123,25 @@ internal sealed partial class Brain
                 return true;
             }
         }
-        // Side steps not helping: the camera moved (in some places it catches on a building and the character can't
-        // walk until it is; the user: "kamera ile oynayınca düzeliyor"), turned or zoomed in by turns.
-        if (_sidesteps >= 3 && _sidesteps % 2 == 1)
+        // The camera only as the last resort: the character's place unchanged (not 1 m) for 20 s whatever the side
+        // steps did (in some places the camera catches on a building and the character can't walk until it is moved;
+        // the user: "kamera ile oynayınca düzeliyor" — but "moblar yan yana duruyor, bi süre denesin"). Turned or
+        // zoomed in by turns, a few seconds apart.
+        if (state.Position is Vec3 here && (_stillAt is not Vec3 still || still.DistanceXY(here) > BotEngine.FrozenMoves))
         {
-            bool zoom = _sidesteps % 4 == 1;
-            PressFor(zoom ? p.Keys.ZoomIn : p.Keys.RotateCamera, now, zoom ? 500 : 600 + 300 * (_sidesteps / 4 % 3));
+            _stillAt = here;
+            _stillSince = now;
+            _cameraTries = 0;
+        }
+        if (_stillAt != null && now - _stillSince >= BotEngine.CameraAfter && _cameraTries < BotEngine.CameraTriesMost
+            && (_cameraAt == Never || now - _cameraAt >= Ms(2500)))
+        {
+            _cameraTries++;
+            _cameraAt = now;
+            bool zoom = _cameraTries % 3 == 2;
+            PressFor(zoom ? p.Keys.ZoomIn : p.Keys.RotateCamera, now, zoom ? 500 : _cameraTries % 3 == 1 ? 600 : 1200);
             _cameraMoved = true;
-            actions.Add(new NoteAction(zoom ? "📷 Karakter kıpırdamıyor; kamera yakınlaştırıldı." : "📷 Karakter kıpırdamıyor; kamera çevrildi."));
+            actions.Add(new NoteAction($"📷 Karakter {(now - _stillSince).TotalSeconds:0} sn'dir hiç kıpırdamıyor; kamera {(zoom ? "yakınlaştırıldı" : "çevrildi")} ({_cameraTries}. deneme)."));
         }
         bool vertical = _heldMoves.Contains(p.Keys.MoveForward) || _heldMoves.Contains(p.Keys.MoveBack);
         bool first = _sidesteps % 2 == 1;

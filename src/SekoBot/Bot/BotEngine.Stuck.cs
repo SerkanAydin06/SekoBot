@@ -62,6 +62,16 @@ internal sealed partial class BotEngine
     internal static readonly TimeSpan PinnedStopAfter = TimeSpan.FromMinutes(2);
     /// <summary>Moved less than this from where it got stuck: still the same place (3 m).</summary>
     internal const double PinnedSamePlace = 300;
+    /// <summary>
+    /// The camera is moved only as the last resort: when the character's place hasn't changed at all (not
+    /// <see cref="FrozenMoves"/>) for this long, whatever was tried, and no mob stands by it (the user: "moblar yan yana
+    /// duruyor, geçiş zor oluyor; bi süre denesin, kameraya sadece koordinat ne yaparsa yapsın değişmiyorsa").
+    /// </summary>
+    internal static readonly TimeSpan CameraAfter = TimeSpan.FromSeconds(20);
+    /// <summary>Moved at least this (1 m): the character's place changed (not frozen).</summary>
+    internal const double FrozenMoves = 100;
+    /// <summary>The camera tried this many times at most in one place.</summary>
+    internal const int CameraTriesMost = 6;
     private Vec3? _pinnedAt;
     private TimeSpan _pinnedSince, _pinnedLast;
 
