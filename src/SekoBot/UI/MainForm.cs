@@ -169,10 +169,12 @@ internal sealed partial class MainForm : Form
         header.Controls.Add(modes);
         (string Name, string Icon)[] modeNames = [("Farm", "sword"), ("Pazar", "cart"), ("Balıkçılık", "fish"), ("Ayarlar", "cog")];
         _modeButtons = new NavButton[modeNames.Length];
-        for (int i = 0; i < modeNames.Length; i++)
+        // Widths by the names (equal widths cut "Balıkçılık" off).
+        int[] modeWidths = [90, 96, 122, 100];
+        for (int i = 0, x = 4; i < modeNames.Length; x += modeWidths[i] + 2, i++)
         {
             int mode = i;
-            _modeButtons[i] = new NavButton { Text = modeNames[i].Name, Icon = modeNames[i].Icon, Segment = true, Bounds = new Rectangle(4 + i * 104, 4, 102, 32), Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+            _modeButtons[i] = new NavButton { Text = modeNames[i].Name, Icon = modeNames[i].Icon, Segment = true, Bounds = new Rectangle(x, 4, modeWidths[i], 32), Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
             _modeButtons[i].Click += (_, _) => SetMode(mode);
             modes.Controls.Add(_modeButtons[i]);
         }

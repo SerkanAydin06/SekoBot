@@ -33,6 +33,12 @@ internal sealed class ObstacleMap
     /// <summary>The obstacle is about this far in front of where the character stopped.</summary>
     public const double Ahead = 70;
     private const int KeepPerMap = 3000;
+    /// <summary>
+    /// A spot held up at this recently doesn't wear off when walked near: getting free, the character passes right by it,
+    /// and the spot was forgotten at once — the next trip took the same way into it again (the user: "inatla hep ordan
+    /// geçiyor"). Only walking over it freely later says nothing stands there.
+    /// </summary>
+    public static readonly TimeSpan Fresh = TimeSpan.FromMinutes(15);
 
     private Dictionary<string, List<Spot>> _maps;
     private readonly object _gate = new();
@@ -43,20 +49,29 @@ internal sealed class ObstacleMap
 
     public bool Changed { get; private set; }
 
-    /// <summary>The character was held up right in front of <paramref name="at"/> on <paramref name="map"/>.</summary>
-    public void Stuck(string map, double x, double y, DateTime now)
+    /// <summary>
+    /// The character was held up right in front of <paramref name="at"/> on <paramref name="map"/>. <paramref name="sure"/>:
+    /// held up long with no mob, player or NPC around — the ground itself; gone around from now on (not after a second time).
+    /// Returns whether the spot is newly sure (to be told).
+    /// </summary>
+    public bool Stuck(string map, double x, double y, DateTime now, bool sure = false)
     {
         if (map.Length == 0)
-            return;
+            return false;
         lock (_gate)
         {
-            StuckIn(_maps, map, x, y, now);
-            _news.Add(d => StuckIn(d, map, x, y, now));
+            bool wasSure = IsSure(_maps, map, x, y);
+            StuckIn(_maps, map, x, y, now, sure);
+            _news.Add(d => StuckIn(d, map, x, y, now, sure));
             Changed = true;
+            return !wasSure && IsSure(_maps, map, x, y);
         }
     }
 
-    private static void StuckIn(Dictionary<string, List<Spot>> maps, string map, double x, double y, DateTime now)
+    private static bool IsSure(Dictionary<string, List<Spot>> maps, string map, double x, double y) =>
+        maps.TryGetValue(map, out var spots) && spots.Any(s => s.Hits >= Sure && Dist(s, x, y) < SameSpot);
+
+    private static void StuckIn(Dictionary<string, List<Spot>> maps, string map, double x, double y, DateTime now, bool sure = false)
     {
         {
             if (!maps.TryGetValue(map, out var spots))
@@ -67,12 +82,12 @@ internal sealed class ObstacleMap
                 // The same obstacle: its middle moves a little towards the new spot.
                 near.X = (near.X * near.Hits + x) / (near.Hits + 1);
                 near.Y = (near.Y * near.Hits + y) / (near.Hits + 1);
-                near.Hits = Math.Min(near.Hits + 1, 20);
+                near.Hits = Math.Min(Math.Max(near.Hits + 1, sure ? Sure : 0), 20);
                 near.Last = now;
             }
             else
             {
-                spots.Add(new Spot { X = x, Y = y, Hits = 1, Last = now });
+                spots.Add(new Spot { X = x, Y = y, Hits = sure ? Sure : 1, Last = now });
                 if (spots.Count > KeepPerMap)
                     spots.Remove(spots.MinBy(s => s.Last)!);
             }
@@ -80,24 +95,25 @@ internal sealed class ObstacleMap
     }
 
     /// <summary>The character walked freely through <paramref name="at"/>: spots there wear off.</summary>
-    public void Walked(string map, Vec3 at)
+    public void Walked(string map, Vec3 at, DateTime? now = null)
     {
+        var when = now ?? DateTime.Now;
         lock (_gate)
         {
-            if (WalkedIn(_maps, map, at))
+            if (WalkedIn(_maps, map, at, when))
             {
-                _news.Add(d => WalkedIn(d, map, at));
+                _news.Add(d => WalkedIn(d, map, at, when));
                 Changed = true;
             }
         }
     }
 
-    private static bool WalkedIn(Dictionary<string, List<Spot>> maps, string map, Vec3 at)
+    private static bool WalkedIn(Dictionary<string, List<Spot>> maps, string map, Vec3 at, DateTime now)
     {
         if (!maps.TryGetValue(map, out var spots))
             return false;
         bool any = false;
-        foreach (var s in spots.Where(s => Dist(s, at.X, at.Y) < WalkedOver).ToList())
+        foreach (var s in spots.Where(s => Dist(s, at.X, at.Y) < WalkedOver && now - s.Last >= Fresh).ToList())
         {
             if (--s.Hits <= 0)
                 spots.Remove(s);

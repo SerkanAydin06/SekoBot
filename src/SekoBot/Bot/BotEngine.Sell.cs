@@ -750,7 +750,17 @@ internal sealed partial class BotEngine
                     Vec3? blocker = world.Mobs.Where(m => m.Hp > 0 && (m.Position.DistanceXY(me) < Brain.MobFreeAround
                             || m.Position.DistanceXY(new Vec3(sx, sy, me.Z)) < Brain.MobFreeAround))
                         .OrderBy(m => m.Position.DistanceXY(me)).Select(m => (Vec3?)m.Position).FirstOrDefault();
-                    if (blocker == null && _clock.Elapsed - stillSince >= CameraAfter && cameraTries < CameraTriesMost)
+                    // A player or a town NPC standing there holds us up too (they move or are gone round) — not the ground.
+                    var aheadSpot = new Vec3(sx, sy, me.Z);
+                    bool someone = (world.Players ?? []).Any(p => p.Position.DistanceXY(me) < Brain.MobFreeAround || p.Position.DistanceXY(aheadSpot) < Brain.MobFreeAround)
+                                   || (world.TownNpcs ?? []).Any(n => n.Position.DistanceXY(me) < PassNpcsBy || n.Position.DistanceXY(aheadSpot) < PassNpcsBy);
+                    // Nothing there and held up long (or again here): the ground itself — learned at once, for every trip
+                    // after (the user: "madem orda takılıyor bidakine takılmadan geçtiği yeri denesin").
+                    bool longHold = _clock.Elapsed - stillSince >= TimeSpan.FromSeconds(8);
+                    if (blocker == null && !someone && (longHold || stuckHere.Count(c => Math.Abs(c.X - sx) < 150 && Math.Abs(c.Y - sy) < 150) >= 1)
+                        && _obstacles.Stuck(world.MapName, sx, sy, DateTime.Now, sure: true))
+                        _log("🧱 Burada bir engel var (yakında mob, oyuncu ya da NPC yok); bundan sonra bu noktanın etrafından dolaşılacak.");
+                    if (blocker == null && !someone && _clock.Elapsed - stillSince >= CameraAfter && cameraTries < CameraTriesMost)
                     {
                         // The last resort: 20 s without moving a metre, no mob by us — the camera caught on something
                         // (seen in c2's town: the character stood still until the camera was moved). Tilted down (T) and
@@ -774,7 +784,7 @@ internal sealed partial class BotEngine
                     // On a road: a mob too (the user: "yolda engel varsa çok büyük ihtimalle mobtur").
                     // Held up at the same spot of a road again and again: no mob (mobs move on) — kept after all.
                     bool again = stuckHere.Count(c => Math.Abs(c.X - sx) < 150 && Math.Abs(c.Y - sy) < 150) >= Brain.SameSpotStucks;
-                    if ((again || _terrain.Of(world.MapName)?.Roads?.OnRoad(sx, sy) != true) && blocker == null)
+                    if ((again || _terrain.Of(world.MapName)?.Roads?.OnRoad(sx, sy) != true) && blocker == null && !someone)
                         _obstacles.Stuck(world.MapName, sx, sy, DateTime.Now);
                     // Each hold-up at the same place a bigger circle round it (up to 6,6 m: a house, not a stone).
                     stuckHere.Add(new MapTerrain.Circle(sx, sy, 60 + 100 * Math.Min(6, stuckHere.Count(c => Math.Abs(c.X - sx) < 150 && Math.Abs(c.Y - sy) < 150))));
@@ -822,7 +832,11 @@ internal sealed partial class BotEngine
                 {
                     // A way walked before (over the slopes up to the town…) first; else drawn around what is known.
                     // The map's roads known: along them (the M map's roads); else a way walked before.
-                    walked = _terrain.Of(world.MapName)?.Roads != null ? null : _walked.Way(world.MapName, me, target, stuckHere);
+                    // The walked ways leave out the spots learned to hold us up too (not only this trip's): the way
+                    // round them, once walked, is taken instead.
+                    var shun = _obstacles.Sized(world.MapName, me, me.DistanceXY(target) + 3000)
+                        .Select(o => new MapTerrain.Circle(o.X, o.Y, o.Radius)).Concat(stuckHere).ToList();
+                    walked = _terrain.Of(world.MapName)?.Roads != null ? null : _walked.Way(world.MapName, me, target, shun);
                     var avoid = stuckHere.ToList();
                     way = walked ?? await Task.Run(() => Route(world, target, avoid), token);
                     wayAt = _clock.Elapsed;

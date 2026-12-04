@@ -51,6 +51,21 @@ public class ObstacleTests
     }
 
     [Fact]
+    public void A_long_hold_up_with_nobody_around_is_gone_round_at_once_and_not_forgotten_while_getting_free()
+    {
+        var map = new ObstacleMap();
+        Assert.True(map.Stuck("c1", 500, 0, Now, sure: true));   // told once
+        Assert.Single(map.Sized("c1", Me, 1500));                 // gone round from the next way on
+        Assert.False(map.Stuck("c1", 510, 0, Now, sure: true));  // known already: not told again
+        map.Walked("c1", new Vec3(500, 0, 0), Now.AddMinutes(1)); // walking by it right after getting free
+        Assert.Single(map.Sized("c1", Me, 1500));
+        map.Walked("c1", new Vec3(500, 0, 0), Now.AddMinutes(20)); // walked over freely much later: gone
+        map.Walked("c1", new Vec3(500, 0, 0), Now.AddMinutes(20));
+        map.Walked("c1", new Vec3(500, 0, 0), Now.AddMinutes(20));
+        Assert.Equal(0, map.Count("c1"));
+    }
+
+    [Fact]
     public void Obstacles_are_kept_between_sessions()
     {
         string path = Path.Combine(Path.GetTempPath(), $"engeller-{Guid.NewGuid():N}.json");
