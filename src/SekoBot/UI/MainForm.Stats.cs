@@ -133,7 +133,7 @@ internal sealed partial class MainForm
         _technical.Text = $"{_engine.StatsSource} · {s.CaptureFps:0} FPS";
         var world = _engine.World;
         _skillList.Text = state?.Skills is { Count: > 0 } skills
-            ? string.Join("   ", skills.Select(sk => $"{KeyPicker.Name(sk.Key)} {sk.Name} ({sk.Kind switch
+            ? string.Join("   ", skills.Select(sk => $"{KeyPicker.KeyName(sk.Key)} {sk.Name} ({sk.Kind switch
               {
                   SkillKind.Buff => "güçlendirme",
                   SkillKind.Heal => "can",

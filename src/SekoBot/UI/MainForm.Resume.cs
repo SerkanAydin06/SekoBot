@@ -337,7 +337,6 @@ internal sealed partial class MainForm
         // Back in the game (whoever started it: the launcher by us, the user, a restart from Telegram): the small mode
         // and the windows put in their place ("Yerleştir") before the work goes on — a game opened again opens big
         // (the user: "hem yerleştir ile pencereyi doğru konuma yerleştirecek hem de bot arayüzünü minimoda alacak").
-        _gameRestarted = false;
         GoMini();
         ArrangeAll();
         WriteLog("🪟 Oyuna dönüldü: pencereler yerleştirildi, PARDUS küçük moda alındı; kamera bot başlayınca bellekten kontrol edilecek.");
@@ -448,7 +447,6 @@ internal sealed partial class MainForm
             _launcherStarted = true;
             _launcherAt = now;
             _launches++;
-            _gameRestarted = true;
             WriteLog($"🔄 Oyun başlatıcısı açıldı ({Path.GetFileName(_gameFolder)}): güncelleme varsa yüklenip oyun açılacak.");
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
@@ -460,8 +458,6 @@ internal sealed partial class MainForm
     }
 
     private DateTime _launcherPressedAt = DateTime.MinValue, _launcherSizedAt = DateTime.MinValue, _updateYesAt = DateTime.MinValue;
-    /// <summary>This SekoBot's game was started again (opens big): arranged with the others once back in the game.</summary>
-    private bool _gameRestarted;
 
     /// <summary>The window of the launcher running from this SekoBot's game folder; null when none.</summary>
     private nint? OurLauncher()
@@ -566,7 +562,6 @@ internal sealed partial class MainForm
             Win32.SetCursorPos(previous.X, previous.Y);
         }
         _launcherPressedAt = now;
-        _gameRestarted = true;
         WriteLog($"🔄 Başlatıcıda 'MOBILE2'Yİ BAŞLAT'a basıldı ({Path.GetFileName(_gameFolder)}); oyun açılıyor.");
     }
 

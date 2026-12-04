@@ -625,7 +625,7 @@ internal sealed partial class MainForm
             int x = (i / 4) * 246, y = (i % 4) * 30;
             Theme.Label(keys, caption, new Rectangle(x, y, 120, 26), 9f, Theme.Muted);
             var picker = new KeyPicker { Bounds = new Rectangle(x + 122, y, 104, 26), Key = get() };
-            picker.KeyChanged += key => { set(key); SaveProfile(); WriteLog($"{caption} tuşu: {KeyPicker.Name(key)}"); };
+            picker.KeyChanged += key => { set(key); SaveProfile(); WriteLog($"{caption} tuşu: {KeyPicker.KeyName(key)}"); };
             keys.Controls.Add(picker);
         }
         Theme.Label(keys, "Değiştirmek için tuşa tıkla, sonra yeni tuşa bas.", new Rectangle(0, 122, 736, 22), 8.5f, Theme.Muted);

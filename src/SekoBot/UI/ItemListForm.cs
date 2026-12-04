@@ -138,7 +138,10 @@ internal sealed class ItemListForm : Form
         string column = _grid.Columns[columnIndex].Name;
         if (column is not ("Topla" or "Alma" or "At"))
             return;
-        var row = ((DataRowView)_grid.Rows[rowIndex].DataBoundItem).Row;
+        // The new-row placeholder (or a row of no table) has nothing behind it.
+        if (_grid.Rows[rowIndex].DataBoundItem is not DataRowView view)
+            return;
+        var row = view.Row;
         bool on = (bool)row[column];
         _ticking = true;
         if (on && column == "Topla")

@@ -509,11 +509,11 @@ internal sealed class Mark : Drawn
     protected override void OnPaint(PaintEventArgs e)
     {
         Clear(e.Graphics);
-        Paint(e.Graphics, new RectangleF(0, 0, Width - 1, Height - 1));
+        Draw(e.Graphics, new RectangleF(0, 0, Width - 1, Height - 1));
     }
 
     /// <summary>The mark in <paramref name="r"/> (also on the small bar).</summary>
-    public static void Paint(Graphics g, RectangleF r)
+    public static void Draw(Graphics g, RectangleF r)
     {
         var saved = g.Save();
         g.SmoothingMode = SmoothingMode.AntiAlias;

@@ -86,6 +86,6 @@ public class HotspotTests
         // Walking animation without any world-space progress must eventually abandon the approach.
         for (double t = 6000; t < 20000; t += 100)
             actions.AddRange(brain.Tick(At(t) with { Hotspot = new Vec3(me.X, me.Y + (!alternating || t % 200 == 0 ? 3000 : -3000), 900) }));
-        Assert.Single(actions.OfType<NoteAction>().Where(n => n.Text.Contains("Mob bölgesine yaklaşılamadı")));
+        Assert.Single(actions.OfType<NoteAction>(), n => n.Text.Contains("Mob bölgesine yaklaşılamadı"));
     }
 }

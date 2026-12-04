@@ -92,7 +92,7 @@ internal sealed partial class BotEngine
             _pickedItems.Update(progress.Inventory, BotRunning, item => KeepPicked(item, profile));
             // Told which press of the pickup key took it, to see where unwanted items still come from.
             foreach (var item in _pickedItems.CameIn)
-                if (item != null && !KeepPicked(item, profile))
+                if (!KeepPicked(item, profile))
                     _log($"🗑 İstenmeyen eşya alındı: {ItemBook.NameOf(item.Vnum)} (toplama tuşu: {_brain.LastPickupWhy}); sakin bir yerde atılacak.");
             _lootedItems.UseCharacter(_world?.CharacterName ?? "");
             _lootedItems.Update(progress.Inventory, BotRunning, (Func<InventoryItem, bool>?)null);

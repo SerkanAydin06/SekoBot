@@ -540,7 +540,7 @@ internal sealed partial class MainForm : Form
         Theme.Label(fishCard, "AYARLAR", new Rectangle(18, 194, 300, 20), 7.5f, Theme.Faint, FontStyle.Bold);
         Theme.Label(fishCard, "Yem tuşu", new Rectangle(18, 218, 110, 28), 9f, Theme.Muted);
         var baitKey = new KeyPicker { Bounds = new Rectangle(130, 218, 104, 28), Key = _profile.FishBaitKey };
-        baitKey.KeyChanged += key => { _profile.FishBaitKey = key; SaveProfile(); WriteLog($"Yem tuşu: {KeyPicker.Name(key)}"); };
+        baitKey.KeyChanged += key => { _profile.FishBaitKey = key; SaveProfile(); WriteLog($"Yem tuşu: {KeyPicker.KeyName(key)}"); };
         fishCard.Controls.Add(baitKey);
         Theme.Label(fishCard, "Her atıştan önce bu tuşa basılıp yem takılır (yemi kısayola koy).",
             new Rectangle(250, 218, 492, 28), 8.5f, Theme.Faint);

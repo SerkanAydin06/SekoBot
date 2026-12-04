@@ -1,0 +1,7 @@
+<Project>
+  <!-- Every project in the solution: a new compiler or analyzer warning fails the build (and so CI, before any release).
+       The code is warning-free; keeping it so is cheaper than cleaning up a pile later. -->
+  <PropertyGroup>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

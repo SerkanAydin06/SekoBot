@@ -37,7 +37,6 @@ internal sealed partial class BotEngine
             return [.. _journal.Maps.SelectMany(m => m.Value.Keys.Select(k => (m.Key, k)))];
     }
     private readonly Dictionary<int, (WorldMob Mob, TimeSpan Seen)> _seenMobs = [];
-    private bool _respawnDirty;
     private TimeSpan _respawnSavedAt, _itemsSavedAt;
 
     /// <summary>The measured wait for mobs of a level, when known (for the area choice).</summary>
@@ -81,11 +80,6 @@ internal sealed partial class BotEngine
     {
         lock (_respawn)
         {
-            if (!_respawnHooked)
-            {
-                _respawn.Measured += (level, seconds) => _respawnDirty = true;
-                _respawnHooked = true;
-            }
             _respawn.Update(world, now);
             if (now - _itemsSavedAt > TimeSpan.FromSeconds(60))
             {
@@ -104,7 +98,6 @@ internal sealed partial class BotEngine
             if (now - _respawnSavedAt > TimeSpan.FromSeconds(30))
             {
                 _respawn.Save();
-                _respawnDirty = false;
                 _respawnSavedAt = now;
             }
         }
@@ -194,6 +187,5 @@ internal sealed partial class BotEngine
         return leader == null ? null : (leader.Name, leader.Position);
     }
 
-    private bool _respawnHooked;
     private readonly HashSet<string> _announcedDrops = [];
 }

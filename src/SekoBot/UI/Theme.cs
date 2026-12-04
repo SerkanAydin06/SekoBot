@@ -383,11 +383,11 @@ internal sealed class KeyPicker : Button
         set
         {
             _key = value;
-            if (!_waiting) Text = Name(value);
+            if (!_waiting) Text = KeyName(value);
         }
     }
 
-    public static string Name(Keys key) => key switch
+    public static string KeyName(Keys key) => key switch
     {
         Keys.None => "Yok",
         Keys.Space => "Boşluk",
@@ -452,6 +452,6 @@ internal sealed class KeyPicker : Button
         _waiting = false;
         BackColor = Theme.Secondary;
         ForeColor = Theme.Text;
-        Text = Name(_key);
+        Text = KeyName(_key);
     }
 }

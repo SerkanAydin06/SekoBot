@@ -62,8 +62,8 @@ internal sealed class LootPresetForm : Form
 
         Fill();
         _list.SelectedIndexChanged += (_, _) => { if (_list.SelectedItem is string chosen) _name.Text = chosen; };
-        _list.DoubleClick += (_, _) => Load();
-        load.Click += (_, _) => Load();
+        _list.DoubleClick += (_, _) => LoadChosen();
+        load.Click += (_, _) => LoadChosen();
         save.Click += (_, _) => Save();
         delete.Click += (_, _) =>
         {
@@ -113,7 +113,7 @@ internal sealed class LootPresetForm : Form
         }
     }
 
-    private void Load()
+    private void LoadChosen()
     {
         if (_list.SelectedItem is not string chosen)
         {

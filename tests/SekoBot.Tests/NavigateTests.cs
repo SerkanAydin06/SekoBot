@@ -99,7 +99,7 @@ public class NavigateTests
         // Mob dead, nothing else around: release Space, pick up, count the kill.
         var after = Run(brain, 7000, 7500, _ => []);
         Assert.Contains(after, a => a is KeyUpAction u && u.Key == p.Keys.Attack);
-        var first = Assert.Single(after.OfType<KeyTapAction>().Where(a => a.Key == p.Keys.Pickup));
+        var first = Assert.Single(after.OfType<KeyTapAction>(), a => a.Key == p.Keys.Pickup);
         first.Completion!.SetResult(true);
         Assert.DoesNotContain(brain.Tick(State(7500) with { NearbyPickupId = 123 }), a => a is KeyTapAction k && k.Key == p.Keys.Pickup);
         Assert.Contains(brain.Tick(State(7600) with { NearbyPickupId = 123 }), a => a is KeyTapAction k && k.Key == p.Keys.Pickup);
@@ -153,7 +153,7 @@ public class NavigateTests
         var actions = new List<BotAction>();
         var (brain, p) = Ready(actions);
         actions.AddRange(Run(brain, 4000, 9000, _ => []));
-        Assert.Single(actions.OfType<NoteAction>().Where(a => a.Text.Contains("konum ve kamera")));
+        Assert.Single(actions.OfType<NoteAction>(), a => a.Text.Contains("konum ve kamera"));
         Assert.DoesNotContain(actions, a => a is KeyDownAction d && (d.Key == p.Keys.MoveForward || d.Key == p.Keys.MoveLeft || d.Key == p.Keys.MoveRight));
         Assert.DoesNotContain(actions, a => a is KeyDownAction d && d.Key == p.Keys.RotateCamera);
         Assert.DoesNotContain(actions, a => a is KeyDownAction d && d.Key == p.Keys.Attack);

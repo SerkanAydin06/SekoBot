@@ -95,13 +95,13 @@ internal sealed class SidePanel : Form
     private static readonly string[] PageIcons = ["grid", "bag", "list", "map"];
     /// <summary>Hit areas: the page tabs 0–3, the buttons 10–13.</summary>
     private const int TabBase = 0, ButtonBase = 10;
-    private const int StartStop = 0, Big = 1, Arrange = 2, Close = 3, Market = 4;
+    private const int StartStop = 0, Big = 1, Arrange = 2, CloseButton = 3, Market = 4;
 
     /// <summary>The market watch: a button for PARDUS's market window too (the user: nothing opened it from the panel).</summary>
     private bool MarketButtons => _info.Board != null;
 
     /// <summary>The buttons in order (what each one does).</summary>
-    private int[] ButtonIds => MarketButtons ? [StartStop, Market, Big, Arrange, Close] : [StartStop, Big, Arrange, Close];
+    private int[] ButtonIds => MarketButtons ? [StartStop, Market, Big, Arrange, CloseButton] : [StartStop, Big, Arrange, CloseButton];
 
     public SidePanel(Func<MiniInfo> read, Func<Summary> summary, Func<IReadOnlyList<Line>> log, Control map,
         Action start, Action stop, Action big, Action arrange, Action close, Action market)
@@ -372,7 +372,7 @@ internal sealed class SidePanel : Form
                 case StartStop: if (_info.Running) _stop(); else _start(); break;
                 case Big: _big(); break;
                 case Arrange: _arrangeAction(); break;
-                case Close: _close(); break;
+                case CloseButton: _close(); break;
             }
         if (!IsDisposed && !Disposing)
             Pull();
@@ -586,10 +586,11 @@ internal sealed class SidePanel : Form
 
         // ── The buttons ──
         bool three = MarketButtons;
-        var buttons = ButtonIds.Select(id => id switch
+        var buttons = ButtonIds.Select<int, (string Text, string Icon, bool Gold, bool Danger)>(id => id switch
         {
-            StartStop => (Text: _info.Running ? "Durdur" : _info.Market is { } m ? (m.StartsWith("🎣", StringComparison.Ordinal) ? "Balık tut" : "Takibi başlat") : "Başlat",
-                Icon: _info.Running ? "stop" : "play", Gold: !_info.Running, Danger: _info.Running),
+            // (Text, Icon, Gold, Danger): the names are on the Select's type above.
+            StartStop => (_info.Running ? "Durdur" : _info.Market is { } m ? (m.StartsWith("🎣", StringComparison.Ordinal) ? "Balık tut" : "Takibi başlat") : "Başlat",
+                _info.Running ? "stop" : "play", !_info.Running, _info.Running),
             Market => ("Pazar penceresi", "cart", false, false),
             Big => (three ? "Büyük" : "Büyük pencere", "expand", false, false),
             Arrange => ("Yerleştir", "layers", false, false),
@@ -601,7 +602,7 @@ internal sealed class SidePanel : Form
             var (text, icon, gold, danger) = buttons[i];
             bool over = _hover == ButtonBase + i;
             Color back = gold ? (over ? Theme.PrimaryHover : Theme.Gold) : danger ? (over ? Theme.DangerHover : Theme.Danger) : over ? Theme.SecondaryHover : Theme.Secondary;
-            Color fore = gold ? Theme.OnGold : danger ? Color.FromArgb(255, 200, 206) : ButtonIds[i] == Close && over ? Theme.Red : ButtonIds[i] == Market ? Theme.GoldLight : Theme.Text;
+            Color fore = gold ? Theme.OnGold : danger ? Color.FromArgb(255, 200, 206) : ButtonIds[i] == CloseButton && over ? Theme.Red : ButtonIds[i] == Market ? Theme.GoldLight : Theme.Text;
             using (var path = Theme.RoundRect(r, 9 * s))
             {
                 if (gold)
