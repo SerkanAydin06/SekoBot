@@ -347,6 +347,7 @@ internal sealed partial class BotEngine : IDisposable
     private (BotPhase Phase, IReadOnlyList<BotAction> Actions) TickBot(GameState state)
     {
         string? stopReason = null;
+        bool userAsked = false;
         IReadOnlyList<BotAction> actions;
         BotPhase phase;
         lock (_botGate)
@@ -414,6 +415,17 @@ internal sealed partial class BotEngine : IDisposable
                 }
                 _input.Enqueue(action);
             }
+            // Stopped by the user in a fight: the fight is finished first (seen: stopped among mobs, the character
+            // stood still and died). Stopped once no mob attacks, the character is dead, or after a minute at most.
+            if (stopReason == null && _stopAfterFight is { } later)
+            {
+                bool fighting = phase == BotPhase.Fighting || state.Attackers.Count > 0 || state.Targets.Any(t => t.AttacksMe);
+                if (state.Dead || !fighting || _clock.Elapsed - _stopAfterFightAt >= StopAfterFightMost)
+                {
+                    stopReason = later;
+                    userAsked = true;
+                }
+            }
         }
         if (stopReason != null)
         {
@@ -421,7 +433,9 @@ internal sealed partial class BotEngine : IDisposable
             bool hold = KickedWhileWorking && Profile.AutoLogin;
             StopBot(stopReason, hold);
             BotStopped?.Invoke(stopReason);
-            if (hold)
+            if (userAsked)
+                _log("⏹ Dövüş bitti; bot durduruldu.");
+            else if (hold)
                 Notify("⏸ " + char.ToUpper(stopReason[0]) + stopReason[1..] + "; oyuna yeniden girilince kaldığı yerden devam edilecek.");
             else if (stopReason.StartsWith(PinnedReason, StringComparison.Ordinal))
             {
@@ -570,8 +584,39 @@ internal sealed partial class BotEngine : IDisposable
     }
 
     /// <param name="hold">Only for a while (a break, kicked with the login on): the run goes on at the next start.</param>
+    /// <summary>The user's stop waiting for the fight to end (null: none).</summary>
+    private string? _stopAfterFight;
+    private TimeSpan _stopAfterFightAt;
+    /// <summary>The fight is waited for this long at most before the user's stop.</summary>
+    internal static readonly TimeSpan StopAfterFightMost = TimeSpan.FromSeconds(60);
+
+    /// <summary>A stop asked while fighting waits for the fight to end.</summary>
+    public bool StoppingAfterFight => Volatile.Read(ref _stopAfterFight) != null;
+
+    /// <summary>
+    /// The user's stop (button, panel, Telegram): in a fight it waits until no mob attacks (a minute at most);
+    /// otherwise at once. F11 doesn't come here: it stops at once.
+    /// </summary>
+    /// <returns>True when the stop waits for the fight.</returns>
+    public bool StopAfterFight(string reason)
+    {
+        lock (_botGate)
+        {
+            if (_input != null && _stopAfterFight == null && State is { } state && !state.Dead
+                && (_brain.Phase == BotPhase.Fighting || state.Attackers.Count > 0 || state.Targets.Any(t => t.AttacksMe)))
+            {
+                _stopAfterFight = reason;
+                _stopAfterFightAt = _clock.Elapsed;
+                return true;
+            }
+        }
+        StopBot(reason);
+        return false;
+    }
+
     public void StopBot(string reason, bool hold = false)
     {
+        _stopAfterFight = null;
         _sellCts?.Cancel(); // a sale trip stops with the bot
         ItemBook.SaveIfChanged();
         _sessionItems.Save(force: true);

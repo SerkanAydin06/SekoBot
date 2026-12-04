@@ -275,7 +275,16 @@ internal sealed partial class MainForm
                 if (BotEngine.LatestReport is { } report && DateTime.Now - File.GetLastWriteTime(report) < TimeSpan.FromMinutes(1))
                     OpenMarketWindow();
             });
-            engine.BotStopped += reason => PostUi(() => { _stopReason = reason; UpdateControls(); UpdateStats(); });
+            engine.BotStopped += reason => PostUi(() =>
+            {
+                _stopReason = reason;
+                UpdateControls();
+                UpdateStats();
+                // The user's stop that waited for the fight: a pending update may install now, as on any user stop.
+                if (_updateAfterStop && _pendingUpdate is PreparedUpdate pending)
+                    Background.Forget(ApplyUpdateAsync(pending), "Güncellemenin kurulması");
+                _updateAfterStop = false;
+            });
             engine.FishQuestion += showing => PostUi(() => FishQuestionShown(showing));
             engine.FishingFinished += _ => PostUi(() => { UpdateControls(); UpdateStats(); });
             _engine = engine;
