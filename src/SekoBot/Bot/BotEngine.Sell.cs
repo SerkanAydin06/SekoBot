@@ -334,9 +334,15 @@ internal sealed partial class BotEngine
         _log($"💰 {name} dükkanı açıldı; eşyalar sağ tık + Enter ile satılıyor.");
         _sellStage = $"💰 {name} dükkanında eşyalar satılıyor";
 
-        // Potions first, while the shop is surely open (seen: closed after the sale and the buying skipped).
+        // At the shop the bag is emptied too: what would be thrown is sold instead (yang rather than the ground).
+        bool Sellable(InventoryItem item) => ShouldSell(item, profile, BotLooted) || ShouldThrow(item, profile, BotPicked);
+        List<InventoryItem> LeftToSell() => [.. (World?.Progress?.Inventory ?? [])
+            .Where(i => i.Slot >= CharacterProgress.FirstBagSlot && i.Count > 0 && Sellable(i))];
+
+        // Sold first, then the potions bought with that yang too (the user: "önce satılması ya da atılması gereken
+        // şeyleri satacak ondan sonra pot alacak"). With nothing to sell, bought at once.
         string bought = "";
-        if (PotionShops.Contains(npc.Vnum) && ReadBagNow() is { NpcShop: > 0 })
+        if (PotionShops.Contains(npc.Vnum) && LeftToSell().Count == 0 && ReadBagNow() is { NpcShop: > 0 })
         {
             _sellStage = $"🧪 {name} dükkanından iksir alınıyor";
             // Held on into the sale (the cursor not back to the user in between); let go here only when it fails.
@@ -353,10 +359,6 @@ internal sealed partial class BotEngine
         // Counted over every start of the cleaner (the shop reopened: before, only the last start was told —
         // "sağ tık ile 0 … satılamadı" with the whole bag sold, 2026-11-30).
         int byRightClick = 0, byMenu = 0, rechecks = 0;
-        // At the shop the bag is emptied too: what would be thrown is sold instead (yang rather than the ground).
-        bool Sellable(InventoryItem item) => ShouldSell(item, profile, BotLooted) || ShouldThrow(item, profile, BotPicked);
-        List<InventoryItem> LeftToSell() => [.. (World?.Progress?.Inventory ?? [])
-            .Where(i => i.Slot >= CharacterProgress.FirstBagSlot && i.Count > 0 && Sellable(i))];
         // Sell, item by item, with the game in front the whole time (not back and forth).
         var cleaner = new BagCleaner(ReadBagNow) { Selling = true };
         cleaner.Start(_clock.Elapsed);
@@ -485,9 +487,11 @@ internal sealed partial class BotEngine
              $"menüden \"Sat\" ile {byMenu} (sağ tıkta soru gelmeyen), dükkan {reopened} kez yeniden açıldı" +
              (freeNow is int free ? $"; çantada {free} boş yer" : "") +
              (interrupted is { } trouble ? $"; sorun: {trouble}" : "") + ".");
-        // Still short (the bag was full before the sale): once more, when the shop is still open.
-        if (PotionShops.Contains(npc.Vnum) && World is { } after && PotionNeeds(after, profile, topUp: true).Count > 0 && ReadBagNow() is { NpcShop: > 0 })
+        // The potions after the sale (or still short): the shop opened again when it closed meanwhile.
+        if (PotionShops.Contains(npc.Vnum) && World is { } after && PotionNeeds(after, profile, topUp: true).Count > 0 &&
+            (ReadBagNow() is { NpcShop: > 0 } || await OpenShopAsync(reopen: true)))
         {
+            _sellStage = $"🧪 {name} dükkanından iksir alınıyor";
             string more = await BuyPotionsAsync(input, profile, token);
             if (more.Length > 0)
             {
