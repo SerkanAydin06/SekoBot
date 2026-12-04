@@ -148,7 +148,10 @@ internal static class Watchdog
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         if (!MayRestart(recent, now))
         {
-            Log(number, $"⚠ PARDUS {RestartWindow.TotalMinutes:0} dakikada {MaxRestarts} kez beklenmedik şekilde kapandı; bu sefer kendisi açılmıyor (elle aç).");
+            string text = $"⚠ PARDUS {RestartWindow.TotalMinutes:0} dakikada {MaxRestarts} kez beklenmedik şekilde kapandı; bu sefer kendisi açılmıyor (elle aç).";
+            Log(number, text);
+            // Nobody may be at the computer: without this, PARDUS stayed closed and nothing said so.
+            TellTelegram(number, text);
             return;
         }
         recent = [.. recent.Where(at => now - at < RestartWindow), now];
@@ -165,6 +168,33 @@ internal static class Watchdog
             Process.Start(start)?.Dispose();
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+    }
+
+    /// <summary>
+    /// A message to the user's Telegram from the watcher (PARDUS itself is gone): its settings read from that PARDUS's
+    /// profile file (the token kept encrypted for this Windows user, readable here: the same user). Nothing is sent when
+    /// Telegram is off or not set up; a failure is noted in the log.
+    /// </summary>
+    private static void TellTelegram(int number, string text)
+    {
+        try
+        {
+            string file = Path.Combine(ProfileStore.Directory, number == 1 ? "profile.json" : $"profile-{number}.json");
+            if (!File.Exists(file))
+                return;
+            var profile = JsonSerializer.Deserialize<BotProfile>(File.ReadAllText(file), ProfileStore.JsonOptions);
+            if (profile is not { TelegramEnabled: true } || string.IsNullOrWhiteSpace(profile.TelegramToken)
+                || string.IsNullOrWhiteSpace(profile.TelegramChatId))
+                return;
+            // The watcher has nothing else to do and no window: waiting here is fine.
+            if (Update.TelegramNotifier.SendAsync(profile.TelegramToken, profile.TelegramChatId, "PARDUS\n" + text)
+                    .GetAwaiter().GetResult() is string error)
+                Log(number, error);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        {
+            Log(number, "Telegram'a haber verilemedi: " + ex.Message);
+        }
     }
 
     /// <summary>A line in that PARDUS's log (the watcher has no window of its own).</summary>
