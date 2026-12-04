@@ -449,7 +449,7 @@ internal sealed partial class MainForm
             : "";
         // The chips under EXP: what the cards below don't show (the yang, what is to go, the last market visit).
         var bagView = inGame ? e!.BagView() : null;
-        string lastShop = e?.LastShopVisit is DateTime visit ? $"son market {Ago(DateTime.Now - visit)}" : "bu oturumda markete gidilmedi";
+        string lastShop = e?.LastShopVisit is DateTime visit ? $"son market {Ago(DateTime.Now - visit)}" : "markete gidilmedi";
         var chips = new List<(string, string)>
         {
             ("YANG", inGame && world!.Progress is { } money ? Short(money.Yang) : "—"),

@@ -46,6 +46,12 @@ internal sealed partial class MainForm
         };
         _sidePanel.CleanNow ??= () => WriteLog(_engine?.CleanNow() ?? "Önce oyunu bağla.");
         _sidePanel.ToggleAttack ??= ToggleAttack;
+        _sidePanel.SaveSpot ??= () =>
+        {
+            WriteLog(_engine?.SaveMySpot() ?? "Önce oyunu bağla.");
+            ReloadSettings();
+            SaveProfile();
+        };
         if (!_sidePanel.Visible)
             _sidePanel.Show();
         if (Visible)
