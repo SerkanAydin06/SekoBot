@@ -486,7 +486,7 @@ internal sealed partial class Brain
         }
         if (_searchPending != null)
         {
-            if (!_searchPending.Task.IsCompleted) return;
+            if (!_searchPending.Ended()) return;
             _searchPending = null;
             return; // The next perception tick supplies a frame taken after completion.
         }

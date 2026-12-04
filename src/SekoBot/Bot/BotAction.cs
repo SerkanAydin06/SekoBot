@@ -5,6 +5,21 @@ internal abstract record BotAction
     internal TaskCompletionSource<bool>? Completion { get; init; }
 }
 
+/// <summary>
+/// Reading an action's <see cref="BotAction.Completion"/> from the bot's tick, which must never wait or throw.
+/// <c>Task.Result</c> waits while the action is still going and throws when it ended with an error or a cancel; these
+/// only look: an action that did not end well counts as not done (the same as the input refusing it).
+/// </summary>
+internal static class Completions
+{
+    /// <summary>The action has ended (well or not): its outcome can be read without waiting.</summary>
+    public static bool Ended(this TaskCompletionSource<bool> completion) => completion.Task.IsCompleted;
+
+    /// <summary>The action ended and was really sent; false while still going, refused, failed or cancelled.</summary>
+    public static bool Sent(this TaskCompletionSource<bool> completion) =>
+        completion.Task.IsCompletedSuccessfully && completion.Task.Result;
+}
+
 /// <summary>Left click at a point in game client pixels.</summary>
 /// <param name="Slow">For UI buttons (e.g. "Burada yeniden başla"): the real cursor is put on
 /// the button, hovers a moment, and the button is held down a bit, like a person clicks.</param>

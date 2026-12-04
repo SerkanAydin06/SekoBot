@@ -146,8 +146,8 @@ internal sealed class WhisperSender(Func<DmLayout?>? readNow = null)
                 break;
 
             case Step.Send:
-                if (_typingPending?.Task.IsCompleted != true) break;
-                if (!_typingPending.Task.Result)
+                if (_typingPending?.Ended() != true) break;
+                if (!_typingPending.Sent())
                 {
                     Close("metin tamamlanamadı");
                     goto case Step.Close;
@@ -180,8 +180,8 @@ internal sealed class WhisperSender(Func<DmLayout?>? readNow = null)
             case Step.Check:
                 if (_sendPending != null)
                 {
-                    if (!_sendPending.Task.IsCompleted) break;
-                    if (!_sendPending.Task.Result)
+                    if (!_sendPending.Ended()) break;
+                    if (!_sendPending.Sent())
                     {
                         Close("Enter gönderilemedi");
                         goto case Step.Close;

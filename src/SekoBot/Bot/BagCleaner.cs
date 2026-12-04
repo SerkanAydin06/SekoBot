@@ -183,8 +183,8 @@ internal sealed class BagCleaner(Func<BagLayout?>? readBagNow = null)
             return actions;
         if (_confirmation != null)
         {
-            if (!_confirmation.Task.IsCompleted) return actions;
-            bool sent = _confirmation.Task.Result;
+            if (!_confirmation.Ended()) return actions;
+            bool sent = _confirmation.Sent();
             _confirmation = null;
             if (sent)
             {

@@ -1325,14 +1325,14 @@ internal sealed partial class Brain
             _firstPickup = null;
             return;
         }
-        if (!_firstPickup.Task.IsCompleted) return;
-        if (_pickupObservedAt == Never && _firstPickup.Task.Result)
+        if (!_firstPickup.Ended()) return;
+        if (_pickupObservedAt == Never && _firstPickup.Sent())
         {
             _pickupObservedAt = state.Time;
             return;
         }
         if (state.Time == _pickupObservedAt) return;
-        bool sent = _firstPickup.Task.Result;
+        bool sent = _firstPickup.Sent();
         _firstPickup = null;
         if (sent && state.NearbyPickupId is long item)
             actions.Add(new KeyTapAction(p.Keys.Pickup) { StillWanted = () => LatestState?.Invoke() is { Dead: false, Typing: false, WindowsUnreadable: false, PopupTarget: null } live && live.NearbyPickupId == item && live.Time < _pickupExpires });

@@ -273,9 +273,9 @@ internal sealed partial class BotEngine
     /// <summary>One step of changing channel: Esc menu → "Kanal değiştir" → the emptiest other channel → "Kanal değiştir".</summary>
     private IReadOnlyList<BotAction> ChannelTick(GameState state, BotProfile p, DateTime now)
     {
-        if (_changePending?.Task.IsCompleted == true)
+        if (_changePending?.Ended() == true)
         {
-            if (_changePending.Task.Result) _changePressedAt = now;
+            if (_changePending.Sent()) _changePressedAt = now;
             _changePending = null;
         }
         // Mobs on us while alive and not yet pressed: the fight comes first (the menus would leave us standing there).
