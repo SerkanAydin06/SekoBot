@@ -426,7 +426,8 @@ internal sealed partial class MainForm
         {
             int? ms = inGame ? link.PingMs : null;
             var (words, bars, level) = SekoBot.Native.ConnectionWatch.Quality(ms);
-            string address = string.Join(" · ", new[] { link.PublicIp.Length > 0 ? "IP " + link.PublicIp : "", inGame && link.Server.Length > 0 ? "sunucu " + link.Server : "" }.Where(x => x.Length > 0));
+            // Only this computer's address (the user: "en azından kendi ip mizi görelim"); the server's left out.
+            string address = link.PublicIp.Length > 0 ? "IP " + link.PublicIp : "";
             tiles.Add(new("BAĞLANTI", ms is int m ? $"{m} ms · {words}" : inGame ? "ölçülüyor" : "—", address,
                 level switch { 3 => Tone.Red, 2 => Tone.Amber, _ => Tone.Neutral }, ms != null ? bars : null, "globe"));
         }
@@ -446,7 +447,77 @@ internal sealed partial class MainForm
         string pace = session != null && hours >= 1 / 30.0
             ? $"{Short((long)(session.Exp / hours))} EXP/sa · {session.Kills / hours:N0} mob/sa" + (session.LevelsGained > 0 ? $" · +{session.LevelsGained} seviye" : "")
             : "";
-        return new SidePanel.Summary(now, tone, tiles, runTime, run, pace) { InputMode = InputModeDisplay };
+        // The chips under EXP: what the cards below don't show (the yang, what is to go, the last market visit).
+        var bagView = inGame ? e!.BagView() : null;
+        string lastShop = e?.LastShopVisit is DateTime visit ? $"son market {Ago(DateTime.Now - visit)}" : "bu oturumda markete gidilmedi";
+        var chips = new List<(string, string)>
+        {
+            ("YANG", inGame && world!.Progress is { } money ? Short(money.Yang) : "—"),
+            ("SAT · AT", bagView is { } bv ? $"{bv.Sell} · {bv.Throw}" : "—"),
+            ("SON MARKET", e?.LastShopVisit is DateTime at ? Ago(DateTime.Now - at) : "—"),
+        };
+        // What needs the user's eye (two at most; nothing when all is well).
+        var alerts = new List<(string, Tone)>();
+        if (inGame && free is int bagFree)
+        {
+            if (bagFree <= 0 && e!.BagStuck)
+                alerts.Add(("Çanta dolu, atılacak / satılacak eşya yok", Tone.Red));
+            else if (e!.BagStuck)
+                alerts.Add(($"Çantada {bagFree} yer kaldı, atılacak / satılacak eşya yok", Tone.Amber));
+        }
+        if (inGame && e!.PotionYangShort)
+            alerts.Add(("İksir azaldı ama yang yetmiyor (en az 3.000)", Tone.Amber));
+        else if (lastsTone == Tone.Amber)
+            alerts.Add(("İksir 1 saatten az yetecek", Tone.Amber));
+        if (inGame && _link is { PingMs: int pingNow } && SekoBot.Native.ConnectionWatch.Quality(pingNow).Item3 >= 3)
+            alerts.Add(($"Bağlantı kötü ({pingNow} ms)", Tone.Red));
+        return new SidePanel.Summary(now, tone, tiles, runTime, run, pace)
+        {
+            InputMode = InputModeDisplay,
+            Chips = chips,
+            BagView = bagView is { } view && free is int ff ? new SidePanel.Bag(view.Slots, ff, view.Sell, view.Throw, lastShop) : null,
+            Alerts = alerts,
+            ExpHistory = ExpHistory(session?.Exp),
+            PullMax = _profile.PullMaxMobs,
+            Attack = _profile.Attack,
+        };
+    }
+
+    /// <summary>"12 dk önce", "1 sa 5 dk önce", "az önce".</summary>
+    private static string Ago(TimeSpan span) =>
+        span.TotalMinutes < 1 ? "az önce" : span.TotalHours < 1 ? $"{(int)span.TotalMinutes} dk önce" : $"{(int)span.TotalHours} sa {span.Minutes} dk önce";
+
+    /// <summary>The run's EXP read every 30 s over the last hour (the side panel's chart).</summary>
+    private readonly Queue<(DateTime At, long Exp)> _expHour = new();
+
+    /// <summary>EXP gained in each 5 minutes of the last hour, oldest first (12 bars; a new run starts them anew).</summary>
+    private IReadOnlyList<long> ExpHistory(long? exp)
+    {
+        var now = DateTime.Now;
+        if (exp is not long total || _engine?.BotRunning != true)
+        {
+            if (exp == null) _expHour.Clear();
+            return [];
+        }
+        if (_expHour.Count > 0 && total < _expHour.Last().Exp)
+            _expHour.Clear(); // a new run
+        if (_expHour.Count == 0 || now - _expHour.Last().At >= TimeSpan.FromSeconds(30))
+            _expHour.Enqueue((now, total));
+        while (_expHour.Count > 1 && now - _expHour.Peek().At > TimeSpan.FromMinutes(61))
+            _expHour.Dequeue();
+        var samples = _expHour.ToList();
+        var bars = new long[12];
+        for (int i = 0; i < 12; i++)
+        {
+            var from = now - TimeSpan.FromMinutes(5 * (12 - i));
+            var to = from + TimeSpan.FromMinutes(5);
+            var inside = samples.Where(x => x.At >= from && x.At <= to).ToList();
+            // From the last read before the bar to the last one in it (the gain inside these 5 minutes).
+            var before = samples.LastOrDefault(x => x.At < from);
+            long start = before.At != default ? before.Exp : inside.FirstOrDefault().Exp;
+            bars[i] = inside.Count > 0 ? Math.Max(0, inside.Last().Exp - start) : 0;
+        }
+        return bars;
     }
 
     /// <summary>The side panel's DURUM for the market watch or fishing: their numbers on top, where and the connection under.</summary>

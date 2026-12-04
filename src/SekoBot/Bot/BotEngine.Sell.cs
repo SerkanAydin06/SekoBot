@@ -482,6 +482,7 @@ internal sealed partial class BotEngine
         byRightClick += cleaner.ByRightClick;
         byMenu += cleaner.ByMenu;
         int? freeNow = World?.Progress?.FreeSlots();
+        LastShopVisit = DateTime.Now;
         // How the sale went (seen: 12 items took 5 minutes; is the right click enough for every kind of item?).
         _log($"💰 Satış: {sold} eşya, {(_clock.Elapsed - sellBegan).TotalSeconds:0} sn; sağ tık + Enter ile {byRightClick}, " +
              $"menüden \"Sat\" ile {byMenu} (sağ tıkta soru gelmeyen), dükkan {reopened} kez yeniden açıldı" +
