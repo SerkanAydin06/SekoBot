@@ -1,0 +1,10 @@
+
+# Subject: imperative, <= 72 chars, WHAT the change does.
+#   Good: Stop the Telegram loop from dying on one bad command
+#   Bad:  Güncelleme / Update / Fix / WIP
+#
+# Body (after a blank line): WHY. What was wrong or missing, why this
+# approach, what a reader could not guess from the diff, what was verified.
+#
+# One logical change per commit; keep moves/renames apart from behaviour.
+# Lines starting with # are dropped.

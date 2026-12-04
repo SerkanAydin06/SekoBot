@@ -14,6 +14,38 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  commit-messages:
+    # Advisory only (never fails, never holds a release): vague subjects ("Güncelleme", "Update", "Fix"…) are shown
+    # as warnings on the run, see CLAUDE.md "Commit messages".
+    name: Commit message check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Warn about vague commit subjects
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -n "$BASE" ]; then range="$BASE..$HEAD"
+          elif [ -n "$BEFORE" ] && ! [[ "$BEFORE" =~ ^0+$ ]] && git cat-file -e "$BEFORE" 2>/dev/null; then range="$BEFORE..$HEAD"
+          else range="$HEAD~1..$HEAD"; fi
+          vague='^(güncelleme|guncelleme|update|updates|fix|fixes|wip|changes|değişiklik|degisiklik|test|misc|\.)$'
+          count=0
+          while IFS=$'\t' read -r sha subject; do
+            lower=$(printf '%s' "$subject" | tr '[:upper:]' '[:lower:]' | sed 's/[[:space:]]*$//')
+            if [[ "$lower" =~ $vague ]] || [ ${#subject} -lt 10 ]; then
+              echo "::warning title=Belirsiz commit mesajı::${sha:0:7} \"$subject\" ne değiştiğini söylemiyor (CLAUDE.md: Commit messages)."
+              count=$((count + 1))
+            fi
+          done < <(git log --no-merges --format=$'%H\t%s' "$range")
+          echo "Checked $range: $count vague subject(s)."
+
   build:
     name: Test + standalone Windows x64 EXE
     runs-on: windows-latest
