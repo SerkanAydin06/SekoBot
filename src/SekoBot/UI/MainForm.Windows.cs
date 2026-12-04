@@ -33,6 +33,19 @@ internal sealed partial class MainForm
             () => [.. _logLines.TakeLast(200).Select(l => new SidePanel.Line(l.At, l.Tag, l.Tone, l.Text))],
             new LiveMap(() => _engine, () => _profile) { Font = new Font("Segoe UI", 8.5f), ShowCenterButton = true },
             ToggleBot, () => { if (!CancelGoingOn("kullanıcı durdurdu")) StopBot("kullanıcı durdurdu", byUser: true); }, GoBig, ArrangeAll, CloseFromMini, OpenMarketWindow);
+        // The quick controls under the panel's pages (the farm's).
+        _sidePanel.PullBy ??= by =>
+        {
+            int before = _profile.PullMaxMobs;
+            _profile.PullMaxMobs = Math.Clamp(_profile.PullMaxMobs + by, 3, 30);
+            if (_profile.PullMaxMobs == before)
+                return;
+            SaveProfile();
+            ReloadSettings();
+            WriteLog($"👥 Toplanacak en fazla mob: {_profile.PullMaxMobs} (yan panelden).");
+        };
+        _sidePanel.CleanNow ??= () => WriteLog(_engine?.CleanNow() ?? "Önce oyunu bağla.");
+        _sidePanel.ToggleAttack ??= ToggleAttack;
         if (!_sidePanel.Visible)
             _sidePanel.Show();
         if (Visible)

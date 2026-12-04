@@ -21,7 +21,26 @@ internal sealed class SidePanel : Form
         IReadOnlyList<(string Caption, string Value, Tone Tone)>? Run = null, string Pace = "")
     {
         internal (string Text, Color Color) InputMode { get; init; } = ("", Theme.Muted);
+        /// <summary>The farm's three chips under EXP (not the numbers the cards below already show).</summary>
+        internal IReadOnlyList<(string Caption, string Value)>? Chips { get; init; }
+        /// <summary>The bag slot by slot (the farm's bag card) and what is to be sold / thrown.</summary>
+        internal Bag? BagView { get; init; }
+        /// <summary>What needs the user's eye now (shown on top of DURUM; nothing when all is well).</summary>
+        internal IReadOnlyList<(string Text, Tone Tone)> Alerts { get; init; } = [];
+        /// <summary>EXP gained in each 5 minutes of the last hour, oldest first (the run card's little chart).</summary>
+        internal IReadOnlyList<long> ExpHistory { get; init; } = [];
+        /// <summary>The quick controls' values: the most mobs to gather, attack on.</summary>
+        internal int PullMax { get; init; }
+        internal bool Attack { get; init; } = true;
     }
+
+    /// <summary>The bag for the panel: each slot's colour, free places, to sell / to throw, the last market visit.</summary>
+    internal sealed record Bag(SekoBot.Bot.BotEngine.SlotKind[] Slots, int Free, int Sell, int Throw, string LastShop);
+
+    /// <summary>The quick controls under the pages (farm only): the most mobs −/+, throw / sell now, attack on / off.</summary>
+    public Action<int>? PullBy { get; set; }
+    public Action? CleanNow { get; set; }
+    public Action? ToggleAttack { get; set; }
 
     /// <summary>A line of the log as the panel shows it.</summary>
     internal readonly record struct Line(DateTime At, string Tag, Tone Tone, string Text);
@@ -96,6 +115,15 @@ internal sealed class SidePanel : Form
     /// <summary>Hit areas: the page tabs 0–3, the buttons 10–13.</summary>
     private const int TabBase = 0, ButtonBase = 10;
     private const int StartStop = 0, Big = 1, Arrange = 2, CloseButton = 3, Market = 4;
+    /// <summary>Hit areas of the quick controls: the most mobs down / up, throw now, attack.</summary>
+    private const int QuickLess = 20, QuickMore = 21, QuickClean = 22, QuickAttack = 23;
+
+    /// <summary>The quick controls show: the farm (not the market watch or fishing).</summary>
+    private bool QuickRow => _info.Market == null && PullBy != null;
+
+    /// <summary>The fixed part (header, tabs, gaps, buttons), with the quick row when shown.</summary>
+    private float Chrome => 374 + (QuickRow ? QuickHeight + 8 : 0);
+    private const float QuickHeight = 30;
 
     /// <summary>The market watch: a button for PARDUS's market window too (the user: nothing opened it from the panel).</summary>
     private bool MarketButtons => _info.Board != null;
@@ -203,7 +231,7 @@ internal sealed class SidePanel : Form
         float scale = WindowLayout.SideScale(work.Size, _info.GameWindow == 0 ? DeviceDpi : WindowLayout.GameDpi(_info.GameWindow));
         int width = Math.Min(work.Width, (int)Math.Ceiling(WindowLayout.SidePanelWidth * scale));
         float statusHeight = _page == PageStatus ? StatusHeight() : 0;
-        int preferredHeight = (int)Math.Ceiling(Math.Max(920, 374 + statusHeight) * scale);
+        int preferredHeight = (int)Math.Ceiling(Math.Max(920, Chrome + statusHeight) * scale);
         if (_info.Game is { IsEmpty: false } game)
         {
             int height = Math.Min(work.Height, Math.Max(preferredHeight, game.Height));
@@ -221,7 +249,7 @@ internal sealed class SidePanel : Form
             if (Bounds != bounds)
                 Bounds = bounds;
         }
-        float fitted = FitScale(scale, ClientSize, statusHeight);
+        float fitted = FitScale(scale, ClientSize, statusHeight + Chrome - 374);
         if (fitted != S) _logHeights.Clear();
         S = fitted;
         PlaceMap();
@@ -246,10 +274,27 @@ internal sealed class SidePanel : Form
     {
         get
         {
-            float top = TabsRect.Bottom + 10 * S, bottom = ButtonRect(0).Top - 10 * S;
+            float top = TabsRect.Bottom + 10 * S, bottom = (QuickRow ? QuickRect.Top : ButtonRect(0).Top) - 10 * S;
             return new RectangleF(Pad, top, Width - 2 * Pad, Math.Max(0, bottom - top));
         }
     }
+    /// <summary>The quick controls' row, over the buttons.</summary>
+    private RectangleF QuickRect => new(Pad, ButtonRect(0).Top - 8 * S - QuickHeight * S, Width - 2 * Pad, QuickHeight * S);
+
+    /// <summary>The quick row's parts: the mob count with − and +, throw now, attack.</summary>
+    private RectangleF QuickPart(int id)
+    {
+        var r = QuickRect;
+        float gap = 6 * S, w = (r.Width - 2 * gap) / 3, side = 26 * S;
+        return id switch
+        {
+            QuickLess => new RectangleF(r.X, r.Y, side, r.Height),
+            QuickMore => new RectangleF(r.X + w - side, r.Y, side, r.Height),
+            QuickClean => new RectangleF(r.X + w + gap, r.Y, w, r.Height),
+            _ => new RectangleF(r.X + 2 * (w + gap), r.Y, w, r.Height),
+        };
+    }
+
     private RectangleF TabRect(int i)
     {
         var t = TabsRect;
@@ -262,9 +307,12 @@ internal sealed class SidePanel : Form
         Math.Min(preferred, Math.Min(Math.Max(1, client.Width) / (float)WindowLayout.SidePanelWidth,
             Math.Max(1, client.Height) / (374f + statusHeight)));
 
+    /// <summary>The live events shown in full: those the character's level allows (the others: one slim row).</summary>
+    private static List<LiveEvent> FullEvents(EventCard events) => [.. events.Live.Where(e => e.LevelOk).Take(2)];
+
     private static float EventHeight(EventCard events)
     {
-        int live = Math.Min(events.Live.Count, 2);
+        int live = FullEvents(events).Count;
         return live == 0 ? 34 : 32 + live * 54 + events.Next.Count * 17 + (events.Next.Count > 0 ? 8 : 0);
     }
 
@@ -276,12 +324,14 @@ internal sealed class SidePanel : Form
                 + Math.Clamp(board.Down.Count + board.Up.Count, 1, 6);
             return 28 + 3 * (26 + 6 + 8) + rows * 19;
         }
-        int count = _now.Tiles.Count(t => _now.Run == null || t.Caption != "BU OTURUM");
-        if (_info.Market == null && !_now.Tiles.Any(t => t.Caption == "SON 10 DAKİKA")) count++;
-        int tileRows = (count + 1) / 2;
-        return (_now.Run is { Count: > 0 } ? 108 : 0)
+        var (tiles, slim) = StatusTiles();
+        int tileRows = (tiles.Count + 1) / 2;
+        return _now.Alerts.Take(2).Count() * 34
+            + (_now.Run is { Count: > 0 } ? (Spark ? 136 : 108) : 0)
             + (_info.Market == null && _info.Events is { } events ? EventHeight(events) + 8 : 0)
-            + tileRows * 80 + Math.Max(0, tileRows - 1) * 8;
+            + (_now.BagView != null ? BagHeight + 8 : 0)
+            + tileRows * 80 + Math.Max(0, tileRows - 1) * 8
+            + slim.Count * 38;
     }
 
     private void PlaceMap()
@@ -307,6 +357,10 @@ internal sealed class SidePanel : Form
         for (int i = 0; i < ButtonIds.Length; i++)
             if (ButtonRect(i).Contains(p))
                 return ButtonBase + i;
+        if (QuickRow)
+            foreach (int id in new[] { QuickLess, QuickMore, QuickClean, QuickAttack })
+                if (QuickPart(id).Contains(p))
+                    return id;
         return -1;
     }
 
@@ -366,6 +420,10 @@ internal sealed class SidePanel : Form
             _previousPage = _nextPage = RectangleF.Empty;
             PlaceMap();
         }
+        else if (hit == QuickLess) PullBy?.Invoke(-1);
+        else if (hit == QuickMore) PullBy?.Invoke(1);
+        else if (hit == QuickClean) CleanNow?.Invoke();
+        else if (hit == QuickAttack) ToggleAttack?.Invoke();
         else if (hit >= ButtonBase && hit - ButtonBase < ButtonIds.Length)
             switch (ButtonIds[hit - ButtonBase])
             {
@@ -522,6 +580,7 @@ internal sealed class SidePanel : Form
         // ── The hour's numbers: three chips ──
         (string Caption, string Value)[] chips = work
             ? [.. (_info.WorkChips ?? []).Take(3)]
+            : _now.Chips is { Count: > 0 } farmChips ? [.. farmChips.Take(3)]
             :
             [
                 ("SAATTE EXP", _info.ExpRate.Length > 0 ? _info.ExpRate : "—"),
@@ -584,6 +643,9 @@ internal sealed class SidePanel : Form
         }
 
         g.Restore(pageState);
+
+        if (QuickRow)
+            DrawQuick(g, bold, tiny);
 
         // ── The buttons ──
         bool three = MarketButtons;
@@ -768,13 +830,27 @@ internal sealed class SidePanel : Form
         using var number = PanelFont(13f, FontStyle.Bold);
         using var value = PanelFont(11f, FontStyle.Bold);
 
-        var tiles = _now.Tiles.Where(t => _now.Run == null || t.Caption != "BU OTURUM").ToList();
-        if (_info.Market == null && !tiles.Any(t => t.Caption == "SON 10 DAKİKA"))
-            tiles.Add(new("SON 10 DAKİKA", _info.Exp10.Length > 0 ? _info.Exp10 + " EXP" : "—", _info.Exp10.Length > 0 ? (_info.Exp10Average.Length > 0 ? _info.Exp10Average : "bu sürede kazanılan") : "ölçülüyor", Icon: "bolt"));
+        var (tiles, slim) = StatusTiles();
+        // ── What needs the user's eye (nothing when all is well) ──
+        foreach (var (text, tone) in _now.Alerts.Take(2))
+        {
+            var row = new RectangleF(area.X, y, area.Width, 28 * s);
+            var c = Tones.Of(tone);
+            using (var path = Theme.RoundRect(row, 8 * s))
+            {
+                using var fill = new SolidBrush(Color.FromArgb(40, c));
+                g.FillPath(fill, path);
+                using var pen = new Pen(Color.FromArgb(150, c));
+                g.DrawPath(pen, path);
+            }
+            Icons.Draw(g, tone == Tone.Red ? "alert" : "bell", new RectangleF(row.X + 10 * s, row.Y + 7 * s, 14 * s, 14 * s), c, 1.7f);
+            TextRenderer.DrawText(g, text, bold, Rectangle.Round(new RectangleF(row.X + 30 * s, row.Y, row.Width - 38 * s, row.Height)), Theme.Text, flags);
+            y += 34 * s;
+        }
         // ── This run ──
         if (_now.Run is { Count: > 0 } run)
         {
-            float heroH = 100 * s;
+            float heroH = (Spark ? 128 : 100) * s;
             var hero = new RectangleF(area.X, y, area.Width, heroH);
             using (var path = Theme.RoundRect(hero, 10 * s))
             {
@@ -798,6 +874,8 @@ internal sealed class SidePanel : Form
                     using (var sep = new Pen(Theme.Border))
                         g.DrawLine(sep, col.X, vy + 4 * s, col.X, vy + 36 * s);
             }
+            if (Spark)
+                DrawSpark(g, new RectangleF(hx, vy + 44 * s, hw, 26 * s), tiny);
             if (_now.Pace.Length > 0 && heroH >= 86 * s)
                 TextRenderer.DrawText(g, _now.Pace, small, Rectangle.Round(new RectangleF(hx, hero.Bottom - 22 * s, hw, 16 * s)), Theme.Muted, center);
             y += heroH + gap;
@@ -807,19 +885,21 @@ internal sealed class SidePanel : Form
         if (_info.Market == null && _info.Events is { } events)
             y = DrawEvents(g, area, y, events, bold, small, tiny) + gap;
 
+        // ── The bag, slot by slot ──
+        if (_now.BagView is { } bag)
+            y = DrawBag(g, new RectangleF(area.X, y, area.Width, BagHeight * s), bag, bold, small, tiny) + gap;
+
+        // ── The slim rows (the connection, the break when off) at the bottom ──
+        float slimTop = area.Bottom - slim.Count * 38 * s + gap;
+        for (int i = 0; i < slim.Count; i++)
+            DrawSlim(g, new RectangleF(area.X, slimTop + i * 38 * s, area.Width, 30 * s), slim[i], bold, small, tiny);
+
         // ── The tiles ──
-        // The connection (its addresses are long) last: alone on the whole row when the count is odd.
-        if (tiles.FindIndex(t => t.Caption == "BAĞLANTI") is int link and >= 0 && tiles.Count % 2 == 1)
-        {
-            var linkTile = tiles[link];
-            tiles.RemoveAt(link);
-            tiles.Add(linkTile);
-        }
         if (tiles.Count == 0)
             return;
         int rows = (tiles.Count + 1) / 2;
         float cw = (area.Width - gap) / 2;
-        float ch = Math.Min(96 * s, (area.Bottom - y - gap * (rows - 1)) / rows);
+        float ch = Math.Min(96 * s, (slimTop - gap - y - gap * (rows - 1)) / rows);
         for (int i = 0; i < tiles.Count; i++)
         {
             var t = tiles[i];
@@ -879,7 +959,18 @@ internal sealed class SidePanel : Form
         var right = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
         var mid = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
         float x = area.X + 12 * s, w = area.Width - 24 * s;
-        var live = events.Live.Take(2).ToList();
+        var live = FullEvents(events);
+        if (live.Count == 0 && events.Live.FirstOrDefault() is { } tooHigh)
+        {
+            // On, but the level doesn't allow it: one quiet row (it took half the panel in red).
+            var row = new RectangleF(area.X, y, area.Width, 34 * s);
+            Card(g, row);
+            Icons.Draw(g, "bell", new RectangleF(x, row.Y + 10 * s, 14 * s, 14 * s), Theme.Faint, 1.6f);
+            TextRenderer.DrawText(g, $"{tooHigh.Item} · Sv {tooHigh.MinLevel}+", bold, Rectangle.Round(new RectangleF(x + 22 * s, row.Y, w * 0.62f, row.Height)), Theme.Muted, flags);
+            TextRenderer.DrawText(g, $"seviye yetmiyor · {EventCard.Left(tooHigh.End - now)}", small,
+                Rectangle.Round(new RectangleF(x + w * 0.5f, row.Y, w * 0.5f, row.Height)), Theme.Faint, right);
+            return row.Bottom;
+        }
         string NextText(NextEvent e) => $"{e.Start:HH:mm} · {e.Item}" + (e.MinLevel > 1 ? $" (Sv {e.MinLevel}+)" : "") + $" · {EventCard.Left(e.Start - now)} sonra";
 
         if (live.Count == 0)
@@ -970,6 +1061,177 @@ internal sealed class SidePanel : Form
             }
         }
         return card.Bottom;
+    }
+
+    /// <summary>The DURUM tiles (two a row) and the slim rows under them: the connection, the break when it is off.</summary>
+    private (List<StatusSummary.Tile> Tiles, List<StatusSummary.Tile> Slim) StatusTiles()
+    {
+        var tiles = _now.Tiles.Where(t => _now.Run == null || t.Caption != "BU OTURUM").ToList();
+        if (_info.Market == null && !tiles.Any(t => t.Caption == "SON 10 DAKİKA"))
+            tiles.Add(new("SON 10 DAKİKA", _info.Exp10.Length > 0 ? _info.Exp10 + " EXP" : "—", _info.Exp10.Length > 0 ? (_info.Exp10Average.Length > 0 ? _info.Exp10Average : "bu sürede kazanılan") : "ölçülüyor", Icon: "bolt"));
+        if (_now.BagView != null)
+            tiles.RemoveAll(t => t.Caption == "ÇANTA");
+        var slim = tiles.Where(t => t.Caption == "BAĞLANTI" || t.Caption == "ÇIKIŞ MOLASI" && t.Value == "Kapalı").ToList();
+        tiles.RemoveAll(slim.Contains);
+        return (tiles, slim);
+    }
+
+    /// <summary>The run card's chart shows: at least two of the last hour's 5 minutes have EXP.</summary>
+    private bool Spark => _now.ExpHistory.Count(x => x > 0) >= 2;
+
+    /// <summary>The bag card's height (logical pixels).</summary>
+    private const float BagHeight = 132;
+
+    /// <summary>The last hour's EXP, 5 minutes a bar (the newest on the right, gold; the others dimmer).</summary>
+    private void DrawSpark(Graphics g, RectangleF r, Font tiny)
+    {
+        float s = S;
+        var h = _now.ExpHistory;
+        long most = Math.Max(1, h.Max());
+        float labelW = 58 * s, bw = (r.Width - labelW) / Math.Max(1, h.Count), barW = Math.Max(2 * s, bw - 3 * s);
+        TextRenderer.DrawText(g, "SON 1 SA", tiny, Rectangle.Round(new RectangleF(r.X, r.Y, labelW, r.Height)), Theme.Faint,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+        for (int i = 0; i < h.Count; i++)
+        {
+            float share = (float)h[i] / most, bh = Math.Max(2 * s, r.Height * share);
+            var bar = new RectangleF(r.X + labelW + i * bw, r.Bottom - bh, barW, bh);
+            bool last = i == h.Count - 1;
+            using var path = Theme.RoundRect(bar, Math.Min(2 * s, barW / 2));
+            using var fill = new SolidBrush(h[i] == 0 ? Theme.Inset : last ? Theme.GoldLight : Color.FromArgb(150, Theme.Gold));
+            g.FillPath(fill, path);
+        }
+    }
+
+    /// <summary>
+    /// ÇANTA: the bag's pages as small squares (empty, kept, to be sold, to be thrown), beside them the free places, what
+    /// is to be sold and thrown and when the market was last visited. The card's bottom is returned.
+    /// </summary>
+    private float DrawBag(Graphics g, RectangleF card, Bag bag, Font bold, Font small, Font tiny)
+    {
+        float s = S;
+        var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
+        Card(g, card);
+        if (bag.Free <= 2)
+            using (var mark = new SolidBrush(Tones.Of(bag.Free <= 0 ? Tone.Red : Tone.Amber)))
+                g.FillRectangle(mark, card.X + 1, card.Y + 10 * s, 3 * s, card.Height - 20 * s);
+        const int cols = SekoBot.Memory.CharacterProgress.Columns, rows = 8;
+        int pages = Math.Max(1, (bag.Slots.Length + cols * rows - 1) / (cols * rows));
+        float inner = card.Height - 24 * s, pageGap = 6 * s;
+        float gridRoom = card.Width * 0.58f - 12 * s;
+        float cell = Math.Min(inner / rows, (gridRoom - pageGap * (pages - 1)) / (pages * cols));
+        float gx = card.X + 12 * s, gy = card.Y + (card.Height - cell * rows) / 2;
+        Color kept = Blend(Theme.Secondary, Theme.Gold, 0.30f), sell = Theme.Yellow, junk = Theme.Red;
+        for (int i = 0; i < bag.Slots.Length; i++)
+        {
+            int page = i / (cols * rows), inPage = i % (cols * rows);
+            var r = new RectangleF(gx + page * (cols * cell + pageGap) + inPage % cols * cell, gy + inPage / cols * cell, cell - 1.5f * s, cell - 1.5f * s);
+            Color c = bag.Slots[i] switch
+            {
+                SekoBot.Bot.BotEngine.SlotKind.Kept => kept,
+                SekoBot.Bot.BotEngine.SlotKind.Sell => sell,
+                SekoBot.Bot.BotEngine.SlotKind.Throw => junk,
+                _ => Theme.Inset,
+            };
+            using var path = Theme.RoundRect(r, Math.Min(2 * s, r.Width / 3));
+            using var fill = new SolidBrush(c);
+            g.FillPath(fill, path);
+        }
+        // The numbers beside the grid.
+        float tx = gx + pages * cols * cell + (pages - 1) * pageGap + 12 * s, tw = card.Right - 10 * s - tx, ty = card.Y + 10 * s;
+        using var value = PanelFont(13f, FontStyle.Bold);
+        Icons.Draw(g, "bag", new RectangleF(tx, ty + 2 * s, 13 * s, 13 * s), Theme.GoldLight, 1.6f);
+        TextRenderer.DrawText(g, "ÇANTA", tiny, Rectangle.Round(new RectangleF(tx + 18 * s, ty, tw - 18 * s, 17 * s)), Theme.Faint, flags);
+        ty += 18 * s;
+        TextRenderer.DrawText(g, $"{bag.Free} boş", value, Rectangle.Round(new RectangleF(tx, ty, tw, 24 * s)),
+            bag.Free <= 0 ? Theme.Red : bag.Free <= 2 ? Theme.Yellow : Theme.Text, flags);
+        ty += 24 * s;
+        TextRenderer.DrawText(g, $"{bag.Slots.Length} yerden", small, Rectangle.Round(new RectangleF(tx, ty, tw, 16 * s)), Theme.Muted, flags);
+        ty += 20 * s;
+        void Legend(Color c, string text, Color fore)
+        {
+            using (var dot = new SolidBrush(c))
+                g.FillEllipse(dot, tx, ty + 5 * s, 7 * s, 7 * s);
+            TextRenderer.DrawText(g, text, small, Rectangle.Round(new RectangleF(tx + 12 * s, ty, tw - 12 * s, 16 * s)), fore, flags);
+            ty += 17 * s;
+        }
+        Legend(sell, $"{bag.Sell} satılacak", bag.Sell > 0 ? Theme.Text : Theme.Faint);
+        Legend(junk, $"{bag.Throw} atılacak", bag.Throw > 0 ? Theme.Text : Theme.Faint);
+        TextRenderer.DrawText(g, bag.LastShop, small, Rectangle.Round(new RectangleF(tx, ty, tw, 16 * s)), Theme.Faint, flags);
+        return card.Bottom;
+    }
+
+    /// <summary>A tile as one slim row: its icon and caption, the value, the note on the right.</summary>
+    private void DrawSlim(Graphics g, RectangleF row, StatusSummary.Tile t, Font bold, Font small, Font tiny)
+    {
+        float s = S;
+        var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
+        var right = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
+        Card(g, row);
+        var tone = t.Tone == Tone.Neutral ? Theme.GoldLight : Tones.Of(t.Tone);
+        float x = row.X + 10 * s;
+        if (t.Icon.Length > 0)
+            Icons.Draw(g, t.Icon, new RectangleF(x, row.Y + (row.Height - 13 * s) / 2, 13 * s, 13 * s), tone, 1.6f);
+        x += 20 * s;
+        var one = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        int capW = TextRenderer.MeasureText(g, t.Caption, tiny, Size.Empty, one).Width;
+        TextRenderer.DrawText(g, t.Caption, tiny, Rectangle.Round(new RectangleF(x, row.Y, capW + 2, row.Height)), Theme.Faint, flags);
+        x += capW + 8 * s;
+        int valueW = Math.Min(TextRenderer.MeasureText(g, t.Value, bold, Size.Empty, one).Width + 2, (int)(row.Right - 10 * s - x));
+        TextRenderer.DrawText(g, t.Value, bold, Rectangle.Round(new RectangleF(x, row.Y, valueW, row.Height)), t.Tone == Tone.Neutral ? Theme.Text : tone, flags);
+        x += valueW + 8 * s;
+        if (t.Note.Length > 0 && row.Right - 10 * s - x > 30 * s)
+            TextRenderer.DrawText(g, t.Note, small, Rectangle.Round(new RectangleF(x, row.Y, row.Right - 10 * s - x, row.Height)), Theme.Muted, right);
+    }
+
+    /// <summary>The quick controls: "− Mob en fazla N +", "Şimdi at / sat", "Saldırı açık / kapalı".</summary>
+    private void DrawQuick(Graphics g, Font bold, Font tiny)
+    {
+        float s = S;
+        var mid = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        void Pill(RectangleF r, bool over, Color? edge = null)
+        {
+            using var path = Theme.RoundRect(r, 8 * s);
+            using var fill = new SolidBrush(over ? Theme.SecondaryHover : Theme.Secondary);
+            g.FillPath(fill, path);
+            using var pen = new Pen(edge ?? (over ? Theme.BorderStrong : Theme.Border));
+            g.DrawPath(pen, path);
+        }
+        // The mob count: one pill, − and + at its ends.
+        var less = QuickPart(QuickLess);
+        var more = QuickPart(QuickMore);
+        var count = RectangleF.FromLTRB(less.X, less.Y, more.Right, less.Bottom);
+        Pill(count, false);
+        foreach (var (r, id, sign) in new[] { (less, QuickLess, "−"), (more, QuickMore, "+") })
+        {
+            if (_hover == id)
+                using (var path = Theme.RoundRect(RectangleF.Inflate(r, -2 * s, -2 * s), 6 * s))
+                using (var fill = new SolidBrush(Theme.SecondaryHover))
+                    g.FillPath(fill, path);
+            TextRenderer.DrawText(g, sign, bold, Rectangle.Round(r), _hover == id ? Theme.GoldLight : Theme.Muted, mid);
+        }
+        var label = RectangleF.FromLTRB(less.Right, count.Y, more.Left, count.Bottom);
+        TextRenderer.DrawText(g, "MOB", tiny, Rectangle.Round(label with { Height = label.Height * 0.5f, Y = label.Y + 1 * s }), Theme.Faint, mid);
+        TextRenderer.DrawText(g, $"en fazla {_now.PullMax}", tiny, Rectangle.Round(label with { Y = label.Y + label.Height * 0.45f, Height = label.Height * 0.5f }), Theme.Text, mid);
+        // Throw / sell now.
+        var clean = QuickPart(QuickClean);
+        Pill(clean, _hover == QuickClean);
+        float isz = 13 * s;
+        string cleanText = "Şimdi at/sat";
+        var size = TextRenderer.MeasureText(cleanText, tiny);
+        float x0 = clean.X + (clean.Width - isz - 5 * s - size.Width) / 2;
+        Icons.Draw(g, "bag", new RectangleF(x0, clean.Y + (clean.Height - isz) / 2, isz, isz), _hover == QuickClean ? Theme.GoldLight : Theme.Muted, 1.6f);
+        TextRenderer.DrawText(g, cleanText, tiny, new Point((int)(x0 + isz + 5 * s), (int)(clean.Y + (clean.Height - size.Height) / 2)), Theme.Text, TextFormatFlags.NoPrefix);
+        // Attack on / off.
+        var attack = QuickPart(QuickAttack);
+        Pill(attack, _hover == QuickAttack, _now.Attack ? null : Color.FromArgb(150, Theme.Yellow));
+        string attackText = _now.Attack ? "Saldırı açık" : "Saldırı kapalı";
+        using (var dot = new SolidBrush(_now.Attack ? Theme.Green : Theme.Yellow))
+        {
+            var ts = TextRenderer.MeasureText(attackText, tiny);
+            float d = 7 * s, ax = attack.X + (attack.Width - d - 6 * s - ts.Width) / 2;
+            g.FillEllipse(dot, ax, attack.Y + (attack.Height - d) / 2, d, d);
+            TextRenderer.DrawText(g, attackText, tiny, new Point((int)(ax + d + 6 * s), (int)(attack.Y + (attack.Height - ts.Height) / 2)), Theme.Text, TextFormatFlags.NoPrefix);
+        }
     }
 
     private static Color Blend(Color a, Color b, float k) =>
