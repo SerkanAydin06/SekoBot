@@ -220,7 +220,7 @@ internal sealed partial class MainForm
                 if (_ipBack != null && _engine == null) { _ipBack = null; WriteLog("⏹ Eski IP beklenmiyor artık; oyun açılmayacak."); return "⏹ Eski IP'nin dönmesi beklenmiyor artık; oyun kendisi açılmayacak."; }
                 if (CancelGoingOn("Telegram'dan durduruldu")) return "⏹ Mola / yeniden giriş iptal edildi; bot durdu.";
                 if (ActiveWork is not string stopping) return "Bot zaten duruyor.";
-                StopBot("Telegram'dan durduruldu", byUser: true);
+                StopBot("Telegram'dan durduruldu", byUser: true, afterFight: true);
                 return $"⏹ {stopping} için durdurma istendi.";
             case "restart" or "yenidenbaslat":
                 return OpenGameCommand(false, "Telegram'dan oyun açıldı") ?? RestartGameCommand();

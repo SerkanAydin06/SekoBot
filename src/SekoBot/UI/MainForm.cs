@@ -252,7 +252,7 @@ internal sealed partial class MainForm : Form
         hero.Controls.Add(_status);
         _stopBot = new ProButton { Text = "Durdur\n" + (Instance.IsFirst ? "F11" : OwnStopName), Icon = "stop", Kind = ButtonKind.Danger,
                                    Bounds = new Rectangle(966 - 18 - 156, 20, 156, 46), Font = new Font("Segoe UI", 10f), Anchor = AnchorStyles.Top | AnchorStyles.Right };
-        _stopBot.Click += (_, _) => StopBot("kullanıcı durdurdu", byUser: true);
+        _stopBot.Click += (_, _) => StopBot("kullanıcı durdurdu", byUser: true, afterFight: true);
         hero.Controls.Add(_stopBot);
         _startBot = new ProButton { Text = "Başlat\n" + StartKey, Icon = "play", Kind = ButtonKind.Gold,
                                     Bounds = new Rectangle(_stopBot.Left - 12 - 186, 20, 186, 46), Font = new Font("Segoe UI", 10f), Anchor = AnchorStyles.Top | AnchorStyles.Right };
@@ -609,7 +609,8 @@ internal sealed partial class MainForm : Form
 
         // A second SekoBot (another game) uses Ctrl+F10 / Ctrl+F11; F12 is reserved by Windows for debuggers.
         bool control = !Instance.IsFirst;
-        if (!_hotkeys.Register(Keys.F10, () => BeginInvoke(new Action(ToggleBot)), control))
+        // F10 only starts, F11 only stops (the user: "F10 başlatma, F11 ise durdurma olacak").
+        if (!_hotkeys.Register(Keys.F10, () => BeginInvoke(new Action(StartOnly)), control))
             WriteLog($"{StartKey} kısayolu başka bir uygulamada kullanılıyor.");
         if (Instance.IsFirst && !_hotkeys.Register(Keys.F11, () => BeginInvoke(new Action(() => StopBot("F11 acil durdurma", byUser: true)))))
             WriteLog("F11 kısayolu başka bir uygulamada kullanılıyor; Durdur düğmesini kullan.");

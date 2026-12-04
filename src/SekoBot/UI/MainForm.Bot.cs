@@ -51,7 +51,7 @@ internal sealed partial class MainForm
                 {
                     WriteLog("Tüm botlar durduruldu.");
                     if (!CancelGoingOn("tüm botlar durduruldu"))
-                        StopBot("tüm botlar durduruldu", byUser: true);
+                        StopBot("tüm botlar durduruldu", byUser: true, afterFight: true);
                 }
                 break;
         }
@@ -88,9 +88,12 @@ internal sealed partial class MainForm
             return;
         if (_engine.BotRunning || _engine.ScanningMarket || _engine.ScanningArea)
         {
-            StopBot("duraklatıldı", byUser: true);
+            StopBot("duraklatıldı", byUser: true, afterFight: true);
             return;
         }
+        // The game in front first (the user: "başlarken önce oyuna odaklanılsın"; seen: started from the panel,
+        // the game wasn't in front and the first buffs were lost).
+        FocusGame(_engine.Window);
         // Input always goes straight to the game window, so the game may stay in the background.
         if (!_engine.StartBot(_dryRun.Checked, background: true, out string error))
         {
@@ -107,7 +110,31 @@ internal sealed partial class MainForm
     /// <param name="byUser">F10/F11/button: a pending update may install now. Automatic stops
     /// (minimized game) keep the window as is so the user can see why it stopped.</param>
     /// <param name="hold">Only for a while (an out-of-game break): the run goes on when the bot starts again.</param>
-    private void StopBot(string reason, bool byUser = false, bool hold = false)
+    /// <summary>F10: only starts (F11 stops). Already working: nothing but a note.</summary>
+    /// <summary>A user's stop is waiting for the fight: when the bot stops, a pending update may install.</summary>
+    private bool _updateAfterStop;
+
+    private void StartOnly()
+    {
+        if (_engine != null && WorkingNow())
+        {
+            WriteLog("Bot zaten çalışıyor; durdurmak için " + (Instance.IsFirst ? "F11" : OwnStopName) + ".");
+            return;
+        }
+        ToggleBot();
+    }
+
+    /// <summary>The game window restored and put in front.</summary>
+    private static void FocusGame(WindowInfo window)
+    {
+        if (!WindowService.IsAlive(window, out _))
+            return;
+        WindowService.Restore(window);
+    }
+
+    /// <param name="afterFight">The user's stop from a button / panel / Telegram: in a fight it waits for the fight to
+    /// end (pressed again: at once). F11 stops at once.</param>
+    private void StopBot(string reason, bool byUser = false, bool hold = false, bool afterFight = false)
     {
         if (_engine is { Fishing: true } || (_engine is { FishingPaused: true } && ActiveWork == null))
         {
@@ -135,7 +162,17 @@ internal sealed partial class MainForm
         }
         if (_engine?.BotRunning != true)
             return;
-        _engine.StopBot(reason, hold);
+        if (afterFight && !hold && !_engine.StoppingAfterFight)
+        {
+            if (_engine.StopAfterFight(reason))
+            {
+                _updateAfterStop = byUser;
+                WriteLog("⏳ Dövüş bitince durulacak (en fazla 1 dk). Hemen durdurmak için " + (Instance.IsFirst ? "F11" : OwnStopName) + " ya da Durdur'a tekrar bas.");
+                return;
+            }
+        }
+        else
+            _engine.StopBot(reason, hold);
         _stopReason = reason;
         UpdateControls();
         UpdateStats();

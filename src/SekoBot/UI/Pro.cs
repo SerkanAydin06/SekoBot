@@ -958,9 +958,13 @@ internal sealed class Slider : Control
             else if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; EndEdit(false); }
         };
         _edit.LostFocus += (_, _) => EndEdit(true);
-        Controls.Add(_edit);
-        _edit.Focus();
-        _edit.SelectAll();
+        // Through a local: focusing may end the edit at once (the focus went elsewhere) and clear _edit (seen:
+        // PARDUS crashed on a click on the number, 2026-12-04 00:06).
+        var edit = _edit;
+        Controls.Add(edit);
+        edit.Focus();
+        if (!edit.IsDisposed)
+            edit.SelectAll();
         Invalidate();
     }
 
