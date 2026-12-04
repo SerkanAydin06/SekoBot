@@ -187,7 +187,9 @@ internal sealed partial class MainForm
         for (int k = 0; k < order.Count; k++)
         {
             var button = _tabButtons[order[k]];
-            button.Top = 90 + k * 44;
+            // On the layout grid (a "Panel" button is 40 high there), as big as the window is drawn now (seen: in full
+            // screen the buttons were bigger but as close as before, over each other and over the caption).
+            button.Top = (int)Math.Round((90 + k * 44) * (_dashButton.Height / 40f));
             button.Visible = true;
         }
         _dashButton.Visible = !_inSettings;

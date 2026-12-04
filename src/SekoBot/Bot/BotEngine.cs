@@ -23,8 +23,8 @@ internal sealed record EngineStats(
 /// </summary>
 internal sealed partial class BotEngine : IDisposable
 {
-    /// <summary>The keys that stop this SekoBot (F11 only for the 1st; each has Ctrl+Shift+ its number).</summary>
-    internal static string StopKeys => (Instance.IsFirst ? "F11 ya da " : "") + $"Ctrl+Shift+{Math.Min(Instance.Number, 9)}";
+    /// <summary>The key that stops the bot (the user: "sadece F10 ve F11 olacak").</summary>
+    internal const string StopKeys = "F11";
 
     private readonly WindowInfo _window;
     private readonly Action<string> _log;

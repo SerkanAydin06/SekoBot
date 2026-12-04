@@ -32,7 +32,7 @@ internal sealed partial class MainForm
         _sidePanel ??= new SidePanel(MiniInfoNow, SummaryNow,
             () => [.. _logLines.TakeLast(200).Select(l => new SidePanel.Line(l.At, l.Tag, l.Tone, l.Text))],
             new LiveMap(() => _engine, () => _profile) { Font = new Font("Segoe UI", 8.5f), ShowCenterButton = true },
-            ToggleBot, () => StopBot("kullanıcı durdurdu", byUser: true, afterFight: true), GoBig, ArrangeAll, CloseFromMini, OpenMarketWindow);
+            ToggleBot, () => { if (!CancelGoingOn("kullanıcı durdurdu")) StopBot("kullanıcı durdurdu", byUser: true); }, GoBig, ArrangeAll, CloseFromMini, OpenMarketWindow);
         if (!_sidePanel.Visible)
             _sidePanel.Show();
         if (Visible)

@@ -88,7 +88,7 @@ internal sealed partial class MainForm
             return;
         if (_engine.BotRunning || _engine.ScanningMarket || _engine.ScanningArea)
         {
-            StopBot("duraklatıldı", byUser: true, afterFight: true);
+            StopBot("duraklatıldı", byUser: true);
             return;
         }
         // The game in front first (the user: "başlarken önce oyuna odaklanılsın"; seen: started from the panel,
@@ -118,7 +118,7 @@ internal sealed partial class MainForm
     {
         if (_engine != null && WorkingNow())
         {
-            WriteLog("Bot zaten çalışıyor; durdurmak için " + (Instance.IsFirst ? "F11" : OwnStopName) + ".");
+            WriteLog("Bot zaten çalışıyor; durdurmak için F11.");
             return;
         }
         ToggleBot();
@@ -132,8 +132,8 @@ internal sealed partial class MainForm
         WindowService.Restore(window);
     }
 
-    /// <param name="afterFight">The user's stop from a button / panel / Telegram: in a fight it waits for the fight to
-    /// end (pressed again: at once). F11 stops at once.</param>
+    /// <param name="afterFight">A stop from Telegram or "all bots": in a fight it waits for the fight to end (asked
+    /// again: at once). F11 and the buttons stop at once.</param>
     private void StopBot(string reason, bool byUser = false, bool hold = false, bool afterFight = false)
     {
         if (_engine is { Fishing: true } || (_engine is { FishingPaused: true } && ActiveWork == null))
@@ -167,7 +167,7 @@ internal sealed partial class MainForm
             if (_engine.StopAfterFight(reason))
             {
                 _updateAfterStop = byUser;
-                WriteLog("⏳ Dövüş bitince durulacak (en fazla 1 dk). Hemen durdurmak için " + (Instance.IsFirst ? "F11" : OwnStopName) + " ya da Durdur'a tekrar bas.");
+                WriteLog("⏳ Dövüş bitince durulacak (en fazla 1 dk). Hemen durdurmak için F11 ya da Durdur.");
                 return;
             }
         }

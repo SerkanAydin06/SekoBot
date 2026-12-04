@@ -16,7 +16,9 @@ namespace SekoBot.UI;
 internal sealed partial class MainForm
 {
     // Every settings page on the same grid: two columns (L, R), rows 34 apart, sections with a gold caption.
-    private const int L = 0, R = 478, ColW = 440;
+    // The right column ends a few pixels inside the page (it ended on its edge: rounded up when drawn bigger, a
+    // needless sideways scroll bar showed under every page).
+    private const int L = 0, R = 478, ColW = 436;
 
     /// <summary>A section's gold caption. (Words two spaces apart: at this small bold size one space all but vanished — "İKSİRALMA".)</summary>
     private static void Section(Control page, string caption, int y) =>
@@ -578,25 +580,25 @@ internal sealed partial class MainForm
         test.Click += async (_, _) =>
             WriteLog(await TelegramNotifier.SendAsync(_profile.TelegramToken, _profile.TelegramChatId, "PARDUS: deneme mesajı ✓")
                      ?? "Telegram deneme mesajı gönderildi ✓");
-        Check(notify, "Komutları kabul et (durum / dur / başla / restart / kapat)", 586, 68, 332, () => _profile.TelegramCommands,
+        Check(notify, "Telegram komutlarını kabul et", 586, 68, 328, () => _profile.TelegramCommands,
             v => _profile.TelegramCommands = v);
         Hint(notify, "Kurulum: Telegram'da @BotFather'a /newbot yaz, verdiği anahtarı buraya yapıştır. Sonra kendi botuna " +
             "\"merhaba\" yaz ve 'Sohbeti bul'a bas. Botuna \"durum\", \"dur\", \"başla\" yazınca cevap verir (yalnız bu sohbete). " +
             "Fısıltı, istek, adının geçmesi ve GM yazması uyarı sesiyle de bildirilir; hepsi günlüğe de yazılır.", 320);
         Section(notify, "NELER BİLDİRİLSİN", 112);
-        Check(notify, "Fısıltı (özel mesaj)", 0, 136, 440, () => _profile.NotifyWhispers, v => _profile.NotifyWhispers = v);
-        Check(notify, "Takas / grup / arkadaş isteği", 478, 136, 440, () => _profile.NotifyRequests, v => _profile.NotifyRequests = v);
-        Check(notify, "Sohbette adım ya da GM", 0, 170, 440, () => _profile.NotifyMentions, v => _profile.NotifyMentions = v);
-        Check(notify, "Dağıtılmamış puan", 478, 170, 440, () => _profile.NotifyPoints, v => _profile.NotifyPoints = v);
-        Check(notify, "Etkinlik başlayınca", 0, 204, 440, () => _profile.NotifyEvents, v => _profile.NotifyEvents = v);
-        Check(notify, "Topla eşyası düşünce", 478, 204, 440, () => _profile.NotifyDrops, v => _profile.NotifyDrops = v);
-        Check(notify, "Seviye atlayınca", 0, 238, 440, () => _profile.NotifyLevelUp, v => _profile.NotifyLevelUp = v);
-        Check(notify, "Şehre gidip eşya satınca", 478, 238, 440, () => _profile.NotifySells, v => _profile.NotifySells = v);
+        Check(notify, "Fısıltı (özel mesaj)", 0, 136, ColW, () => _profile.NotifyWhispers, v => _profile.NotifyWhispers = v);
+        Check(notify, "Takas / grup / arkadaş isteği", 478, 136, ColW, () => _profile.NotifyRequests, v => _profile.NotifyRequests = v);
+        Check(notify, "Sohbette adım ya da GM", 0, 170, ColW, () => _profile.NotifyMentions, v => _profile.NotifyMentions = v);
+        Check(notify, "Dağıtılmamış puan", 478, 170, ColW, () => _profile.NotifyPoints, v => _profile.NotifyPoints = v);
+        Check(notify, "Etkinlik başlayınca", 0, 204, ColW, () => _profile.NotifyEvents, v => _profile.NotifyEvents = v);
+        Check(notify, "Topla eşyası düşünce", 478, 204, ColW, () => _profile.NotifyDrops, v => _profile.NotifyDrops = v);
+        Check(notify, "Seviye atlayınca", 0, 238, ColW, () => _profile.NotifyLevelUp, v => _profile.NotifyLevelUp = v);
+        Check(notify, "Şehre gidip eşya satınca", 478, 238, ColW, () => _profile.NotifySells, v => _profile.NotifySells = v);
         Check(notify, "Efsun listesindeki efsunlu eşya alınınca (✨ Efsun listesi'nde seçtiklerin)", 0, 272, 918,
             () => _profile.NotifyBonusItems, v => _profile.NotifyBonusItems = v);
-        Check(notify, "Sistem ban mesajı (chat banları hariç)", 0, 306, 440,
+        Check(notify, "Sistem ban mesajı (chat banları hariç)", 0, 306, ColW,
             () => _profile.NotifyBans, v => _profile.NotifyBans = v);
-        Check(notify, "Karakter sıkışıp bot durunca", 478, 306, 440,
+        Check(notify, "Karakter sıkışıp bot durunca", 478, 306, ColW,
             () => _profile.NotifyStuck, v => _profile.NotifyStuck = v);
     }
 
