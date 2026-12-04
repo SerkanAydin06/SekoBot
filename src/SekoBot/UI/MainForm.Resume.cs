@@ -481,7 +481,7 @@ internal sealed partial class MainForm
     /// </summary>
     private void PressLauncherStart(nint window, DateTime now)
     {
-        if (now - _launcherAt < TimeSpan.FromSeconds(4) || now - _launcherPressedAt < TimeSpan.FromSeconds(60) || GameFromOurFolderRunning())
+        if (_pressingLauncher || now - _launcherAt < TimeSpan.FromSeconds(4) || now - _launcherPressedAt < TimeSpan.FromSeconds(60) || GameFromOurFolderRunning())
             return;
         if (!Win32.GetClientRect(window, out var client) || client.Right < 200 || client.Bottom < 150)
             return;
@@ -500,6 +500,41 @@ internal sealed partial class MainForm
         var target = BagCleaner.DropClickPoint(center, new Rectangle(center.X - 5, center.Y - 5, 11, 11));
         var point = new Win32.POINT { X = target.X, Y = target.Y };
         Win32.ClientToScreen(window, ref point);
+        // The press itself (about a second of waits: the cursor moved like a hand, held, let go) runs off the window's
+        // thread: done here it froze PARDUS meanwhile. Its waits are kept exactly as they were (Task.Delay can't wait
+        // under ~15 ms on Windows: the pointer steps would move slower).
+        _pressingLauncher = true;
+        Background.Forget(PressLauncherStartAsync(window, target, point, now), "Başlatıcıdaki BAŞLAT düğmesi");
+    }
+
+    /// <summary>A press of the launcher's button going on (one at a time: a second press would start a second game).</summary>
+    private bool _pressingLauncher;
+
+    private async Task PressLauncherStartAsync(nint window, Point target, Win32.POINT point, DateTime now)
+    {
+        try
+        {
+            var (pressed, error) = await Task.Run(() => PressLauncherButton(window, target, point));
+            if (error != null)
+                WriteLog(error);
+            if (!pressed)
+                return;
+            _launcherPressedAt = now;
+            WriteLog($"🔄 Başlatıcıda 'MOBILE2'Yİ BAŞLAT'a basıldı ({Path.GetFileName(_gameFolder)}); oyun açılıyor.");
+        }
+        finally
+        {
+            _pressingLauncher = false;
+        }
+    }
+
+    /// <summary>
+    /// The launcher brought forward and its button pressed at <paramref name="point"/> (screen) when it shows ready.
+    /// Runs on a worker thread: only window and input calls, nothing of the form.
+    /// </summary>
+    /// <returns>Whether it was pressed; the error to log, if any.</returns>
+    private static (bool Pressed, string? Error) PressLauncherButton(nint window, Point target, Win32.POINT point)
+    {
         // Brought forward, the button looked at, pressed.
         if (!SekoBot.Input.InterceptionKeyboard.Enabled)
         {
@@ -510,8 +545,8 @@ internal sealed partial class MainForm
             Win32.SendInput(2, [alt, altUp], System.Runtime.InteropServices.Marshal.SizeOf<Win32.INPUT>());
         }
         Win32.SetForegroundWindow(window);
-        System.Threading.Thread.Sleep(400);
-        if (Win32.GetForegroundWindow() != window) return;
+        Thread.Sleep(400);
+        if (Win32.GetForegroundWindow() != window) return (false, null);
         bool ReadyAtTarget()
         {
             var mapped = new Win32.POINT { X = target.X, Y = target.Y };
@@ -523,7 +558,7 @@ internal sealed partial class MainForm
             var colour = bmp.GetPixel(0, 0);
             return colour.B > 150 && colour.B > colour.R + 60;
         }
-        if (!ReadyAtTarget()) return;
+        if (!ReadyAtTarget()) return (false, null);
         if (SekoBot.Input.InterceptionKeyboard.Enabled)
         {
             try
@@ -533,34 +568,33 @@ internal sealed partial class MainForm
                 foreach (var step in SekoBot.Input.PointerPath.FromCursor(screen))
                 {
                     driver.Move(step, window);
-                    if (step != screen) System.Threading.Thread.Sleep(Random.Shared.Next(7, 14));
+                    if (step != screen) Thread.Sleep(Random.Shared.Next(7, 14));
                 }
-                System.Threading.Thread.Sleep(SekoBot.Input.PressTime.Vary(150));
-                if (!ReadyAtTarget()) return;
+                Thread.Sleep(SekoBot.Input.PressTime.Vary(150));
+                if (!ReadyAtTarget()) return (false, null);
                 driver.Button(false, true, screen, window);
-                try { System.Threading.Thread.Sleep(SekoBot.Input.PressTime.Button(fast: true)); }
+                try { Thread.Sleep(SekoBot.Input.PressTime.Button(fast: true)); }
                 finally { driver.Button(false, false, screen, window); }
             }
-            catch (InvalidOperationException ex) { WriteLog(ex.Message); return; }
+            catch (InvalidOperationException ex) { return (false, ex.Message); }
         }
         else using (SekoBot.Input.MouseGuard.Hold())
         {
             Win32.GetCursorPos(out var previous);
-            if (!Win32.SetCursorPos(point.X, point.Y)) return;
-            System.Threading.Thread.Sleep(SekoBot.Input.PressTime.Vary(150));
-            if (!ReadyAtTarget() || !Win32.GetCursorPos(out var cursor) || cursor.X != point.X || cursor.Y != point.Y) return;
+            if (!Win32.SetCursorPos(point.X, point.Y)) return (false, null);
+            Thread.Sleep(SekoBot.Input.PressTime.Vary(150));
+            if (!ReadyAtTarget() || !Win32.GetCursorPos(out var cursor) || cursor.X != point.X || cursor.Y != point.Y) return (false, null);
             var down = new Win32.INPUT { type = Win32.INPUT_MOUSE };
             down.u.mi.dwFlags = Win32.MOUSEEVENTF_LEFTDOWN;
             var up = down;
             up.u.mi.dwFlags = Win32.MOUSEEVENTF_LEFTUP;
             Win32.SendInput(1, [down], System.Runtime.InteropServices.Marshal.SizeOf<Win32.INPUT>());
-            System.Threading.Thread.Sleep(SekoBot.Input.PressTime.Button(fast: true));
+            Thread.Sleep(SekoBot.Input.PressTime.Button(fast: true));
             Win32.SendInput(1, [up], System.Runtime.InteropServices.Marshal.SizeOf<Win32.INPUT>());
-            System.Threading.Thread.Sleep(SekoBot.Input.PressTime.Vary(150));
+            Thread.Sleep(SekoBot.Input.PressTime.Vary(150));
             Win32.SetCursorPos(previous.X, previous.Y);
         }
-        _launcherPressedAt = now;
-        WriteLog($"🔄 Başlatıcıda 'MOBILE2'Yİ BAŞLAT'a basıldı ({Path.GetFileName(_gameFolder)}); oyun açılıyor.");
+        return (true, null);
     }
 
     /// <summary>A game process (the game or its loader) runs from this SekoBot's folder.</summary>
