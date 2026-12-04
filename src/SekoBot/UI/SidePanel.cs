@@ -41,6 +41,8 @@ internal sealed class SidePanel : Form
     public Action<int>? PullBy { get; set; }
     public Action? CleanNow { get; set; }
     public Action? ToggleAttack { get; set; }
+    /// <summary>"Alanı kaydet": where the character stands becomes the farm area.</summary>
+    public Action? SaveSpot { get; set; }
 
     /// <summary>A line of the log as the panel shows it.</summary>
     internal readonly record struct Line(DateTime At, string Tag, Tone Tone, string Text);
@@ -116,7 +118,7 @@ internal sealed class SidePanel : Form
     private const int TabBase = 0, ButtonBase = 10;
     private const int StartStop = 0, Big = 1, Arrange = 2, CloseButton = 3, Market = 4;
     /// <summary>Hit areas of the quick controls: the most mobs down / up, throw now, attack.</summary>
-    private const int QuickLess = 20, QuickMore = 21, QuickClean = 22, QuickAttack = 23;
+    private const int QuickLess = 20, QuickMore = 21, QuickClean = 22, QuickAttack = 23, QuickSpot = 24;
 
     /// <summary>The quick controls show: the farm (not the market watch or fishing).</summary>
     private bool QuickRow => _info.Market == null && PullBy != null;
@@ -285,13 +287,16 @@ internal sealed class SidePanel : Form
     private RectangleF QuickPart(int id)
     {
         var r = QuickRect;
-        float gap = 6 * S, w = (r.Width - 2 * gap) / 3, side = 26 * S;
+        // The mob count a little wider (its − and + at the ends), the other three alike.
+        float gap = 5 * S, first = (r.Width - 3 * gap) * 0.31f, w = (r.Width - 3 * gap - first) / 3, side = 24 * S;
+        float Left(int i) => r.X + first + gap + i * (w + gap);
         return id switch
         {
             QuickLess => new RectangleF(r.X, r.Y, side, r.Height),
-            QuickMore => new RectangleF(r.X + w - side, r.Y, side, r.Height),
-            QuickClean => new RectangleF(r.X + w + gap, r.Y, w, r.Height),
-            _ => new RectangleF(r.X + 2 * (w + gap), r.Y, w, r.Height),
+            QuickMore => new RectangleF(r.X + first - side, r.Y, side, r.Height),
+            QuickClean => new RectangleF(Left(0), r.Y, w, r.Height),
+            QuickSpot => new RectangleF(Left(1), r.Y, w, r.Height),
+            _ => new RectangleF(Left(2), r.Y, w, r.Height),
         };
     }
 
@@ -358,7 +363,7 @@ internal sealed class SidePanel : Form
             if (ButtonRect(i).Contains(p))
                 return ButtonBase + i;
         if (QuickRow)
-            foreach (int id in new[] { QuickLess, QuickMore, QuickClean, QuickAttack })
+            foreach (int id in new[] { QuickLess, QuickMore, QuickClean, QuickSpot, QuickAttack })
                 if (QuickPart(id).Contains(p))
                     return id;
         return -1;
@@ -424,6 +429,7 @@ internal sealed class SidePanel : Form
         else if (hit == QuickMore) PullBy?.Invoke(1);
         else if (hit == QuickClean) CleanNow?.Invoke();
         else if (hit == QuickAttack) ToggleAttack?.Invoke();
+        else if (hit == QuickSpot) SaveSpot?.Invoke();
         else if (hit >= ButtonBase && hit - ButtonBase < ButtonIds.Length)
             switch (ButtonIds[hit - ButtonBase])
             {
@@ -1210,21 +1216,28 @@ internal sealed class SidePanel : Form
             TextRenderer.DrawText(g, sign, bold, Rectangle.Round(r), _hover == id ? Theme.GoldLight : Theme.Muted, mid);
         }
         var label = RectangleF.FromLTRB(less.Right, count.Y, more.Left, count.Bottom);
+        // "EN FAZLA MOB" over the number (the most mobs gathered at once).
         TextRenderer.DrawText(g, "MOB", tiny, Rectangle.Round(label with { Height = label.Height * 0.5f, Y = label.Y + 1 * s }), Theme.Faint, mid);
-        TextRenderer.DrawText(g, $"en fazla {_now.PullMax}", tiny, Rectangle.Round(label with { Y = label.Y + label.Height * 0.45f, Height = label.Height * 0.5f }), Theme.Text, mid);
-        // Throw / sell now.
-        var clean = QuickPart(QuickClean);
-        Pill(clean, _hover == QuickClean);
-        float isz = 13 * s;
-        string cleanText = "Şimdi at/sat";
-        var size = TextRenderer.MeasureText(cleanText, tiny);
-        float x0 = clean.X + (clean.Width - isz - 5 * s - size.Width) / 2;
-        Icons.Draw(g, "bag", new RectangleF(x0, clean.Y + (clean.Height - isz) / 2, isz, isz), _hover == QuickClean ? Theme.GoldLight : Theme.Muted, 1.6f);
-        TextRenderer.DrawText(g, cleanText, tiny, new Point((int)(x0 + isz + 5 * s), (int)(clean.Y + (clean.Height - size.Height) / 2)), Theme.Text, TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, _now.PullMax.ToString(), bold, Rectangle.Round(label with { Y = label.Y + label.Height * 0.42f, Height = label.Height * 0.55f }), Theme.Text, mid);
+        // Throw / sell now, save the area: an icon and a word (the icon left out when it doesn't fit).
+        void Labelled(int id, string icon, string text)
+        {
+            var r = QuickPart(id);
+            Pill(r, _hover == id);
+            float isz = 12 * s;
+            var size = TextRenderer.MeasureText(text, tiny);
+            bool withIcon = isz + 4 * s + size.Width <= r.Width - 8 * s;
+            float x0 = r.X + (r.Width - (withIcon ? isz + 4 * s : 0) - size.Width) / 2;
+            if (withIcon)
+                Icons.Draw(g, icon, new RectangleF(x0, r.Y + (r.Height - isz) / 2, isz, isz), _hover == id ? Theme.GoldLight : Theme.Muted, 1.6f);
+            TextRenderer.DrawText(g, text, tiny, new Point((int)(x0 + (withIcon ? isz + 4 * s : 0)), (int)(r.Y + (r.Height - size.Height) / 2)), Theme.Text, TextFormatFlags.NoPrefix);
+        }
+        Labelled(QuickClean, "bag", "At / sat");
+        Labelled(QuickSpot, "pin", "Alanı kaydet");
         // Attack on / off.
         var attack = QuickPart(QuickAttack);
         Pill(attack, _hover == QuickAttack, _now.Attack ? null : Color.FromArgb(150, Theme.Yellow));
-        string attackText = _now.Attack ? "Saldırı açık" : "Saldırı kapalı";
+        string attackText = _now.Attack ? "Saldırı" : "Saldırı yok";
         using (var dot = new SolidBrush(_now.Attack ? Theme.Green : Theme.Yellow))
         {
             var ts = TextRenderer.MeasureText(attackText, tiny);
