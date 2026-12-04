@@ -1,0 +1,169 @@
+using System.Diagnostics;
+using SekoBot.Bot;
+using SekoBot.Capture;
+using SekoBot.Config;
+using SekoBot.Input;
+using SekoBot.Memory;
+using SekoBot.Native;
+using SekoBot.Recording;
+using SekoBot.Update;
+using SekoBot.Vision;
+
+namespace SekoBot.UI;
+
+/// <summary>The small side panel (mini mode), bringing this window forward, the EXP of the last 10 minutes.</summary>
+internal sealed partial class MainForm
+{
+    // ── Windows ──────────────────────────────────────────────────
+
+    /// <summary>The small mode: a panel beside the game (the bar under it was taken out; the user: "alt panel olayını
+    /// kaldıralım").</summary>
+    private SidePanel? _sidePanel;
+    private (nint Window, Rectangle Work, int Dpi) _sideLayout;
+
+    /// <summary>The band left free under the games when they are arranged (where the bar was).</summary>
+    private int BottomBand => (int)Math.Ceiling(34 * DeviceDpi / 96.0) + 2;
+
+    /// <summary>The bot as the side panel beside its game (the full window hidden).</summary>
+    private void GoMini()
+    {
+        if (IsDisposed)
+            return;
+        _sidePanel ??= new SidePanel(MiniInfoNow, SummaryNow,
+            () => [.. _logLines.TakeLast(200).Select(l => new SidePanel.Line(l.At, l.Tag, l.Tone, l.Text))],
+            new LiveMap(() => _engine, () => _profile) { Font = new Font("Segoe UI", 8.5f), ShowCenterButton = true },
+            ToggleBot, () => StopBot("kullanıcı durdurdu", byUser: true), GoBig, ArrangeAll, CloseFromMini, OpenMarketWindow);
+        if (!_sidePanel.Visible)
+            _sidePanel.Show();
+        if (Visible)
+            Hide();
+        if (!_profile.MiniMode)
+        {
+            _profile.MiniMode = true;
+            SaveProfile();
+        }
+    }
+
+    /// <summary>Another PARDUS was opened (only one runs): this one is shown instead.</summary>
+    private void ShowThisOne()
+    {
+        if (IsDisposed)
+            return;
+        if (_sidePanel is { Visible: true } panel)
+        {
+            Win32.SetForegroundWindow(panel.Handle);
+            return;
+        }
+        if (!Visible)
+            Show();
+        if (WindowState == FormWindowState.Minimized)
+            WindowState = FormWindowState.Normal;
+        Win32.SetForegroundWindow(Handle);
+        Activate();
+    }
+
+    /// <summary>The small bar's ✕: closes SekoBot (asks first while the bot or a scan is running).</summary>
+    private void CloseFromMini()
+    {
+        bool busy = _engine is { } e && (e.BotRunning || e.ScanningMarket || e.ScanningArea);
+        if (busy && !AskOnTop("Bot çalışıyor. PARDUS kapatılsın mı?"))
+            return;
+        Close();
+    }
+
+    /// <summary>
+    /// A yes / no question shown over everything, next to the side panel: the bar never takes the focus (it
+    /// mustn't take it from the game), so a question it owned opened behind the games (seen).
+    /// </summary>
+    private bool AskOnTop(string question)
+    {
+        var near = _sidePanel is { Visible: true } panel ? panel.Bounds : Bounds;
+        using var owner = new Form
+        {
+            FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, TopMost = true, Opacity = 0,
+            StartPosition = FormStartPosition.Manual, Size = new Size(1, 1),
+            Location = new Point(near.Left + near.Width / 2, near.Top + near.Height / 2),
+        };
+        owner.Show();
+        Win32.SetForegroundWindow(owner.Handle);
+        owner.Activate();
+        return MessageBox.Show(owner, question, "PARDUS", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+            MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+    }
+
+    /// <summary>How long the work of this tab has run ("" when idle): farm, market watch or fishing.</summary>
+    private string ElapsedNow()
+    {
+        if (_engine is not { } e)
+            return "";
+        TimeSpan? t = MiniMode() switch
+        {
+            FishingMode => e.Fishing || e.FishingPaused ? e.FishingTime : null,
+            MarketMode => e.ScanningMarket && e.MarketSince is DateTime since ? DateTime.Now - since : null,
+            _ => e.BotRunning || WaitingToGoOn ? e.Stats.BotUptime : null,
+        };
+        return t is TimeSpan v ? (v.TotalHours >= 1 ? $"{(int)v.TotalHours}:{v.Minutes:00}:{v.Seconds:00}" : v.ToString(@"mm\:ss")) : "";
+    }
+
+    // ── EXP of the last 10 minutes (the side panel) ──
+    private readonly Queue<(DateTime At, long Exp)> _expSamples = new();
+
+    /// <summary>The session's EXP now and then; what the last 10 minutes gave ("" until a minute is known).</summary>
+    private string Exp10()
+    {
+        if (_engine?.Stats.Session is not { } session || _engine.BotRunning != true)
+        {
+            _expSamples.Clear();
+            return "";
+        }
+        var now = DateTime.Now;
+        if (_expSamples.Count > 0 && session.Exp < _expSamples.Last().Exp)
+            _expSamples.Clear(); // a new session
+        if (_expSamples.Count == 0 || now - _expSamples.Last().At >= TimeSpan.FromSeconds(10))
+            _expSamples.Enqueue((now, session.Exp));
+        while (_expSamples.Count > 1 && now - _expSamples.Peek().At > TimeSpan.FromMinutes(10))
+            _expSamples.Dequeue();
+        var first = _expSamples.Peek();
+        if (now - first.At < TimeSpan.FromMinutes(1))
+        {
+            _exp10Average = "";
+            return "";
+        }
+        // The average of the same stretch (the user: "son 10 dk ortalama exp de yazsın aynı yerde").
+        double perMinute = (session.Exp - first.Exp) / (now - first.At).TotalMinutes;
+        _exp10Average = $"ortalama {Short((long)perMinute)} EXP/dk"; // per hour is shown above
+        return "+" + Short(session.Exp - first.Exp);
+    }
+
+    /// <summary>The drop events for the small mode's DURUM page; null when not read.</summary>
+    private EventCard? EventCardNow()
+    {
+        if (_engine?.EventsNow() is not var (live, next))
+            return null;
+        int level = _engine.World?.Level ?? 0;
+        var rows = live.Count > 0 ? _engine.SessionItems.Rows() : [];
+        return new EventCard(
+            [.. live.Select(e => new LiveEvent(ItemBook.NameOf(e.Item), e.MinLevel, level <= 0 || level >= e.MinLevel, e.Start, e.End,
+                rows.Where(r => r.Vnum == e.Item).Sum(r => r.Picked)))],
+            [.. next.Select(e => new NextEvent(ItemBook.NameOf(e.Item), e.MinLevel, e.Start))]);
+    }
+
+    /// <summary>What the last 10 minutes gave on average ("ortalama 5.567 EXP/dk"); set with <see cref="Exp10"/>.</summary>
+    private string _exp10Average = "";
+
+    /// <summary>The full window again.</summary>
+    private void GoBig()
+    {
+        _sidePanel?.Hide();
+        Show();
+        if (WindowState == FormWindowState.Minimized)
+            WindowState = FormWindowState.Normal;
+        FitToScreen();
+        Activate();
+        if (_profile.MiniMode)
+        {
+            _profile.MiniMode = false;
+            SaveProfile();
+        }
+    }
+}

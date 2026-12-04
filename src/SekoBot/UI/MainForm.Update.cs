@@ -1,7 +1,14 @@
+using System.Diagnostics;
 using System.Text.Json;
 using SekoBot.Bot;
+using SekoBot.Capture;
 using SekoBot.Config;
+using SekoBot.Input;
+using SekoBot.Memory;
+using SekoBot.Native;
+using SekoBot.Recording;
 using SekoBot.Update;
+using SekoBot.Vision;
 
 namespace SekoBot.UI;
 
@@ -196,6 +203,84 @@ internal sealed partial class MainForm
                 if (started) all.Remove(character);
                 else { note.Claim = null; note.ClaimUntil = default; }
             });
+        }
+    }
+
+    // ── Update ───────────────────────────────────────────────────
+
+    private async Task CheckForUpdatesAsync(bool startup)
+    {
+        if (_updating || _updatingAll || _checkingUpdate || ActiveWork != null)
+            return;
+        _checkingUpdate = true;
+        try
+        {
+            if (_pendingUpdate is PreparedUpdate ready && File.Exists(ready.FilePath))
+            {
+                await ApplyUpdateAsync(ready);
+                return;
+            }
+            if (startup)
+                WriteLog("Güncelleme kontrol ediliyor…");
+            var result = await UpdateService.CheckAndDownloadAsync();
+            if (IsDisposed)
+                return;
+            if (!string.IsNullOrEmpty(result.Error))
+            {
+                WriteLog(result.Error);
+                return;
+            }
+            if (result.Update is not PreparedUpdate update)
+            {
+                if (startup) WriteLog($"PARDUS güncel (v{BuildInfo.Version}).");
+                return;
+            }
+            await ApplyUpdateAsync(update);
+        }
+        finally { _checkingUpdate = false; }
+    }
+
+    private async Task ApplyUpdateAsync(PreparedUpdate update)
+    {
+        if (_updating || IsDisposed)
+            return;
+        // Never interrupt a running farm session; install when the user stops the bot.
+        if (ActiveWork != null)
+        {
+            if (_pendingUpdate == null)
+                WriteLog($"Yeni sürüm {update.Version} hazır; botu durdurduğunda (F10/F11) yüklenecek.");
+            _pendingUpdate = update;
+            return;
+        }
+        _updating = true;
+        SetStatus("Güncelleniyor", Theme.Yellow);
+        WriteLog($"Yeni sürüm {update.Version} doğrulandı. PARDUS yeniden başlatılıyor…");
+        await Task.Delay(1200);
+        if (IsDisposed)
+            return;
+        if (ActiveWork != null)
+        {
+            // The user restarted the bot during the countdown.
+            _updating = false;
+            _pendingUpdate = update;
+            WriteLog("Bot yeniden başladı; güncelleme bot durunca yüklenecek.");
+            return;
+        }
+        try
+        {
+            _engine?.Dispose();
+            _engine = null;
+            UpdateService.InstallAfterExit(update);
+            _pendingUpdate = null;
+            Close();
+        }
+        catch (Exception ex)
+        {
+            _updating = false;
+            _pendingUpdate = null;
+            SetStatus("Bağlı değil", Theme.Muted, filled: false);
+            _autoAttached = false;
+            await UpdateNoticeAsync(update.TelegramChat, "Güncelleme uygulanamadı: " + ex.Message);
         }
     }
 }

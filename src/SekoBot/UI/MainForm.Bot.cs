@@ -1,0 +1,311 @@
+using System.Diagnostics;
+using SekoBot.Bot;
+using SekoBot.Capture;
+using SekoBot.Config;
+using SekoBot.Input;
+using SekoBot.Memory;
+using SekoBot.Native;
+using SekoBot.Recording;
+using SekoBot.Update;
+using SekoBot.Vision;
+
+namespace SekoBot.UI;
+
+/// <summary>Starting and stopping the work (farm, market, fishing, all SekoBots at once), the farm area, recording and replay.</summary>
+internal sealed partial class MainForm
+{
+    // ── Bot ──────────────────────────────────────────────────────
+
+    /// <summary>This tab's work going (farm, market watch or fishing).</summary>
+    private bool WorkingNow() => _mode switch
+    {
+        MarketMode => _engine?.ScanningMarket == true,
+        FishingMode => _engine?.Fishing == true,
+        _ => _engine?.BotRunning == true || WaitingToGoOn,
+    };
+
+    /// <summary>The "all bots" message: this SekoBot starts, pauses or stops its own tab's work.</summary>
+    private void AllBots(int what)
+    {
+        if (what == WindowLayout.AllUpdate)
+        {
+            Background.Forget(UpdateAndResumeAsync(), "Toplu güncelleme");
+            return;
+        }
+        if (what == WindowLayout.ShowYourself)
+        {
+            ShowThisOne();
+            return;
+        }
+        if (_engine == null)
+            return;
+        switch (what)
+        {
+            case WindowLayout.AllStart when !WorkingNow():
+            case WindowLayout.AllPause when WorkingNow():
+                WriteLog(what == WindowLayout.AllStart ? "Tüm botlar başlatıldı." : "Tüm botlar duraklatıldı.");
+                ToggleBot();
+                break;
+            case WindowLayout.AllStop:
+                if (WorkingNow() || _engine.FishingPaused)
+                {
+                    WriteLog("Tüm botlar durduruldu.");
+                    if (!CancelGoingOn("tüm botlar durduruldu"))
+                        StopBot("tüm botlar durduruldu", byUser: true);
+                }
+                break;
+        }
+    }
+
+    private void ToggleBot()
+    {
+        if (_engine == null)
+        {
+            WriteLog("Önce oyun açık olmalı; açılınca kendiliğinden bağlanır.");
+            return;
+        }
+        // PAZAR: the start key / button starts and stops the continuous market watch.
+        if (_mode == MarketMode)
+        {
+            if (_engine.ScanningMarket)
+                _engine.StopMarketScan();
+            else
+                StartMarket(true);
+            UpdateControls();
+            return;
+        }
+        if (_mode == FishingMode)
+        {
+            if (_engine.Fishing)
+                _engine.StopFishing(pause: true);
+            else if (!_engine.StartFishing(out string fishError))
+                WriteLog("🎣 " + fishError);
+            UpdateControls();
+            UpdateStats();
+            return;
+        }
+        if (CancelGoingOn("durduruldu"))
+            return;
+        if (_engine.BotRunning || _engine.ScanningMarket || _engine.ScanningArea)
+        {
+            StopBot("duraklatıldı", byUser: true);
+            return;
+        }
+        // Input always goes straight to the game window, so the game may stay in the background.
+        if (!_engine.StartBot(_dryRun.Checked, background: true, out string error))
+        {
+            WriteLog(error);
+            _stopReason = "başlatılamadı: " + error;
+            UpdateStats();
+            return;
+        }
+        _stopReason = null;
+        UpdateControls();
+        UpdateStats();
+    }
+
+    /// <param name="byUser">F10/F11/button: a pending update may install now. Automatic stops
+    /// (minimized game) keep the window as is so the user can see why it stopped.</param>
+    /// <param name="hold">Only for a while (an out-of-game break): the run goes on when the bot starts again.</param>
+    private void StopBot(string reason, bool byUser = false, bool hold = false)
+    {
+        if (_engine is { Fishing: true } || (_engine is { FishingPaused: true } && ActiveWork == null))
+        {
+            var fisher = _engine;
+            bool wasFishing = fisher.Fishing;
+            fisher.StopFishing();
+            if (!wasFishing)
+            {
+                WriteLog("🎣 Balık tutma sayaçları sıfırlanacak (duraklatma bitti).");
+                UpdateControls();
+                return;
+            }
+            WriteLog("🎣 Balık tutma durduruluyor…");
+            return;
+        }
+        // The stop key and button also stop a market or area scan.
+        if (_engine is { } scanning && (scanning.ScanningMarket || scanning.ScanningArea))
+        {
+            if (scanning.ScanningMarket)
+                scanning.StopMarketScan();
+            if (scanning.ScanningArea)
+                scanning.StopAreaScan();
+            WriteLog("Tarama durduruluyor…");
+            return;
+        }
+        if (_engine?.BotRunning != true)
+            return;
+        _engine.StopBot(reason, hold);
+        _stopReason = reason;
+        UpdateControls();
+        UpdateStats();
+        if (byUser && _pendingUpdate is PreparedUpdate pending)
+            Background.Forget(ApplyUpdateAsync(pending), "Güncellemenin kurulması");
+    }
+
+    // ── Farm area ──
+
+    private void OpenFile(string path)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            WriteLog("Açılamadı: " + path);
+        }
+    }
+
+    private MarketForm? _marketWindow;
+
+    /// <summary>The market window (one at a time): search the market, the continuous watch, wanted items.</summary>
+    private void OpenMarketWindow()
+    {
+        if (_marketWindow is { IsDisposed: false })
+        {
+            if (_marketWindow.WindowState == FormWindowState.Minimized)
+                _marketWindow.WindowState = FormWindowState.Normal;
+            _marketWindow.Activate();
+            return;
+        }
+        _marketWindow = new MarketForm(() => _engine, _profile, SaveProfile, text => PostUi(() => WriteLog(text)), StartMarket, () => _engine?.StopMarketScan());
+        _marketWindow.FormClosed += (_, _) => ReloadSettings();
+        if (Visible)
+            _marketWindow.Show(this);
+        else
+            _marketWindow.Show();
+    }
+
+    /// <summary>Starts a market scan, or the continuous watch.</summary>
+    private void StartMarket(bool continuous)
+    {
+        if (_engine == null)
+        {
+            WriteLog("Önce oyun açık olmalı.");
+            return;
+        }
+        if (_engine.ScanningMarket)
+            return;
+        if (!_engine.StartMarketScan(out string error, continuous))
+            WriteLog(error);
+        UpdateControls();
+        UpdateStats();
+    }
+
+    private void ToggleMarketScan()
+    {
+        if (_engine == null)
+        {
+            WriteLog("Önce oyun açık olmalı.");
+            return;
+        }
+        if (_engine.ScanningMarket)
+        {
+            _engine.StopMarketScan();
+            return;
+        }
+        if (!_engine.StartMarketScan(out string error))
+            WriteLog(error);
+        UpdateControls();
+        UpdateStats();
+    }
+
+    private void ToggleAreaScan()
+    {
+        if (_engine == null)
+        {
+            WriteLog("Önce oyun açık olmalı.");
+            return;
+        }
+        if (_engine.ScanningArea)
+        {
+            _engine.StopAreaScan();
+            return;
+        }
+        if (!_engine.StartAreaScan(out string error))
+            WriteLog(error);
+        UpdateControls();
+        UpdateStats();
+    }
+
+    // ── Recording / replay ───────────────────────────────────────
+
+    private void ToggleRecording()
+    {
+        if (_engine == null)
+            return;
+        try
+        {
+            if (_engine.IsRecording)
+                _engine.StopRecording();
+            else
+                _engine.StartRecording();
+        }
+        catch (Exception ex)
+        {
+            WriteLog("Kayıt başlatılamadı: " + ex.Message);
+        }
+        UpdateControls();
+    }
+
+    /// <summary>Runs a recording through the current calibration and bot logic, then shows the report.</summary>
+    private async Task ReplayAsync()
+    {
+        if (_replaying)
+            return;
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "Oynatılacak kayıt klasörünü seç (içinde ticks.jsonl olan)",
+            UseDescriptionForTitle = true,
+            InitialDirectory = Directory.Exists(RecordingFormat.Root) ? RecordingFormat.Root : ProfileStore.Directory
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+            return;
+        string folder = dialog.SelectedPath;
+        // The replay runs on a worker; give it a snapshot so UI edits can't race with it.
+        var profile = System.Text.Json.JsonSerializer.Deserialize<BotProfile>(
+            System.Text.Json.JsonSerializer.Serialize(_profile, RecordingFormat.Json), RecordingFormat.Json)!;
+        _replaying = true;
+        UpdateControls();
+        WriteLog("Kayıt oynatılıyor: " + folder);
+        try
+        {
+            string report = await Task.Run(() => Replayer.Report(SessionRecording.Load(folder), profile));
+            string reportPath = Path.Combine(folder, "replay-report.txt");
+            await File.WriteAllTextAsync(reportPath, report);
+            foreach (var line in report.Split(Environment.NewLine).Skip(3).Take(5))
+                if (line.Length > 0) WriteLog(line);
+            WriteLog("Rapor: " + reportPath);
+            Process.Start(new ProcessStartInfo(reportPath) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            WriteLog("Kayıt oynatılamadı: " + ex.Message);
+        }
+        finally
+        {
+            _replaying = false;
+            if (!IsDisposed) UpdateControls();
+        }
+    }
+
+    private void SaveProfile()
+    {
+        try { ProfileStore.Save(_profile); }
+        catch (Exception ex) { WriteLog("Profil kaydedilemedi: " + ex.Message); }
+    }
+
+    private void OpenProfileFolder()
+    {
+        try
+        {
+            SaveProfile();
+            Process.Start(new ProcessStartInfo("explorer.exe", ProfileStore.Directory) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            WriteLog("Klasör açılamadı: " + ex.Message);
+        }
+    }
+}

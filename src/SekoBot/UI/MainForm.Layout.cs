@@ -1,0 +1,261 @@
+using System.Diagnostics;
+using SekoBot.Bot;
+using SekoBot.Capture;
+using SekoBot.Config;
+using SekoBot.Input;
+using SekoBot.Memory;
+using SekoBot.Native;
+using SekoBot.Recording;
+using SekoBot.Update;
+using SekoBot.Vision;
+
+namespace SekoBot.UI;
+
+/// <summary>The settings pages' building blocks (rows, checks, hints), the menu on the left, the search over the settings.</summary>
+internal sealed partial class MainForm
+{
+    // ── Layout helpers ───────────────────────────────────────────
+
+    private static Label Tile(Control parent, string caption, int x, int y, bool small = false, int width = 100)
+    {
+        var tile = new Panel { Bounds = new Rectangle(x, y, width, 60), BackColor = Theme.Inset };
+        parent.Controls.Add(tile);
+        Theme.Label(tile, caption, new Rectangle(8, 6, width - 10, 16), 7f, Theme.Muted, FontStyle.Bold);
+        return Theme.Label(tile, "—", new Rectangle(8, 22, width - 10, 34), small ? 8.5f : 13f, Theme.Text, FontStyle.Bold);
+    }
+
+    private static Meter AddMeter(Control parent, string caption, Color fill, int y)
+    {
+        var meter = new Meter { Bounds = new Rectangle(16, y, 314, 28), Caption = caption, Fill = fill };
+        parent.Controls.Add(meter);
+        return meter;
+    }
+
+    /// <summary>Puts the profile's values back into the setting controls (another character's settings came in).</summary>
+    private readonly List<Action> _reloads = [];
+    private bool _reloading;
+
+    /// <summary>Attack on or off ("Sadece eşya topla"): for this character, at once (also while the bot runs).</summary>
+    private void ToggleAttack()
+    {
+        _profile.Attack = !_profile.Attack;
+        SaveProfile();
+        ReloadSettings();
+        WriteLog(_profile.Attack
+            ? "⚔ Saldırı açıldı: bot yeniden moblara saldırıyor."
+            : "✋ Saldırı kapatıldı: bot hiçbir moba vurmuyor, sadece yerdeki eşyaları topluyor.");
+    }
+
+    private void ShowAttack()
+    {
+        if (_mode == MarketMode)
+        {
+            _attackButton.Text = "Pazar penceresi";
+            _attackButton.Icon = "expand";
+            _attackButton.Kind = ButtonKind.Ghost;
+            return;
+        }
+        bool on = _profile.Attack;
+        _attackButton.Text = on ? "Saldırı açık" : "Sadece topla";
+        _attackButton.Icon = on ? "sword" : "bag";
+        _attackButton.Kind = on ? ButtonKind.Ghost : ButtonKind.Amber;
+    }
+
+    private void ReloadSettings()
+    {
+        _reloading = true;
+        try { foreach (var reload in _reloads) reload(); }
+        finally { _reloading = false; }
+    }
+
+    private void NumberRow(Control parent, string caption, int x, int y, decimal min, decimal max, Func<double> value,
+        int decimals, decimal step, Action<double> apply)
+    {
+        Theme.Label(parent, caption, new Rectangle(x, y, 190, 26), 9f, Theme.Muted);
+        // A slider when the range is a few hundred steps at most; a number box for the big ones (yang).
+        if ((max - min) / step <= 400)
+        {
+            var slider = new Slider { Bounds = new Rectangle(x + 196, y, 164, 26), Minimum = min, Maximum = max, Step = step, Decimals = decimals,
+                                      Value = Math.Clamp((decimal)value(), min, max), Font = new Font("Segoe UI", 9f) };
+            slider.ValueChanged += (_, _) => { if (_reloading) return; apply((double)slider.Value); SaveProfile(); };
+            _reloads.Add(() => slider.Value = Math.Clamp((decimal)value(), min, max));
+            parent.Controls.Add(slider);
+            return;
+        }
+        var number = Theme.Number(parent, new Rectangle(x + 196, y, 90, 26), min, max,
+            Math.Clamp((decimal)value(), min, max), decimals, step);
+        number.ValueChanged += (_, _) => { if (_reloading) return; apply((double)number.Value); SaveProfile(); };
+        _reloads.Add(() => number.Value = Math.Clamp((decimal)value(), min, max));
+    }
+
+    private void Check(Control parent, string text, int x, int y, int width, Func<bool> value, Action<bool> apply)
+    {
+        var box = new Toggle
+        {
+            Text = text,
+            Checked = value(),
+            Bounds = new Rectangle(x, y, width, 26),
+            ForeColor = Theme.Text,
+            BackColor = parent.BackColor,
+            Font = new Font("Segoe UI", 9f)
+        };
+        box.CheckedChanged += (_, _) => { if (_reloading) return; apply(box.Checked); SaveProfile(); };
+        _reloads.Add(() => box.Checked = value());
+        parent.Controls.Add(box);
+    }
+
+    private TextBox TextRow(Control parent, string caption, int x, int y, Func<string> value, Action<string> apply, int width = 220)
+    {
+        Theme.Label(parent, caption, new Rectangle(x, y, 130, 26), 9f, Theme.Muted);
+        var box = new TextBox
+        {
+            Text = value(),
+            BackColor = Theme.Inset,
+            ForeColor = Theme.Text,
+            BorderStyle = BorderStyle.None,
+            Font = new Font("Segoe UI", 9f),
+        };
+        box.TextChanged += (_, _) => { if (_reloading) return; apply(box.Text); SaveProfile(); };
+        _reloads.Add(() => box.Text = value());
+        parent.Controls.Add(new Field(box) { Bounds = new Rectangle(x + 134, y - 1, width, 28) });
+        return box;
+    }
+
+    /// <summary>The items list's columns fitted to its width, room kept for the scroll bar (none to the side: the
+    /// user saw a side scroll bar once the list grew long); the number columns as wide as "Satılan" needs.</summary>
+    private void FitRunItems()
+    {
+        using var bold = new Font("Segoe UI", _runItems.Font.Size * 0.94f, FontStyle.Bold);
+        int number = Math.Max(TextRenderer.MeasureText("Satılan", bold).Width, TextRenderer.MeasureText("99.999", _runItems.Font).Width) + 14;
+        // Exactly the list's inner width (with or without its scroll bar): nothing left over at the right, where the
+        // header was drawn white (the user saw a white patch), and no side scroll bar. Fitted again when the list changes.
+        int room = _runItems.ClientSize.Width;
+        _fittingColumns = true;
+        try
+        {
+            _runItems.Columns[1].Width = number;
+            _runItems.Columns[2].Width = number;
+            _runItems.Columns[3].Width = number;
+            _runItems.Columns[0].Width = Math.Max(60, room - 3 * number);
+        }
+        finally { _fittingColumns = false; }
+    }
+
+    private bool _fittingColumns;
+
+    private static void Hint(Control parent, string text, int y)
+    {
+        var label = Theme.Label(parent, text, new Rectangle(0, y, 918, 300 - y), 8.5f, Theme.Muted, FontStyle.Regular, ContentAlignment.TopLeft);
+        label.Tag = "hint";
+    }
+
+    /// <summary>A page's explanations under all its settings (they sat over the last settings on some pages), each as tall as its text.</summary>
+    private static void StackHints(Panel page)
+    {
+        var hints = page.Controls.OfType<Label>().Where(l => (string?)l.Tag == "hint").OrderBy(l => l.Top).ToList();
+        if (hints.Count == 0)
+            return;
+        var others = page.Controls.Cast<Control>().Where(c => !hints.Contains(c)).ToList();
+        int y = (others.Count > 0 ? others.Max(c => c.Bottom) : 0) + 18;
+        foreach (var hint in hints)
+        {
+            int h = TextRenderer.MeasureText(hint.Text, hint.Font, new Size(hint.Width, 0), TextFormatFlags.WordBreak).Height + 4;
+            hint.Bounds = new Rectangle(0, y, page.Width, h);
+            y += h + 10;
+        }
+    }
+
+    /// <summary>A menu entry on the left: text on the left, the selected one coloured.</summary>
+    private static Button SideButton(Control parent, string text, int y)
+    {
+        var button = Theme.Button(parent, text, new Rectangle(10, y, 160, 36), Theme.Surface, Theme.Secondary);
+        button.TextAlign = ContentAlignment.MiddleLeft;
+        button.Padding = new Padding(8, 0, 0, 0);
+        button.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+        return button;
+    }
+
+    /// <summary>
+    /// The left menu's pages: the farm's (with "Panel"), or the Ayarlar page's (with the search box). <paramref name="only"/>:
+    /// the pages a search found (any page, a farm one too), in their order.
+    /// </summary>
+    private void LayoutRail(IReadOnlyList<int>? only)
+    {
+        var order = only ?? (_inSettings ? GeneralTabs : FarmTabs);
+        foreach (var button in _tabButtons)
+            button.Visible = false;
+        for (int k = 0; k < order.Count; k++)
+        {
+            var button = _tabButtons[order[k]];
+            button.Top = 90 + k * 44;
+            button.Visible = true;
+        }
+        _dashButton.Visible = !_inSettings;
+        _search.Visible = _inSettings;
+        if (!_inSettings && _search.Text.Length > 0)
+            _search.Text = "";
+        _railCaption.Text = only != null ? (only.Count == 0 ? "SONUÇ  YOK" : "BULUNANLAR") : _inSettings ? "GENEL  AYARLAR" : "FARM  AYARLARI";
+    }
+
+    /// <summary>Every word on a page (its captions, choices and hints), for the search.</summary>
+    private static string WordsOf(Control control)
+    {
+        var words = new System.Text.StringBuilder(control is TextBoxBase ? "" : control.Text);
+        foreach (Control child in control.Controls)
+            words.Append(' ').Append(WordsOf(child));
+        return words.ToString();
+    }
+
+    private static readonly System.Globalization.CultureInfo Turkish = new("tr-TR");
+
+    /// <summary>"telegram", "mola", "tuş"… typed on the Ayarlar page: the pages that have it, the first opened at it.</summary>
+    private void SearchSettings()
+    {
+        string query = string.Join(' ', _search.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToLower(Turkish);
+        if (query.Length < 2)
+        {
+            LayoutRail(null);
+            SelectTab(_settingsTab);
+            return;
+        }
+        static string Plain(string text) => string.Join(' ', text.Split((char[])[' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries)).ToLower(Turkish);
+        bool Has(int i) => Plain(_tabButtons[i].Text + " " + PageInfo[i] + " " + WordsOf(_tabPages[i])).Contains(query, StringComparison.Ordinal);
+        var found = GeneralTabs.Concat(FarmTabs).Where(Has).ToList();
+        LayoutRail(found);
+        if (found.Count == 0)
+            return;
+        int first = found[0];
+        SelectTab(first);
+        // The setting itself scrolled into view.
+        var hit = _tabPages[first].Controls.Cast<Control>().FirstOrDefault(c => Plain(WordsOf(c)).Contains(query, StringComparison.Ordinal));
+        if (hit != null)
+            _tabPages[first].ScrollControlIntoView(hit);
+    }
+
+    /// <summary>-1: the dashboard (preview, stats); otherwise a settings page.</summary>
+    private void SelectTab(int index)
+    {
+        if (_inSettings && index >= 0 && _search.Text.Trim().Length < 2)
+            _settingsTab = index;
+        // The card at the top stays (start / stop); under it the panel or the settings page.
+        _dashBottom.Visible = index < 0;
+        _dashboard.Visible = index < 0;
+        _settingsCard.Visible = index >= 0;
+        if (index >= 0)
+        {
+            _pageTitle.Text = _tabButtons[index].Text.Split("   ", 2)[^1];
+            _pageInfo.Text = PageInfo[index];
+        }
+        Mark(_dashButton, index < 0);
+        for (int i = 0; i < _tabPages.Length; i++)
+        {
+            _tabPages[i].Visible = i == index;
+            Mark(_tabButtons[i], i == index);
+        }
+
+        static void Mark(NavButton button, bool on) => button.Selected = on;
+        // The computer's details fresh each time the Sistem page opens.
+        if (index == SystemTab)
+            ShowMachine();
+    }
+}
