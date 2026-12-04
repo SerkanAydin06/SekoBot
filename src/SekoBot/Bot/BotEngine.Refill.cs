@@ -41,9 +41,40 @@ internal sealed partial class BotEngine
         _ => 0,
     };
 
-    /// <summary>The potions of a kind by name, as the game calls them ("Kırmızı İksir(K)": HP, "Mavi İksir(B)": MP).</summary>
-    internal static bool PotionOfKind(string? name, string kind) =>
-        name != null && name.StartsWith(kind == "HP" ? "Kırmızı İksir" : "Mavi İksir", StringComparison.OrdinalIgnoreCase);
+    private static readonly System.Globalization.CultureInfo Turkish = new("tr-TR");
+
+    /// <summary>A potion's name made plain: lower case the Turkish way, no spaces ("Kırmızı iksir (K)" → "kırmızıiksir(k)").</summary>
+    private static string PlainName(string name) => name.ToLower(Turkish).Replace(" ", "");
+
+    /// <summary>
+    /// The potions of a kind by name, as the game calls them ("Kırmızı İksir(K)": HP, "Mavi İksir(B)": MP), the new
+    /// character's ones too ("Kırmızı iksir (K)", written otherwise); not the tower's ("(T.)"), drunk only there.
+    /// </summary>
+    internal static bool PotionOfKind(string? name, string kind)
+    {
+        if (name == null)
+            return false;
+        string plain = PlainName(name);
+        return plain.StartsWith(kind == "HP" ? "kırmızıiksir" : "maviiksir", StringComparison.Ordinal) && !plain.Contains("(t.)");
+    }
+
+    /// <summary>The sizes the shop sells, as the setting numbers them (0 small, 1 medium, 2 big).</summary>
+    internal static readonly string[] PotionSizes = ["K", "O", "B"];
+
+    /// <summary>Whether a potion is the one chosen to buy: its kind and size ("Mavi İksir(K)" for MP, small).</summary>
+    internal static bool PotionToBuy(string? name, string kind, int size) =>
+        PotionOfKind(name, kind) && PlainName(name!).EndsWith($"({PotionSizes[Math.Clamp(size, 0, 2)].ToLower(Turkish)})", StringComparison.Ordinal);
+
+    /// <summary>The chosen potion's name for the log ("Kırmızı İksir (K)").</summary>
+    internal static string PotionToBuyName(string kind, int size) =>
+        $"{(kind == "HP" ? "Kırmızı" : "Mavi")} İksir ({PotionSizes[Math.Clamp(size, 0, 2)]})";
+
+    /// <summary>
+    /// Every potion of a kind in the bag, whatever its size (the key's, the ones bought, the new character's): the
+    /// key gets the next one when it runs out (<see cref="RefillWanted"/>), so they all count.
+    /// </summary>
+    internal static int KindCount(CharacterProgress progress, string kind) =>
+        progress.Inventory.Where(i => i.Count > 0 && PotionOfKind(ItemBook.Get(i.Vnum)?.Name, kind)).Sum(i => i.Count);
 
     /// <summary>
     /// A potion key to fill: its kind, number and the potion to put on it — the one it held before when the bag still has

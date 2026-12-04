@@ -286,7 +286,9 @@ internal sealed partial class BotEngine : IDisposable
                             MpPoints = world?.Stats?.Mp,
                             // What the key can still drink: 0 once the game emptied it (then the bot gets away safely).
                             // An empty read (going to the login screen, just logged in) is no count (seen: "0 left", stopped).
-                            HpPotionsLeft = world is null || !BagRead(world) ? null : Potion(world, profile.Keys.HpPotion)?.Drinkable ?? 0,
+                            // Every HP potion counts (the key gets the next one when it runs out, bought ones too).
+                            HpPotionsLeft = world is null || !BagRead(world) ? null
+                                : Math.Max(Potion(world, profile.Keys.HpPotion)?.Drinkable ?? 0, KindCount(world.Progress!, "HP")),
                             AnalysisMs = watch.Elapsed.TotalMilliseconds,
                         };
                         Volatile.Write(ref _state, state);

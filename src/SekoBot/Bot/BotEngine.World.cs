@@ -298,7 +298,9 @@ internal sealed partial class BotEngine
     {
         if (World is not { } world)
             return (null, null);
-        return (Potion(world, Profile.Keys.HpPotion)?.InBag, Potion(world, Profile.Keys.MpPotion)?.InBag);
+        int? Left(Keys key, string kind) => Potion(world, key) is { } potion && world.Progress is { } progress
+            ? Math.Max(potion.InBag, KindCount(progress, kind)) : null;
+        return (Left(Profile.Keys.HpPotion, "HP"), Left(Profile.Keys.MpPotion, "MP"));
     }
 
     /// <summary>The potion on a number key (1–9, 0 = 10), remembering what was there.</summary>

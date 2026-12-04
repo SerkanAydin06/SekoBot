@@ -20,6 +20,32 @@ internal sealed partial class MainForm
     // needless sideways scroll bar showed under every page).
     private const int L = 0, R = 478, ColW = 436;
 
+    /// <summary>A potion size to buy (Küçük / Orta / Büyük) for one kind.</summary>
+    private void PotionSizeBox(Control parent, int x, string kind, Func<int> value, Action<int> apply)
+    {
+        var box = new ComboBox
+        {
+            Bounds = new Rectangle(x, 96, 116, 26),
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            BackColor = Theme.Inset,
+            ForeColor = Theme.Text,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 9f),
+        };
+        string colour = kind == "HP" ? "Kırmızı" : "Mavi";
+        box.Items.AddRange([$"{kind} Küçük", $"{kind} Orta", $"{kind} Büyük"]);
+        box.SelectedIndex = Math.Clamp(value(), 0, 2);
+        box.SelectedIndexChanged += (_, _) =>
+        {
+            if (_reloading) return;
+            apply(box.SelectedIndex);
+            SaveProfile();
+            WriteLog($"🧪 Bundan sonra {colour} İksir ({Bot.BotEngine.PotionSizes[box.SelectedIndex]}) alınacak.");
+        };
+        _reloads.Add(() => box.SelectedIndex = Math.Clamp(value(), 0, 2));
+        parent.Controls.Add(box);
+    }
+
     /// <summary>A section's gold caption. (Words two spaces apart: at this small bold size one space all but vanished — "İKSİRALMA".)</summary>
     private static void Section(Control page, string caption, int y) =>
         Theme.Label(page, caption.Replace(" ", "  "), new Rectangle(0, y, 440, 20), 8.5f, Theme.Accent, FontStyle.Bold);
@@ -178,6 +204,10 @@ internal sealed partial class MainForm
             v => _profile.PotionMpBelow = v / 100);
         Section(potions, "İKSİR ALMA", 72);
         Check(potions, "Market NPC'sinden iksir al", L, 96, ColW, () => _profile.BuyPotions, v => _profile.BuyPotions = v);
+        // Which potion is bought (the one a new character is given isn't sold): small by default.
+        Theme.Label(potions, "Alınacak iksir (HP · MP)", new Rectangle(R, 96, 190, 26), 9f, Theme.Muted);
+        PotionSizeBox(potions, R + 196, "HP", () => _profile.BuyHpPotionSize, v => _profile.BuyHpPotionSize = v);
+        PotionSizeBox(potions, R + 196 + 122, "MP", () => _profile.BuyMpPotionSize, v => _profile.BuyMpPotionSize = v);
         NumberRow(potions, "Şu sayının altına düşünce al", L, 130, 0, 5000, () => _profile.BuyPotionsBelow, 0, 50,
             v => _profile.BuyPotionsBelow = (int)v);
         NumberRow(potions, "Şu sayıya tamamla", R, 130, 0, 10000, () => _profile.BuyPotionsUpTo, 0, 100,
