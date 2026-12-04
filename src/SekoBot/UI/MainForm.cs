@@ -573,6 +573,7 @@ internal sealed partial class MainForm : Form
             Background.Step("IP değişiminden sonra oyunu açma", IpBackTick);
             Background.Step("İşe kaldığı yerden devam", ResumeTick);
             Background.Step("Oyun dışı mola", RestTick);
+            Background.Step("Oturum hedefi", GoalTick);
         };
         _previewTimer = new System.Windows.Forms.Timer { Interval = 33 };
         _previewTimer.Tick += (_, _) => Background.Step("Canlı görüntü", RenderPreview);

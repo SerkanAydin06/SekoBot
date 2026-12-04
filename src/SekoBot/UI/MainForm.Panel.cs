@@ -415,9 +415,13 @@ internal sealed partial class MainForm
             tiles.Add(new("ÇIKIŞ MOLASI", _rest == RestStage.None ? $"{toGo} dk sonra" : "Hazırlanıyor", $"{_profile.LogoutRestMin} dk oyundan çıkış", Tone.Neutral,
                 Math.Clamp(_played.TotalMinutes / Math.Max(1, _profile.LogoutPlayMin), 0, 1), "pause"));
         }
-        // Where, who is around.
-        tiles.Add(new("KONUM", inGame ? MapNames.Name(world!.MapName) : "—",
-            inGame ? string.Join(" · ", new[] { MapNames.Kingdom(world!.MapName), world.Server, world.Channel > 0 ? $"Kanal {world.Channel}" : "" }.Where(x => x.Length > 0)) : "", Icon: "pin"));
+        // Where (while farming: in the area or not, how far from its middle), who is around.
+        var area = inGame ? e!.AreaDistance : null;
+        bool outside = area is { Leash: > 0 } a0 && a0.Metres > a0.Leash;
+        string where = area is { } a
+            ? (a.Leash > 0 ? (outside ? "alan dışında" : "alan içinde") + " · " : "") + $"merkeze {a.Metres:0} m"
+            : inGame ? string.Join(" · ", new[] { MapNames.Kingdom(world!.MapName), world.Server, world.Channel > 0 ? $"Kanal {world.Channel}" : "" }.Where(x => x.Length > 0)) : "";
+        tiles.Add(new("KONUM", inGame ? MapNames.Name(world!.MapName) : "—", where, outside ? Tone.Amber : Tone.Neutral, Icon: "pin"));
         int players = inGame ? world!.OtherPlayers : 0;
         int mobs = inGame ? world!.Mobs.Count(m => m.Hp > 0) : 0;
         tiles.Add(new("YAKINDA", inGame ? $"{players} oyuncu" : "—", inGame ? $"{mobs} mob" : "", players > 0 ? Tone.Amber : Tone.Neutral, Icon: "eye"));
@@ -431,6 +435,9 @@ internal sealed partial class MainForm
             tiles.Add(new("BAĞLANTI", ms is int m ? $"{m} ms · {words}" : inGame ? "ölçülüyor" : "—", address,
                 level switch { 3 => Tone.Red, 2 => Tone.Amber, _ => Tone.Neutral }, ms != null ? bars : null, "globe"));
         }
+        // The run's goal (set on Güvenlik · Mola).
+        if (GoalTile() is { } goal)
+            tiles.Add(goal);
         // This session.
         int deaths = stats?.Deaths ?? 0;
         tiles.Add(new("BU OTURUM", e != null && session != null ? $"{deaths} ölüm" : "—",
@@ -457,20 +464,21 @@ internal sealed partial class MainForm
             ("SON MARKET", e?.LastShopVisit is DateTime at ? Ago(DateTime.Now - at) : "—"),
         };
         // What needs the user's eye (two at most; nothing when all is well).
-        var alerts = new List<(string, Tone)>();
+        // Each with the settings page it opens when clicked (-1: none).
+        var alerts = new List<(string, Tone, int)>();
         if (inGame && free is int bagFree)
         {
             if (bagFree <= 0 && e!.BagStuck)
-                alerts.Add(("Çanta dolu, atılacak / satılacak eşya yok", Tone.Red));
+                alerts.Add(("Çanta dolu, atılacak / satılacak eşya yok", Tone.Red, 2));
             else if (e!.BagStuck)
-                alerts.Add(($"Çantada {bagFree} yer kaldı, atılacak / satılacak eşya yok", Tone.Amber));
+                alerts.Add(($"Çantada {bagFree} yer kaldı, atılacak / satılacak eşya yok", Tone.Amber, 2));
         }
         if (inGame && e!.PotionYangShort)
-            alerts.Add(("İksir azaldı ama yang yetmiyor (en az 3.000)", Tone.Amber));
+            alerts.Add(("İksir azaldı ama yang yetmiyor (en az 3.000)", Tone.Amber, 3));
         else if (lastsTone == Tone.Amber)
-            alerts.Add(("İksir 1 saatten az yetecek", Tone.Amber));
+            alerts.Add(("İksir 1 saatten az yetecek", Tone.Amber, 3));
         if (inGame && _link is { PingMs: int pingNow } && SekoBot.Native.ConnectionWatch.Quality(pingNow).Item3 >= 3)
-            alerts.Add(($"Bağlantı kötü ({pingNow} ms)", Tone.Red));
+            alerts.Add(($"Bağlantı kötü ({pingNow} ms)", Tone.Red, -1));
         return new SidePanel.Summary(now, tone, tiles, runTime, run, pace)
         {
             InputMode = InputModeDisplay,
