@@ -35,7 +35,8 @@ public sealed class BackgroundTests : IDisposable
         string line = Assert.Single(_told);
         Assert.Contains("Deneme işi", line);
         Assert.Contains("bozuk", line);
-        Assert.Contains(_details, d => d.Contains(nameof(InvalidOperationException)));
+        // The file's detail names the job too (the window's line may have been held back as a repeat).
+        Assert.Contains(_details, d => d.Contains("Deneme işi") && d.Contains(nameof(InvalidOperationException)));
     }
 
     [Fact]

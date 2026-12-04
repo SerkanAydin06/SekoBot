@@ -18,11 +18,16 @@ internal sealed partial class MainForm
 
     private readonly CancellationTokenSource _telegramCts = new();
 
-    /// <summary>Reads what the user writes to their Telegram bot and answers (runs on the UI thread
-    /// between waits): "durum" the numbers, "dur" stops, "başla" starts. Only the saved chat counts;
-    /// messages written while SekoBot was closed are skipped.</summary>
     /// <summary>
-    /// Commands written to the Telegram bot, answered while PARDUS runs. Kept going by <see cref="Background"/>: an
+    /// The next Telegram update to read; -1: none read yet, the ones waiting are skipped (written while PARDUS was
+    /// closed or the commands were off). Kept here, not in the loop, so a restart after an error goes on from where it
+    /// was and the commands written meanwhile are still answered.
+    /// </summary>
+    private long _telegramOffset = -1;
+
+    /// <summary>
+    /// Reads what the user writes to their Telegram bot and answers (runs on the UI thread between waits): "durum" the
+    /// numbers, "dur" stops, "başla" starts. Only the saved chat counts. Kept going by <see cref="Background"/>: an
     /// unexpected error is logged and the loop started again (it used to end silently, commands then went unanswered).
     /// </summary>
     private Task TelegramCommandsAsync(CancellationToken cancel) =>
@@ -30,19 +35,18 @@ internal sealed partial class MainForm
 
     private async Task TelegramCommandLoopAsync(CancellationToken cancel)
     {
-        long offset = -1;
         string? lastError = null;
         while (!cancel.IsCancellationRequested)
         {
             string token = _profile.TelegramToken, chat = _profile.TelegramChatId.Trim();
             if (!_profile.TelegramEnabled || !_profile.TelegramCommands || token.Length == 0 || chat.Length == 0)
             {
-                offset = -1;
+                _telegramOffset = -1;
                 await Task.Delay(5000, cancel);
                 continue;
             }
-            bool skipOld = offset < 0;
-            var (messages, error) = await TelegramNotifier.ReadAsync(token, Math.Max(0, offset), skipOld ? 0 : 25, cancel);
+            bool skipOld = _telegramOffset < 0;
+            var (messages, error) = await TelegramNotifier.ReadAsync(token, Math.Max(0, _telegramOffset), skipOld ? 0 : 25, cancel);
             if (error != null)
             {
                 if (error != lastError)
@@ -53,11 +57,11 @@ internal sealed partial class MainForm
             }
             lastError = null;
             if (skipOld)
-                offset = 0;
+                _telegramOffset = 0;
             foreach (var (id, from, text, replyTo) in messages)
             {
                 // Moved past first: a command that fails is not read (and failed) again and again.
-                offset = Math.Max(offset, id + 1);
+                _telegramOffset = Math.Max(_telegramOffset, id + 1);
                 if (skipOld || from != chat || text.Length == 0)
                     continue;
                 await TelegramCommandAsync(token, chat, text, replyTo, cancel);

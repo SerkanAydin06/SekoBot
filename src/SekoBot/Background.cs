@@ -141,6 +141,7 @@ internal static class Background
             }
         }
         string stamp = $"[{DateTime.Now:HH:mm:ss}] ";
-        Detail((told ? "" : stamp + line + Environment.NewLine) + stamp + "Ayrıntı: " + ex + Environment.NewLine);
+        // The heading is repeated here: the window's line may have been held back (the same one told within 10 minutes).
+        Detail((told ? "" : stamp + line + Environment.NewLine) + stamp + $"Ayrıntı ({what}): " + ex + Environment.NewLine);
     }
 }
