@@ -29,7 +29,12 @@ internal sealed partial class BotEngine
                 return [.. saved];
             }
         }
-        catch { }
+        // Every error deliberately: this runs as the class is first used, and an error here would leave the bot unusable
+        // until PARDUS restarts. Told, not hidden.
+        catch (Exception ex)
+        {
+            Trouble.Tell("Bilinen etkinlik eşyaları okunamadı; liste baştan öğreniliyor", ex);
+        }
         return [];
     }
 
@@ -39,8 +44,11 @@ internal sealed partial class BotEngine
         foreach (int item in items)
             added |= _knownEventItems.Add(item);
         if (added)
-            try { File.WriteAllText(EventItemsFile, System.Text.Json.JsonSerializer.Serialize(_knownEventItems.Order().ToArray())); }
-            catch { }
+            try { Trouble.WriteSafely(EventItemsFile, System.Text.Json.JsonSerializer.Serialize(_knownEventItems.Order().ToArray())); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Trouble.Tell("Etkinlik eşyaları kaydedilemedi", ex);
+            }
     }
     private TimeSpan _socialReadAt = TimeSpan.FromDays(-1);
 

@@ -175,7 +175,7 @@ internal sealed class InputExecutor : IDisposable
             // The game kept in front for the whole job: brought back at once when something else comes forward
             // (seen: dropped behind in the middle of a job, the clicks then went in from the back and mixed up).
             if (value && !_driverMode)
-                _ = KeepInFrontAsync();
+                Background.Forget(KeepInFrontAsync(), "Oyun penceresini önde tutma");
             if (!value)
             {
                 JobCursorBack();
@@ -982,8 +982,8 @@ internal sealed class InputExecutor : IDisposable
         Interlocked.Exchange(ref _jobGuard, null)?.Dispose();
         _queue.Writer.TryComplete();
         _cts.Cancel();
-        try { _worker.Wait(1500); } catch { }
-        try { _repeater?.Wait(500); } catch { }
+        Background.WaitToEnd(_worker, TimeSpan.FromMilliseconds(1500), "Girdi gönderici");
+        Background.WaitToEnd(_repeater, TimeSpan.FromMilliseconds(500), "Tuş tekrarlayıcı");
         _generation?.Dispose();
         _cts.Dispose();
     }

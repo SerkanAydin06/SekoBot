@@ -248,7 +248,7 @@ internal sealed partial class BotEngine
             _notified[text] = now;
         }
         string message = $"PARDUS · {(CharacterName.Length > 0 ? CharacterName : _window.Title)}\n{text}";
-        _ = Task.Run(async () =>
+        Background.Run(async () =>
         {
             string? error = await Update.TelegramNotifier.SendAsync(p.TelegramToken, p.TelegramChatId, message);
             if (error != null && !_telegramFailed)
@@ -258,7 +258,7 @@ internal sealed partial class BotEngine
             }
             else if (error == null)
                 _telegramFailed = false;
-        });
+        }, "Telegram bildirimi");
     }
 
     /// <summary>Death and level-up messages while the bot runs.</summary>
@@ -275,7 +275,12 @@ internal sealed partial class BotEngine
 
     private static void Alert()
     {
-        try { System.Media.SystemSounds.Exclamation.Play(); } catch { }
+        // No sound device (remote desktop, VM): the alert is still in the log and on Telegram.
+        try { System.Media.SystemSounds.Exclamation.Play(); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or TimeoutException)
+        {
+            Background.Quiet("Uyarı sesi çalınamadı", ex);
+        }
     }
 
     /// <summary>The character's name, once read from memory (empty before).</summary>

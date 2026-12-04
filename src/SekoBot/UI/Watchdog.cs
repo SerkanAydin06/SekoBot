@@ -72,7 +72,8 @@ internal static class Watchdog
             string text = error is Exception ex ? $"{ex.GetType().Name}: {ex.Message}" : error.ToString() ?? "";
             File.WriteAllText(CrashFile(Instance.Number), text.ReplaceLineEndings(" ") + Environment.NewLine + error);
         }
-        catch { /* ending anyway */ }
+        // Called while the app is going down with an error: nothing may be thrown from here, whatever went wrong.
+        catch (Exception) { /* ending anyway */ }
     }
 
     /// <summary>After a crash: the error noted (its first line), once.</summary>

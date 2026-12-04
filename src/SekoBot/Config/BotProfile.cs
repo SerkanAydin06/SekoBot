@@ -462,9 +462,16 @@ internal static class ProfileStore
         // A second SekoBot starts from the first one's settings (Telegram, keys…), then keeps its own.
         string first = Path.Combine(Directory, "profile.json");
         if (!Instance.IsFirst && !File.Exists(ProfilePath) && File.Exists(first))
-            try { File.Copy(first, ProfilePath); } catch { }
+            try { File.Copy(first, ProfilePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Trouble.Tell("İlk PARDUS'un ayarları bu PARDUS'a kopyalanamadı; varsayılan ayarlarla açılıyor", ex);
+            }
         // Leftover from v0.4.0 (Metin stone templates); no longer used.
-        try { System.IO.Directory.Delete(Path.Combine(Directory, "templates"), true); } catch { }
+        string templates = Path.Combine(Directory, "templates");
+        if (System.IO.Directory.Exists(templates))
+            try { System.IO.Directory.Delete(templates, true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Background.Quiet("Eski şablon klasörü silinemedi", ex); }
         try
         {
             if (File.Exists(ProfilePath))
@@ -480,11 +487,14 @@ internal static class ProfileStore
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // A broken file must never block the app; keep a copy for the user.
-            try { File.Copy(ProfilePath, ProfilePath + ".bozuk", true); } catch (IOException) { }
-            Trouble.Tell($"Ayar dosyası bozuk çıktı; PARDUS varsayılan ayarlarla açıldı. Eski dosya '{Path.GetFileName(ProfilePath)}.bozuk' olarak saklandı");
+            // Deliberately every error: a broken file (or one an older/newer version wrote in a way Normalize trips on)
+            // must never block the app: the watchdog would reopen it into the same error again and again.
+            // Never silent: what went wrong is told. A copy is kept for the user.
+            try { File.Copy(ProfilePath, ProfilePath + ".bozuk", true); }
+            catch (Exception copyError) when (copyError is IOException or UnauthorizedAccessException) { Background.Quiet("Bozuk ayar dosyasının yedeği alınamadı", copyError); }
+            Trouble.Tell($"Ayar dosyası bozuk çıktı; PARDUS varsayılan ayarlarla açıldı. Eski dosya '{Path.GetFileName(ProfilePath)}.bozuk' olarak saklandı", ex);
         }
         return new BotProfile { Version = BotProfile.CurrentVersion };
     }

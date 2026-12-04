@@ -30,6 +30,11 @@ internal static class TelegramNotifier
         {
             return "Telegram'a ulaşılamadı: " + ex.Message;
         }
+        catch (Exception ex) when (ex is UriFormatException or InvalidOperationException)
+        {
+            // A key with characters no web address may hold (pasted with something else).
+            return "Telegram anahtarı geçersiz: " + ex.Message;
+        }
     }
 
     internal static async Task<string?> SendScreenshotAsync(string token, string chatId, byte[] jpeg, CancellationToken cancel)
@@ -45,6 +50,7 @@ internal static class TelegramNotifier
             return response.IsSuccessStatusCode ? null : $"Fotoğraf gönderilemedi (HTTP {(int)response.StatusCode}).";
         }
         catch (HttpRequestException) { return "Fotoğraf gönderilemedi; Telegram bağlantısı kurulamadı."; }
+        catch (Exception ex) when (ex is UriFormatException or InvalidOperationException) { return "Telegram anahtarı geçersiz: " + ex.Message; }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { return "Fotoğraf gönderimi zaman aşımına uğradı."; }
     }
 
@@ -83,6 +89,7 @@ internal static class TelegramNotifier
             return (messages, null);
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException
+                                       or UriFormatException
                                        || ex is TaskCanceledException && !cancel.IsCancellationRequested)
         {
             return (messages, "Telegram'a ulaşılamadı: " + ex.Message);

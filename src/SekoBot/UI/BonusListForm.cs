@@ -41,7 +41,7 @@ internal sealed class BonusListForm : Form
     {
         _profile = profile;
         try { _book = BonusBook.Shared; }
-        catch (IOException) { }
+        catch (IOException ex) { Trouble.Tell("Efsun bilgisi dosyası okunamadı; liste boş açıldı", ex); }
         Text = "Efsun listesi — bu efsunlu silah / zırhlar alınır";
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(860, 620);

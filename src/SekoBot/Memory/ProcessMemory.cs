@@ -88,7 +88,9 @@ internal sealed class ProcessMemory : IMemorySource, IDisposable
                 return null;
             }
             long start = 0;
-            try { start = process.StartTime.ToUniversalTime().Ticks; } catch { }
+            try { start = process.StartTime.ToUniversalTime().Ticks; }
+            // Not allowed to read it (elevated game): one session is then not told from the next by its start.
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException) { }
             nint handle = OpenProcess(ProcessVmRead | ProcessQueryInformation, false, processId);
             if (handle == 0)
             {
@@ -112,7 +114,11 @@ internal sealed class ProcessMemory : IMemorySource, IDisposable
             using var process = Process.GetProcessById((int)processId);
             return process.StartTime.ToUniversalTime().Ticks;
         }
-        catch { return 0; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception
+                                       or NotSupportedException)
+        {
+            return 0;
+        }
     }
 
     public IReadOnlyList<MemoryRegion> Regions()

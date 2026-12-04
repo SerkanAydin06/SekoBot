@@ -681,7 +681,9 @@ internal sealed class SideWindow : Form
     {
         base.OnHandleCreated(e);
         // The dark title bar of Windows 10/11.
-        try { int on = 1; Native.Win32.DwmSetWindowAttribute(Handle, 20, ref on, sizeof(int)); } catch { }
+        // Dark title bar: Windows before 10 20H1 has no such setting (cosmetic only).
+        try { int on = 1; Native.Win32.DwmSetWindowAttribute(Handle, 20, ref on, sizeof(int)); }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { Background.Quiet("Koyu başlık çubuğu ayarlanamadı", ex); }
     }
 
     /// <summary>Closing only hides it (opened again as it was).</summary>

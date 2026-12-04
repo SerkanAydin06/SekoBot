@@ -159,6 +159,7 @@ internal sealed class SessionRecorder : IDisposable
     {
         _stopped = true;
         _queue.Writer.TryComplete();
-        try { _writer.Wait(TimeSpan.FromSeconds(10)); } catch { }
+        if (!Background.WaitToEnd(_writer, TimeSpan.FromSeconds(10), "Oturum kaydı yazıcısı"))
+            Config.Trouble.Tell("Oturum kaydı 10 sn içinde kapanamadı; son kareler eksik kalmış olabilir");
     }
 }

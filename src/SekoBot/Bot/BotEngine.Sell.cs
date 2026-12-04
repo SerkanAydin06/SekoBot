@@ -126,7 +126,7 @@ internal sealed partial class BotEngine
         _sellAsked = false;
         _sellCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
         var token = _sellCts.Token;
-        _ = Task.Run(async () =>
+        Background.Run(async () =>
         {
             string message;
             try { message = await SellTripAsync(npc, toSell, token); }
@@ -139,7 +139,7 @@ internal sealed partial class BotEngine
                 LetGoTurn();
             }
             _log(message);
-        });
+        }, "Satış yolculuğu");
         // Nothing held while walking there with the other keys.
         var actions = new List<BotAction> { new KeyUpAction(p.Keys.Attack) };
         foreach (var key in new[] { p.Keys.MoveForward, p.Keys.MoveBack, p.Keys.MoveLeft, p.Keys.MoveRight })

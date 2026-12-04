@@ -246,7 +246,11 @@ internal sealed partial class MainForm
         var p = _profile;
         if (!p.TelegramEnabled || string.IsNullOrWhiteSpace(p.TelegramToken) || string.IsNullOrWhiteSpace(p.TelegramChatId))
             return;
-        _ = Task.Run(() => SekoBot.Update.TelegramNotifier.SendAsync(p.TelegramToken, p.TelegramChatId, "PARDUS\n" + text));
+        Background.Run(async () =>
+        {
+            if (await SekoBot.Update.TelegramNotifier.SendAsync(p.TelegramToken, p.TelegramChatId, "PARDUS\n" + text) is string error)
+                PostLog(error);
+        }, "Telegram bildirimi");
     }
 
     /// <summary>Every 2 s: the restart asked for, step by step (the launcher and the login then go as after an update).</summary>

@@ -465,7 +465,7 @@ internal sealed partial class BotEngine : IDisposable
     {
         // What the shops taught about bonuses: which weapons / armour are worth picking up for the bonus list.
         try { BonusKnowledge = BonusBook.Shared; }
-        catch (IOException) { }
+        catch (IOException ex) { Trouble.Tell("Efsun bilgisi dosyası okunamadı; efsunlu eşyalar bu tur değerlendirilmiyor", ex); }
         error = "";
         if (GameMinimized)
         {
@@ -794,7 +794,7 @@ internal sealed partial class BotEngine : IDisposable
         _loginInput?.Dispose();
         _cts.Cancel();
         _capture?.Dispose();
-        try { _loop?.Wait(1500); } catch { }
+        Background.WaitToEnd(_loop, TimeSpan.FromMilliseconds(1500), "Bot döngüsü");
         lock (_frameGate)
         {
             _latest?.Dispose();

@@ -88,8 +88,17 @@ internal sealed partial class MainForm : Form
     /// <summary>When a game process started (to take the oldest free game first).</summary>
     private static DateTime GameStarted(uint processId)
     {
-        try { return System.Diagnostics.Process.GetProcessById((int)processId).StartTime; }
-        catch { return DateTime.MaxValue; }
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById((int)processId);
+            return process.StartTime;
+        }
+        // Gone meanwhile, or not ours to look at (another user's / elevated): taken last.
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception
+                                       or NotSupportedException)
+        {
+            return DateTime.MaxValue;
+        }
     }
     private static readonly string[] PageInfo =
     [
@@ -683,7 +692,7 @@ internal sealed partial class MainForm : Form
             FillGroups();
             FillBonuses();
         }
-        catch (IOException) { }
+        catch (IOException ex) { Trouble.Tell("Efsun bilgisi dosyası okunamadı; seçim listeleri boş", ex); }
         var found = new ListView
         {
             Bounds = new Rectangle(0, 124, 544, 170), View = View.Details, FullRowSelect = true, MultiSelect = false, HideSelection = false,
@@ -1065,8 +1074,16 @@ internal sealed partial class MainForm : Form
         itemsCard.Controls.Add(openItems);
         openItems.Click += (_, _) =>
         {
+            if (!File.Exists(SessionItems.FilePath))
+            {
+                WriteLog("Bu turun eşya listesi henüz yok (bot başlayınca oluşur).");
+                return;
+            }
             try { Process.Start(new ProcessStartInfo(SessionItems.FilePath) { UseShellExecute = true }); }
-            catch { WriteLog("Bu turun eşya listesi henüz yok (bot başlayınca oluşur)."); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException)
+            {
+                WriteLog("Eşya listesi açılamadı: " + ex.Message);
+            }
         };
         _runItems = new ListView
         {
@@ -1298,7 +1315,7 @@ internal sealed partial class MainForm : Form
             await ReportTelegramRestartAsync();
             if (Instance.IsFirst)
             {
-                _ = TelegramCommandsAsync(_telegramCts.Token);
+                Background.Forget(TelegramCommandsAsync(_telegramCts.Token), "Telegram komut dinleyicisi");
                 await CheckForUpdatesAsync(startup: true);
             }
         };
@@ -2390,7 +2407,7 @@ internal sealed partial class MainForm : Form
     {
         if (what == WindowLayout.AllUpdate)
         {
-            _ = UpdateAndResumeAsync();
+            Background.Forget(UpdateAndResumeAsync(), "Toplu güncelleme");
             return;
         }
         if (what == WindowLayout.ShowYourself)
@@ -2501,7 +2518,7 @@ internal sealed partial class MainForm : Form
         UpdateControls();
         UpdateStats();
         if (byUser && _pendingUpdate is PreparedUpdate pending)
-            _ = ApplyUpdateAsync(pending);
+            Background.Forget(ApplyUpdateAsync(pending), "Güncellemenin kurulması");
     }
 
     // ── Farm area ──
@@ -3182,63 +3199,88 @@ internal sealed partial class MainForm : Form
     /// <summary>Reads what the user writes to their Telegram bot and answers (runs on the UI thread
     /// between waits): "durum" the numbers, "dur" stops, "başla" starts. Only the saved chat counts;
     /// messages written while SekoBot was closed are skipped.</summary>
-    private async Task TelegramCommandsAsync(CancellationToken cancel)
+    /// <summary>
+    /// Commands written to the Telegram bot, answered while PARDUS runs. Kept going by <see cref="Background"/>: an
+    /// unexpected error is logged and the loop started again (it used to end silently, commands then went unanswered).
+    /// </summary>
+    private Task TelegramCommandsAsync(CancellationToken cancel) =>
+        Background.SuperviseAsync(TelegramCommandLoopAsync, "Telegram komut dinleyicisi", cancel);
+
+    private async Task TelegramCommandLoopAsync(CancellationToken cancel)
     {
         long offset = -1;
         string? lastError = null;
-        try
+        while (!cancel.IsCancellationRequested)
         {
-            while (!cancel.IsCancellationRequested)
+            string token = _profile.TelegramToken, chat = _profile.TelegramChatId.Trim();
+            if (!_profile.TelegramEnabled || !_profile.TelegramCommands || token.Length == 0 || chat.Length == 0)
             {
-                string token = _profile.TelegramToken, chat = _profile.TelegramChatId.Trim();
-                if (!_profile.TelegramEnabled || !_profile.TelegramCommands || token.Length == 0 || chat.Length == 0)
-                {
-                    offset = -1;
-                    await Task.Delay(5000, cancel);
+                offset = -1;
+                await Task.Delay(5000, cancel);
+                continue;
+            }
+            bool skipOld = offset < 0;
+            var (messages, error) = await TelegramNotifier.ReadAsync(token, Math.Max(0, offset), skipOld ? 0 : 25, cancel);
+            if (error != null)
+            {
+                if (error != lastError)
+                    WriteLog(error);
+                lastError = error;
+                await Task.Delay(15000, cancel);
+                continue;
+            }
+            lastError = null;
+            if (skipOld)
+                offset = 0;
+            foreach (var (id, from, text, replyTo) in messages)
+            {
+                // Moved past first: a command that fails is not read (and failed) again and again.
+                offset = Math.Max(offset, id + 1);
+                if (skipOld || from != chat || text.Length == 0)
                     continue;
-                }
-                bool skipOld = offset < 0;
-                var (messages, error) = await TelegramNotifier.ReadAsync(token, Math.Max(0, offset), skipOld ? 0 : 25, cancel);
-                if (error != null)
-                {
-                    if (error != lastError)
-                        WriteLog(error);
-                    lastError = error;
-                    await Task.Delay(15000, cancel);
-                    continue;
-                }
-                lastError = null;
-                if (skipOld)
-                    offset = 0;
-                foreach (var (id, from, text, replyTo) in messages)
-                {
-                    offset = Math.Max(offset, id + 1);
-                    if (skipOld || from != chat || text.Length == 0)
-                        continue;
-                    string? reply;
-                    if (TelegramNotifier.IsUpdateCommand(text, replyTo))
-                    {
-                        if (!TelegramUpdateAllowed(token, chat)) continue;
-                        if (_updating || _updatingAll || _checkingUpdate)
-                            reply = "Güncelleme denetimi veya kurulum zaten sürüyor.";
-                        else
-                        {
-                            WindowLayout.TellAll(WindowLayout.AllUpdate, Handle);
-                            await UpdateAndResumeAsync(chat);
-                            reply = null;
-                        }
-                    }
-                    else if (TelegramNotifier.Command(text) == "ekran" && (text.TrimStart().StartsWith('/') || WhisperSender.WhisperFrom(replyTo) == null))
-                        reply = await TelegramScreenshotAsync(token, chat, cancel);
-                    else
-                        reply = TelegramMessage(text, replyTo);
-                    if (reply == null) continue;
-                    if (await TelegramNotifier.SendAsync(token, chat, reply) is string sendError)
-                        WriteLog(sendError);
-                }
+                await TelegramCommandAsync(token, chat, text, replyTo, cancel);
             }
         }
-        catch (OperationCanceledException) { }
+    }
+
+    /// <summary>One command answered. Its error is logged and answered; the next commands are still read.</summary>
+    private async Task TelegramCommandAsync(string token, string chat, string text, string replyTo, CancellationToken cancel)
+    {
+        string? reply;
+        try
+        {
+            if (TelegramNotifier.IsUpdateCommand(text, replyTo))
+            {
+                if (!TelegramUpdateAllowed(token, chat))
+                    return;
+                if (_updating || _updatingAll || _checkingUpdate)
+                    reply = "Güncelleme denetimi veya kurulum zaten sürüyor.";
+                else
+                {
+                    WindowLayout.TellAll(WindowLayout.AllUpdate, Handle);
+                    await UpdateAndResumeAsync(chat);
+                    reply = null;
+                }
+            }
+            else if (TelegramNotifier.Command(text) == "ekran" && (text.TrimStart().StartsWith('/') || WhisperSender.WhisperFrom(replyTo) == null))
+                reply = await TelegramScreenshotAsync(token, chat, cancel);
+            else
+                reply = TelegramMessage(text, replyTo);
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            string command = TelegramNotifier.Command(text);
+            Background.Fault($"Telegram komutu \"{command}\"", ex);
+            reply = $"\"{command}\" komutu işlenemedi: {ex.Message}";
+        }
+        if (reply == null)
+            return;
+        if (await TelegramNotifier.SendAsync(token, chat, reply) is string sendError)
+            WriteLog(sendError);
     }
 
     private async Task<string?> TelegramScreenshotAsync(string token, string chat, CancellationToken cancel)

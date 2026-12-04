@@ -75,7 +75,11 @@ internal static class LootPresets
                     if (value.Deserialize(property.PropertyType, ProfileStore.JsonOptions) is { } read)
                         property.SetValue(profile, read);
                 }
-                catch (JsonException) { }
+                catch (JsonException ex)
+                {
+                    // One setting unreadable (written by another version): the rest still loads, this one keeps its default.
+                    Trouble.Tell($"Karakter ayarı '{field}' okunamadı; varsayılanı kullanılıyor", ex);
+                }
             }
             ProfileStore.Normalize(profile);
             return true;

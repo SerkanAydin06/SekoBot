@@ -91,7 +91,7 @@ internal sealed class GdiCapture : ICaptureSource
     public void Dispose()
     {
         _cts.Cancel();
-        try { _loop?.Wait(1000); } catch { }
+        Background.WaitToEnd(_loop, TimeSpan.FromSeconds(1), "GDI görüntü yakalama");
         _cts.Dispose();
     }
 }

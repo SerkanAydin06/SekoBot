@@ -30,8 +30,8 @@ internal sealed class ConnectionWatch : IDisposable
     public ConnectionWatch(Func<uint> gamePid)
     {
         _gamePid = gamePid;
-        _ = Task.Run(PingLoopAsync);
-        _ = Task.Run(AddressLoopAsync);
+        Background.Run(() => Background.SuperviseAsync(_ => PingLoopAsync(), "Gecikme ölçümü", _cts.Token), "Gecikme ölçümü");
+        Background.Run(() => Background.SuperviseAsync(_ => AddressLoopAsync(), "Dış IP takibi", _cts.Token), "Dış IP takibi");
     }
 
     /// <summary>How the delay reads: words, a share for a bar (1 = full), and how bad (0 good … 3 bad).</summary>

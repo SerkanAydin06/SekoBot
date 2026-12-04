@@ -77,7 +77,13 @@ internal sealed class WgcCapture : ICaptureSource
         get
         {
             try { return GraphicsCaptureSession.IsSupported(); }
-            catch { return false; }
+            // Windows without the capture API (old builds, N editions without its parts): GDI is used instead.
+            // Every error deliberately (WinRT projects unknown failures as plain exceptions): asking must never crash.
+            catch (Exception ex)
+            {
+                Background.Quiet("Pencere yakalama (WGC) desteği sorgulanamadı", ex);
+                return false;
+            }
         }
     }
 
@@ -116,13 +122,21 @@ internal sealed class WgcCapture : ICaptureSource
             if (Windows.Foundation.Metadata.ApiInformation.IsPropertyPresent(sessionType, "IsCursorCaptureEnabled"))
                 _session.IsCursorCaptureEnabled = false;
         }
-        catch { }
+        // Cosmetic only (the cursor drawn in the frames): any refusal is kept in the log file, never stops the capture.
+        catch (Exception ex)
+        {
+            Background.Quiet("Yakalamada imleç gizlenemedi", ex);
+        }
         try
         {
             if (Windows.Foundation.Metadata.ApiInformation.IsPropertyPresent(sessionType, "IsBorderRequired"))
                 _session.IsBorderRequired = false;
         }
-        catch { }
+        // Cosmetic only (the yellow frame around the game): needs a permission Windows may not give; never stops the capture.
+        catch (Exception ex)
+        {
+            Background.Quiet("Yakalama çerçevesi kaldırılamadı", ex);
+        }
     }
 
     public void Start(ChannelWriter<Frame> output)
@@ -265,8 +279,12 @@ internal sealed class WgcCapture : ICaptureSource
             _disposed = true;
             if (_pool != null)
                 _pool.FrameArrived -= OnFrameArrived;
-            try { _session?.Dispose(); } catch { }
-            try { _pool?.Dispose(); } catch { }
+            // Closing must go on whatever happens (the window, and with it the capture, may be gone): every error kept in
+            // the log file, none thrown.
+            try { _session?.Dispose(); }
+            catch (Exception ex) { Background.Quiet("Yakalama oturumu kapatılamadı", ex); }
+            try { _pool?.Dispose(); }
+            catch (Exception ex) { Background.Quiet("Kare havuzu kapatılamadı", ex); }
             _staging?.Dispose();
             _context?.Dispose();
             _device?.Dispose();
