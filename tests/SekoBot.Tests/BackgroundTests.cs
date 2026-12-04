@@ -130,4 +130,47 @@ public sealed class BackgroundTests : IDisposable
         Assert.False(Background.WaitToEnd(never.Task, TimeSpan.FromMilliseconds(20), "İş"));
         Assert.True(Background.WaitToEnd(null, TimeSpan.Zero, "Yok"));
     }
+
+    [Fact]
+    public void A_failing_step_is_told_and_the_tick_goes_on()
+    {
+        string what = "Adım-" + Guid.NewGuid().ToString("N");
+        bool next = false;
+        Assert.False(Background.Step(what, () => throw new InvalidOperationException("bozuk")));
+        Assert.True(Background.Step(what + "-sonraki", () => next = true));
+        Assert.True(next);
+        string line = Assert.Single(_told);
+        Assert.Contains(what, line);
+        Assert.Contains("devam ediyor", line);
+    }
+
+    [Fact]
+    public void The_same_step_error_is_told_at_most_every_ten_minutes()
+    {
+        string what = "Zamanlayıcı-" + Guid.NewGuid().ToString("N");
+        var at = new DateTime(2026, 12, 4, 12, 0, 0, DateTimeKind.Utc);
+        var error = new InvalidOperationException("aynı");
+        for (int i = 0; i < 50; i++)
+            Background.StepFailed(what, error, at.AddMilliseconds(400 * i));
+        Assert.Single(_told);
+        Assert.Single(_details);
+        Background.StepFailed(what, error, at + Background.StepRepeat);
+        Assert.Equal(2, _told.Count);
+        // Another error of the same step is news at once.
+        Background.StepFailed(what, new InvalidOperationException("başka"), at.AddSeconds(1));
+        Assert.Equal(3, _told.Count);
+    }
+
+    [Fact]
+    public async Task A_failing_async_step_does_not_throw_out_of_its_timer()
+    {
+        string what = "Async-" + Guid.NewGuid().ToString("N");
+        bool ran = await Background.StepAsync(what, async () =>
+        {
+            await Task.Yield();
+            throw new IOException("disk");
+        });
+        Assert.False(ran);
+        Assert.Contains("disk", Assert.Single(_told));
+    }
 }

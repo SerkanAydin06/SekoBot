@@ -107,6 +107,57 @@ internal static class Background
         }
     }
 
+    /// <summary>The same error of the same step told at most this often (a 400 ms timer would fill the log).</summary>
+    internal static readonly TimeSpan StepRepeat = TimeSpan.FromMinutes(10);
+    private static readonly Dictionary<string, DateTime> StepToldAt = [];
+
+    /// <summary>
+    /// One step of a repeating job (a timer's tick) run so that its error does not end PARDUS: it is told (the same
+    /// error of the same step at most every 10 minutes) and the other steps, and the next tick, still run. An error
+    /// in a timer used to close PARDUS; the watchdog opened it again, but gave up after three times in half an hour.
+    /// </summary>
+    /// <returns>Whether the step ran through.</returns>
+    public static bool Step(string what, Action step)
+    {
+        try
+        {
+            step();
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            StepFailed(what, ex, DateTime.UtcNow);
+            return false;
+        }
+    }
+
+    /// <summary><see cref="Step"/> for a step that waits (an async timer handler: its error would close PARDUS).</summary>
+    public static async Task<bool> StepAsync(string what, Func<Task> step)
+    {
+        try
+        {
+            await step();
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            StepFailed(what, ex, DateTime.UtcNow);
+            return false;
+        }
+    }
+
+    internal static void StepFailed(string what, Exception ex, DateTime now)
+    {
+        string kind = $"{what}|{ex.GetType().FullName}|{ex.TargetSite?.Name}|{ex.Message}";
+        lock (StepToldAt)
+        {
+            if (StepToldAt.TryGetValue(kind, out var at) && now - at < StepRepeat)
+                return;
+            StepToldAt[kind] = now;
+        }
+        Fault(what, ex, "PARDUS çalışmaya devam ediyor");
+    }
+
     internal static TimeSpan NextPause(TimeSpan pause) =>
         pause * 2 < LongestPause ? pause * 2 : LongestPause;
 

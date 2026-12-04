@@ -300,7 +300,7 @@ internal sealed class MarketForm : Form
             }
         };
 
-        _tick.Tick += (_, _) => Refresh2s();
+        _tick.Tick += (_, _) => Background.Step("Pazar penceresi", Refresh2s);
         Shown += (_, _) =>
         {
             Search();

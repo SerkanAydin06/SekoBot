@@ -201,14 +201,14 @@ internal sealed partial class MainForm
             bar.Controls.Add(new Panel { Dock = DockStyle.Bottom, Height = 1, BackColor = Theme.Border });
             window.Controls.Add(_liveMap);
             window.Controls.Add(bar);
-            _mapTimer.Tick += (_, _) =>
+            _mapTimer.Tick += (_, _) => Background.Step("Canlı harita", () =>
             {
                 if (!window.Visible || window.WindowState == FormWindowState.Minimized)
                     return;
                 _liveMap.Invalidate();
                 if (counts.Text != _liveMap.Counts)
                     counts.Text = _liveMap.Counts;
-            };
+            });
             window.VisibleChanged += (_, _) => { if (window.Visible) _mapTimer.Start(); else _mapTimer.Stop(); };
         }
         Bring(_mapWindow);

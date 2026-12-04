@@ -17,6 +17,10 @@ copies update themselves from it, so **every push to `main` ships to every runni
 - **Background work:** never `_ = SomethingAsync()` or `_ = Task.Run(...)`. Use `Background.Run` /
   `Background.Forget` (errors are reported) and `Background.SuperviseAsync` for loops that must keep
   running (restarted with backoff). Shut down with `Background.WaitToEnd`, not `try { t.Wait(); } catch { }`.
+- **Timers and UI callbacks:** a timer's `Tick` (and anything posted to the UI thread) runs its work through
+  `Background.Step` / `Background.StepAsync`: an error is told (deduplicated) and PARDUS keeps running instead of
+  closing. The bot tick reports through `TickFaults` (keys released, bot stopped after 30 s of failures).
+- **Processes:** start or look up processes with `Native.Processes` (every `Process` object is disposed).
 - **Action outcomes:** read a `BotAction.Completion` with `.Ended()` / `.Sent()` (`Completions`), never
   `Task.Result`: the bot tick must not block or throw.
 - **Exceptions:** no empty `catch { }`. Catch the exceptions the call documents. Where a failure must never

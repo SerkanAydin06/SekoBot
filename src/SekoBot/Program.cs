@@ -23,6 +23,12 @@ internal static class Program
         // An error ends PARDUS (noted) instead of leaving it on an error box: the watcher then opens it again.
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => UI.Watchdog.NoteCrash(e.ExceptionObject);
+        // A task that failed with nobody waiting for it: .NET drops the error silently; kept in the log file instead.
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            Background.Quiet("Beklenmeyen arka plan görevi hatası", e.Exception.Flatten());
+            e.SetObserved();
+        };
         UI.Watchdog.StartWatching();
         Application.Run(new UI.MainForm());
         UI.Watchdog.ClosedOnPurpose();

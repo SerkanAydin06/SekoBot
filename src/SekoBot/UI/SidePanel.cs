@@ -120,7 +120,7 @@ internal sealed class SidePanel : Form
         AppIcon.Use(this);
         _map.Visible = false;
         Controls.Add(_map);
-        _timer.Tick += (_, _) => Pull();
+        _timer.Tick += (_, _) => Background.Step("Küçük mod paneli", Pull);
         FormClosed += (_, _) =>
         {
             _timer.Dispose();

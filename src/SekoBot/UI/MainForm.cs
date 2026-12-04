@@ -566,12 +566,21 @@ internal sealed partial class MainForm : Form
 
         // ── Timers & hotkeys ─────────────────────────────────────
         _scanTimer = new System.Windows.Forms.Timer { Interval = 2000 };
-        _scanTimer.Tick += (_, _) => { if (_engine == null) RefreshWindows(); else LoginTick(); RestartTick(); IpBackTick(); ResumeTick(); RestTick(); };
+        // Each step on its own: one failing is told and the others (and the next tick) still run, instead of PARDUS closing.
+        _scanTimer.Tick += (_, _) =>
+        {
+            if (_engine == null) Background.Step("Oyun pencerelerini arama", RefreshWindows);
+            else Background.Step("Oyuna yeniden giriş", LoginTick);
+            Background.Step("İstenen yeniden başlatma", RestartTick);
+            Background.Step("IP değişiminden sonra oyunu açma", IpBackTick);
+            Background.Step("İşe kaldığı yerden devam", ResumeTick);
+            Background.Step("Oyun dışı mola", RestTick);
+        };
         _previewTimer = new System.Windows.Forms.Timer { Interval = 33 };
-        _previewTimer.Tick += (_, _) => RenderPreview();
+        _previewTimer.Tick += (_, _) => Background.Step("Canlı görüntü", RenderPreview);
         VisibleChanged += (_, _) => _engine?.ShowingPreview(GameViewShown);
         _statsTimer = new System.Windows.Forms.Timer { Interval = 400 };
-        _statsTimer.Tick += async (_, _) =>
+        _statsTimer.Tick += async (_, _) => await Background.StepAsync("Panel güncellemesi", async () =>
         {
             if (_engine?.FarmInputError is string error) StopBot("girdi durdu: " + error);
             if (_sidePanel is { Visible: true } && _engine is { } active)
@@ -593,9 +602,10 @@ internal sealed partial class MainForm : Form
                     working.BotRunning || working.ScanningMarket || working.Fishing || working.FishingPaused));
             if (!_updating && !_updatingAll && !_checkingUpdate && ActiveWork == null && _pendingUpdate is { } ready)
                 await ApplyUpdateAsync(ready);
-        };
+        });
         _updateTimer = new System.Windows.Forms.Timer { Interval = (int)TimeSpan.FromHours(2).TotalMilliseconds };
-        _updateTimer.Tick += async (_, _) => { if (Instance.IsFirst) await CheckForUpdatesAsync(startup: false); };
+        _updateTimer.Tick += async (_, _) =>
+            await Background.StepAsync("Güncelleme denetimi", async () => { if (Instance.IsFirst) await CheckForUpdatesAsync(startup: false); });
 
         // A second SekoBot (another game) uses Ctrl+F10 / Ctrl+F11; F12 is reserved by Windows for debuggers.
         bool control = !Instance.IsFirst;
@@ -906,7 +916,9 @@ internal sealed partial class MainForm : Form
     {
         if (IsDisposed || !IsHandleCreated)
             return;
-        try { BeginInvoke(action); }
+        // What the engine posts (its events: a stop, a lost capture, a log line) runs guarded: an error in it is told and
+        // PARDUS goes on, instead of closing while nobody may be watching.
+        try { BeginInvoke(() => Background.Step("Arayüz işlemi", action)); }
         catch (InvalidOperationException) { }
     }
 
