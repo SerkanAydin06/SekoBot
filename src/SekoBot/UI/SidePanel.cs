@@ -210,7 +210,8 @@ internal sealed class SidePanel : Form
             int top = Math.Clamp(game.Top, work.Top, work.Bottom - height);
             // On the game's right; no room there: on its left; neither: over its right edge.
             int x = game.Right + width <= work.Right ? game.Right : game.Left - width >= work.Left ? game.Left - width : work.Right - width;
-            var bounds = new Rectangle(x, top, width, height);
+            // The game at the screen's left: the panel fills the rest of the screen, top to bottom, no gaps.
+            var bounds = WindowLayout.SideFill(work, game, width) ?? new Rectangle(x, top, width, height);
             if (Bounds != bounds)
                 Bounds = bounds;
         }

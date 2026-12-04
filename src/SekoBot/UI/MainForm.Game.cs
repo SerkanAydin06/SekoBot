@@ -66,17 +66,17 @@ internal sealed partial class MainForm
         if (WindowService.GetOpenWindows().Count(w => w.IsMetin2) > 1)
             return false;
         var monitor = Screen.FromHandle(e.Window.Handle).WorkingArea;
-        int side = (int)Math.Ceiling(WindowLayout.SidePanelWidth * WindowLayout.SideScale(monitor.Size, WindowLayout.GameDpi(e.Window.Handle))) + 8;
-        // Automatic: as big as the screen holds (a 16:9 picture made smaller to fit, never bigger than 4K).
+        int side = (int)Math.Ceiling(WindowLayout.SidePanelWidth * WindowLayout.SideScale(monitor.Size, WindowLayout.GameDpi(e.Window.Handle)));
+        // Automatic: the whole screen but the panel's strip (top to bottom, no gaps); a size chosen: that size.
         bool auto = _profile.SingleGameWidth <= 0 || _profile.SingleGameHeight <= 0;
         var want = auto ? new Size(3840, 2160) : new Size(_profile.SingleGameWidth, _profile.SingleGameHeight);
-        var game = WindowLayout.PlaceSingle(e.Window.Handle, want, side);
+        var game = WindowLayout.PlaceSingle(e.Window.Handle, want, side, fill: auto);
         if (game.IsEmpty)
             return false;
         // PARDUS beside the game when it fits there (else it stays where it is).
         var work = Screen.FromRectangle(game).WorkingArea;
-        if (Visible && WindowState == FormWindowState.Normal && game.Right + 8 + Width <= work.Right)
-            Location = new Point(game.Right + 8, work.Top);
+        if (Visible && WindowState == FormWindowState.Normal && game.Right + Width <= work.Right)
+            Location = new Point(game.Right, work.Top);
         string size = Win32.GetClientRect(e.Window.Handle, out var client) ? $"{client.Right - client.Left}×{client.Bottom - client.Top}" : "";
         WriteLog($"Oyun {size} boyutunda{(auto ? " (ekrana göre en büyük)" : "")} sol üst köşeye yerleşti; PARDUS sağında.");
         _sidePanel?.Place();

@@ -45,6 +45,40 @@ public class WindowLayoutTests
         if (width == 1920) Assert.Equal(360, panel);
     }
 
+    [Theory]
+    [InlineData(1920, 1040, 96)]
+    [InlineData(1366, 728, 120)]
+    [InlineData(1280, 680, 144)]
+    [InlineData(1024, 728, 96)]
+    [InlineData(3840, 2080, 192)]
+    [InlineData(2560, 1400, 96)]
+    public void Automatic_single_game_and_side_panel_fill_the_screen_without_gaps(int width, int height, int dpi)
+    {
+        var work = new Rectangle(-width, 50, width, height);
+        int panel = (int)Math.Ceiling(WindowLayout.SidePanelWidth * WindowLayout.SideScale(work.Size, dpi));
+        var game = WindowLayout.SingleBounds(work, new Size(3840, 2160), Frame, panel, fill: true);
+        var side = WindowLayout.SideFill(work, game, panel);
+        Assert.NotNull(side);
+        Assert.Equal(work.Location, game.Location);
+        Assert.Equal(work.Height, game.Height);
+        Assert.Equal(game.Right, side!.Value.Left);
+        Assert.Equal(work.Right, side.Value.Right);
+        Assert.Equal(work.Top, side.Value.Top);
+        Assert.Equal(work.Bottom, side.Value.Bottom);
+        Assert.Equal(panel, side.Value.Width);
+    }
+
+    [Fact]
+    public void A_chosen_game_size_leaves_the_panel_the_rest_of_the_width()
+    {
+        var work = new Rectangle(0, 0, 1920, 1040);
+        var game = WindowLayout.SingleBounds(work, new Size(1600, 900), Frame, 360);
+        var side = WindowLayout.SideFill(work, game, 360)!.Value;
+        Assert.Equal(new Rectangle(game.Right, 0, 1920 - game.Right, 1040), side);
+        // A game in the middle of the screen: the panel isn't stretched over it.
+        Assert.Null(WindowLayout.SideFill(work, new Rectangle(600, 100, 800, 600), 360));
+    }
+
     [Fact]
     public void Six_games_are_laid_out_480_high_so_their_screens_show_whole()
     {
