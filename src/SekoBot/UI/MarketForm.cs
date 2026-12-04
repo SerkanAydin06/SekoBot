@@ -159,7 +159,7 @@ internal sealed class MarketForm : Form
         _count.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
 
         _list = Grid(["Eşya", "Efsunlar", "Adet", "Tanesi", "Piyasa", "Satıcı", "Uzaklık", "Okundu"],
-            [210, 210, 52, 96, 74, 120, 60, 64], [false, false, true, true, true, false, true, false]);
+            [210, 210, 52, 96, 74, 120, 60, 76], [false, false, true, true, true, false, true, false]);
         _list.VirtualMode = true;
         _list.RetrieveVirtualItem += (_, e) => e.Item = Row(e.ItemIndex);
         _list.ColumnClick += (_, e) =>
@@ -398,6 +398,18 @@ internal sealed class MarketForm : Form
             int others = 0;
             for (int i = 0; i < list.Columns.Count - 1; i++)
                 others += list.Columns[i].Width;
+            // Not room enough for the last one (seen: "Okun…" cut and a sideways scroll bar): the widest column gives it.
+            int short_ = widths[^1] - (list.ClientSize.Width - others);
+            if (short_ > 0)
+            {
+                var widest = list.Columns.Cast<ColumnHeader>().Take(list.Columns.Count - 1).MaxBy(c => c.Width)!;
+                int take = Math.Min(short_, widest.Width - 120);
+                if (take > 0)
+                {
+                    widest.Width -= take; // Fill again from ColumnWidthChanged
+                    return;
+                }
+            }
             list.Columns[^1].Width = Math.Max(widths[^1], list.ClientSize.Width - others);
         }
         list.Resize += (_, _) => Fill();

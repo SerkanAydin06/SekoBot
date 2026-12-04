@@ -76,11 +76,8 @@ internal sealed partial class MainForm : Form
     private readonly ListBox _mFinds;
     private DateTime _marketDashAt;
 
-    private static string StartKey => Instance.IsFirst ? "F10" : "Ctrl+F10";
-    private static string StopKey => Instance.IsFirst ? $"F11 / {OwnStopName}" : OwnStopName;
-    /// <summary>This SekoBot's own stop key: Ctrl+Shift+ its number.</summary>
-    internal static string OwnStopName => $"Ctrl+Shift+{Math.Min(Instance.Number, 9)}";
-    private static Keys OwnStopKey => Keys.D0 + Math.Min(Instance.Number, 9);
+    /// <summary>Only F10 (start) and F11 (stop at once): the user: "sadece F10 ve F11 olacak".</summary>
+    private const string StartKey = "F10", StopKey = "F11";
 
     /// <summary>When a game process started (to take the oldest free game first).</summary>
     private static DateTime GameStarted(uint processId)
@@ -231,7 +228,7 @@ internal sealed partial class MainForm : Form
         side.Controls.Add(_search);
         (string Name, string Icon)[] tabNames = [("Saldırı", "sword"), ("Hedef", "target"), ("Eşya", "bag"), ("İksir · Beceri", "flask"), ("Alan", "pin"),
                              ("Güvenlik · Mola", "shield"), ("Bildirim", "bell"), ("Tuşlar", "key"), ("Sistem", "cog"), ("Pazar", "cart"),
-                             ("Pencere · Başlangıç", "layers")];
+                             ("Pencere · Açılış", "layers")];
         _tabButtons = new NavButton[tabNames.Length];
         _tabPages = new Panel[tabNames.Length];
         _events = new Label { Visible = false };
@@ -239,7 +236,7 @@ internal sealed partial class MainForm : Form
         side.Controls.Add(foot);
         _identity = Theme.Label(foot, "v" + BuildInfo.Version, new Rectangle(12, 10, 150, 22), 8.5f, Theme.Muted, FontStyle.Bold);
         Theme.Label(foot, "Başlat · " + StartKey, new Rectangle(12, 36, 150, 20), 8f, Theme.Faint);
-        Theme.Label(foot, "Durdur · " + (Instance.IsFirst ? "F11 / " : "") + OwnStopName, new Rectangle(12, 58, 150, 20), 8f, Theme.Faint);
+        Theme.Label(foot, "Durdur · " + StopKey, new Rectangle(12, 58, 150, 20), 8f, Theme.Faint);
 
         // ── The card at the top: who, what the bot is doing, how long, start / stop ──
         var hero = _hero = new Card { Bounds = new Rectangle(202, B + 12, 966, 84) };
@@ -250,9 +247,10 @@ internal sealed partial class MainForm : Form
         _status = new Pill { Text = "Oyun bekleniyor", Bounds = new Rectangle(90, 44, 380, 30), Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = Theme.Muted,
                              Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right };
         hero.Controls.Add(_status);
-        _stopBot = new ProButton { Text = "Durdur\n" + (Instance.IsFirst ? "F11" : OwnStopName), Icon = "stop", Kind = ButtonKind.Danger,
+        _stopBot = new ProButton { Text = "Durdur\n" + StopKey, Icon = "stop", Kind = ButtonKind.Danger,
                                    Bounds = new Rectangle(966 - 18 - 156, 20, 156, 46), Font = new Font("Segoe UI", 10f), Anchor = AnchorStyles.Top | AnchorStyles.Right };
-        _stopBot.Click += (_, _) => StopBot("kullanıcı durdurdu", byUser: true, afterFight: true);
+        // The button stops at once (the user: "butonla da durdura basınca anında durmalı").
+        _stopBot.Click += (_, _) => { if (!CancelGoingOn("kullanıcı durdurdu")) StopBot("kullanıcı durdurdu", byUser: true); };
         hero.Controls.Add(_stopBot);
         _startBot = new ProButton { Text = "Başlat\n" + StartKey, Icon = "play", Kind = ButtonKind.Gold,
                                     Bounds = new Rectangle(_stopBot.Left - 12 - 186, 20, 186, 46), Font = new Font("Segoe UI", 10f), Anchor = AnchorStyles.Top | AnchorStyles.Right };
@@ -607,19 +605,11 @@ internal sealed partial class MainForm : Form
         _updateTimer.Tick += async (_, _) =>
             await Background.StepAsync("Güncelleme denetimi", async () => { if (Instance.IsFirst) await CheckForUpdatesAsync(startup: false); });
 
-        // A second SekoBot (another game) uses Ctrl+F10 / Ctrl+F11; F12 is reserved by Windows for debuggers.
-        bool control = !Instance.IsFirst;
-        // F10 only starts, F11 only stops (the user: "F10 başlatma, F11 ise durdurma olacak").
-        if (!_hotkeys.Register(Keys.F10, () => BeginInvoke(new Action(StartOnly)), control))
-            WriteLog($"{StartKey} kısayolu başka bir uygulamada kullanılıyor.");
-        if (Instance.IsFirst && !_hotkeys.Register(Keys.F11, () => BeginInvoke(new Action(() => StopBot("F11 acil durdurma", byUser: true)))))
+        // Only two keys (the user: "sadece F10 ve F11 olacak"): F10 only starts, F11 stops at once (a wait to go on too).
+        if (!_hotkeys.Register(Keys.F10, () => BeginInvoke(new Action(StartOnly))))
+            WriteLog("F10 kısayolu başka bir uygulamada kullanılıyor; Başlat düğmesini kullan.");
+        if (!_hotkeys.Register(Keys.F11, () => BeginInvoke(new Action(() => { if (!CancelGoingOn("F11 ile durduruldu")) StopBot("F11 ile durduruldu", byUser: true); }))))
             WriteLog("F11 kısayolu başka bir uygulamada kullanılıyor; Durdur düğmesini kullan.");
-        // Every SekoBot has a stop key of its own: Ctrl+Shift+1 for the 1st, Ctrl+Shift+2 for the 2nd, …
-        if (!_hotkeys.Register(OwnStopKey, () => BeginInvoke(new Action(() => StopBot($"{OwnStopName} acil durdurma", byUser: true))), control: true, shift: true))
-            WriteLog($"{OwnStopName} kısayolu başka bir uygulamada kullanılıyor; Durdur düğmesini kullan.");
-        if (!Instance.IsFirst)
-            WriteLog($"Bu {Instance.Number}. PARDUS: kendi ayarlarını kullanır, kısayollar {StartKey} / {StopKey}. " +
-                     "Telegram komutları ve güncelleme 1. PARDUS'ta.");
 
         Shown += async (_, _) =>
         {

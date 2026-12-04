@@ -234,7 +234,7 @@ internal sealed partial class MainForm
         else
         {
             if (WaitingToGoOn)
-                SetLine(WaitingText() + $"  ·  İptal için DURAKLAT ya da {StartKey}.", Theme.Yellow);
+                SetLine(WaitingText() + $"  ·  İptal için DURDUR ya da {StopKey}.", Theme.Yellow);
             else
             SetLine(_stopReason is string reason
                         ? $"Durdu ({reason}). Devam etmek için BAŞLAT ya da {StartKey}."
@@ -277,7 +277,8 @@ internal sealed partial class MainForm
             : running ? ("Duraklat", "pause")
             : _engine?.ScanningMarket == true || _engine?.ScanningArea == true ? ("Taramayı durdur", "stop")
             : ("Başlat", "play");
-        _startBot.Text = Caption(startText, StartKey);
+        // F10 only starts: its key is shown under "Başlat" (and the other starts), not under "Duraklat".
+        _startBot.Text = startIcon is "play" or "refresh" or "fish" ? Caption(startText, StartKey) : startText;
         _startBot.Icon = startIcon;
         _startBot.Kind = startIcon == "play" || startIcon == "refresh" || startIcon == "fish" ? ButtonKind.Gold : ButtonKind.Ghost;
         if (_mode == MarketMode)
