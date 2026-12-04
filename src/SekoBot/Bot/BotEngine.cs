@@ -50,6 +50,9 @@ internal sealed partial class BotEngine : IDisposable
     private bool _disposed;
     private readonly SessionStats _session = new();
     private readonly NoteFilter _notes = new();
+    private readonly TickFaults _tickFaults = new();
+    /// <summary>The input was held back because ticks failed (given back by the next good tick).</summary>
+    private bool _heldForFaults;
     private bool _sessionStarted;
     private Vec3? _farmSpot;
     private DateTime _sessionStartedAt;
@@ -315,10 +318,11 @@ internal sealed partial class BotEngine : IDisposable
                             var (phase, actions) = TickBot(state);
                             Volatile.Read(ref _recorder)?.Record(frame, state, phase, actions, IsImportant(actions, profile));
                         }
+                        TickWorked(now);
                     }
                     catch (Exception ex)
                     {
-                        _log("Analiz hatası: " + ex.Message);
+                        TickFailed(ex, now);
                     }
                 }
 
@@ -724,6 +728,43 @@ internal sealed partial class BotEngine : IDisposable
     {
         lock (_frameGate)
             return _latest == null ? default : work(_latest);
+    }
+
+    /// <summary>
+    /// A tick that threw: told without flooding the log (the whole error once, to the log file), every key let go while
+    /// the bot can't tell what it is doing (a held walk key would carry the character off), and after half a minute
+    /// without a good tick the bot stopped and the user told (Telegram too).
+    /// </summary>
+    private void TickFailed(Exception ex, TimeSpan now)
+    {
+        var fault = _tickFaults.Failed(ex, now);
+        if (fault.Log != null)
+            _log(fault.Log);
+        if (fault.Detail)
+            Background.Quiet("Analiz hatası", ex);
+        lock (_botGate)
+        {
+            if (_input != null)
+            {
+                _input.SuspendInput();
+                _heldForFaults = true;
+            }
+        }
+        if (fault.GiveUp && BotRunning)
+            StopFor($"analiz hatası {TickFaults.GiveUpAfter.TotalSeconds:0} sn boyunca sürdü ({ex.Message})");
+    }
+
+    /// <summary>A tick that worked: the input held back for failed ticks is given back.</summary>
+    private void TickWorked(TimeSpan now)
+    {
+        if (_tickFaults.Succeeded(now) is string back)
+            _log(back);
+        if (!_heldForFaults)
+            return;
+        _heldForFaults = false;
+        // Memory not readable holds the input itself (TrackMemory) and gives it back once it reads again.
+        if (_statsFailSince < TimeSpan.Zero)
+            lock (_botGate) _input?.ResumeInput();
     }
 
     /// <summary>Notes whether memory could be read. A short gap (loading screen, teleport) is
