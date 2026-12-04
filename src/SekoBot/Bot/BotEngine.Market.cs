@@ -384,16 +384,21 @@ internal sealed partial class BotEngine
         return error.Length == 0;
     }
 
-    private void RunMarketTask(Func<CancellationToken, Task<string>> work, string failure)
+    private void RunMarketTask(InputExecutor input, Func<CancellationToken, Task<string>> work, string failure)
     {
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, input.Lifetime);
         _marketCts = cts;
         _marketTask = Task.Run(async () =>
         {
             string message;
-            try { message = await work(cts.Token); }
+            try { using (input) message = await work(cts.Token); }
             catch (OperationCanceledException) { message = "Durduruldu."; }
             catch (Exception ex) { message = failure + ex.Message; }
+            if (input.FatalError is string detail)
+            {
+                _driverUnavailable = input.UsesInterception;
+                message = failure + detail;
+            }
             MarketWatching = false;
             _marketStatus = message;
             _log(message);
@@ -405,11 +410,11 @@ internal sealed partial class BotEngine
     /// starts again (new shops first, the others once their reading is older than the set minutes).</param>
     public bool StartMarketScan(out string error, bool continuous = false)
     {
-        if (!CanUseMarket(out error))
+        if (!CanUseMarket(out error) || !TryOpenActivityInput(out var input, out error))
             return false;
         MarketWatching = continuous;
         MarketSince = DateTime.Now;
-        RunMarketTask(token => ScanMarketAsync(continuous, token), "Pazar taraması hatası: ");
+        RunMarketTask(input, token => ScanMarketAsync(input, continuous, token), "Pazar taraması hatası: ");
         return true;
     }
 
@@ -420,7 +425,7 @@ internal sealed partial class BotEngine
 
     public void StopMarketScan() => _marketCts?.Cancel();
 
-    private async Task<string> ScanMarketAsync(bool continuous, CancellationToken token)
+    private async Task<string> ScanMarketAsync(InputExecutor input, bool continuous, CancellationToken token)
     {
         var start = World!;
         var shops = MarketShops();
@@ -456,7 +461,6 @@ internal sealed partial class BotEngine
                                $"son {(continuous ? $"{refresh.TotalMinutes:0} dakikada" : "2 saatte")} okunanlar atlanıyor)" : "") +
              ". Hiçbir şey satın alınmaz. Durdurmak için " + StopKeys + " ya da DURDUR." +
              (book.Wanted.Count > 0 ? $" Aranan: {string.Join(", ", book.Wanted.Select(w => w.Name.Trim() + (w.MaxPrice > 0 ? $" (≤ {MarketBook.Yang(w.MaxPrice)})" : "")))}." : ""));
-        using var input = new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
         bool Done(int id) => Read(id) || tries.GetValueOrDefault(id) >= ShopTries;
         string why = "";
         int missedInARow = 0;
@@ -1003,13 +1007,13 @@ internal sealed partial class BotEngine
     /// <summary>"Dükkana götür": walks to the shop selling <paramref name="item"/> and opens it (left open, to buy by hand).</summary>
     public bool StartGoToShop(int shopId, string item, out string error)
     {
-        if (!CanUseMarket(out error))
+        if (!CanUseMarket(out error) || !TryOpenActivityInput(out var input, out error))
             return false;
-        RunMarketTask(token => GoToShopAsync(shopId, item, token), "Dükkana gidilemedi: ");
+        RunMarketTask(input, token => GoToShopAsync(input, shopId, item, token), "Dükkana gidilemedi: ");
         return true;
     }
 
-    private async Task<string> GoToShopAsync(int shopId, string item, CancellationToken token)
+    private async Task<string> GoToShopAsync(InputExecutor input, int shopId, string item, CancellationToken token)
     {
         var start = World!;
         var book = MarketOf(start.MapName);
@@ -1024,7 +1028,6 @@ internal sealed partial class BotEngine
             return $"🚶 {owner} dükkanını kapatmış; listeden çıkarıldı. Listede başka satıcıya bak.";
         }
         _log($"🚶 {owner} dükkanına gidiliyor ({item}). Durdurmak için " + StopKeys + " ya da DURDUR.");
-        using var input = new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
         await PrepareForMarket(input, Profile, token);
         var began = DateTime.Now;
         double best = double.MaxValue;

@@ -68,6 +68,7 @@ internal sealed class InputExecutor : IDisposable
 
     public bool DryRun { get; }
     private string? _fatalError;
+    internal CancellationToken Lifetime => _cts.Token;
     internal string? FatalError => Volatile.Read(ref _fatalError);
 
     private void Fail(Exception error)

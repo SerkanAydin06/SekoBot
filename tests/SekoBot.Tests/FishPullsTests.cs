@@ -6,6 +6,25 @@ namespace SekoBot.Tests;
 /// <summary>Fishing: the pulls grouped by the wait before them, to find the best wait.</summary>
 public class FishPullsTests
 {
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Pick_keeps_short_game_results_and_requires_a_readable_close(int result)
+    {
+        var pick = new FishPickEvidence();
+        var question = new SekoBot.Memory.FishingState(true, false, false, true, 42);
+        pick.Observe(question);
+        pick.Observe(null);
+        Assert.False(pick.Finished);
+        pick.Observe(question with { Asking = false });
+        Assert.True(pick.Finished);
+        Assert.Equal(0, pick.Result);
+        pick.Observe(question with { Asking = false, Result = result });
+        pick.Observe(null);
+        pick.Observe(question with { Asking = false });
+        Assert.Equal(result, pick.Result);
+    }
+
     [Fact]
     public void Pulls_are_grouped_by_their_wait()
     {

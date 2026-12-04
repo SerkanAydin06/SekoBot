@@ -63,17 +63,17 @@ internal sealed partial class BotEngine
             error = "Bir tarama, yürüyüş ya da balık tutma zaten sürüyor.";
         else if (GameMinimized)
             error = "Oyun simge durumunda; önce oyunu aç.";
-        else if (World == null)
+        else if (World is not { } world)
             error = "Oyunun belleği okunamıyor (" + _memoryStatus + ").";
-        else if (IsLoginScreen(World.MapName))
+        else if (IsLoginScreen(world.MapName))
             error = "Oyun giriş ekranında; önce karakterle oyuna gir.";
         else if (FishingNow() is not { } state)
             error = "Balık tutma bilgisi bellekten okunamadı.";
         else if (!state.RodInHand)
             error = "Karakterin elinde olta yok. Oltayı kuşan, yemi tak ve suya dönük dur.";
-        if (error.Length > 0)
+        if (error.Length > 0 || !TryOpenActivityInput(out var input, out error))
             return false;
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, input.Lifetime);
         _fishCts = cts;
         if (!FishingPaused)
         {
@@ -88,9 +88,14 @@ internal sealed partial class BotEngine
         _fishTask = Task.Run(async () =>
         {
             string message;
-            try { message = await FishAsync(cts.Token); }
+            try { using (input) message = await FishAsync(input, cts.Token); }
             catch (OperationCanceledException) { message = "🎣 Balık tutma durduruldu."; }
             catch (Exception ex) { message = "🎣 Balık tutma hatası: " + ex.Message; }
+            if (input.FatalError is string detail)
+            {
+                _driverUnavailable = input.UsesInterception;
+                message = "🎣 Girdi hatası: " + detail;
+            }
             var (casts, pulled, hooked, missed, caught) = FishCounts;
             if (casts > 0)
                 message += $" ({caught}/{casts} atış yakalandı, %{100.0 * caught / casts:0} başarı, {missed} kaçtı)";
@@ -112,11 +117,9 @@ internal sealed partial class BotEngine
         _fishCts?.Cancel();
     }
 
-    private async Task<string> FishAsync(CancellationToken token)
+    private async Task<string> FishAsync(InputExecutor input, CancellationToken token)
     {
         var profile = Profile;
-        using var input = new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
-        _fishInput = input;
         _lineBackAt = null;
         var random = new Random();
         int failedCasts = 0, shortCasts = 0;
@@ -144,7 +147,7 @@ internal sealed partial class BotEngine
             }
             if (state.Asking)
             {
-                if (!await WaitForAnswerAsync(state, profile, token))
+                if (!await WaitForAnswerAsync(input, state, profile, token))
                     return $"🎣 Resim sorusu {QuestionWaits.TotalMinutes:0} dakikadır cevaplanmadı; balık tutma durdu.";
                 continue;
             }
@@ -296,26 +299,32 @@ internal sealed partial class BotEngine
 
     /// <summary>A fish is hooked: the picture question is the player's. Tells them, then waits until it's gone.</summary>
     /// <returns>False when nobody answered in time.</returns>
-    private async Task<bool> WaitForAnswerAsync(FishingState state, BotProfile profile, CancellationToken token)
+    private async Task<bool> WaitForAnswerAsync(InputExecutor input, FishingState state, BotProfile profile, CancellationToken token)
     {
         FishCounts = FishCounts with { Hooked = FishCounts.Hooked + 1 };
         string fish = state.FishId > 0 && ItemBook.Get(state.FishId) != null ? ItemBook.NameOf(state.FishId) : "balık";
         // The mini game: the upright picture (turned 0°) is clicked, after a look at the four.
-        if (profile.FishAutoPick && await PickUprightAsync(fish, token))
+        if (profile.FishAutoPick && await PickUprightAsync(input, fish, token))
             return true;
-        _fishStatus = $"🎣 {fish} takıldı! Oyundaki resimlerden düz olanı seç.";
-        _log(_fishStatus);
-        FishQuestion?.Invoke(true);
-        if (profile.FishNotify)
-            Notify($"🎣 {fish} takıldı; oyundaki resimlerden düz olanı seç.");
         var since = DateTime.Now;
-        while (FishingNow() is not { Asking: false })
+        bool asked = false;
+        while (true)
         {
-            if (DateTime.Now - since > QuestionWaits)
-                return false; // nobody answered: stop rather than cast on with the question open
+            var question = FishingNow();
+            if (question is { Asking: false }) break;
+            if (!asked && question is { Asking: true })
+            {
+                asked = true;
+                _fishStatus = $"🎣 {fish} takıldı! Oyundaki resimlerden düz olanı seç.";
+                _log(_fishStatus);
+                FishQuestion?.Invoke(true);
+                if (profile.FishNotify) Notify(_fishStatus);
+            }
+            if (DateTime.Now - since > QuestionWaits) return false;
             await Task.Delay(300, token);
         }
-        FishQuestion?.Invoke(false);
+        if (asked) FishQuestion?.Invoke(false);
+        _pullPending = null;
         _fishStatus = "🎣 Soru cevaplandı; devam.";
         await Task.Delay(1500, token);
         return true;
@@ -371,44 +380,48 @@ internal sealed partial class BotEngine
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
-    private InputExecutor? _fishInput;
 
     /// <summary>Clicks the upright picture of the mini game; false when it can't (then the user is asked).</summary>
-    private async Task<bool> PickUprightAsync(string fish, CancellationToken token)
+    private async Task<bool> PickUprightAsync(InputExecutor input, string fish, CancellationToken token)
     {
-        if (_fishInput is not { } input)
-            return false;
         var random = new Random();
         _fishStatus = $"🎣 {fish} takıldı; düz resim seçiliyor…";
         await Task.Delay(random.Next(PickAfterMs.Min, PickAfterMs.Max), token);
         // One click, made only while the window still shows (another SekoBot may hold the mouse a while:
         // a click after the window closed landed on the ground and walked the character off the shore).
-        if (FishingNow() is { Asking: true } showing)
-        {
-            if (showing.Upright is not { } picture)
-                return false;
-            if (picture.Width <= 0 || picture.Height <= 0) return false;
-            var at = BagCleaner.ClickPoint(picture);
-            input.Enqueue(new ClickAction(at, Slow: true, Fast: true,
-                StillWanted: () => FishingNow() is { Asking: true, Upright: { } still } && still.Contains(at)));
-            var clickedAt = DateTime.Now;
-            while (DateTime.Now - clickedAt < TimeSpan.FromSeconds(8) && FishingNow() is { Asking: true })
-                await Task.Delay(10, token);
-        }
-        // The game tells how it went (2 caught, 1 got away) for only ~30 ms after the window closes: read often.
-        var doneAt = DateTime.Now;
-        int result = 0;
-        bool stillAsking = false;
-        while (DateTime.Now - doneAt < TimeSpan.FromSeconds(2.5) && result is not (1 or 2))
-        {
-            var now = FishingNow();
-            result = now?.Result ?? 0;
-            stillAsking = now is { Asking: true };
-            if (result is not (1 or 2))
-                await Task.Delay(5, token);
-        }
-        if (stillAsking && result is not (1 or 2))
+        if (FishingNow() is not { Asking: true, Upright: { Width: > 0, Height: > 0 } picture })
             return false;
+        var at = BagCleaner.ClickPoint(picture);
+        using var attempt = CancellationTokenSource.CreateLinkedTokenSource(token);
+        attempt.CancelAfter(TimeSpan.FromSeconds(25));
+        var click = input.ClickAndWaitAsync(new ClickAction(at, Slow: true, Fast: true,
+            StillWanted: () => FishingNow() is { Asking: true, Upright: { } still } && still.Contains(at)), attempt.Token);
+        // The result can vanish during the executor's post-click wait. Sample while it completes as well.
+        var evidence = new FishPickEvidence();
+        try
+        {
+            while (!click.IsCompleted)
+            {
+                evidence.Observe(FishingNow());
+                await Task.Delay(5, token);
+            }
+            if (!await click) return false;
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return false; }
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (!evidence.Finished && waited.Elapsed < TimeSpan.FromSeconds(8))
+        {
+            evidence.Observe(FishingNow());
+            await Task.Delay(5, token);
+        }
+        if (!evidence.Finished) return false;
+        waited.Restart();
+        while (evidence.Result == 0 && waited.Elapsed < TimeSpan.FromSeconds(2.5))
+        {
+            evidence.Observe(FishingNow());
+            if (evidence.Result == 0) await Task.Delay(5, token);
+        }
+        int result = evidence.Result;
         string pull = _pullPending is int ms ? $" (çekiş {ms / 1000.0:0.00} sn)" : "";
         if (result == 2)
         {
@@ -420,7 +433,7 @@ internal sealed partial class BotEngine
         {
             if (result == 1)
                 FishCounts = FishCounts with { Missed = FishCounts.Missed + 1 };
-            _fishStatus = result == 1 ? $"🎣 {fish} kaçtı: resim tutmadı.{pull}" : $"🎣 {fish}: resim seçildi.{pull}";
+            _fishStatus = result == 1 ? $"🎣 {fish} kaçtı: resim tutmadı.{pull}" : $"🎣 {fish}: soru kapandı, sonuç okunamadı.{pull}";
             RecordPull(_pullPending, result == 1 ? "resim tutmadı" : "?", fish);
         }
         _log(_fishStatus);
@@ -430,4 +443,17 @@ internal sealed partial class BotEngine
     }
 
     private static string KeyName(Keys key) => key is >= Keys.D0 and <= Keys.D9 ? ((int)(key - Keys.D0)).ToString() : key.ToString();
+}
+
+internal sealed class FishPickEvidence
+{
+    internal bool Finished { get; private set; }
+    internal int Result { get; private set; }
+
+    internal void Observe(FishingState? sample)
+    {
+        if (sample == null) return;
+        if (Result == 0 && sample.Result is 1 or 2) Result = sample.Result;
+        Finished |= !sample.Asking || Result != 0;
+    }
 }

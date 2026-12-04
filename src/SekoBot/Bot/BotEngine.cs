@@ -321,7 +321,7 @@ internal sealed partial class BotEngine : IDisposable
                             if (Volatile.Read(ref _recorder) is { } recorder)
                                 Background.Step("Oturum kaydı", () => recorder.Record(frame, state, phase, actions, IsImportant(actions, profile)));
                         }
-                        TickWorked(now);
+                        if (_tickFaults.Succeeded(now) is string back) _log(back);
                     }
                     catch (Exception ex)
                     {
@@ -392,6 +392,11 @@ internal sealed partial class BotEngine : IDisposable
                 // Learned (how many mobs this character takes on this map): kept with the character.
                 _brain.ProfileChanged = false;
                 try { ProfileStore.Save(Profile); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            if (_heldForFaults)
+            {
+                _input.ResumeInput();
+                _heldForFaults = false;
             }
             foreach (var action in actions)
             {
@@ -522,9 +527,11 @@ internal sealed partial class BotEngine : IDisposable
             }
             catch (InvalidOperationException ex)
             {
+                _driverUnavailable = InterceptionKeyboard.Enabled;
                 error = ex.Message;
                 return false;
             }
+            if (!dryRun) _driverUnavailable = false;
             bool goOn = _sessionHeld && _sessionStarted;
             _sessionHeld = false;
             var away = goOn ? _clock.Elapsed - _heldAt : TimeSpan.Zero;
@@ -586,6 +593,8 @@ internal sealed partial class BotEngine : IDisposable
         lock (_botGate)
         {
             input = _input;
+            if (input is { UsesInterception: true, FatalError: not null }) _driverUnavailable = true;
+            _heldForFaults = false;
             _input = null;
             _brain.Stop();
         }
@@ -647,6 +656,28 @@ internal sealed partial class BotEngine : IDisposable
         catch (IOException ex)
         {
             _log("Oturum raporu yazılamadı: " + ex.Message);
+        }
+    }
+
+    private volatile bool _driverUnavailable;
+    internal bool DriverUnavailable => _driverUnavailable || FarmInputError != null;
+
+    private bool TryOpenActivityInput([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out InputExecutor? input, out string error)
+    {
+        try
+        {
+            input = new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { },
+                background: true, verifyDriver: true);
+            _driverUnavailable = false;
+            error = "";
+            return true;
+        }
+        catch (InvalidOperationException ex)
+        {
+            input = null;
+            _driverUnavailable = InterceptionKeyboard.Enabled;
+            error = ex.Message;
+            return false;
         }
     }
 
@@ -757,19 +788,6 @@ internal sealed partial class BotEngine : IDisposable
             StopFor($"analiz hatası {TickFaults.GiveUpAfter.TotalSeconds:0} sn boyunca sürdü ({ex.Message})");
     }
 
-    /// <summary>A tick that worked: the input held back for failed ticks is given back.</summary>
-    private void TickWorked(TimeSpan now)
-    {
-        if (_tickFaults.Succeeded(now) is string back)
-            _log(back);
-        if (!_heldForFaults)
-            return;
-        _heldForFaults = false;
-        // Memory not readable holds the input itself (TrackMemory) and gives it back once it reads again.
-        if (_statsFailSince < TimeSpan.Zero)
-            lock (_botGate) _input?.ResumeInput();
-    }
-
     /// <summary>Notes whether memory could be read. A short gap (loading screen, teleport) is
     /// waited out; a long one is reported and stops the bot.</summary>
     /// <returns>True when the bot may act this tick.</returns>
@@ -777,7 +795,7 @@ internal sealed partial class BotEngine : IDisposable
     {
         if (ok)
         {
-            if (_statsFailSince >= TimeSpan.Zero)
+            if (_statsFailSince >= TimeSpan.Zero && !_heldForFaults)
             {
                 lock (_botGate) _input?.ResumeInput();
             }
