@@ -233,6 +233,11 @@ internal sealed class BotProfile
     /// <summary>Minutes on the login screen.</summary>
     public int LogoutRestMin { get; set; } = 10;
 
+    /// <summary>The run's goal: the bot stops once the character reaches this level (0: no such goal).</summary>
+    public int StopAtLevel { get; set; }
+    /// <summary>The run's goal: the bot stops after playing this many hours (0: no such goal).</summary>
+    public double StopAfterHours { get; set; }
+
     /// <summary>Stop the bot when a game master (GM) shows up nearby.</summary>
     public bool StopNearGm { get; set; } = true;
     /// <summary>Also pick up weapons and armour a shop pays at least this much for (the selling
@@ -587,7 +592,7 @@ internal static class CharacterSettings
         nameof(BotProfile.AutoSkills), nameof(BotProfile.SkillEverySec), nameof(BotProfile.AreaSkillMinMobs),
         nameof(BotProfile.RetreatAtPotions), nameof(BotProfile.FleeAtHp), nameof(BotProfile.FleeUntilHp),
         nameof(BotProfile.PotionHpBelow), nameof(BotProfile.PotionMpBelow), nameof(BotProfile.ReviveOnDeath),
-        nameof(BotProfile.BuyHpPotionSize), nameof(BotProfile.BuyMpPotionSize),
+        nameof(BotProfile.BuyHpPotionSize), nameof(BotProfile.BuyMpPotionSize), nameof(BotProfile.StopAtLevel),
         nameof(BotProfile.PullGroups), nameof(BotProfile.PullMaxMobs), nameof(BotProfile.PullAreaMetres),
         nameof(BotProfile.PullMinHp), nameof(BotProfile.PullLearned), nameof(BotProfile.PreferCrowds), nameof(BotProfile.CrowdMinMobs),
         nameof(BotProfile.FarmSpot), nameof(BotProfile.MySpot), nameof(BotProfile.UseFarmSpot), nameof(BotProfile.LeashMeters),

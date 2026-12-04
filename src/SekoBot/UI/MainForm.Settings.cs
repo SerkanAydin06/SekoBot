@@ -312,17 +312,22 @@ internal sealed partial class MainForm
         Section(safety, "OTURUM", 106);
         Check(safety, "Oyundan atılırsa (bakım) sunucu açılana kadar giriş yap", L, 130, 918,
             () => _profile.AutoLogin, v => _profile.AutoLogin = v);
-        Section(safety, "MOLA", 178);
-        Check(safety, "Ara sıra kısa mola ver", L, 202, ColW, () => _profile.Breaks, v => _profile.Breaks = v);
+        // The run's goal (the user: "Sv 20 olunca dur", "2 saat sonra dur"): stopped after the fight, told on Telegram too.
+        NumberRow(safety, "Bu seviyede dur (0 = kapalı)", L, 164, 0, 120, () => _profile.StopAtLevel, 0, 1, v => _profile.StopAtLevel = (int)v);
+        NumberRow(safety, "Saat sonra dur (0 = kapalı)", R, 164, 0, 48, () => _profile.StopAfterHours, 1, 0.5m, v => _profile.StopAfterHours = v);
+        Section(safety, "MOLA", 212);
+        Check(safety, "Ara sıra kısa mola ver", L, 236, ColW, () => _profile.Breaks, v => _profile.Breaks = v);
         // Out of the game now and then (the user: "1 saatte bir 10 dakika çıkış yap").
-        Check(safety, "Belli aralıklarla oyundan çıkıp giriş ekranında bekle", R, 202, ColW, () => _profile.LogoutBreaks, v => _profile.LogoutBreaks = v);
-        NumberRow(safety, "Çalışma süresi (dakika)", L, 236, 10, 600, () => _profile.LogoutPlayMin, 0, 5, v => _profile.LogoutPlayMin = (int)v);
-        NumberRow(safety, "Mola süresi (dakika)", R, 236, 1, 180, () => _profile.LogoutRestMin, 0, 1, v => _profile.LogoutRestMin = (int)v);
+        Check(safety, "Belli aralıklarla oyundan çıkıp giriş ekranında bekle", R, 236, ColW, () => _profile.LogoutBreaks, v => _profile.LogoutBreaks = v);
+        NumberRow(safety, "Çalışma süresi (dakika)", L, 270, 10, 600, () => _profile.LogoutPlayMin, 0, 5, v => _profile.LogoutPlayMin = (int)v);
+        NumberRow(safety, "Mola süresi (dakika)", R, 270, 1, 180, () => _profile.LogoutRestMin, 0, 1, v => _profile.LogoutRestMin = (int)v);
         Hint(safety, "Irkım: her karakter kendi ırkını seçer; başka ırktan oyuncu yaklaşınca bot onu tehlike sayar.\n" +
             "Oturum: bot çalışırken oyun bakıma girer ya da oyundan atılırsan sunucu açılana kadar birkaç dakikada bir giriş denenir; " +
             "oyunun kayıtlı bilgileri kullanılır, şifreye dokunulmaz, açılınca haber verilir.\n" +
+            "Hedef: karakter o seviyeye gelince ya da bot o kadar saat çalışınca dövüş bitirilip bot durur, Telegram'a da haber verilir " +
+            "(süre bu çalışmadan sayılır; seviye hedefi bot başlarken zaten geçilmişse bir şey yapmaz).\n" +
             "Çıkış molası: çalışma süresi dolunca bot yeni mob toplamaz; saldıranları bitirip sakin bir yere çekilir, sonra oyundan çıkar " +
-            "(Oturumu kapat). Mola bitince kendisi giriş yapıp aynı karakterle kaldığı yerden devam eder.", 284);
+            "(Oturumu kapat). Mola bitince kendisi giriş yapıp aynı karakterle kaldığı yerden devam eder.", 318);
     }
 
     /// <summary>Pazar: the market list of the map (kept up to date), search it, walk to a shop, scan, wanted items.</summary>

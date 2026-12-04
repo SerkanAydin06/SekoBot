@@ -46,6 +46,12 @@ internal sealed partial class MainForm
         };
         _sidePanel.CleanNow ??= () => WriteLog(_engine?.CleanNow() ?? "Önce oyunu bağla.");
         _sidePanel.ToggleAttack ??= ToggleAttack;
+        _sidePanel.OpenSettings ??= OpenSettingsTab;
+        // GÜNLÜK's "Önemliler": deaths, sales, warnings, levels, channels, the bot starting / stopping, goals, saved areas.
+        _sidePanel.ImportantLog ??= () => [.. _logLines.Where(l => l.Kind is "dead" or "sell" or "warn" or "level" or "channel"
+                || l.Text.StartsWith("Bot durdu", StringComparison.Ordinal) || l.Text.StartsWith("Bot başladı", StringComparison.Ordinal)
+                || l.Text.Contains("🎯", StringComparison.Ordinal) || l.Text.Contains("📌", StringComparison.Ordinal))
+            .TakeLast(200).Select(l => new SidePanel.Line(l.At, l.Tag, l.Tone, l.Text))];
         _sidePanel.SaveSpot ??= () =>
         {
             WriteLog(_engine?.SaveMySpot() ?? "Önce oyunu bağla.");

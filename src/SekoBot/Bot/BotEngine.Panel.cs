@@ -37,6 +37,13 @@ internal sealed partial class BotEngine
         return (slots, sell, toThrow);
     }
 
+    /// <summary>While the bot runs: how far (metres) the character is from the farm area's middle, and the area's edge
+    /// (the leash, metres; 0: no edge). Null when no area is known.</summary>
+    public (double Metres, double Leash)? AreaDistance =>
+        BotRunning && World is { MapName.Length: > 0 } world && (_botHome ?? _farmSpot) is Vec3 home
+            ? (home.DistanceXY(world.Player) / 100, Profile.LeashMeters)
+            : null;
+
     /// <summary>When the last market sale was done (null: not this run).</summary>
     public DateTime? LastShopVisit { get; private set; }
 

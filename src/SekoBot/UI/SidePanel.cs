@@ -26,7 +26,7 @@ internal sealed class SidePanel : Form
         /// <summary>The bag slot by slot (the farm's bag card) and what is to be sold / thrown.</summary>
         internal Bag? BagView { get; init; }
         /// <summary>What needs the user's eye now (shown on top of DURUM; nothing when all is well).</summary>
-        internal IReadOnlyList<(string Text, Tone Tone)> Alerts { get; init; } = [];
+        internal IReadOnlyList<(string Text, Tone Tone, int Tab)> Alerts { get; init; } = [];
         /// <summary>EXP gained in each 5 minutes of the last hour, oldest first (the run card's little chart).</summary>
         internal IReadOnlyList<long> ExpHistory { get; init; } = [];
         /// <summary>The quick controls' values: the most mobs to gather, attack on.</summary>
@@ -43,6 +43,32 @@ internal sealed class SidePanel : Form
     public Action? ToggleAttack { get; set; }
     /// <summary>"Alanı kaydet": where the character stands becomes the farm area.</summary>
     public Action? SaveSpot { get; set; }
+    /// <summary>A settings page opened in the big window (a card or a warning clicked).</summary>
+    public Action<int>? OpenSettings { get; set; }
+    /// <summary>GÜNLÜK's "Önemliler": only the lines that matter.</summary>
+    public Func<IReadOnlyList<Line>>? ImportantLog { get; set; }
+
+    /// <summary>GÜNLÜK shows only the important lines.</summary>
+    private bool _importantOnly;
+    private RectangleF _filterAll, _filterImportant;
+
+    /// <summary>What can be clicked on DURUM (drawn this time): a card or a warning and what it does.</summary>
+    private readonly List<(RectangleF Area, Action Do)> _clicks = [];
+
+    /// <summary>The settings page a tile opens: İksir · Beceri, Alan, Güvenlik · Mola.</summary>
+    private static int TabOf(string caption) => caption switch
+    {
+        "İKSİR YETER" => 3,
+        "KONUM" => 4,
+        "ÇIKIŞ MOLASI" or "HEDEF" or "YAKINDA" => 5,
+        _ => -1,
+    };
+
+    private void Clickable(RectangleF area, int tab)
+    {
+        if (tab >= 0 && OpenSettings is { } open)
+            _clicks.Add((area, () => open(tab)));
+    }
 
     /// <summary>A line of the log as the panel shows it.</summary>
     internal readonly record struct Line(DateTime At, string Tag, Tone Tone, string Text);
@@ -227,7 +253,7 @@ internal sealed class SidePanel : Form
             return;
         _info = _read();
         _now = _summary();
-        _lines = _log();
+        _lines = _importantOnly && ImportantLog != null ? ImportantLog() : _log();
         Tie(_info.GameWindow);
         var work = (_info.Game is { IsEmpty: false } seen ? Screen.FromRectangle(seen) : Screen.FromControl(this)).WorkingArea;
         float scale = WindowLayout.SideScale(work.Size, _info.GameWindow == 0 ? DeviceDpi : WindowLayout.GameDpi(_info.GameWindow));
@@ -373,7 +399,9 @@ internal sealed class SidePanel : Form
     {
         base.OnMouseMove(e);
         int hover = HitTest(e.Location);
-        Cursor = hover >= 0 || _previousPage.Contains(e.Location) || _nextPage.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+        bool clickable = _page == PageStatus && _clicks.Any(c => c.Area.Contains(e.Location))
+                         || _page == PageLog && (_filterAll.Contains(e.Location) || _filterImportant.Contains(e.Location));
+        Cursor = hover >= 0 || clickable || _previousPage.Contains(e.Location) || _nextPage.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
         if (hover != _hover)
         {
             _hover = hover;
@@ -417,6 +445,20 @@ internal sealed class SidePanel : Form
             Invalidate();
             return;
         }
+        if (_page == PageLog && (_filterAll.Contains(e.Location) || _filterImportant.Contains(e.Location)))
+        {
+            _importantOnly = _filterImportant.Contains(e.Location);
+            _logBack = 0;
+            Pull();
+            return;
+        }
+        if (_page == PageStatus && _clicks.LastOrDefault(c => c.Area.Contains(e.Location)) is { Do: { } act })
+        {
+            act();
+            if (!IsDisposed && !Disposing)
+                Pull();
+            return;
+        }
         int hit = HitTest(e.Location);
         if (hit is >= TabBase and < TabBase + 4)
         {
@@ -449,6 +491,7 @@ internal sealed class SidePanel : Form
     {
         var g = e.Graphics;
         g.Clear(Theme.Background);
+        _clicks.Clear();
         g.SmoothingMode = SmoothingMode.AntiAlias;
         float s = S, pad = Pad;
         using var title = PanelFont(11.5f, FontStyle.Bold);
@@ -838,9 +881,10 @@ internal sealed class SidePanel : Form
 
         var (tiles, slim) = StatusTiles();
         // ── What needs the user's eye (nothing when all is well) ──
-        foreach (var (text, tone) in _now.Alerts.Take(2))
+        foreach (var (text, tone, tab) in _now.Alerts.Take(2))
         {
             var row = new RectangleF(area.X, y, area.Width, 28 * s);
+            Clickable(row, tab);
             var c = Tones.Of(tone);
             using (var path = Theme.RoundRect(row, 8 * s))
             {
@@ -893,12 +937,19 @@ internal sealed class SidePanel : Form
 
         // ── The bag, slot by slot ──
         if (_now.BagView is { } bag)
+        {
+            _clicks.Add((new RectangleF(area.X, y, area.Width, BagHeight * s), () => { _page = PageItems; _scroll = 0; PlaceMap(); }));
             y = DrawBag(g, new RectangleF(area.X, y, area.Width, BagHeight * s), bag, bold, small, tiny) + gap;
+        }
 
         // ── The slim rows (the connection, the break when off) at the bottom ──
         float slimTop = area.Bottom - slim.Count * 38 * s + gap;
         for (int i = 0; i < slim.Count; i++)
-            DrawSlim(g, new RectangleF(area.X, slimTop + i * 38 * s, area.Width, 30 * s), slim[i], bold, small, tiny);
+        {
+            var slimRow = new RectangleF(area.X, slimTop + i * 38 * s, area.Width, 30 * s);
+            Clickable(slimRow, TabOf(slim[i].Caption));
+            DrawSlim(g, slimRow, slim[i], bold, small, tiny);
+        }
 
         // ── The tiles ──
         if (tiles.Count == 0)
@@ -912,6 +963,7 @@ internal sealed class SidePanel : Form
             var cell = new RectangleF(area.X + i % 2 * (cw + gap), y + i / 2 * (ch + gap), cw, ch);
             if (i == tiles.Count - 1 && tiles.Count % 2 == 1)
                 cell.Width = area.Width; // the last one alone: the whole row
+            Clickable(cell, TabOf(t.Caption));
             Card(g, cell);
             var tone = t.Tone == Tone.Neutral ? Theme.Muted : Tones.Of(t.Tone);
             // A coloured mark on the left when the tile says something (amber, red).
@@ -1077,7 +1129,8 @@ internal sealed class SidePanel : Form
             tiles.Add(new("SON 10 DAKİKA", _info.Exp10.Length > 0 ? _info.Exp10 + " EXP" : "—", _info.Exp10.Length > 0 ? (_info.Exp10Average.Length > 0 ? _info.Exp10Average : "bu sürede kazanılan") : "ölçülüyor", Icon: "bolt"));
         if (_now.BagView != null)
             tiles.RemoveAll(t => t.Caption == "ÇANTA");
-        var slim = tiles.Where(t => t.Caption == "BAĞLANTI" || t.Caption == "ÇIKIŞ MOLASI" && t.Value == "Kapalı").ToList();
+        var slim = tiles.Where(t => t.Caption is "BAĞLANTI" or "HEDEF" || t.Caption == "ÇIKIŞ MOLASI" && t.Value == "Kapalı")
+            .OrderBy(t => t.Caption == "HEDEF" ? 0 : 1).ToList();
         tiles.RemoveAll(slim.Contains);
         return (tiles, slim);
     }
@@ -1187,6 +1240,15 @@ internal sealed class SidePanel : Form
         x += valueW + 8 * s;
         if (t.Note.Length > 0 && row.Right - 10 * s - x > 30 * s)
             TextRenderer.DrawText(g, t.Note, small, Rectangle.Round(new RectangleF(x, row.Y, row.Right - 10 * s - x, row.Height)), Theme.Muted, right);
+        // The goal: how far, a thin bar along the bottom.
+        if (t.Caption == "HEDEF" && t.Bar is double share)
+        {
+            var track = new RectangleF(row.X + 10 * s, row.Bottom - 5 * s, row.Width - 20 * s, 2.5f * s);
+            using (var back = new SolidBrush(Theme.Inset))
+                g.FillRectangle(back, track);
+            using (var fill = new SolidBrush(Theme.Gold))
+                g.FillRectangle(fill, track with { Width = (float)(track.Width * Math.Clamp(share, 0, 1)) });
+        }
     }
 
     /// <summary>The quick controls: "− Mob en fazla N +", "Şimdi at / sat", "Saldırı açık / kapalı".</summary>
@@ -1340,11 +1402,36 @@ internal sealed class SidePanel : Form
     private void DrawLog(Graphics g, RectangleF area, Font tiny)
     {
         float s = S;
+        // "Tümü | Önemliler" on top (the user: only deaths, sales, warnings and levels at a click).
+        if (ImportantLog != null)
+        {
+            var bar = new RectangleF(area.X, area.Y, area.Width, 26 * s);
+            using (var path = Theme.RoundRect(bar, 8 * s))
+            using (var fill = new SolidBrush(Theme.Inset))
+                g.FillPath(fill, path);
+            float half = (bar.Width - 6 * s) / 2;
+            _filterAll = new RectangleF(bar.X + 3 * s, bar.Y + 3 * s, half, bar.Height - 6 * s);
+            _filterImportant = _filterAll with { X = _filterAll.Right };
+            foreach (var (r, label, on) in new[] { (_filterAll, "Tümü", !_importantOnly), (_filterImportant, "Sadece önemliler", _importantOnly) })
+            {
+                if (on)
+                    using (var path = Theme.RoundRect(r, 6 * s))
+                    using (var fill = new SolidBrush(Theme.Secondary))
+                    {
+                        g.FillPath(fill, path);
+                        using var pen = new Pen(Theme.BorderStrong);
+                        g.DrawPath(pen, path);
+                    }
+                TextRenderer.DrawText(g, label, tiny, Rectangle.Round(r), on ? Theme.GoldLight : Theme.Muted,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            }
+            area = RectangleF.FromLTRB(area.Left, bar.Bottom + 6 * s, area.Right, area.Bottom);
+        }
         Card(g, area);
         using var text = PanelFont(8.75f);
         if (_lines.Count == 0)
         {
-            TextRenderer.DrawText(g, "Henüz günlükte bir şey yok.", text, Rectangle.Round(area), Theme.Faint, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, _importantOnly ? "Henüz önemli bir olay yok." : "Henüz günlükte bir şey yok.", text, Rectangle.Round(area), Theme.Faint, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             return;
         }
         float x = area.X + 8 * s, w = area.Width - 16 * s;
