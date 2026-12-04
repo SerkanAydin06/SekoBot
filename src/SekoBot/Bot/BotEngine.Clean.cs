@@ -45,7 +45,21 @@ internal sealed partial class BotEngine
     // With a sale to come (something to sell and a market NPC near) the junk isn't thrown in a break: it is sold there
     // with the rest (the user: "satıcıya gittiği zaman atılacak şeyleri de satsın").
     private bool JunkInBag() => Profile.ThrowWhenInventoryFull && _world != null && World is { } world &&
-                                ThrowCount(world, Profile) is var n && (n > 0 && BagTight(world) || n >= ThrowInBreakFrom && !CanSellNear(world, Profile));
+                                (ThrowCount(world, Profile) is var n && (n > 0 && BagTight(world) || n >= ThrowInBreakFrom && !CanSellNear(world, Profile))
+                                 || ManyToGo(world));
+
+    /// <summary>This many items to throw or sell with a market NPC near: off to sell in a calm moment, the bag not left
+    /// full of junk for long (seen: 34 to throw carried around with a market near, waiting for the bag to fill).</summary>
+    internal const int EarlyTripFrom = 25;
+
+    private bool ManyToGo(WorldSnapshot world) =>
+        Profile.SellToNpc && CanSellNear(world, Profile) && ToGoCount(world) >= EarlyTripFrom;
+
+    private int ToGoCount(WorldSnapshot world)
+    {
+        var looted = BotLooted;
+        return ThrowCount(world, Profile) + (world.Progress?.Inventory ?? []).Count(i => ShouldSell(i, Profile, looted));
+    }
 
     /// <summary>"Şimdi at" was pressed with something to sell: sold after throwing, also with room in the bag.</summary>
     private bool _sellAsked;
@@ -450,7 +464,7 @@ internal sealed partial class BotEngine
             }
             // Nothing left to throw and room in the bag again (seen: the junk thrown, cut short by an attack, then off
             // to sell 5 items 215 m away with 33 slots free): no trip — only a (nearly) full bag or "Şimdi at" sends one.
-            if (World is { } roomy && !HasThrowables(roomy, p) && !BagTight(roomy) && !_sellAsked)
+            if (World is { } roomy && !HasThrowables(roomy, p) && !BagTight(roomy) && !_sellAsked && !ManyToGo(roomy))
             {
                 _brain.WantsClean = false;
                 _log($"Çantada yer var ({roomy.Progress?.FreeSlots()} boş); satmaya gidilmiyor, avlanmaya devam.");
@@ -462,7 +476,7 @@ internal sealed partial class BotEngine
                 return WaitingForTurn(state);
             // A sale possible: off to the market NPC, the junk sold there too (yang, and no stop to throw first: seen,
             // 15 items thrown at 14:25 then a sale). No sale (no NPC near, nothing to sell, a trip just failed): thrown here.
-            if ((_sellInstead || World is not { } w || !HasThrowables(w, p) || BagTight(w) || _sellAsked) && TryStartSellTrip(p) is { } letGo)
+            if ((_sellInstead || World is not { } w || !HasThrowables(w, p) || BagTight(w) || _sellAsked || ManyToGo(w)) && TryStartSellTrip(p) is { } letGo)
                 return letGo;
             // A small game cuts the bag off: made big for the work first (a moment for its screens to settle).
             if (GrowForWork())

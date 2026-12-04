@@ -7,6 +7,29 @@ internal sealed partial class MainForm
     private int _goalFromLevel;
     /// <summary>The goal was reached this run (told once).</summary>
     private bool _goalDone;
+    /// <summary>
+    /// Time played towards the hours goal: counted here while the bot runs, not the engine's own uptime, which began
+    /// again with every update, kick or break (the hours goal never came). Started afresh only when the user stops the
+    /// bot, the goal is reached, or PARDUS is opened again after <see cref="GoalCarryGap"/>.
+    /// </summary>
+    private TimeSpan _goalPlayed;
+    private DateTime _goalTickAt, _goalSavedAt;
+    private bool _goalLoaded;
+    private static readonly TimeSpan GoalCarryGap = TimeSpan.FromMinutes(30);
+
+    /// <summary>The hours goal's count started afresh (and kept so).</summary>
+    private void ResetGoal()
+    {
+        _goalPlayed = TimeSpan.Zero;
+        _goalFromLevel = 0;
+        _goalDone = false;
+        if (_profile.GoalPlayedMinutes != 0)
+        {
+            _profile.GoalPlayedMinutes = 0;
+            _profile.GoalSavedAt = DateTime.Now;
+            SaveProfile();
+        }
+    }
 
     /// <summary>
     /// Every 2 s: the goal reached (the user: "Sv 20 olunca dur", "2 saat sonra dur") — the bot stops after the fight and
@@ -14,11 +37,30 @@ internal sealed partial class MainForm
     /// </summary>
     private void GoalTick()
     {
+        var now = DateTime.Now;
+        if (!_goalLoaded)
+        {
+            // Opened again soon after (an update, a crash): the time played before goes on.
+            _goalLoaded = true;
+            if (_profile.GoalPlayedMinutes > 0 && now - _profile.GoalSavedAt < GoalCarryGap)
+                _goalPlayed = TimeSpan.FromMinutes(_profile.GoalPlayedMinutes);
+        }
         if (_engine is not { BotRunning: true } e)
         {
+            _goalTickAt = default;
             _goalFromLevel = 0;
             _goalDone = false;
             return;
+        }
+        if (_goalTickAt != default)
+            _goalPlayed += TimeSpan.FromTicks(Math.Min((now - _goalTickAt).Ticks, TimeSpan.FromSeconds(10).Ticks));
+        _goalTickAt = now;
+        if (_profile.StopAfterHours > 0 && now - _goalSavedAt >= TimeSpan.FromMinutes(1))
+        {
+            _goalSavedAt = now;
+            _profile.GoalPlayedMinutes = _goalPlayed.TotalMinutes;
+            _profile.GoalSavedAt = now;
+            SaveProfile();
         }
         int level = e.World?.Level ?? 0;
         if (level <= 0 || e.StoppingAfterFight)
@@ -28,14 +70,16 @@ internal sealed partial class MainForm
         string? why = null;
         if (_profile.StopAtLevel > 0 && _goalFromLevel < _profile.StopAtLevel && level >= _profile.StopAtLevel)
             why = $"hedef seviyeye ulaşıldı (Sv {level})";
-        else if (_profile.StopAfterHours > 0 && e.Stats.BotUptime.TotalHours >= _profile.StopAfterHours)
-            why = $"hedef süre doldu ({Duration(e.Stats.BotUptime)})";
+        else if (_profile.StopAfterHours > 0 && _goalPlayed.TotalHours >= _profile.StopAfterHours)
+            why = $"hedef süre doldu ({Duration(_goalPlayed)})";
         if (why == null || _goalDone)
             return;
         _goalDone = true;
         WriteLog($"🎯 {why}; dövüş bitince bot durduruluyor.");
         e.Notify($"🎯 {e.CharacterName}: {why}; bot durduruluyor.");
         StopBot("🎯 " + why, afterFight: true);
+        ResetGoal();
+        _goalDone = true; // until this run ends
     }
 
     /// <summary>The goal as a tile for the side panel (null: no goal set).</summary>
@@ -66,7 +110,7 @@ internal sealed partial class MainForm
         if (hours > 0)
         {
             parts.Add(hours % 1 == 0 ? $"{hours:0} sa" : $"{hours:0.#} sa");
-            var played = e?.Stats.BotUptime ?? TimeSpan.Zero;
+            var played = _goalPlayed;
             var left = TimeSpan.FromHours(hours) - played;
             notes.Add(left > TimeSpan.Zero ? $"{Duration(left)} kaldı" : "süre doldu");
             double share = Math.Clamp(played.TotalHours / hours, 0, 1);

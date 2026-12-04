@@ -237,6 +237,10 @@ internal sealed class BotProfile
     public int StopAtLevel { get; set; }
     /// <summary>The run's goal: the bot stops after playing this many hours (0: no such goal).</summary>
     public double StopAfterHours { get; set; }
+    /// <summary>Minutes played towards <see cref="StopAfterHours"/> so far, kept over updates, kicks and breaks (the
+    /// bot's own restarts); and when they were last written (PARDUS opened again long after: started afresh).</summary>
+    public double GoalPlayedMinutes { get; set; }
+    public DateTime GoalSavedAt { get; set; }
 
     /// <summary>Stop the bot when a game master (GM) shows up nearby.</summary>
     public bool StopNearGm { get; set; } = true;

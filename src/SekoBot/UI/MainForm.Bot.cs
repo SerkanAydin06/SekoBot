@@ -136,6 +136,8 @@ internal sealed partial class MainForm
     /// again: at once). F11 and the buttons stop at once.</param>
     private void StopBot(string reason, bool byUser = false, bool hold = false, bool afterFight = false)
     {
+        if (byUser)
+            ResetGoal(); // the user's own stop: the next run's goal counts afresh
         if (_engine is { Fishing: true } || (_engine is { FishingPaused: true } && ActiveWork == null))
         {
             var fisher = _engine;
