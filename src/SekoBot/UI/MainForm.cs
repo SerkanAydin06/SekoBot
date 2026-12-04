@@ -39,7 +39,7 @@ internal sealed partial class MainForm : Form
     private readonly Label _runItemsInfo;
     private int _runItemsVersion = -1;
     private readonly Card _settingsCard;
-    private readonly Label _pageTitle, _pageInfo, _bagState, _events, _identity;
+    private readonly Label _pageTitle, _pageInfo, _bagState, _events, _identity, _inputMode;
 
     // ── Modes: what this SekoBot does (farm, market, fishing), one tab each at the top ──
     private const int FarmMode = 0, MarketMode = 1, FishingMode = 2, SettingsMode = 3;
@@ -159,7 +159,9 @@ internal sealed partial class MainForm : Form
         header.Controls.Add(new Panel { Bounds = new Rectangle(0, 63, 1180, 1), BackColor = Theme.Border, Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom });
         var mark = new Mark { Bounds = new Rectangle(18, 16, 32, 32) };
         header.Controls.Add(mark);
-        var title = Theme.Label(header, "PARDUS", new Rectangle(58, 16, 104, 32), 11.5f, Theme.Text, FontStyle.Bold);
+        var title = Theme.Label(header, "PARDUS", new Rectangle(58, 8, 104, 26), 11.5f, Theme.Text, FontStyle.Bold);
+        var modeDisplay = InputModeDisplay;
+        _inputMode = Theme.Label(header, modeDisplay.Text, new Rectangle(58, 33, 108, 21), 8.5f, modeDisplay.Color, FontStyle.Bold);
         var modes = new Card { Bounds = new Rectangle(168, 12, 422, 40), BackColor = Theme.Inset };
         header.Controls.Add(modes);
         (string Name, string Icon)[] modeNames = [("Farm", "sword"), ("Pazar", "cart"), ("Balıkçılık", "fish"), ("Ayarlar", "cog")];
@@ -197,7 +199,7 @@ internal sealed partial class MainForm : Form
         WindowButton("min", 92, "Simge durumuna küçült", () => WindowState = FormWindowState.Minimized);
         WindowButton("x", 134, "Kapat", Close, danger: true);
         // Moved only by the mark and the name (the user: the rest of the strip showed the move cursor but didn't move).
-        foreach (Control c in new Control[] { title, mark })
+        foreach (Control c in new Control[] { title, mark, _inputMode })
         {
             c.DoubleClick += (_, _) => ToggleBig();
             c.MouseDown += DragWindow;
@@ -2999,8 +3001,15 @@ internal sealed partial class MainForm : Form
                      "Bundan sonra yapılan değişiklikler bu karaktere ait.");
     }
 
+    private (string Text, Color Color) InputModeDisplay =>
+        _engine is { BotRunning: true, FarmDryRun: true } ? ("Kuru çalışma", Theme.Yellow)
+        : InterceptionKeyboard.Enabled ? ("Interception", Theme.GoldLight) : ("Normal girdi", Theme.Muted);
+
     private void UpdateStats()
     {
+        var modeDisplay = InputModeDisplay;
+        _inputMode.Text = modeDisplay.Text;
+        _inputMode.ForeColor = modeDisplay.Color;
         ShowTop();
         ShowNumbers();
         ShowSummary();

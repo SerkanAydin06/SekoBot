@@ -446,7 +446,7 @@ internal sealed partial class MainForm
         string pace = session != null && hours >= 1 / 30.0
             ? $"{Short((long)(session.Exp / hours))} EXP/sa · {session.Kills / hours:N0} mob/sa" + (session.LevelsGained > 0 ? $" · +{session.LevelsGained} seviye" : "")
             : "";
-        return new SidePanel.Summary(now, tone, tiles, runTime, run, pace);
+        return new SidePanel.Summary(now, tone, tiles, runTime, run, pace) { InputMode = InputModeDisplay };
     }
 
     /// <summary>The side panel's DURUM for the market watch or fishing: their numbers on top, where and the connection under.</summary>
@@ -540,6 +540,6 @@ internal sealed partial class MainForm
             tiles.Add(new("BAĞLANTI", ms is int m ? $"{m} ms · {words}" : inGame ? "ölçülüyor" : "—", link.PublicIp.Length > 0 ? "IP " + link.PublicIp : "",
                 level switch { 3 => Tone.Red, 2 => Tone.Amber, _ => Tone.Neutral }, ms != null ? bars : null, "globe"));
         }
-        return new SidePanel.Summary(now, tone, tiles, runTime, run, pace);
+        return new SidePanel.Summary(now, tone, tiles, runTime, run, pace) { InputMode = InputModeDisplay };
     }
 }

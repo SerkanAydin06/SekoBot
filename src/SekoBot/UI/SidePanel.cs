@@ -18,7 +18,10 @@ internal sealed class SidePanel : Form
     /// <param name="Run">This run in big numbers (the top card of DURUM).</param>
     /// <param name="Pace">The run's pace in words (per hour).</param>
     internal sealed record Summary(string Now, Tone NowTone, IReadOnlyList<StatusSummary.Tile> Tiles, string RunTime = "",
-        IReadOnlyList<(string Caption, string Value, Tone Tone)>? Run = null, string Pace = "");
+        IReadOnlyList<(string Caption, string Value, Tone Tone)>? Run = null, string Pace = "")
+    {
+        internal (string Text, Color Color) InputMode { get; init; } = ("", Theme.Muted);
+    }
 
     /// <summary>A line of the log as the panel shows it.</summary>
     internal readonly record struct Line(DateTime At, string Tag, Tone Tone, string Text);
@@ -406,7 +409,7 @@ internal sealed class SidePanel : Form
         string initials = new(_info.Name.Where(char.IsLetterOrDigit).Take(2).ToArray());
         TextRenderer.DrawText(g, initials.Length > 0 ? initials.ToUpperInvariant() : "?", big, Rectangle.Round(avatar), Theme.OnGold,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        float tx = pad + av + 10 * s, tw = Width - tx - pad;
+        float tx = pad + av + 10 * s;
         string version = "v" + BuildInfo.Version;
         int versionWidth = TextRenderer.MeasureText(g, version, small, Size.Empty, right).Width;
         var versionBounds = new RectangleF(Width - pad - versionWidth, y, versionWidth, 24 * s);
@@ -414,7 +417,12 @@ internal sealed class SidePanel : Form
         TextRenderer.DrawText(g, _info.Name.Length > 0 ? _info.Name : "Oyun bağlı değil", title, Rectangle.Round(nameBounds), Theme.Text, left);
         TextRenderer.DrawText(g, version, small, Rectangle.Round(versionBounds), Theme.Muted, right);
         string sub = string.Join("  ·  ", new[] { _info.Level > 0 ? $"Sv {_info.Level}" : "", _info.Place, _info.Elapsed }.Where(t => t.Length > 0));
-        TextRenderer.DrawText(g, sub, small, Rectangle.Round(new RectangleF(tx, y + 24 * s, tw, 18 * s)), Theme.Muted, left);
+        var inputMode = _now.InputMode;
+        int modeWidth = TextRenderer.MeasureText(g, inputMode.Text, tiny, Size.Empty, right).Width;
+        var modeBounds = new RectangleF(Width - pad - modeWidth, y + 24 * s, modeWidth, 18 * s);
+        var detailBounds = new RectangleF(tx, modeBounds.Top, Math.Max(0, modeBounds.Left - tx - 4 * s), modeBounds.Height);
+        TextRenderer.DrawText(g, sub, small, Rectangle.Round(detailBounds), Theme.Muted, left);
+        TextRenderer.DrawText(g, inputMode.Text, tiny, Rectangle.Round(modeBounds), inputMode.Color, right);
         y += av + 10 * s;
 
         // ── What it does now ──
