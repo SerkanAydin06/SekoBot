@@ -149,7 +149,7 @@ internal sealed partial class MainForm
     {
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+            Processes.Open(new ProcessStartInfo(path) { UseShellExecute = true });
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
@@ -277,7 +277,7 @@ internal sealed partial class MainForm
             foreach (var line in report.Split(Environment.NewLine).Skip(3).Take(5))
                 if (line.Length > 0) WriteLog(line);
             WriteLog("Rapor: " + reportPath);
-            Process.Start(new ProcessStartInfo(reportPath) { UseShellExecute = true });
+            Processes.Open(new ProcessStartInfo(reportPath) { UseShellExecute = true });
         }
         catch (Exception ex)
         {
@@ -301,7 +301,7 @@ internal sealed partial class MainForm
         try
         {
             SaveProfile();
-            Process.Start(new ProcessStartInfo("explorer.exe", ProfileStore.Directory) { UseShellExecute = true });
+            Processes.Open(new ProcessStartInfo("explorer.exe", ProfileStore.Directory) { UseShellExecute = true });
         }
         catch (Exception ex)
         {

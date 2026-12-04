@@ -397,7 +397,7 @@ internal sealed partial class MainForm : Form
                 WriteLog("Bu turun eşya listesi henüz yok (bot başlayınca oluşur).");
                 return;
             }
-            try { Process.Start(new ProcessStartInfo(SessionItems.FilePath) { UseShellExecute = true }); }
+            try { Processes.Open(new ProcessStartInfo(SessionItems.FilePath) { UseShellExecute = true }); }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException)
             {
                 WriteLog("Eşya listesi açılamadı: " + ex.Message);

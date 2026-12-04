@@ -438,7 +438,7 @@ internal sealed class MarketForm : Form
             _log("Henüz pazar listesi yok: önce pazar haritasında tarat.");
             return;
         }
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); }
+        try { Native.Processes.Open(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { _log("Açılamadı: " + path); }
     }
 

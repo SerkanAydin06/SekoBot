@@ -676,7 +676,7 @@ internal sealed partial class MainForm
                 WriteLog("Henüz oturum raporu yok: bot en az 1 dakika çalışıp durunca ilk satır yazılır.");
                 return;
             }
-            try { Process.Start(new ProcessStartInfo(SessionLog.FilePath) { UseShellExecute = true }); }
+            try { Processes.Open(new ProcessStartInfo(SessionLog.FilePath) { UseShellExecute = true }); }
             catch (Exception ex) { WriteLog("Rapor açılamadı: " + ex.Message); }
         };
         // ── This computer: what the game sees, what Windows shows (a window of its own) ──

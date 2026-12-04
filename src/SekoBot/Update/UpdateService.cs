@@ -220,7 +220,7 @@ exit /B 0
         launch.ArgumentList.Add(update.FilePath);
         launch.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-        _ = Process.Start(launch)
+        using var updater = Process.Start(launch)
             ?? throw new InvalidOperationException("Windows güncelleme işlemi başlatılamadı.");
     }
 }

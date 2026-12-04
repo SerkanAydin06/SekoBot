@@ -443,7 +443,7 @@ internal sealed partial class MainForm
             return;
         try
         {
-            Process.Start(new ProcessStartInfo(launcher) { WorkingDirectory = _gameFolder, UseShellExecute = true });
+            Processes.Open(new ProcessStartInfo(launcher) { WorkingDirectory = _gameFolder, UseShellExecute = true });
             _launcherStarted = true;
             _launcherAt = now;
             _launches++;
@@ -464,14 +464,12 @@ internal sealed partial class MainForm
     {
         if (_gameFolder == null)
             return null;
-        foreach (var process in Process.GetProcessesByName("Mobile2Launcher"))
-            using (process)
-            {
-                if (process.MainWindowHandle != 0 && GameFolderOf((uint)process.Id) is { } folder
-                    && folder.Equals(_gameFolder, StringComparison.OrdinalIgnoreCase))
-                    return process.MainWindowHandle;
-            }
-        return null;
+        string ours = _gameFolder;
+        return Processes.Find("Mobile2Launcher", process =>
+            process.MainWindowHandle != 0 && GameFolderOf((uint)process.Id) is { } folder
+                && folder.Equals(ours, StringComparison.OrdinalIgnoreCase)
+                ? process.MainWindowHandle
+                : (nint?)null);
     }
 
     /// <summary>Where "MOBILE2'Yİ BAŞLAT" is on the launcher (share of its window: measured on its 640 × 480 window).</summary>
@@ -569,10 +567,8 @@ internal sealed partial class MainForm
     private bool GameFromOurFolderRunning()
     {
         foreach (string name in new[] { "mobilemmo-Win64-Shipping", "Mobile2.bin", "Mobile2" })
-            foreach (var process in Process.GetProcessesByName(name))
-                using (process)
-                    if (SameFolder((uint)process.Id))
-                        return true;
+            if (Processes.Any(name, process => SameFolder((uint)process.Id)))
+                return true;
         return false;
     }
 
