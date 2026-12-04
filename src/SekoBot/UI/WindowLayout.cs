@@ -169,6 +169,20 @@ internal static class WindowLayout
     /// <summary>The side panel's width (96-dpi units) beside a single game.</summary>
     public const int SidePanelWidth = 360;
 
+    /// <summary>
+    /// The side panel beside its game: when the game stands at the screen's left with room on its right, the panel takes
+    /// all of that room, from the top of the screen to the bottom (no gap to the game, the edges or the taskbar; the
+    /// user: "tam yanaşık, boşluk sıfır"). Null: placed as before (the game elsewhere, or the room too narrow / wide).
+    /// </summary>
+    internal static Rectangle? SideFill(Rectangle work, Rectangle game, int width)
+    {
+        int room = work.Right - game.Right;
+        bool leftOfScreen = game.Left - work.Left < width && game.Right > work.Left;
+        if (!leftOfScreen || room < width * 0.8 || room > width * 2 || game.Top >= work.Bottom || game.Bottom <= work.Top)
+            return null;
+        return new Rectangle(game.Right, work.Top, room, work.Height);
+    }
+
     internal static float SideScale(Size work, int dpi) =>
         Math.Min(Math.Max(1, dpi) / 96f, Math.Max(0.8f, Math.Min(work.Width / 1660f, work.Height / 920f)));
 
@@ -186,7 +200,9 @@ internal static class WindowLayout
     /// the top left corner of its screen, a strip kept free on its right for the side panel. Smaller when the screen
     /// is smaller (its shape kept). Returns where it went (as seen), or empty.
     /// </summary>
-    public static Rectangle PlaceSingle(nint hwnd, Size picture, int sideRoom)
+    /// <param name="fill">The automatic size: the game takes the whole height and all the width but the panel's (the
+    /// user: "boşluklar hiç olmasın, tam sıfır olsun"), not kept 16:9.</param>
+    public static Rectangle PlaceSingle(nint hwnd, Size picture, int sideRoom, bool fill = false)
     {
         if (!Win32.IsWindow(hwnd))
             return Rectangle.Empty;
@@ -195,13 +211,15 @@ internal static class WindowLayout
         var frame = Win32.GetClientRect(hwnd, out var c) && !seen.IsEmpty
             ? new Size(Math.Max(0, seen.Width - (c.Right - c.Left)), Math.Max(0, seen.Height - (c.Bottom - c.Top)))
             : Size.Empty;
-        var target = SingleBounds(work, picture, frame, sideRoom);
+        var target = SingleBounds(work, picture, frame, sideRoom, fill);
         MoveVisible(hwnd, target);
         return target;
     }
 
-    internal static Rectangle SingleBounds(Rectangle work, Size picture, Size frame, int sideRoom)
+    internal static Rectangle SingleBounds(Rectangle work, Size picture, Size frame, int sideRoom, bool fill = false)
     {
+        if (fill)
+            return new Rectangle(work.Left, work.Top, Math.Max(1, work.Width - sideRoom), work.Height);
         double k = Math.Min(1, Math.Min((double)(work.Width - sideRoom - frame.Width) / picture.Width, (double)(work.Height - frame.Height) / picture.Height));
         var size = new Size((int)(picture.Width * k) + frame.Width, (int)(picture.Height * k) + frame.Height);
         return new Rectangle(work.Left, work.Top, size.Width, size.Height);
