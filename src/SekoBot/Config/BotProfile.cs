@@ -295,6 +295,13 @@ internal sealed class BotProfile
     /// <summary>Buy the HP / MP potions on the keys at the market NPC when fewer than <see cref="BuyPotionsBelow"/> are left.</summary>
     public bool BuyPotions { get; set; } = true;
     public int BuyPotionsBelow { get; set; } = 50;
+    /// <summary>
+    /// Which HP / MP potion is bought at the shop: 0 small (K), 1 medium (O), 2 big (B). Not the one on the key: the
+    /// potions a new character is given (and quest ones) aren't sold (the user: "ticareti yok, sadece yeni char açınca
+    /// ya da görevlerle veriliyor"; seen 2026-12-04: a 243 m walk for "Mavi İksir (K)" the shop didn't have).
+    /// </summary>
+    public int BuyHpPotionSize { get; set; }
+    public int BuyMpPotionSize { get; set; }
     /// <summary>Bought up to about this many of each.</summary>
     public int BuyPotionsUpTo { get; set; } = 100;
     /// <summary>Yang never spent on potions (kept in the bag).</summary>
@@ -580,6 +587,7 @@ internal static class CharacterSettings
         nameof(BotProfile.AutoSkills), nameof(BotProfile.SkillEverySec), nameof(BotProfile.AreaSkillMinMobs),
         nameof(BotProfile.RetreatAtPotions), nameof(BotProfile.FleeAtHp), nameof(BotProfile.FleeUntilHp),
         nameof(BotProfile.PotionHpBelow), nameof(BotProfile.PotionMpBelow), nameof(BotProfile.ReviveOnDeath),
+        nameof(BotProfile.BuyHpPotionSize), nameof(BotProfile.BuyMpPotionSize),
         nameof(BotProfile.PullGroups), nameof(BotProfile.PullMaxMobs), nameof(BotProfile.PullAreaMetres),
         nameof(BotProfile.PullMinHp), nameof(BotProfile.PullLearned), nameof(BotProfile.PreferCrowds), nameof(BotProfile.CrowdMinMobs),
         nameof(BotProfile.FarmSpot), nameof(BotProfile.MySpot), nameof(BotProfile.UseFarmSpot), nameof(BotProfile.LeashMeters),

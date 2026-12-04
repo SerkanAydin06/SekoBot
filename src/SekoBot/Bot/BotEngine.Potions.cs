@@ -35,12 +35,14 @@ internal sealed partial class BotEngine
         long yang = world.Progress?.Yang ?? 0;
         foreach (var (kind, key) in new[] { ("HP", p.Keys.HpPotion), ("MP", p.Keys.MpPotion) })
             if (Potion(world, key) is { Vnum: int vnum } potion
-                && (!_unconfirmedPotions.TryGetValue((CharacterName, vnum), out int previous) || !StockStillPending(previous, potion.InBag))
+                && (!_unconfirmedPotions.TryGetValue((CharacterName, vnum), out int previous)
+                    || !StockStillPending(previous, KindCount(world.Progress!, kind)))
                 // Not bought last time (not sold there, or the yang didn't reach): no trip for it alone for a while.
                 // At the shop anyway (topUp) it is tried again.
                 && (topUp || !CouldntBuy(vnum, yang, DateTime.Now))
-                && potion.InBag < (topUp ? p.BuyPotionsUpTo * TopUpShare : p.BuyPotionsBelow))
-                needs.Add(new PotionNeed(kind, vnum, potion.InBag, p.BuyPotionsUpTo));
+                && Math.Max(potion.InBag, KindCount(world.Progress!, kind)) is int have
+                && have < (topUp ? p.BuyPotionsUpTo * TopUpShare : p.BuyPotionsBelow))
+                needs.Add(new PotionNeed(kind, vnum, have, p.BuyPotionsUpTo));
         return needs;
     }
 
@@ -103,6 +105,10 @@ internal sealed partial class BotEngine
             return "";
         foreach (var need in PotionNeeds(world, p, topUp: true))
         {
+            // The potion chosen in the settings (small by default), not the one on the key: that may be one a new
+            // character is given, which no shop sells.
+            int size = need.Kind == "HP" ? p.BuyHpPotionSize : p.BuyMpPotionSize;
+            string wanted = PotionToBuyName(need.Kind, size);
             string why = "";
             int have = need.Have, got = 0;
             var key = (CharacterName, need.Vnum);
@@ -117,7 +123,8 @@ internal sealed partial class BotEngine
                 if (shop == null)
                     break;
                 // The biggest pack not overshooting much (200 / 20 / 5).
-                var packs = shop.Slots.Where(s => s.Vnum == need.Vnum).OrderByDescending(s => s.Count).ToList();
+                var packs = shop.Slots.Where(s => PotionToBuy(ItemBook.Get(s.Vnum)?.Name, need.Kind, size))
+                    .OrderByDescending(s => s.Count).ToList();
                 if (packs.Count == 0)
                 {
                     why = "bu dükkânda satılmıyor";
@@ -136,7 +143,7 @@ internal sealed partial class BotEngine
                 }
                 var center = new Point(pack.At.X + pack.At.Width / 2, pack.At.Y + pack.At.Height / 2);
                 var target = BagCleaner.DropClickPoint(center, pack.At);
-                if (Count(need.Vnum) is not int before)
+                if (Count() is not int before)
                 {
                     _log("İksir sayısı okunamadı; satın alma durduruldu.");
                     break;
@@ -168,7 +175,7 @@ internal sealed partial class BotEngine
                 for (int wait = 0; wait < 12 && !(observed > before); wait++)
                 {
                     await Task.Delay(250, token);
-                    observed = Count(need.Vnum);
+                    observed = Count();
                 }
                 if (observed is not int now || now <= before)
                 {
@@ -183,7 +190,7 @@ internal sealed partial class BotEngine
             }
             if (got > 0)
             {
-                bought.Add($"{got} {ItemBook.NameOf(need.Vnum)} ({spent:N0} yang)");
+                bought.Add($"{got} {wanted} ({spent:N0} yang)");
                 _couldntBuy.TryRemove(key, out _);
             }
             else if (!pending && have < need.Want * TopUpShare)
@@ -192,12 +199,12 @@ internal sealed partial class BotEngine
                 bool told = _couldntBuy.ContainsKey(key);
                 _couldntBuy[key] = (DateTime.Now, World?.Progress?.Yang ?? 0);
                 if (!told)
-                    _log($"🧪 {ItemBook.NameOf(need.Vnum)} alınamadı ({(why.Length > 0 ? why : "dükkânda yok, yang yetmiyor ya da çanta dolu")}); " +
+                    _log($"🧪 {wanted} alınamadı ({(why.Length > 0 ? why : "dükkânda yok, yang yetmiyor ya da çanta dolu")}); " +
                          $"{CouldntBuyFor.TotalMinutes:0} dakika sadece bunun için dükkâna gidilmeyecek (yang artarsa daha önce).");
             }
+            // Every potion of this kind (what was bought goes to the key when the one there runs out).
+            int? Count() => World?.Progress is { } now ? KindCount(now, need.Kind) : null;
         }
         return string.Join(", ", bought);
-
-        int? Count(int vnum) => World?.Progress?.Inventory?.Where(i => i.Vnum == vnum).Sum(i => i.Count);
     }
 }
