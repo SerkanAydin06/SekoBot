@@ -316,7 +316,10 @@ internal sealed partial class BotEngine : IDisposable
                             ReadBagForCleaning();
                             ReadDmForWhisper();
                             var (phase, actions) = TickBot(state);
-                            Volatile.Read(ref _recorder)?.Record(frame, state, phase, actions, IsImportant(actions, profile));
+                            // Recording is a side job: its error must not count as a failed tick (that would release
+                            // the keys and, if it stays, stop a bot that reads the game well).
+                            if (Volatile.Read(ref _recorder) is { } recorder)
+                                Background.Step("Oturum kaydı", () => recorder.Record(frame, state, phase, actions, IsImportant(actions, profile)));
                         }
                         TickWorked(now);
                     }
