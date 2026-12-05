@@ -19,6 +19,35 @@ internal static class ScreenDeath
     /// <summary>Where "Burada yeniden başla" is clicked.</summary>
     public static Point HereButton(int width, int height) => new(width / 2, (int)(height * (UpperTop + UpperBottom) / 2));
 
+    /// <summary>
+    /// Whether the game paints the screen red as it does while the character is dead (the empty part of the HP bar
+    /// then looks full). Seen: ~45–55 % of the screen clearly red when dead, at most ~7 % when playing.
+    /// </summary>
+    public static bool Tinted(Frame frame)
+    {
+        int w = frame.Width, h = frame.Height;
+        if (w < 200 || h < 150)
+            return false;
+        int step = Math.Max(4, h / 80), n = 0, red = 0;
+        var data = frame.Data;
+        for (int y = 0; y < h; y += step)
+        {
+            int row = y * frame.Stride;
+            for (int x = 0; x < w; x += step)
+            {
+                int i = row + x * 4;
+                byte b = data[i], g = data[i + 1], r = data[i + 2];
+                n++;
+                if (r > g + 15 && r > b + 15)
+                    red++;
+            }
+        }
+        return red >= n * TintShare;
+    }
+
+    /// <summary>The share of the screen clearly red that is the death tint.</summary>
+    internal const double TintShare = 0.35;
+
     public static DeathWindow Read(Frame frame)
     {
         int w = frame.Width, h = frame.Height;

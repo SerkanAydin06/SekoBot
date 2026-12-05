@@ -180,6 +180,29 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void Back_up_hp_potions_till_full_then_the_buffs_then_farming()
+    {
+        var p = new BotProfile { SkillEverySec = [60, 0, 90, 0, 0] };
+        var brain = Started(p);
+        brain.Tick(View(1, death: DeathWindow.Ready));
+        // Up with little HP: an HP potion at once (over the set limit too), no attack.
+        var up = brain.Tick(View(2, hp: 0.9, mobs: [Mob(800, 540)]));
+        Assert.Equal(BotPhase.Recovering, brain.Phase);
+        Assert.Contains(up, a => a is KeyTapAction { Key: var k } && k == p.Keys.HpPotion);
+        Assert.False(Down(up, p.Keys.Attack));
+        // Full: the two buffs one after the other, still no attack; then farming.
+        var actions = new List<BotAction>();
+        for (double t = 6; t < 9; t += 0.5)
+            actions.AddRange(brain.Tick(View(t, hp: 1, mobs: [Mob(800, 540)])));
+        var taps = actions.OfType<KeyTapAction>().Select(a => a.Key).ToList();
+        Assert.Equal([p.Keys.Skills[0], p.Keys.Skills[2]], taps);
+        Assert.False(Down(actions, p.Keys.Attack));
+        Assert.True(Down(brain.Tick(View(10, hp: 1, mobs: [Mob(800, 540)])), p.Keys.Attack));
+        // Their timers start again from then: not pressed again soon.
+        Assert.DoesNotContain(brain.Tick(View(11, hp: 1, mobs: [Mob(800, 540)])), a => a is KeyTapAction { Key: var s } && s == p.Keys.Skills[0]);
+    }
+
+    [Fact]
     public void One_hit_of_an_empty_bar_is_no_death()
     {
         var brain = Started();

@@ -57,7 +57,13 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
 
     /// <summary>Back up after dying: the HP bar this full, or this long, before farming on.</summary>
     internal const double FullHp = 0.95;
-    internal static readonly TimeSpan RecoverMost = TimeSpan.FromMinutes(3);
+    /// <summary>Back up the HP doesn't fill by itself: HP potions until full (seen: ~10 s), waited for at most this.</summary>
+    internal static readonly TimeSpan RecoverMost = TimeSpan.FromSeconds(20);
+    /// <summary>Between two buff skills after coming back up (each cast has its moment).</summary>
+    internal static readonly TimeSpan BuffGap = TimeSpan.FromMilliseconds(1500);
+    /// <summary>The buff skills still to press after coming back up (their slots), and when the next one is.</summary>
+    private readonly Queue<int> _buffs = new();
+    private TimeSpan _buffAt;
     private bool _dead;
     /// <summary>Dead by the HP bar this long with no death window: something else is wrong, the bot stops.</summary>
     internal static readonly TimeSpan DeadWindowMost = TimeSpan.FromMinutes(2);
@@ -128,6 +134,7 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
             return actions;
         if (view.Death != DeathWindow.None)
         {
+            _emptySince = now; // dead a while longer: the stop after minutes counted from the window
             Release(actions, p);
             if (!_dead)
                 Died(now, actions, "💀 Karakter öldü (ekranda ölüm penceresi); \"Burada yeniden başla\" basılabilir olunca basılacak.");
@@ -190,13 +197,41 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
             actions.Add(new NoteAction("💀 Burada yeniden başlandı; can dolana kadar bekleniyor."));
         }
 
-        Potions(state, hp, p, actions);
+        Potions(state, hp, p, actions, filling: Phase == BotPhase.Recovering);
         if (Phase == BotPhase.Recovering)
         {
             if (hp < FullHp && now - _recoverSince < RecoverMost)
                 return actions;
+            // The buffs are gone with the death: all pressed again before farming on.
+            _buffs.Clear();
+            var keys = p.Keys.Skills;
+            for (int i = 0; i < keys.Length; i++)
+                if (i < p.SkillEverySec.Length && p.SkillEverySec[i] > 0)
+                    _buffs.Enqueue(i);
+            _buffAt = now;
+            Enter(BotPhase.Buffing, now);
+            actions.Add(new NoteAction(_buffs.Count > 0
+                ? $"💀 Can %{hp * 100:0}; önce buff skilleri basılıyor ({_buffs.Count} skill), sonra farma devam."
+                : $"💀 Can %{hp * 100:0}; farma devam ediliyor."));
+        }
+        if (Phase == BotPhase.Buffing)
+        {
+            Release(actions, p);
+            if (_buffs.Count > 0)
+            {
+                if (now >= _buffAt)
+                {
+                    int slot = _buffs.Dequeue();
+                    actions.Add(new KeyTapAction(p.Keys.Skills[slot]));
+                    if (slot < _skillAt.Length)
+                        _skillAt[slot] = now + TimeSpan.FromSeconds(p.SkillEverySec[slot]);
+                    _buffAt = now + BuffGap;
+                }
+                return actions;
+            }
+            if (now < _buffAt)
+                return actions;
             Enter(BotPhase.Searching, now);
-            actions.Add(new NoteAction($"💀 Can %{hp * 100:0}; farma devam ediliyor."));
         }
         Skills(now, p, actions);
 
@@ -227,10 +262,11 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         return actions;
     }
 
-    private void Potions(GameState state, double hp, BotProfile p, List<BotAction> actions)
+    /// <summary>The potions by the set limits; <paramref name="filling"/>: back up, HP potions until it's full.</summary>
+    private void Potions(GameState state, double hp, BotProfile p, List<BotAction> actions, bool filling = false)
     {
         var gap = TimeSpan.FromMilliseconds(Math.Max(500, p.PotionCooldownMs));
-        if (hp < p.PotionHpBelow && state.Time - _hpPotionAt >= gap)
+        if ((hp < p.PotionHpBelow || filling && hp < FullHp) && state.Time - _hpPotionAt >= gap)
         {
             actions.Add(new KeyTapAction(p.Keys.HpPotion));
             _hpPotionAt = state.Time;

@@ -99,7 +99,9 @@ internal enum BotPhase
     Looting,
     Turning,
     Dead,
-    Recovering
+    Recovering,
+    /// <summary>Back up after dying, the HP full: the buff skills pressed before farming on.</summary>
+    Buffing
 }
 
 internal static class BotPhaseText
@@ -114,6 +116,7 @@ internal static class BotPhaseText
         BotPhase.Turning => "Yön değiştiriyor",
         BotPhase.Dead => "Öldü, yeniden doğma bekleniyor",
         BotPhase.Recovering => "Can dolduruluyor",
+        BotPhase.Buffing => "Buff basılıyor",
         _ => "Durduruldu"
     };
 }
