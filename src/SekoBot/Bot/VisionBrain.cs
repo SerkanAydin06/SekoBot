@@ -6,7 +6,7 @@ namespace SekoBot.Bot;
 /// <summary>What the picture shows this tick: the bars (in <paramref name="State"/>), the mobs and items by their names,
 /// and how far the ground slid in the last second (null: not known); whether the chat said the bag is full lately.</summary>
 internal sealed record VisionView(GameState State, IReadOnlyList<ScreenMob> Mobs, IReadOnlyList<ScreenItem> Items, double? Slide,
-    bool BagFull = false);
+    bool BagFull = false, DeathWindow Death = DeathWindow.None);
 
 /// <summary>
 /// Farming from the picture alone (no memory): the user's test of playing only by what is on screen.
@@ -23,7 +23,9 @@ internal sealed record VisionView(GameState State, IReadOnlyList<ScreenMob> Mobs
 /// full) is left a while.</item>
 /// <item>Stuck: the ground doesn't slide while the character should walk (the target's bar doesn't go down
 /// either): it steps back and turns.</item>
-/// <item>The HP bar empty: dead — no reviving from the picture yet; the bot stops.</item>
+/// <item>Dead (the game's death window on screen): "Burada yeniden başla" clicked once it can be (right after dying it
+/// can't a while), then waited till the HP bar is full before farming on (the user: "burada kalkıp farma devam edecek,
+/// canı dolduktan sonra").</item>
 /// </list>
 /// No map, farm area, bag, selling or player watch: those need memory.
 /// </summary>
@@ -51,6 +53,13 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
 
     public BotPhase Phase { get; private set; } = BotPhase.Stopped;
     public int Kills { get; private set; }
+    public int Deaths { get; private set; }
+
+    /// <summary>Back up after dying: the HP bar this full, or this long, before farming on.</summary>
+    internal const double FullHp = 0.95;
+    internal static readonly TimeSpan RecoverMost = TimeSpan.FromMinutes(3);
+    private bool _dead;
+    private TimeSpan _nextRevive, _recoverSince;
 
     private bool _attackHeld;
     private TimeSpan _since, _hpPotionAt = Never, _mpPotionAt = Never, _nextPickup, _itemSince, _nextRoam, _targetLowAt;
@@ -103,6 +112,34 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         var actions = new List<BotAction>();
         if (Phase == BotPhase.Stopped)
             return actions;
+        if (view.Death != DeathWindow.None)
+        {
+            Release(actions, p);
+            if (!_dead)
+            {
+                _dead = true;
+                Deaths++;
+                _goal = null;
+                _barSeen = false;
+                _lastItem = null;
+                _nextRevive = now;
+                Enter(BotPhase.Dead, now);
+                actions.Add(new NoteAction("💀 Karakter öldü (ekranda ölüm penceresi); \"Burada yeniden başla\" basılabilir olunca basılacak."));
+            }
+            if (view.Death == DeathWindow.Ready && now >= _nextRevive)
+            {
+                actions.Add(new ClickAction(ScreenDeath.HereButton(state.Width, state.Height)));
+                _nextRevive = now + TimeSpan.FromSeconds(3);
+            }
+            return actions;
+        }
+        if (_dead)
+        {
+            _dead = false;
+            _recoverSince = now;
+            Enter(BotPhase.Recovering, now);
+            actions.Add(new NoteAction("💀 Burada yeniden başlandı; can dolana kadar bekleniyor."));
+        }
         if (Phase == BotPhase.Setup)
         {
             if (_setupUntil == null)
@@ -137,13 +174,20 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
             if (now - _emptySince >= DeadAfter)
             {
                 Release(actions, p);
-                actions.Add(new StopAction("ekrana göre karakter öldü (can barı boş); görüntüden oynarken yeniden doğma henüz yok"));
+                actions.Add(new StopAction("ekrana göre karakter öldü (can barı boş) ama ölüm penceresi görünmedi"));
             }
             return actions;
         }
         _emptySince = null;
 
         Potions(state, hp, p, actions);
+        if (Phase == BotPhase.Recovering)
+        {
+            if (hp < FullHp && now - _recoverSince < RecoverMost)
+                return actions;
+            Enter(BotPhase.Searching, now);
+            actions.Add(new NoteAction($"💀 Can %{hp * 100:0}; farma devam ediliyor."));
+        }
         Skills(now, p, actions);
 
         // A target given up stays selected (its bar shows) until another mob is hit: not followed again.

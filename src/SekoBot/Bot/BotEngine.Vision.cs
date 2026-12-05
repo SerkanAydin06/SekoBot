@@ -59,7 +59,8 @@ internal sealed partial class BotEngine
         var state = new GameState(now, frame.Width, frame.Height, bars.Hp, bars.Mp, bars.Target, 0);
         Volatile.Write(ref _state, state);
         var view = new VisionView(state, ScreenMobs.Find(frame, bars.TargetArea), ScreenItems.Find(frame, bars.TargetArea), _playSlide,
-            _bagFullSeenAt != null);
+            _bagFullSeenAt != null, ScreenDeath.Read(frame));
+        int deaths = Vision.Deaths;
         string? stopReason = null;
         lock (_botGate)
         {
@@ -81,6 +82,8 @@ internal sealed partial class BotEngine
                 _input.Enqueue(action);
             }
         }
+        if (Vision.Deaths > deaths)
+            Notify("💀 Karakter öldü (görüntü modu); \"Burada yeniden başla\" açılınca basılıp can dolunca farma devam edilecek.");
         if (Vision.Kills >= _visionKillsLogged + 10)
         {
             _visionKillsLogged = Vision.Kills;
