@@ -84,6 +84,22 @@ public class VisionFarmTests
     }
 
     [Fact]
+    public void In_a_calm_moment_the_character_and_inventory_windows_are_opened_and_looked_at()
+    {
+        var p = Plain(leash: 40);
+        var brain = Started(p);
+        var actions = new List<BotAction>();
+        for (double t = 1; t < 50; t += 0.2)
+            actions.AddRange(brain.Tick(View(t, map: At(t, 0, 0), slide: 5)));
+        var shots = actions.OfType<ShotAction>().Select(s => s.Name).ToList();
+        Assert.Equal(["karakter-penceresi", "envanter"], shots);
+        // Each window opened and closed again.
+        Assert.Equal(2, actions.Count(a => a is KeyTapAction { Key: var k } && k == p.Keys.Character));
+        Assert.Equal(2, actions.Count(a => a is KeyTapAction { Key: var k } && k == p.Keys.Inventory));
+        Assert.False(brain.Looking);
+    }
+
+    [Fact]
     public void Stuck_in_a_tree_the_spot_is_kept_and_it_walks_out_the_way_it_came()
     {
         var p = Plain(leash: 40);

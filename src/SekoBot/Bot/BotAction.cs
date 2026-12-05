@@ -49,6 +49,9 @@ internal sealed record TypeTextAction(string Text, bool ClearFirst = false) : Bo
     public override string ToString() => $"Yaz \"{Text}\"";
 }
 
+/// <summary>The picture now kept as an example of a game window (GÖRÜNTÜ mode, to learn the window's layout).</summary>
+internal sealed record ShotAction(string Name) : BotAction;
+
 internal sealed record KeyTapAction(Keys Key) : BotAction
 {
     internal Func<bool>? StillWanted { get; init; }

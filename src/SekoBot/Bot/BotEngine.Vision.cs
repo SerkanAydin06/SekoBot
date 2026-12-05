@@ -171,6 +171,25 @@ internal sealed partial class BotEngine
         });
     }
 
+    /// <summary>Pictures of the game's windows kept this run (a few: to learn their layout).</summary>
+    private int _windowShotsKept;
+
+    private void KeepWindowShot(Frame frame, string name)
+    {
+        if (_windowShotsKept >= 6)
+            return;
+        _windowShotsKept++;
+        try
+        {
+            string folder = Path.Combine(Config.ProfileStore.Directory, "pencere-ornek");
+            Directory.CreateDirectory(folder);
+            string file = $"{DateTime.Now:yyyyMMdd-HHmmss}_{name}.png";
+            Recording.RecordingFormat.SavePng(frame, Path.Combine(folder, file));
+            _log($"🪟 {(name == "envanter" ? "Envantere" : "Karakter penceresine")} bakıldı (ekran kaydedildi: {file}).");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     /// <summary>The screen covered with leaves (the character in a tree): looked at twice a second.</summary>
     private void ReadLeaves(Frame frame, TimeSpan now)
     {
@@ -273,7 +292,8 @@ internal sealed partial class BotEngine
         if (now - _popupLookedAt >= TimeSpan.FromSeconds(1))
         {
             _popupLookedAt = now;
-            var found = ScreenPopup.Find(frame);
+            // The bot's own window (character, inventory) open: not an advert.
+            var found = _visionBrain?.Looking == true ? null : ScreenPopup.Find(frame);
             if (found is var (close, score) && _popupClose == null && _popupFramesKept < 10)
             {
                 // Kept to learn the windows the game opens (each new sighting, a few).
@@ -311,6 +331,11 @@ internal sealed partial class BotEngine
                 {
                     if (_notes.ShouldWrite(note.Text, now))
                         _log(note.Text);
+                    continue;
+                }
+                if (action is ShotAction shot)
+                {
+                    KeepWindowShot(frame, shot.Name);
                     continue;
                 }
                 _input.Enqueue(action);

@@ -155,6 +155,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         ResetArea();
         ResetSkills();
         ResetPull();
+        ResetLook(now);
     }
 
     public void Stop() => Phase = BotPhase.Stopped;
@@ -218,6 +219,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         _triedMobs.RemoveAll(t => t.Until <= now);
         _leftItems.RemoveAll(t => t.Until <= now);
 
+        // A window the bot opened (it may cover the bars): its look finished first.
+        if (Looking && Look(view, now, p, actions, hit: false))
+            return actions;
         // No HP bar on screen (a window over it, loading): nothing is done.
         if (state.Hp is not double hp)
         {
@@ -315,6 +319,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 Skills(now, p, actions);
         }
 
+        // In a calm moment the character and inventory windows opened and looked at.
+        if (Look(view, now, p, actions, hit))
+            return actions;
         // Caught in trees (stuck, or the screen covered with leaves): out of there, the spot kept off.
         if (Caught(view, now, p, actions))
             return actions;
