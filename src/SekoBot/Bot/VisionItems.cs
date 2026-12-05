@@ -1,0 +1,161 @@
+using System.Globalization;
+using System.Text;
+using SekoBot.Config;
+using SekoBot.Memory;
+
+namespace SekoBot.Bot;
+
+/// <summary>Whether an item in the bag is kept or thrown, and why (for the log).</summary>
+internal readonly record struct ItemVerdict(bool Throw, string Why, ItemInfo? Info);
+
+/// <summary>
+/// GÖRÜNTÜ mode: an item's name read off the screen (its tooltip in the inventory) found in the saved item data
+/// (esya-bilgisi.json: name, type, shop price) and judged by the mode's own settings: potions and everything that
+/// isn't a weapon, armour or material always kept; weapons and armour kept when worth enough (the shop's price or
+/// the market's cheapest of the last days, the higher); the names the user wrote kept or thrown whatever they are.
+/// Nothing of this reads the game's memory: only files saved before.
+/// </summary>
+internal static class VisionItems
+{
+    /// <summary>A name for comparing: lower case, no spaces, Turkish letters plain (the reader may miss the dots).</summary>
+    internal static string Plain(string name)
+    {
+        var sb = new StringBuilder(name.Length);
+        foreach (char ch in name.ToLower(new CultureInfo("tr-TR")))
+            sb.Append(ch switch
+            {
+                'ı' or 'i' or 'î' => 'i', 'ş' => 's', 'ğ' => 'g', 'ü' => 'u', 'ö' => 'o', 'ç' => 'c',
+                ' ' or '\t' or '.' or '\'' => '\0',
+                // The reader may take the + of an upgrade for a dot or a star.
+                '•' or '*' or '÷' or '†' or '‡' or '·' => '+',
+                _ => ch,
+            });
+        return sb.ToString().Replace("\0", "");
+    }
+
+    private static Dictionary<string, ItemInfo>? _byName;
+    private static int _bookCount = -1;
+
+    private static Dictionary<string, ItemInfo> ByName()
+    {
+        if (_byName == null || _bookCount != ItemBook.Count)
+        {
+            var map = new Dictionary<string, ItemInfo>();
+            foreach (var info in ItemBook.All().OrderBy(i => i.Vnum))
+                map.TryAdd(Plain(info.Name), info);
+            (_byName, _bookCount) = (map, ItemBook.Count);
+        }
+        return _byName;
+    }
+
+    /// <summary>The saved item with this name (read off the screen: one or two letters may be read wrong).</summary>
+    public static ItemInfo? Find(string read)
+    {
+        string want = Plain(read);
+        if (want.Length < 3)
+            return null;
+        var byName = ByName();
+        if (byName.TryGetValue(want, out var exact))
+            return exact;
+        // The upgrade at the end must match exactly ("+0" ≠ "+3": another price).
+        string plus = UpgradeOf(want);
+        ItemInfo? best = null;
+        int bestDistance = int.MaxValue;
+        int most = want.Length <= 6 ? 1 : 2;
+        foreach (var (name, info) in byName)
+        {
+            if (Math.Abs(name.Length - want.Length) > most || UpgradeOf(name) != plus)
+                continue;
+            int d = Distance(name, want, most);
+            if (d < bestDistance)
+                (best, bestDistance) = (info, d);
+        }
+        return bestDistance <= most ? best : null;
+    }
+
+    private static string UpgradeOf(string plain)
+    {
+        int i = plain.LastIndexOf('+');
+        return i < 0 ? "" : plain[i..];
+    }
+
+    /// <summary>How many letters differ (stops counting past <paramref name="most"/>).</summary>
+    internal static int Distance(string a, string b, int most)
+    {
+        var prev = new int[b.Length + 1];
+        var cur = new int[b.Length + 1];
+        for (int j = 0; j <= b.Length; j++)
+            prev[j] = j;
+        for (int i = 1; i <= a.Length; i++)
+        {
+            cur[0] = i;
+            int rowLeast = cur[0];
+            for (int j = 1; j <= b.Length; j++)
+            {
+                cur[j] = Math.Min(Math.Min(prev[j] + 1, cur[j - 1] + 1), prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+                rowLeast = Math.Min(rowLeast, cur[j]);
+            }
+            if (rowLeast > most)
+                return most + 1;
+            (prev, cur) = (cur, prev);
+        }
+        return prev[b.Length];
+    }
+
+    private static IEnumerable<string> Names(string list) =>
+        list.Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries).Select(Plain).Where(n => n.Length >= 2);
+
+    /// <summary>What the item is worth: the shop's price or the market's cheapest of its last day, the higher.</summary>
+    public static int Worth(ItemInfo info, Func<string, double?>? market) =>
+        (int)Math.Max(info.Sell, market?.Invoke(info.Name) ?? 0);
+
+    public static ItemVerdict Judge(string read, BotProfile p, Func<string, double?>? market = null)
+    {
+        string plain = Plain(read);
+        var info = Find(read);
+        string name = info?.Name ?? read;
+        if (Names(p.VisionKeepNames).Any(plain.Contains))
+            return new(false, $"{name}: \"her zaman tut\" listesinde", info);
+        if (Names(p.VisionThrowNames).Any(plain.Contains))
+            return new(true, $"{name}: \"her zaman at\" listesinde", info);
+        if (info == null)
+            return new(false, $"{read}: kayıtlı eşya bilgisinde bulunamadı, tutuluyor", null);
+        int worth = Worth(info, market);
+        switch (info.Type)
+        {
+            case "ITEM_WEAPON" or "ITEM_ARMOR":
+                return worth >= p.VisionKeepMinValue
+                    ? new(false, $"{name}: değeri {worth:N0} yang (en az {p.VisionKeepMinValue:N0}), tutuluyor", info)
+                    : new(true, $"{name}: değeri {worth:N0} yang (en az {p.VisionKeepMinValue:N0} isteniyor)", info);
+            case "ITEM_MATERIAL" or "ITEM_METIN":
+                if (p.VisionKeepMaterials || worth >= p.VisionKeepMinValue)
+                    return new(false, $"{name}: malzeme, tutuluyor", info);
+                return new(true, $"{name}: malzeme, değeri {worth:N0} yang", info);
+            default:
+                // Potions, quest items, boxes, costumes…: never thrown by the bot.
+                return new(false, $"{name}: {(info.SubType.Contains("POTION") ? "iksir" : "silah / zırh / malzeme değil")}, tutuluyor", info);
+        }
+    }
+
+    /// <summary>The market's cheapest price of an item on its last day, from the saved price history of this server.</summary>
+    public static Func<string, double?> Market(string folder)
+    {
+        MarketHistory? history = null;
+        try
+        {
+            string server = File.Exists(Path.Combine(folder, "son-sunucu.txt")) ? File.ReadAllText(Path.Combine(folder, "son-sunucu.txt")).Trim() : "";
+            var dir = Path.Combine(folder, server);
+            if (server.Length > 0 && Directory.Exists(dir))
+            {
+                var file = Directory.GetFiles(dir, "pazar-gecmis-*.json").OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+                if (file != null)
+                {
+                    string map = Path.GetFileNameWithoutExtension(file)["pazar-gecmis-".Length..];
+                    history = MarketHistory.Load(dir, map);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return name => history?.Of(name) is { Count: > 0 } days ? days[^1].Min : null;
+    }
+}

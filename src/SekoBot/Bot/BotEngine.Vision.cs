@@ -174,12 +174,43 @@ internal sealed partial class BotEngine
     /// <summary>Pictures of the game's windows kept this run (a few: to learn their layout).</summary>
     private int _windowShotsKept;
 
+    /// <summary>The bag emptied by looking at it (GÖRÜNTÜ mode); when it may next be looked at.</summary>
+    private VisionBag? _bag;
+    private TimeSpan _bagNext = TimeSpan.FromDays(-1), _bagLastRun = TimeSpan.FromDays(-1);
+    private double? _bagHp;
+    private int _bagFreeAfterRun = -1;
+    /// <summary>Looked at again this long after a look (sooner when the chat says the bag is full).</summary>
+    private static readonly TimeSpan BagEvery = TimeSpan.FromMinutes(10);
+
+    /// <summary>In a calm moment with few free slots (or the chat saying the bag is full): the bag looked at.</summary>
+    private void StartBagIfDue(TimeSpan now, BotProfile profile, double? hp)
+    {
+        if (!profile.VisionCleanBag || now < _bagNext || _visionBrain is not { Calm: true } brain || brain.Looking)
+            return;
+        int free = VisionBagFree;
+        bool few = free >= 0 && free <= profile.VisionCleanAtFree;
+        if (!few && _bagFullSeenAt == null)
+            return;
+        _bag ??= new VisionBag(() => Profile, _log, SekoBot.Bot.VisionItems.Market(Config.ProfileStore.Directory), KeepWindowShot);
+        _bagNext = now + BagEvery;
+        _bagHp = hp;
+        _bag.Start(now);
+        _log(few ? $"🎒 Çantada {free} boş yer kaldı; envantere bakılıyor (eşyaların adları okunup karar verilecek)."
+                 : "🎒 Çanta dolu; envantere bakılıyor (eşyaların adları okunup karar verilecek).");
+        var release = new List<BotAction>();
+        brain.Pause(release);
+        lock (_botGate)
+            if (_input != null)
+                foreach (var action in release)
+                    _input.Enqueue(action);
+    }
+
     /// <summary>The character window last read (null: not yet).</summary>
     private CharacterSheet? _sheet;
     public CharacterSheet? VisionCharacter => _sheet;
     /// <summary>Free slots of each inventory page last looked at (-1: not known).</summary>
     private readonly int[] _bagFree = [-1, -1, -1, -1];
-    public int VisionBagFree => _bagFree.All(f => f >= 0) ? _bagFree.Sum() : -1;
+    public int VisionBagFree => _bagFree.All(f => f >= 0) ? _bagFree.Sum() : _bagFreeAfterRun;
 
     private void KeepWindowShot(Frame frame, string name)
     {
@@ -313,9 +344,9 @@ internal sealed partial class BotEngine
             {
                 if (_bagFullSeenAt == null)
                 {
-                    string text = "🎒 Çanta doldu (sohbetteki sarı uyarıdan). Görüntüden oynarken eşya atma ve satma yok; bot eşyalara gitmeden kesmeye devam ediyor (5 dakikada bir yeniden denenir).";
-                    _log(text);
-                    Notify(text);
+                    _log("🎒 Çanta doldu (sohbetteki sarı uyarıdan); sakin bir anda envantere bakılıp tutulmayan eşyalar atılacak.");
+                    if (now - _bagLastRun > TimeSpan.FromMinutes(2))
+                        _bagNext = now;
                     _framesKept--; // not counted with the wrong readings
                     if (KeepFrame(frame, "canta-dolu") == null)
                         _framesKept++;
@@ -331,7 +362,7 @@ internal sealed partial class BotEngine
         {
             _popupLookedAt = now;
             // The bot's own window (character, inventory) open: not an advert.
-            var found = _visionBrain?.Looking == true ? null : ScreenPopup.Find(frame);
+            var found = _visionBrain?.Looking == true || _bag?.Active == true ? null : ScreenPopup.Find(frame);
             if (found is var (close, score) && _popupClose == null && _popupFramesKept < 10)
             {
                 // Kept to learn the windows the game opens (each new sighting, a few).
@@ -350,6 +381,35 @@ internal sealed partial class BotEngine
         Volatile.Write(ref _state, state);
         ReadMap(frame, now);
         ReadLeaves(frame, now);
+        // Emptying the bag: the brain waits (its keys let go when it began); hit meanwhile: stopped, fought, again later.
+        if (_bag?.Active == true)
+        {
+            List<BotAction> bagActions;
+            if (bars.Hp is double bagHp && _bagHp is double was && bagHp < was - 0.02)
+            {
+                bagActions = _bag.Abort("karakter vuruldu");
+                _bagNext = now + TimeSpan.FromMinutes(1);
+            }
+            else
+            {
+                if (bars.Hp is double seenHp)
+                    _bagHp = seenHp;
+                bagActions = _bag.Tick(frame, now);
+            }
+            if (!_bag.Active)
+            {
+                _bagLastRun = now;
+                if (_bag.Free >= 0)
+                    _bagFreeAfterRun = _bag.Free;
+                if (_bag.Free > Profile.VisionCleanAtFree || _bag.Thrown > 0)
+                    _bagFullSeenAt = null;
+            }
+            lock (_botGate)
+                if (_input != null)
+                    foreach (var action in bagActions)
+                        _input.Enqueue(action);
+            return;
+        }
         var view = new VisionView(state, ScreenMobs.Find(frame, bars.TargetArea), ScreenItems.Find(frame, bars.TargetArea), _playSlide,
             _bagFullSeenAt != null, ScreenDeath.Read(frame), _popupClose, _mapFix, ReadSkills(frame, now), _leafy);
         int deaths = Vision.Deaths;
@@ -379,6 +439,7 @@ internal sealed partial class BotEngine
                 _input.Enqueue(action);
             }
         }
+        StartBagIfDue(now, profile, bars.Hp);
         if (Vision.Deaths > deaths)
             Notify("💀 Karakter öldü (görüntü modu); \"Burada yeniden başla\" açılınca basılıp can dolunca farma devam edilecek.");
         if (Vision.Kills >= _visionKillsLogged + 10)

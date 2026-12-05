@@ -53,7 +53,7 @@ internal sealed partial class MainForm
     // Controls made on a settings page and kept for later (their text follows the bot). Not readonly only because a
     // page's own method makes them; [MemberNotNull] on that method has the compiler check each is made.
     private Panel _visionFarm = null!;
-    private const int VisionFarmHeight = 96;
+    private const int VisionFarmHeight = 300;
     private Label _bagState, _skillList, _farmState, _respawnState, _positionState, _marketState;
     private Label _calibrationState, _technical, _calibrationHint;
     private Button _findArea, _scanMarket, _record, _replay;
@@ -245,6 +245,20 @@ internal sealed partial class MainForm
             SekoBot.Vision.VisionAreaFile.Delete();
             WriteLog("🧭 Kayıtlı farm alanı silindi; bot bir sonraki başlatmada başladığı yeri yeni alan olarak kaydedecek.");
         };
+        // GÖRÜNTÜ: the bag emptied by its own settings (the item data and market prices saved before; never memory).
+        Section(_visionFarm, "GÖRÜNTÜ MODU: ÇANTA (EŞYA ATMA)", 104);
+        Check(_visionFarm, "Çanta dolunca tutulmayanları at", L, 128, ColW, () => _profile.VisionCleanBag, v => _profile.VisionCleanBag = v);
+        Check(_visionFarm, "Deneme: atmadan sadece log'a yaz", R, 128, 280, () => _profile.VisionThrowDryRun, v => _profile.VisionThrowDryRun = v);
+        Check(_visionFarm, "Malzeme ve taşları tut", L, 162, ColW, () => _profile.VisionKeepMaterials, v => _profile.VisionKeepMaterials = v);
+        NumberRow(_visionFarm, "Atmaya başla: boş yer en az", R, 162, 0, 40, () => _profile.VisionCleanAtFree, 0, 1,
+            v => _profile.VisionCleanAtFree = (int)v);
+        NumberRow(_visionFarm, "Silah/zırh: şu değerden ucuzu at (yang)", L, 196, 0, 100_000_000, () => _profile.VisionKeepMinValue, 0, 1000,
+            v => _profile.VisionKeepMinValue = (int)v);
+        TextRow(_visionFarm, "Her zaman tut", L, 230, () => _profile.VisionKeepNames, v => _profile.VisionKeepNames = v, 300);
+        TextRow(_visionFarm, "Her zaman at", R, 230, () => _profile.VisionThrowNames, v => _profile.VisionThrowNames = v, 300);
+        Theme.Label(_visionFarm, "Bot envanteri (I) açıp boş yerleri sayar; azalınca eşyaların üzerine gelip adını okur, kayıtlı eşya bilgisine ve pazar " +
+            "fiyatlarına göre karar verir. İksirler, görev eşyaları, sandıklar asla atılmaz. Listelere virgülle ad yaz (adın bir parçası yeter).",
+            new Rectangle(L, 262, 900, 36), 8.5f, Theme.Muted, FontStyle.Regular, ContentAlignment.TopLeft);
         Hint(potions, "İksir alma: satıcıya satışa gidince eksik iksirler tamamlanır; iksir azalınca satıcıya ayrıca gidilir. " +
             "Tehlikede kaç: can bu yüzdenin altına düşer ve en az 3 mob saldırırsa bot vurmayı bırakıp moblardan uzaklaşır (iksir içmeye " +
             "devam eder); can %60'ı geçince ya da 2 sn kimse saldırmayınca (en çok 20 sn) dövüşe döner. 0 = kapalı.", 400);

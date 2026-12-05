@@ -41,6 +41,35 @@ public class ScreenWindowTests
         Assert.False(empty[0, 0]);
         using var closed = Screen(("karakter-penceresi.png", 285, 250));
         Assert.Null(ScreenInventory.Read(closed));
+        // A full page, one with 3 free, and a locked page (its grey slots aren't free).
+        using var full = Screen(("envanter-dolu.png", 1150, 150));
+        Assert.Equal(0, ScreenInventory.Free(ScreenInventory.Read(full)!));
+        using var second = Screen(("envanter-sayfa2.png", 1150, 150));
+        Assert.Equal(3, ScreenInventory.Free(ScreenInventory.Read(second)!));
+        using var locked = Screen(("envanter-kilitli.png", 1150, 150));
+        Assert.Equal(0, ScreenInventory.Free(ScreenInventory.Read(locked)!));
+    }
+
+    [Fact]
+    public async Task A_clicked_items_menu_is_known_and_its_name_read()
+    {
+        using var menu = Screen(("esya-menusu.png", 905, 690), ("envanter-dolu.png", 1150, 150));
+        Assert.True(ScreenItemMenu.Open(menu));
+        using var none = Screen(("envanter-dolu.png", 1150, 150));
+        Assert.False(ScreenItemMenu.Open(none));
+        Assert.Equal(new Point(1025, 868), ScreenItemMenu.ThrowButton(W, H));
+        if (ChatText.Engine?.RecognizerLanguage.LanguageTag.StartsWith("tr", StringComparison.OrdinalIgnoreCase) != true)
+            return;
+        Assert.Equal("Mızrak+2", (await Text.Read(ScreenItemMenu.Name(menu))).Replace(" ", ""));
+    }
+
+    [Fact]
+    public void The_character_windows_numbers_are_read_by_their_shapes()
+    {
+        using var frame = Screen(("karakter-penceresi.png", 285, 250));
+        Assert.Equal([9L, 22779L, 15237L], ScreenDigits.Read(frame, new Rectangle(345, 363, 240, 22)));
+        using var later = Screen(("karakter-penceresi-10.png", 285, 250));
+        Assert.Equal([10L, 1543L, 74687L], ScreenDigits.Read(later, new Rectangle(345, 363, 240, 22)));
     }
 
     [Fact]
@@ -50,12 +79,44 @@ public class ScreenWindowTests
         if (ChatText.Engine?.RecognizerLanguage.LanguageTag.StartsWith("tr", StringComparison.OrdinalIgnoreCase) != true)
             return;
         using var frame = Screen(("karakter-penceresi.png", 285, 250));
-        var pieces = ScreenCharacter.Cut(frame);
-        var sheet = await ScreenCharacter.Read(pieces);
+        var sheet = await ScreenCharacter.Read(ScreenCharacter.Cut(frame));
         Assert.NotNull(sheet);
         Assert.Equal("HaViTi", sheet!.Name);
         Assert.Equal(9, sheet.Level);
         Assert.Equal(22779, sheet.Exp);
         Assert.Equal(15237, sheet.Needed);
+        using var later = Screen(("karakter-penceresi-10.png", 285, 250));
+        var ten = await ScreenCharacter.Read(ScreenCharacter.Cut(later));
+        Assert.NotNull(ten);
+        Assert.Equal(10, ten!.Level);
+        Assert.Equal(1543, ten.Exp);
+        Assert.Equal(74687, ten.Needed);
+    }
+
+    [Fact]
+    public void Trying_the_settings_the_bag_is_looked_at_but_nothing_thrown()
+    {
+        var p = new SekoBot.Config.BotProfile { VisionThrowDryRun = true, VisionKeepMinValue = 1_000_000_000 };
+        var logs = new List<string>();
+        var bag = new SekoBot.Bot.VisionBag(() => p, logs.Add, _ => null);
+        using var page = Screen(("envanter-sayfa2.png", 1150, 150));
+        using var menu = Screen(("envanter-sayfa2.png", 1150, 150), ("esya-menusu.png", 905, 690));
+        var actions = new List<SekoBot.Bot.BotAction>();
+        bag.Start(TimeSpan.Zero);
+        for (double t = 0; t < 400 && bag.Active; t += 0.1)
+        {
+            var now = TimeSpan.FromSeconds(t);
+            // The menu shows a moment after an item is clicked.
+            bool clicked = actions.LastOrDefault() is SekoBot.Bot.ClickAction c && c.Client.Y > 300;
+            actions.AddRange(bag.Tick(clicked ? menu : page, now));
+        }
+        Assert.False(bag.Active);
+        var clicks = actions.OfType<SekoBot.Bot.ClickAction>().Select(c => c.Client).ToList();
+        // The pages' buttons and the items clicked; never "Yere At", never Enter.
+        Assert.Contains(SekoBot.Vision.ScreenInventory.Tab(W, H, 1), clicks);
+        Assert.Contains(clicks, c => c.Y > 300 && c.X > 1160);
+        Assert.DoesNotContain(SekoBot.Vision.ScreenItemMenu.ThrowButton(W, H), clicks);
+        Assert.DoesNotContain(actions, a => a is SekoBot.Bot.KeyTapAction { Key: Keys.Enter });
+        Assert.Contains(logs, l => l.Contains("Çantaya bakıldı"));
     }
 }
