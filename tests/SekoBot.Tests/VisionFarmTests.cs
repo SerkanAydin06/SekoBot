@@ -23,10 +23,10 @@ public class VisionFarmTests
     }
 
     private static VisionView View(double t, double? hp = 1, double target = 0, ScreenMob[]? mobs = null,
-        MapFix? map = null, ScreenSlot[]? skills = null, double? slide = null) =>
-        new(new GameState(TimeSpan.FromSeconds(t), W, H, hp, 1, target, 0), mobs ?? [], [], slide, Map: map, Skills: skills);
+        MapFix? map = null, ScreenSlot[]? skills = null, double? slide = null, bool leafy = false) =>
+        new(new GameState(TimeSpan.FromSeconds(t), W, H, hp, 1, target, 0), mobs ?? [], [], slide, Map: map, Skills: skills, Leafy: leafy);
 
-    private static MapFix At(double t, int x, int y, params PointF[] mobs) => new(x, y, TimeSpan.FromSeconds(t), mobs);
+    private static MapFix At(double t, int x, int y) => new(x, y, TimeSpan.FromSeconds(t));
 
     private static ScreenMob Mob(int x, int y) => new(new Rectangle(x - 40, y - 40, 80, 12), new Point(x, y));
 
@@ -71,33 +71,46 @@ public class VisionFarmTests
     }
 
     [Fact]
-    public void With_no_mob_on_screen_the_nearest_mob_on_the_little_map_is_walked_to()
+    public void With_no_mob_on_screen_it_walks_round_the_area_without_turning_the_camera()
     {
         var p = Plain(leash: 40);
         var brain = Started(p);
-        // A mob dot east of the character; the way the keys walk not known: forward to learn it (north here).
-        var dot = new PointF(30, 0);
-        var first = brain.Tick(View(1, map: At(1, 0, 0, dot)));
-        Assert.True(Note(first, "küçük haritadaki en yakın moba"));
-        Assert.True(Down(first, p.Keys.MoveForward));
-        var right = new List<BotAction>();
-        right.AddRange(brain.Tick(View(1.4, map: At(1.4, 0, -2, new PointF(30, 2)))));
-        right.AddRange(brain.Tick(View(1.8, map: At(1.8, 0, -4, new PointF(30, 4)))));
-        right.AddRange(brain.Tick(View(2.2, map: At(2.2, 0, -6, new PointF(30, 6)))));
-        Assert.True(brain.HeadingKnown);
-        Assert.True(Down(right, p.Keys.MoveRight));
+        var actions = new List<BotAction>();
+        for (double t = 1; t < 4; t += 0.4)
+            actions.AddRange(brain.Tick(View(t, map: At(t, 0, (int)(-2 * t)), slide: 5)));
+        Assert.True(Down(actions, p.Keys.MoveForward));
         Assert.Equal(BotPhase.Moving, brain.Phase);
-        // Not the camera turned round to look for mobs.
-        Assert.DoesNotContain(right, a => a is KeyHoldAction h && h.Key == p.Keys.RotateCamera);
+        Assert.DoesNotContain(actions, a => a is KeyHoldAction h && h.Key == p.Keys.RotateCamera);
     }
 
     [Fact]
-    public void A_mob_dot_outside_the_area_is_not_walked_to()
+    public void Stuck_in_a_tree_the_spot_is_kept_and_it_walks_out_the_way_it_came()
     {
-        var p = Plain(leash: 10);
+        var p = Plain(leash: 40);
         var brain = Started(p);
-        var actions = brain.Tick(View(1, map: At(1, 0, 0, new PointF(60, 0))));
-        Assert.False(Note(actions, "en yakın moba"));
+        var actions = new List<BotAction>();
+        // Walking north (forward), then the place stops moving with the key still held.
+        for (double t = 1; t <= 3; t += 0.4)
+            actions.AddRange(brain.Tick(View(t, map: At(t, 0, -(int)(5 * t)), slide: 5)));
+        for (double t = 3.4; t <= 7; t += 0.4)
+            actions.AddRange(brain.Tick(View(t, map: At(t, 0, -15), slide: 5)));
+        Assert.True(Note(actions, "Takıldı"));
+        Assert.Single(brain.BadSpots);
+        Assert.Equal(new Point(0, -15), brain.BadSpots[0]);
+        // Out the way it came (south: the back key).
+        Assert.True(Down(actions.SkipWhile(a => a is not NoteAction n || !n.Text.Contains("Takıldı")), p.Keys.MoveBack));
+    }
+
+    [Fact]
+    public void Leaves_over_the_screen_a_while_mark_the_spot()
+    {
+        var p = Plain(leash: 40);
+        var brain = Started(p);
+        var actions = new List<BotAction>();
+        for (double t = 1; t <= 6; t += 0.4)
+            actions.AddRange(brain.Tick(View(t, map: At(t, 0, -(int)(3 * t)), slide: 5, leafy: t > 2)));
+        Assert.True(Note(actions, "yapraklarla kaplı"));
+        Assert.NotEmpty(brain.BadSpots);
     }
 
     private static ScreenSlot[] Slots(params (bool Filled, bool Ready, bool? Buffed)[] s) =>
@@ -177,27 +190,6 @@ public class VisionFarmTests
         var low = brain.Tick(View(1.5, hp: 0.5, mobs: [Mob(800, 540), Mob(1100, 300)]));
         Assert.True(Note(low, "can %50"));
         Assert.Equal(VisionBrain.PullState.Fighting, brain.Pulling);
-    }
-
-    [Fact]
-    public void A_mob_too_strong_is_left_and_walked_away_from()
-    {
-        var p = Plain(leash: 0);
-        var brain = Started(p);
-        // Hitting a mob next to the character (up of it on screen): its HP hardly goes down, ours a lot.
-        brain.Tick(View(1, hp: 1, target: 1, mobs: [Mob(780, 470)]));
-        brain.Tick(View(2, hp: 0.85, target: 0.99, mobs: [Mob(780, 470)]));
-        var away = brain.Tick(View(3, hp: 0.6, target: 0.98, mobs: [Mob(780, 470)]));
-        Assert.True(Note(away, "çok güçlü"));
-        Assert.True(brain.Fled);
-        Assert.True(Up(away, p.Keys.Attack));
-        // Away from it: down the screen (the back key).
-        Assert.True(Down(away, p.Keys.MoveBack));
-        // Not gone for again (not walked to, not hit) after the walk away.
-        var after = new List<BotAction>();
-        for (double t = 3.5; t < 15; t += 0.5)
-            after.AddRange(brain.Tick(View(t, hp: 0.9, mobs: [Mob(780, 470)])));
-        Assert.False(Down(after, p.Keys.Attack));
     }
 
     [Fact]

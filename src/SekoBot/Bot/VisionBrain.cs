@@ -7,11 +7,11 @@ namespace SekoBot.Bot;
 /// and how far the ground slid in the last second (null: not known); whether the chat said the bag is full lately.</summary>
 internal sealed record VisionView(GameState State, IReadOnlyList<ScreenMob> Mobs, IReadOnlyList<ScreenItem> Items, double? Slide,
     bool BagFull = false, DeathWindow Death = DeathWindow.None, Point? Popup = null, MapFix? Map = null,
-    IReadOnlyList<ScreenSlot>? Skills = null);
+    IReadOnlyList<ScreenSlot>? Skills = null, bool Leafy = false);
 
-/// <summary>Where the character is by the little map (its pixels from where the bot started; x east, y south), when
-/// that was read, and the mobs it shows (green dots, from the character, in its pixels).</summary>
-internal sealed record MapFix(int X, int Y, TimeSpan At, IReadOnlyList<PointF> Mobs);
+/// <summary>Where the character is by the little map (its pixels; x east, y south), when that was read, and the farm
+/// area's middle (where the bot first started there; kept in a file).</summary>
+internal sealed record MapFix(int X, int Y, TimeSpan At, Point Home = default);
 
 /// <summary>A skill slot (F1–F5) by the picture: a skill in it, it can be used now (its picture not dark), its buff
 /// shows at the top left (null: not known).</summary>
@@ -61,16 +61,16 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// An item this near where the character stands (of the height): the pickup key is pressed. Small: the item
     /// right under the character (the user: "eşyayı tam ortaya getirmesi lazım ki z ile alabilsin").
     /// </summary>
-    internal const double PickReach = 0.025;
-    /// <summary>Nearer than this to the item, the direction keys pressed in short steps (not walking past it).</summary>
+    internal const double PickReach = 0.04;
+    /// <summary>Two presses from <see cref="PickReach"/> didn't take it: tried from this near.</summary>
+    internal const double PickReachClose = 0.02;
+    /// <summary>Nearer than this to the item: at most <see cref="ItemNearMost"/> spent there.</summary>
     internal const double StepReach = 0.08;
     /// <summary>An item not reached in this long is left a while.</summary>
-    internal static readonly TimeSpan ItemWalkMost = TimeSpan.FromSeconds(12);
-    /// <summary>
-    /// Where the item is tried for after each two presses that didn't take it (of the height, up the screen
-    /// negative): where it is thought to lie, a little further up, a little further down.
-    /// </summary>
-    private static readonly double[] PickAims = [0, -0.035, 0.035];
+    internal static readonly TimeSpan ItemWalkMost = TimeSpan.FromSeconds(10);
+    /// <summary>Near an item this long and not taken: left.</summary>
+    internal static readonly TimeSpan ItemNearMost = TimeSpan.FromSeconds(3.5);
+    private TimeSpan? _itemNearSince;
     /// <summary>The last press of the pickup key at an item: when, how far from it (to learn the reach).</summary>
     private TimeSpan _pickedAt = Never;
     private Point _pickedOff;
@@ -112,7 +112,6 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         _dead = true;
         Deaths++;
         PullAfterDeath(now, actions);
-        _fleeUntil = Never;
         _goal = null;
         _barSeen = false;
         _lastItem = null;
@@ -316,8 +315,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 Skills(now, p, actions);
         }
 
-        // Away from a mob too strong (it hit hard, its HP hardly went down).
-        if (Fleeing(view, now, p, actions, hit, hp))
+        // Caught in trees (stuck, or the screen covered with leaves): out of there, the spot kept off.
+        if (Caught(view, now, p, actions))
             return actions;
         // Out of the farm area: walked back (fighting back only what hits).
         if (Leash(view, now, p, actions, hit))
@@ -332,7 +331,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         bool pulling = _pull == PullState.Pulling;
         if (bar)
         {
-            if (!pulling && Target(view, now, p, actions, hp))
+            if (!pulling && Target(view, now, p, actions))
                 return actions;
         }
         else if (_barSeen)
@@ -344,7 +343,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         }
         else if (!pulling && GoalGone(view, now))
             Killed(now, p, actions); // hit with no bar, its name gone
-        if (!bar && !pulling && p.PickUpDrops && Loot(view, now, p, actions))
+        // Looting (an item being walked to): finished, not left for a bar a moment (only for a mob hitting).
+        if ((!bar || _lastItem != null && !hit) && !pulling && p.PickUpDrops && Loot(view, now, p, actions))
             return actions;
         pulling = Pull(view, now, p, hp, hit, actions);
         // To the nearest mob, hit next to it (also with a target's bar showing: the attack key only next to a mob).
@@ -418,7 +418,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// A target's bar shows: whether its HP goes down. Not for <see cref="GiveUpTarget"/>: given up (true: done this
     /// tick). The walking to it and hitting it are <see cref="Approach"/>'s (the attack key only next to a mob).
     /// </summary>
-    private bool Target(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, double hp)
+    private bool Target(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
     {
         double target = view.State.TargetHp ?? 0;
         if (!_barSeen)
@@ -426,7 +426,6 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _barSeen = true;
             _targetLow = target;
             _targetLowAt = now;
-            (_fightHp, _fightTarget) = (hp, target);
         }
         _goalHadBar = true;
         // In a group the bar goes to the next mob when one dies (the attack key held picks the next): counted.
@@ -435,17 +434,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             Kills++;
             _targetLow = target;
             _targetLowAt = now;
-            (_fightHp, _fightTarget) = (hp, target);
             return false;
-        }
-        _fightHp = Math.Max(_fightHp, hp);
-        // Too strong (the user's Lv.7 against a Lv.30 "Lykos" of 2940 HP, died again and again): its HP hardly down
-        // while ours went down a lot: left, walked away from.
-        if (_fightHp - hp >= StrongHpLoss && _fightTarget - target < StrongTargetLoss)
-        {
-            Flee(view, now, p, actions, $"⚠ Hedef çok güçlü: canımız %{(_fightHp - hp) * 100:0} düştü, onunki %{Math.Max(0, _fightTarget - target) * 100:0}; " +
-                                        "bırakılıp ondan uzaklaşılıyor (3 dakika ona gidilmeyecek).");
-            return true;
         }
         if (target < _targetLow - 0.005)
         {
@@ -489,7 +478,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         }
         var me = Stands(view.State);
         var near = view.Items
-            .Where(i => Distance(Lies(i, h), me) <= h * ItemReach && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04))
+            .Where(i => Distance(Lies(i, h), me) <= h * ItemReach && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04)
+                        && !TowardsBad(Lies(i, h), view))
             .ToList();
         // The same item followed while walking to it (it moves on screen as the character walks).
         ScreenItem? item = null;
@@ -510,32 +500,41 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             }
             _itemSince = now;
             _itemTries = 0;
+            _itemNearSince = null;
             _stillSince = null;
         }
         var it = item.Value;
         _lastItem = it.Spot;
         Enter(BotPhase.Looting, now);
         var at = Lies(it, h);
-        // Not taken where it was thought to lie: a little further up, then down.
-        // (Someone else's isn't looked for elsewhere: it lies there, it just can't be taken yet.)
-        if (!it.Owned)
-            at.Y += (int)(h * PickAims[Math.Min(PickAims.Length - 1, _itemTries / 2)]);
         double dx = at.X - me.X, dy = at.Y - me.Y, d = Math.Sqrt(dx * dx + dy * dy);
-        if (d > h * PickReach)
+        if (_attackHeld)
         {
-            if (_attackHeld)
-            {
-                actions.Add(new KeyUpAction(p.Keys.Attack));
-                _attackHeld = false;
-            }
-            // Near: short steps (pressed 150 ms, let go 150 ms), not to walk past it.
-            bool step = d > h * StepReach || (int)(now.TotalMilliseconds / 150) % 2 == 0;
-            SetMoves(step ? Towards(dx, dy, h * 0.01, p) : [], actions);
+            actions.Add(new KeyUpAction(p.Keys.Attack));
+            _attackHeld = false;
+        }
+        // Near it a short while and not taken: left (no long fine-tuning; the user: "milimetrelik ayar yapmaya
+        // çalışıyor, çok oyalanıyor").
+        if (d <= h * StepReach)
+            _itemNearSince ??= now;
+        if (_itemNearSince is { } nearSince && now - nearSince >= ItemNearMost || now - _itemSince >= ItemWalkMost)
+        {
+            LeaveItem(it, now, actions, it.Owned
+                ? "👁 Sahipli eşya alınamadı (başkasının); sahiplik kalkınca tekrar denenecek."
+                : "👁 Eşya kısa sürede alınamadı; bırakıldı, devam ediliyor.");
+            return true;
+        }
+        // Close enough for the pickup key (seen: it takes from ~25 px; at first tried from further, then closer).
+        double reach = _itemTries < 2 ? PickReach : PickReachClose;
+        if (d > h * reach)
+        {
+            // Walked straight at it (the keys kept a moment: no shaking), let go once inside the reach.
+            SetMoves(Towards(dx, dy, Math.Max(h * 0.012, d * 0.38), p), actions);
             if (view.Slide == 0)
                 _stillSince ??= now;
             else if (view.Slide > 0)
                 _stillSince = null;
-            if (_stillSince is { } still && now - still >= StuckAfter || now - _itemSince >= ItemWalkMost)
+            if (_stillSince is { } still && now - still >= StuckAfter)
                 LeaveItem(it, now, actions, "👁 Eşya alınamadı (yanına gidilemiyor); bir süre bırakıldı.");
             return true;
         }
@@ -543,9 +542,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         SetMoves([], actions);
         if (now >= _nextPickup)
         {
-            // Still lying there after a few presses (tried where it should lie, a little up, a little down):
-            // someone else's (still owned), or the bag is full.
-            if (_itemTries >= (it.Owned ? 2 : 2 * PickAims.Length))
+            if (_itemTries >= (it.Owned ? 2 : 4))
             {
                 LeaveItem(it, now, actions, it.Owned
                     ? "👁 Sahipli eşya alınamadı (başkasının); sahiplik kalkınca tekrar denenecek."
@@ -556,7 +553,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _itemTries++;
             _pickedAt = now;
             _pickedOff = new Point((int)dx, (int)dy);
-            _nextPickup = now + TimeSpan.FromMilliseconds(600);
+            _nextPickup = now + TimeSpan.FromMilliseconds(400);
         }
         return true;
     }
@@ -585,7 +582,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         // Gathering: after the first, the mobs not with the character yet (those round it are the ones touched, following).
         var pick = free.Where(b => (!pulling || _touched == 0 || Distance(b, me) > h * NearRing)
                                    && (!pulling || !_touchedMobs.Any(t => Distance(t.Spot, b) <= h * 0.05))
-                                   && (hit || InArea(b, view, p))).ToList();
+                                   && (hit || InArea(b, view, p) && !TowardsBad(b, view))).ToList();
         Point? goal = null;
         if (_goal is Point was)
             goal = free.Where(b => Distance(b, was) <= h * 0.08).OrderBy(b => Distance(b, was)).Cast<Point?>().FirstOrDefault();
@@ -696,6 +693,11 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
 
     private void SetMoves(HashSet<Keys> wanted, List<BotAction> actions)
     {
+        // Walking one way, another wanted a moment later: the keys kept a little (no shaking left-right-forward-back,
+        // seen when the goal's place on screen wavers). Stopping is at once.
+        if (wanted.Count > 0 && _moves.Count > 0 && !_moves.SetEquals(wanted) && _now - _movesChangedAt < KeepKeys
+            && _now >= _movesChangedAt)
+            return;
         foreach (var key in _moves.Where(k => !wanted.Contains(k)).ToList())
         {
             actions.Add(new KeyUpAction(key));
@@ -709,6 +711,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 _movesChangedAt = _now;
             }
     }
+
+    /// <summary>The direction keys kept at least this long before turning another way.</summary>
+    internal static readonly TimeSpan KeepKeys = TimeSpan.FromMilliseconds(300);
 
     /// <summary>This tick's time (for what's done in helpers without it).</summary>
     private TimeSpan _now;

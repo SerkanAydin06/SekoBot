@@ -22,12 +22,9 @@ internal sealed partial class VisionBrain
     private Point? _home;
     private bool _returning;
     private TimeSpan _returnSince;
-    /// <summary>A spot to walk to on the little map (a mob's dot, or somewhere in the area), since when.</summary>
+    /// <summary>A spot somewhere in the area walked to (no mob on screen), since when.</summary>
     private (double X, double Y)? _mapGoal;
     private TimeSpan _mapGoalSince;
-    private bool _mapGoalIsMob;
-    /// <summary>Mob dots walked to and not reached: left a while (on the little map).</summary>
-    private readonly List<(double X, double Y, TimeSpan Until)> _triedSpots = [];
     private bool _toldLearning;
 
     /// <summary>Two looks agree on how far the keys turn: walking by the little map can be done.</summary>
@@ -42,8 +39,6 @@ internal sealed partial class VisionBrain
     private const double LearnMoved = 1.5;
     /// <summary>Back in the area: when this much of its limit from its middle.</summary>
     internal const double BackInside = 0.6;
-    /// <summary>A mob dot not reached in this long is left a while.</summary>
-    internal static readonly TimeSpan MapGoalMost = TimeSpan.FromSeconds(25);
 
     private void ResetArea()
     {
@@ -53,8 +48,12 @@ internal sealed partial class VisionBrain
         _home = null;
         _returning = false;
         _mapGoal = null;
-        _triedSpots.Clear();
         _toldLearning = false;
+        _badSpots.Clear();
+        _trail.Clear();
+        _movedFix = null;
+        _keysHeldSince = _leafySince = null;
+        _outUntil = TimeSpan.Zero;
     }
 
     /// <summary>The camera turned: which way the keys walk on the little map isn't known any more.</summary>
@@ -70,7 +69,8 @@ internal sealed partial class VisionBrain
     {
         if (view.Map is not { } fix)
             return;
-        _home ??= new Point(fix.X, fix.Y);
+        _home = fix.Home;
+        Trail(fix);
         if (_lastFix is { } was && fix.At > was.At)
         {
             double mx = fix.X - was.X, my = fix.Y - was.Y;
@@ -232,8 +232,9 @@ internal sealed partial class VisionBrain
     }
 
     /// <summary>
-    /// No mob on screen: to the nearest mob the little map shows inside the area (its green dots), else to a spot
-    /// somewhere in the area (instead of turning the camera round). False: the little map isn't read.
+    /// No mob on screen: walked to a spot somewhere in the area (a new one once there, or after a while), kept off the
+    /// spots marked bad (trees the character got caught in). The little map's dots aren't mobs (the user: mobs show
+    /// only in the game's picture). False: the little map isn't read.
     /// </summary>
     private bool MapRoam(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
     {
@@ -241,56 +242,172 @@ internal sealed partial class VisionBrain
             return false;
         int h = view.State.Height;
         double r = AreaPx(p, h);
-        _triedSpots.RemoveAll(t => t.Until <= now);
-        (double X, double Y)? mob = null;
-        double best = double.MaxValue;
-        foreach (var m in fix.Mobs)
+        if (_mapGoal is not { } spot || Math.Sqrt(Math.Pow(spot.X - fix.X, 2) + Math.Pow(spot.Y - fix.Y, 2)) < 5
+            || now - _mapGoalSince > TimeSpan.FromSeconds(20))
         {
-            double x = fix.X + m.X, y = fix.Y + m.Y;
-            if (r > 0 && Math.Sqrt(Math.Pow(x - home.X, 2) + Math.Pow(y - home.Y, 2)) > r * 0.95)
-                continue;
-            if (_triedSpots.Any(t => Math.Sqrt(Math.Pow(t.X - x, 2) + Math.Pow(t.Y - y, 2)) <= 10))
-                continue;
-            double d = Math.Sqrt(m.X * m.X + m.Y * m.Y);
-            if (d < best)
-                (best, mob) = (d, (x, y));
-        }
-        if (mob is { } to)
-        {
-            // A new mob dot (not the one walked to, which moves a little): its time counted from now.
-            if (!_mapGoalIsMob || _mapGoal is not { } was || Math.Sqrt(Math.Pow(was.X - to.X, 2) + Math.Pow(was.Y - to.Y, 2)) > 12)
-            {
-                _mapGoalSince = now;
-                actions.Add(new NoteAction($"🧭 Ekranda mob yok; küçük haritadaki en yakın moba ({best / MinimapTracker.PixelsPerMetre(h):0} m) yürünüyor."));
-            }
-            _mapGoal = to;
-            _mapGoalIsMob = true;
-            if (now - _mapGoalSince > MapGoalMost)
-            {
-                _triedSpots.Add((to.X, to.Y, now + TimeSpan.FromSeconds(60)));
-                _mapGoal = null;
-                actions.Add(new NoteAction("🧭 Haritadaki moba varılamadı; bir süre başka mobla devam."));
-                Release(actions, p);
-                return true;
-            }
-        }
-        else
-        {
-            // No mob on the little map either: a spot somewhere in the area (a new one once there, or after a while).
-            if (_mapGoalIsMob || _mapGoal is not { } spot || Math.Sqrt(Math.Pow(spot.X - fix.X, 2) + Math.Pow(spot.Y - fix.Y, 2)) < 5
-                || now - _mapGoalSince > TimeSpan.FromSeconds(20))
-            {
-                double angle = Random.Shared.NextDouble() * 2 * Math.PI;
-                double reach = r > 0 ? r * 0.6 * Math.Sqrt(Random.Shared.NextDouble()) : 40;
-                double cx = r > 0 ? home.X : fix.X, cy = r > 0 ? home.Y : fix.Y;
-                _mapGoal = (cx + reach * Math.Cos(angle), cy + reach * Math.Sin(angle));
-                _mapGoalSince = now;
-                _mapGoalIsMob = false;
-            }
+            _mapGoal = Wander(fix, home, r);
+            _mapGoalSince = now;
         }
         var goal = _mapGoal!.Value;
         Enter(BotPhase.Moving, now);
-        WalkMap(goal.X - fix.X, goal.Y - fix.Y, view, now, p, actions, "haritadaki hedefe yürüyemiyor");
+        WalkMap(goal.X - fix.X, goal.Y - fix.Y, view, now, p, actions, "alanda dolaşırken yürüyemiyor");
         return true;
+    }
+
+    /// <summary>A spot to walk to in the area: not on a bad spot, nor with one on the straight way there.</summary>
+    private (double X, double Y) Wander(MapFix fix, Point home, double r)
+    {
+        (double X, double Y) pick = (fix.X, fix.Y);
+        for (int tries = 0; tries < 20; tries++)
+        {
+            double angle = Random.Shared.NextDouble() * 2 * Math.PI;
+            double reach = r > 0 ? r * 0.7 * Math.Sqrt(Random.Shared.NextDouble()) : 20 + 30 * Random.Shared.NextDouble();
+            double cx = r > 0 ? home.X : fix.X, cy = r > 0 ? home.Y : fix.Y;
+            pick = (cx + reach * Math.Cos(angle), cy + reach * Math.Sin(angle));
+            if (!_badSpots.Any(b => SegmentDistance(b, fix.X, fix.Y, pick.X, pick.Y) < BadReach * 1.5))
+                return pick;
+        }
+        return pick;
+    }
+
+    private static double SegmentDistance(Point b, double x0, double y0, double x1, double y1)
+    {
+        double dx = x1 - x0, dy = y1 - y0, len = dx * dx + dy * dy;
+        double t = len <= 0 ? 0 : Math.Clamp(((b.X - x0) * dx + (b.Y - y0) * dy) / len, 0, 1);
+        return Math.Sqrt(Math.Pow(x0 + t * dx - b.X, 2) + Math.Pow(y0 + t * dy - b.Y, 2));
+    }
+
+    // ── Bad spots: where the character got caught (in trees, the screen covered with leaves) ──
+
+    /// <summary>Spots of the little map not gone into (kept with the farm area).</summary>
+    private readonly List<Point> _badSpots = [];
+    /// <summary>A bad spot's reach (pixels of the little map; ~4 m).</summary>
+    internal const double BadReach = 6;
+    /// <summary>The keys held this long and the place on the little map didn't change: stuck.</summary>
+    internal static readonly TimeSpan MapStuckAfter = TimeSpan.FromMilliseconds(2500);
+    /// <summary>In leaves this long: got out of there.</summary>
+    internal static readonly TimeSpan LeafyMost = TimeSpan.FromSeconds(3);
+    private (int X, int Y, TimeSpan At)? _movedFix;
+    private TimeSpan? _keysHeldSince, _leafySince;
+    /// <summary>Getting out of a bad spot: walked this way on the little map till then.</summary>
+    private TimeSpan _outUntil;
+    private (double X, double Y) _outWay;
+
+    internal IReadOnlyList<Point> BadSpots => _badSpots;
+
+    /// <summary>The bad spots kept with the farm area (read from its file).</summary>
+    public void UseBadSpots(IEnumerable<Point> spots)
+    {
+        foreach (var s in spots)
+            if (!_badSpots.Contains(s))
+                _badSpots.Add(s);
+    }
+
+    private void MarkBad(int x, int y)
+    {
+        var spot = new Point(x, y);
+        if (_badSpots.Any(b => Math.Sqrt(Math.Pow(b.X - x, 2) + Math.Pow(b.Y - y, 2)) < BadReach))
+            return;
+        _badSpots.Add(spot);
+    }
+
+    /// <summary>
+    /// Stuck (the keys held, the little map's place still) or in leaves too long: the spot marked bad, the goal left,
+    /// and walked out of there back the way it came (true: done this tick).
+    /// </summary>
+    private bool Caught(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
+    {
+        if (now < _outUntil && view.Map is { })
+        {
+            if (_attackHeld)
+            {
+                actions.Add(new KeyUpAction(p.Keys.Attack));
+                _attackHeld = false;
+            }
+            Enter(BotPhase.Moving, now);
+            if (HeadingKnown)
+                SetMoves(MapWay(_outWay.X, _outWay.Y, p), actions);
+            else
+                SetMoves([p.Keys.MoveBack], actions);
+            if (now + TimeSpan.FromMilliseconds(50) >= _outUntil)
+                SetMoves([], actions);
+            return true;
+        }
+        if (view.Map is not { } fix)
+        {
+            _movedFix = null;
+            return false;
+        }
+        // The place moved (or no keys held): not stuck.
+        if (_moves.Count == 0)
+            _keysHeldSince = null;
+        else
+            _keysHeldSince ??= now;
+        if (_movedFix is not { } moved || Math.Abs(fix.X - moved.X) + Math.Abs(fix.Y - moved.Y) >= 2 || _moves.Count == 0)
+            _movedFix = (fix.X, fix.Y, now);
+        _leafySince = view.Leafy && _moves.Count > 0 ? _leafySince ?? now : view.Leafy ? _leafySince : null;
+        bool stuck = _keysHeldSince is { } held && now - held >= MapStuckAfter && _movedFix is { } m && now - m.At >= MapStuckAfter;
+        bool leafy = _leafySince is { } leaves && now - leaves >= LeafyMost;
+        if (!stuck && !leafy)
+            return false;
+        MarkBad(fix.X, fix.Y);
+        // Back the way it came: from here towards where it was a few looks ago (else towards the area's middle).
+        (int X, int Y) back = _trail.Count > 0 ? _trail.Peek() : _home is Point hm ? (hm.X, hm.Y) : (fix.X, fix.Y + 10);
+        double bx = back.X - fix.X, by = back.Y - fix.Y;
+        if (Math.Abs(bx) + Math.Abs(by) < 2 && _home is Point home2)
+            (bx, by) = (home2.X - fix.X, home2.Y - fix.Y);
+        if (Math.Abs(bx) + Math.Abs(by) < 2)
+            (bx, by) = (0, 10);
+        _outWay = (bx, by);
+        _outUntil = now + TimeSpan.FromMilliseconds(1800);
+        _keysHeldSince = _leafySince = null;
+        _movedFix = null;
+        // What it went for there: left a while.
+        if (_goal is Point g)
+            _triedMobs.Add((g, now + TimeSpan.FromSeconds(30)));
+        if (_lastItem is Point it)
+            _leftItems.Add((it, now + TimeSpan.FromSeconds(60)));
+        _goal = null;
+        _lastItem = null;
+        _mapGoal = null;
+        Release(actions, p);
+        actions.Add(new NoteAction(stuck
+            ? "🌳 Takıldı (küçük haritada yer değişmiyor); o nokta kaydedildi, oradan çıkılıyor ve bir daha girilmemeye çalışılacak."
+            : "🌳 Ekran yapraklarla kaplı (ağacın içinde); o nokta kaydedildi, oradan çıkılıyor ve bir daha girilmemeye çalışılacak."));
+        return true;
+    }
+
+    /// <summary>Where the character was the last few looks (to walk back out the way it came).</summary>
+    private readonly Queue<(int X, int Y)> _trail = new();
+
+    private void Trail(MapFix fix)
+    {
+        if (_trail.Count > 0 && _trail.Last() is var last && Math.Abs(last.X - fix.X) + Math.Abs(last.Y - fix.Y) < 3)
+            return;
+        _trail.Enqueue((fix.X, fix.Y));
+        while (_trail.Count > 6)
+            _trail.Dequeue();
+    }
+
+    /// <summary>A way on screen leads into a bad spot near (within ~15 m ahead).</summary>
+    private bool TowardsBad(Point body, VisionView view)
+    {
+        if (_badSpots.Count == 0 || view.Map is not { } fix || !HeadingKnown)
+            return false;
+        var me = Feet(view.State);
+        var (mx, my) = ScreenToMap(body.X - me.X, body.Y - me.Y);
+        double m = Math.Sqrt(mx * mx + my * my);
+        if (m < 1)
+            return false;
+        (mx, my) = (mx / m, my / m);
+        foreach (var b in _badSpots)
+        {
+            double bx = b.X - fix.X, by = b.Y - fix.Y, along = bx * mx + by * my;
+            if (along <= 0 || along > 22)
+                continue;
+            if (Math.Abs(bx * my - by * mx) < BadReach)
+                return true;
+        }
+        return false;
     }
 }
