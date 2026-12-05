@@ -93,10 +93,8 @@ public class VisionFarmTests
             actions.AddRange(brain.Tick(View(t, map: At(t, 0, 0), slide: 5)));
         var shots = actions.OfType<ShotAction>().Select(s => s.Name).ToList();
         Assert.Equal(["karakter-penceresi", "envanter", "envanter-2", "envanter-3", "envanter-4"], shots.Take(5));
-        // An item pointed at (its name shows) and its menu closed again with Esc (nothing done with it).
-        Assert.Contains(actions, a => a is HoverAction);
-        Assert.Contains("esya-menusu", shots);
-        Assert.Contains(actions, a => a is KeyTapAction { Key: var e } && e == p.Keys.CloseWindow);
+        // Nothing clicked in the inventory but its page buttons; no Esc (it would close the inventory too).
+        Assert.DoesNotContain(actions, a => a is KeyTapAction { Key: var e } && e == p.Keys.CloseWindow);
         // Each window opened and closed again.
         Assert.Equal(2, actions.Count(a => a is KeyTapAction { Key: var k } && k == p.Keys.Character));
         Assert.Equal(2, actions.Count(a => a is KeyTapAction { Key: var k } && k == p.Keys.Inventory));

@@ -89,7 +89,8 @@ internal sealed partial class MainForm
             if (_connection.Text != where)
                 _connection.Text = where;
         }
-        string name = _engine?.CharacterName ?? "";
+        // GÖRÜNTÜ: the name read off the character window (C), never from memory.
+        string name = (Vision ? _engine?.VisionCharacter?.Name : _engine?.CharacterName) ?? "";
         UseCharacter(name);
         ShareStatus(name);
         CheckWhisperInbox();

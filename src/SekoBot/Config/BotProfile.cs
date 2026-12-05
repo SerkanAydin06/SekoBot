@@ -227,6 +227,21 @@ internal sealed class BotProfile
 
     /// <summary>Farm from the picture alone (being tried): memory isn't used for what the bot does.</summary>
     public bool ScreenPlay { get; set; }
+
+    // ── GÖRÜNTÜ mode: the bag (its own item settings, decided with the saved item data and market prices) ──
+    /// <summary>The bag nearly full: the items not kept thrown away (looked at in the inventory, their names read).</summary>
+    public bool VisionCleanBag { get; set; } = true;
+    /// <summary>Only written in the log what would be thrown (nothing thrown) — to check the choices first.</summary>
+    public bool VisionThrowDryRun { get; set; } = true;
+    /// <summary>Upgrade materials and stones kept (else thrown when worth less than <see cref="VisionKeepMinValue"/>).</summary>
+    public bool VisionKeepMaterials { get; set; } = true;
+    /// <summary>Weapons and armour kept when worth at least this (yang: the shop's price or the market's cheapest, the higher).</summary>
+    public int VisionKeepMinValue { get; set; } = 5000;
+    /// <summary>Throwing starts with this many free slots left (all 4 pages).</summary>
+    public int VisionCleanAtFree { get; set; } = 4;
+    /// <summary>Always kept / always thrown (names, comma between; a part of the name is enough).</summary>
+    public string VisionKeepNames { get; set; } = "";
+    public string VisionThrowNames { get; set; } = "";
     /// <summary>0: automatic — the biggest 16:9 picture the screen holds beside the side panel (each computer its own).</summary>
     public int SingleGameWidth { get; set; }
     public int SingleGameHeight { get; set; } = 0;
@@ -616,6 +631,8 @@ internal static class CharacterSettings
         nameof(BotProfile.LootAlways), nameof(BotProfile.LootPick), nameof(BotProfile.LootSkip),
         nameof(BotProfile.LootThrow), nameof(BotProfile.DropRangeMetres), nameof(BotProfile.EventLoot), nameof(BotProfile.LootVersion),
         nameof(BotProfile.LootOwnClass), nameof(BotProfile.LootRewards),
+        nameof(BotProfile.VisionCleanBag), nameof(BotProfile.VisionThrowDryRun), nameof(BotProfile.VisionKeepMaterials),
+        nameof(BotProfile.VisionKeepMinValue), nameof(BotProfile.VisionCleanAtFree), nameof(BotProfile.VisionKeepNames), nameof(BotProfile.VisionThrowNames),
         nameof(BotProfile.SkillGapLearnedMs), nameof(BotProfile.MobFights), nameof(BotProfile.AutoArea), nameof(BotProfile.Attack), nameof(BotProfile.FollowName),
         // The page (farm / market / fishing) and the keys go with the character too (the user: SekoBots may come up
         // on other games after a restart — the market character must stay on the market page).

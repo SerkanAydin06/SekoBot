@@ -49,15 +49,6 @@ internal sealed partial class VisionBrain
             Step((_, _, _) => [new ShotAction("envanter-" + (pg + 1))], TimeSpan.Zero);
         }
         Step((_, w, h) => [new ClickAction(Vision.ScreenInventory.Tab(w, h, 0))], Short);
-        foreach (var (row, column) in new[] { (1, 0), (0, 0), (2, 2) })
-        {
-            int r = row, c = column;
-            Step((_, w, h) => [new HoverAction(Vision.ScreenInventory.Middle(w, h, r, c))], Short);
-            Step((_, _, _) => [new ShotAction($"ipucu-{r}-{c}")], TimeSpan.Zero);
-        }
-        Step((_, w, h) => [new ClickAction(Vision.ScreenInventory.Middle(w, h, 1, 0))], Short);
-        Step((_, _, _) => [new ShotAction("esya-menusu"), new KeyTapAction(k.CloseWindow)], Short);
-        Step((_, _, _) => [new ShotAction("menu-kapandi")], TimeSpan.Zero);
         Step((_, _, _) => { _lookOpen = null; return [new KeyTapAction(k.Inventory)]; }, WindowGoes);
     }
 
@@ -69,13 +60,21 @@ internal sealed partial class VisionBrain
         return view.Mobs.Any(m => Math.Abs(m.Body.X - me.X) < most && Math.Abs(m.Body.Y - me.Y) < most);
     }
 
+    /// <summary>Nothing going on (no mob hitting, none targeted or near, nothing being picked up): the game's windows
+    /// may be opened. Set each tick.</summary>
+    public bool Calm { get; private set; }
+
+    /// <summary>Something else uses the game a while (the bag being emptied): the keys let go.</summary>
+    public void Pause(List<BotAction> actions) => Release(actions, profile());
+
     private bool Look(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool hit)
     {
+        Calm = !hit && !view.State.HasTarget && !_attackHeld && _pull != PullState.Pulling && _lastItem == null
+               && Phase is BotPhase.Searching or BotPhase.Moving or BotPhase.Turning
+               && !MobClose(view);
         if (!Looking)
         {
-            bool calm = !hit && !view.State.HasTarget && !_attackHeld && _pull != PullState.Pulling && _lastItem == null
-                        && Phase is BotPhase.Searching or BotPhase.Moving or BotPhase.Turning
-                        && !MobClose(view);
+            bool calm = Calm;
             if (now < _lookNext || !calm)
                 return false;
             Release(actions, p);

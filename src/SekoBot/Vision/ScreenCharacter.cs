@@ -15,31 +15,20 @@ internal sealed record CharacterSheet(string Name, int Level, long Exp, long Nee
 /// </summary>
 internal static class ScreenCharacter
 {
-    private static readonly Rectangle NameBox = new(368, 303, 95, 19), LevelExpBox = new(345, 363, 150, 22), NeededBox = new(495, 365, 90, 20);
-    /// <summary>The reader leaves a lone digit out (seen: the level "9" read only this big, beside the EXP).</summary>
-    private static readonly int[] LevelScales = [6, 5, 4, 7, 3];
+    private static readonly Rectangle NameBox = new(368, 303, 95, 19), NumbersBox = new(345, 363, 240, 22);
     private const int Scale = 3;
 
-    /// <summary>The pieces to read, taken on the looking thread (read on another).</summary>
-    public static Piece[] Cut(Frame frame) =>
-        [Text.Cut(frame, NameBox, Scale), Text.Cut(frame, NeededBox, Scale), .. LevelScales.Select(sc => Text.Cut(frame, LevelExpBox, sc))];
+    /// <summary>The name's piece (read with the text reader on another thread) and the numbers (read here by their shapes).</summary>
+    public static (Piece Name, List<long> Numbers) Cut(Frame frame) =>
+        (Text.Cut(frame, NameBox, Scale), ScreenDigits.Read(frame, NumbersBox));
 
-    public static async Task<CharacterSheet?> Read(Piece[] pieces)
+    public static async Task<CharacterSheet?> Read((Piece Name, List<long> Numbers) cut)
     {
-        if (pieces.Length < 3)
+        var n = cut.Numbers;
+        if (n.Count != 3 || n[0] is < 1 or > 250)
             return null;
-        string name = (await Text.Read(pieces[0])).Replace(" ", "");
-        long? needed = Number(await Text.Read(pieces[1]));
-        if (name.Length < 2)
-            return null;
-        // "9 22,779": the level and the EXP apart (a space between, none inside one).
-        foreach (var piece in pieces.Skip(2))
-        {
-            var parts = (await Text.Read(piece)).Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Number).ToList();
-            if (parts.Count == 2 && parts[0] is long lv && lv is >= 1 and <= 250 && parts[1] is long e)
-                return new CharacterSheet(name, (int)lv, e, needed ?? 0);
-        }
-        return null;
+        string name = (await Text.Read(cut.Name)).Replace(" ", "");
+        return name.Length < 2 ? null : new CharacterSheet(name, (int)n[0], n[1], n[2]);
     }
 
     /// <summary>"22,779" / "22.779" / "9" → the number (the reader may take O for 0, l for 1).</summary>
@@ -57,7 +46,7 @@ internal readonly record struct Piece(byte[] Data, int Width, int Height);
 /// <summary>Light writing on the game's dark windows read with Windows' text reader.</summary>
 internal static class Text
 {
-    public static Piece Cut(Frame frame, Rectangle at, int scale, int least = 100, int m = 8)
+    public static Piece Cut(Frame frame, Rectangle at, int scale, int least = 100, int m = 8, bool yellow = false)
     {
         double s = frame.Height / 1000.0;
         int x0 = (int)Math.Round(at.X * s), y0 = (int)Math.Round(at.Y * s);
@@ -76,7 +65,8 @@ internal static class Text
                 int sx = Math.Min(frame.Width - 1, x0 + x / scale);
                 int i = sy * frame.Stride + sx * 4, d = ((y + m) * pw + x + m) * 4;
                 int l = Math.Max(src[i], Math.Max(src[i + 1], src[i + 2]));
-                byte v = l >= least ? (byte)Math.Max(0, 255 - l) : (byte)255;
+                bool on = yellow ? src[i + 2] >= 100 && src[i + 1] >= 90 && src[i] * 3 < src[i + 1] * 2 : l >= least;
+                byte v = on ? (byte)Math.Max(0, 255 - l) : (byte)255;
                 data[d] = data[d + 1] = data[d + 2] = v;
             }
         }
