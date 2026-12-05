@@ -48,6 +48,24 @@ internal sealed partial class BotEngine
             return _world?.ReadMachine();
     }
 
+    /// <summary>Playing from the picture: the game's memory closed and not read (nothing of it known).</summary>
+    private WorldSnapshot? NoMemory()
+    {
+        lock (_worldGate)
+        {
+            if (_world != null)
+            {
+                _world.Dispose();
+                _world = null;
+                _log("👁 GÖRÜNTÜ modu: oyunun belleği kapatıldı; bu modda bellekten hiçbir şey okunmuyor.");
+            }
+            _memoryStatus = "GÖRÜNTÜ modu: bellek okunmuyor";
+            Volatile.Write(ref _snapshot, null);
+            _worldRetryAt = TimeSpan.FromDays(-1);
+        }
+        return null;
+    }
+
     private WorldSnapshot? ReadWorld(TimeSpan now)
     {
         lock (_worldGate)

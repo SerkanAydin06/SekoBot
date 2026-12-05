@@ -525,8 +525,10 @@ internal sealed partial class MainForm
              ("MP", state?.Mp is double mp ? $"%{mp * 100:0}" : "—", Theme.Text)],
             bar: state?.Hp);
         _kPotion.BarColor = Color.FromArgb(255, 79, 96);
-        _kLevel.Caption = "MOD";
-        _kLevel.Show("Görüntü", sub: "sadece ekrana bakarak", bar: null);
+        long yang = e?.VisionYang ?? 0;
+        int items = e?.VisionItems ?? 0;
+        _kLevel.Caption = "YANG";
+        _kLevel.Show(e != null ? yang.ToString("N0") : "—", sub: e != null ? $"{items:N0} eşya toplandı (sohbetten)" : "", bar: null);
         _hpMeter.Detail = state?.Hp is double hpShare ? $"%{hpShare * 100:0}" : "";
         _targetMeter.Caption = "Hedef";
     }
@@ -541,6 +543,7 @@ internal sealed partial class MainForm
         {
             new("ÇANTA", e == null ? "—" : full ? "Dolu" : "Yer var", full ? "eşyalara gidilmiyor" : "sohbet uyarısına göre", full ? Tone.Amber : Tone.Neutral, Icon: "bag"),
             new("BU OTURUM", e != null ? $"{kills:N0} mob" : "—", e != null ? $"{deaths} ölüm" : "", deaths > 0 ? Tone.Red : Tone.Neutral, Icon: "skull"),
+            new("TOPLANAN", e != null ? $"{e.VisionYang:N0} yang" : "—", e != null ? TopItems(e) : "", Tone.Neutral, Icon: "bag"),
         };
         if (_link is { } link)
         {
@@ -554,6 +557,7 @@ internal sealed partial class MainForm
             ("MOB", kills.ToString("N0"), Tone.Neutral),
             ("SAATTE", hours >= 1 / 60.0 ? (kills / hours).ToString("N0") : "—", Tone.Neutral),
             ("ÖLÜM", deaths.ToString("N0"), deaths > 0 ? Tone.Red : Tone.Neutral),
+            ("EŞYA", e.VisionItems.ToString("N0"), Tone.Neutral),
         };
         var alerts = new List<(string, Tone, int)>();
         if (full)
@@ -561,10 +565,17 @@ internal sealed partial class MainForm
         return new SidePanel.Summary(now, tone, tiles, runTime, run, "")
         {
             InputMode = InputModeDisplay,
-            Chips = [("MOD", "Görüntü"), ("KESİLEN", e != null ? kills.ToString("N0") : "—"), ("ÇANTA", e == null ? "—" : full ? "Dolu" : "Yer var")],
+            Chips = [("MOD", "Görüntü"), ("KESİLEN", e != null ? kills.ToString("N0") : "—"), ("YANG", e != null ? e.VisionYang.ToString("N0") : "—")],
             Alerts = alerts,
             Vision = true,
         };
+    }
+
+    /// <summary>The items picked up most this session, in a few words ("Hilal Kılıç+0 ×3 · Mavi İksir ×2").</summary>
+    private static string TopItems(BotEngine e)
+    {
+        var top = e.VisionTopItems(2);
+        return top.Count == 0 ? "henüz eşya yok" : string.Join(" · ", top.Select(t => $"{t.Name} ×{t.Count}"));
     }
 
     /// <summary>"12 dk önce", "1 sa 5 dk önce", "az önce".</summary>

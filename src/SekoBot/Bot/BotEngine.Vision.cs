@@ -19,6 +19,47 @@ internal sealed partial class BotEngine
     private TimeSpan _chatLookedAt = TimeSpan.FromDays(-1);
     private TimeSpan? _bagFullSeenAt;
 
+    /// <summary>The chat read as text (Windows' reader, on another thread): what it told this session.</summary>
+    private readonly object _chatGate = new();
+    private ChatTally _chat = new();
+    private Task<List<string>>? _chatReading;
+    private TimeSpan _chatReadAt = TimeSpan.FromDays(-1);
+
+    /// <summary>The yang won and the items picked up this session, by the chat.</summary>
+    public long VisionYang { get { lock (_chatGate) return _chat.Yang; } }
+    public int VisionItems { get { lock (_chatGate) return _chat.ItemCount; } }
+    /// <summary>The items picked up most this session (name, how many).</summary>
+    public List<(string Name, int Count)> VisionTopItems(int most)
+    {
+        lock (_chatGate)
+            return [.. _chat.Items.OrderByDescending(i => i.Value).Take(most).Select(i => (i.Key, i.Value))];
+    }
+
+    /// <summary>
+    /// The chat read now and then (once a second, the reading on another thread): the yang won and the items picked
+    /// up ("… Kazandın."), counted; each item told.
+    /// </summary>
+    private void ReadChat(Frame frame, TimeSpan now)
+    {
+        if (_chatReading is { IsCompleted: true } done)
+        {
+            _chatReading = null;
+            if (done.IsCompletedSuccessfully)
+            {
+                List<(string Item, int Count)> items;
+                lock (_chatGate)
+                    items = _chat.Feed(done.Result);
+                foreach (var (item, count) in items)
+                    _log($"🎒 Toplandı: {item} (bu oturumda {count} tane).");
+            }
+        }
+        if (_chatReading != null || now - _chatReadAt < TimeSpan.FromSeconds(1) || !BotRunning || !ChatText.Available)
+            return;
+        _chatReadAt = now;
+        if (ChatText.Cut(frame) is { } piece)
+            _chatReading = Task.Run(() => ChatText.Read(piece));
+    }
+
     /// <summary>A window the game opened over the play: last looked for, its close button (null: none).</summary>
     private TimeSpan _popupLookedAt = TimeSpan.FromDays(-1);
     private Point? _popupClose;
@@ -68,6 +109,7 @@ internal sealed partial class BotEngine
             else if (_bagFullSeenAt is TimeSpan seen && now - seen > TimeSpan.FromMinutes(5))
                 _bagFullSeenAt = null;
         }
+        ReadChat(frame, now);
         if (now - _popupLookedAt >= TimeSpan.FromSeconds(1))
         {
             _popupLookedAt = now;
