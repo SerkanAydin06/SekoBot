@@ -36,6 +36,7 @@ internal sealed partial class BotEngine
         {
             KeepDeathScreens(frame, world);
             CompareMotion(frame, world, now);
+            KeepMinimapSample(frame, world, now);
         }
         if (now - _comparedAt < CompareEvery || world?.Stats is not { MaxHp: > 0 } stats)
             return;

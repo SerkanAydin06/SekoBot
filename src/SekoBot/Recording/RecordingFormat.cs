@@ -50,6 +50,26 @@ internal static class RecordingFormat
         bitmap.Save(path, ImageFormat.Png);
     }
 
+    /// <summary>A part of the frame (<paramref name="part"/>, inside it) kept as a picture.</summary>
+    public static void SavePng(Frame frame, string path, Rectangle part)
+    {
+        part.Intersect(new Rectangle(0, 0, frame.Width, frame.Height));
+        if (part.Width <= 0 || part.Height <= 0)
+            return;
+        using var bitmap = new Bitmap(part.Width, part.Height, PixelFormat.Format32bppRgb);
+        var bits = bitmap.LockBits(new Rectangle(0, 0, part.Width, part.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb);
+        try
+        {
+            for (int y = 0; y < part.Height; y++)
+                Marshal.Copy(frame.Data, (part.Top + y) * frame.Stride + part.Left * 4, bits.Scan0 + y * bits.Stride, part.Width * 4);
+        }
+        finally
+        {
+            bitmap.UnlockBits(bits);
+        }
+        bitmap.Save(path, ImageFormat.Png);
+    }
+
     public static Frame LoadPng(string path, long sequence = 0)
     {
         using var bitmap = new Bitmap(path);
