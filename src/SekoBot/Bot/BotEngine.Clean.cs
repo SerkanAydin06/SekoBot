@@ -9,7 +9,7 @@ namespace SekoBot.Bot;
 /// first fights what attacks us and walks to a quiet spot (<see cref="Brain.WantsClean"/>); then,
 /// while the brain waits, <see cref="BagCleaner"/> opens the inventory and throws the items. After
 /// that the brain carries on and walks back to the saved area. Attacked meanwhile: the inventory is
-/// closed, the attackers fought, and it starts again. When nothing can be thrown the bot stops as before.
+/// closed, the attackers fought, and it starts again. When nothing can be thrown or sold the bot carries on killing.
 /// </summary>
 internal sealed partial class BotEngine
 {

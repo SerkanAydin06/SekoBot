@@ -374,8 +374,6 @@ internal sealed class BotProfile
     public bool NotifyStuck { get; set; } = true;
     /// <summary>Pick up the item of a drop event going on now (level allowing), like "Topla".</summary>
     public bool EventLoot { get; set; } = true;
-    /// <summary>Stop the bot when the inventory has no free slot left (loot would be lost).</summary>
-    public bool StopWhenInventoryFull { get; set; } = true;
 
     /// <summary>While attacking, press the pickup key this often.</summary>
     public int LootEveryMs { get; set; } = 1500;

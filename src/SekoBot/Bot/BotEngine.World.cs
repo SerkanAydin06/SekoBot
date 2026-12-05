@@ -192,26 +192,19 @@ internal sealed partial class BotEngine
         if (world.Progress?.FreeSlots() is not int free)
             return;
         // Full, nearly full, or no room left for a tall item (armour, sword: two slots one under the
-        // other): throw the unwanted items when there are any (the bot carries on). Only a really
-        // full bag with nothing to throw stops the bot.
+        // other): throw the unwanted items when there are any, or sell them (the bot carries on). A full bag
+        // with nothing to throw or sell doesn't stop the bot either (the user: "envanter dolsa da devam edecek"):
+        // it goes on killing, picking up only what still fits.
         bool tight = free <= CleanAtFreeSlots || world.Progress?.TallSpace() == false;
         if (tight && StartCleaning(world, profile))
             return;
         if (free <= 0 && !_fullNoted)
         {
             _fullNoted = true;
-            if (!profile.StopWhenInventoryFull)
-                _log("Çanta dolu ve atılacak eşya yok: bundan sonra yalnızca yang ve çantadaki yığınlara eklenecek eşyalar toplanacak.");
+            _log("Çanta dolu ve atılacak eşya yok: bundan sonra yalnızca yang ve çantadaki yığınlara eklenecek eşyalar toplanacak.");
         }
         else if (free > 2)
             _fullNoted = false;
-        if (free <= 0 && profile.StopWhenInventoryFull)
-        {
-            _log("⚠ Envanter doldu; toplanan eşyalar kaybolmasın diye bot durduruluyor.");
-            Alert();
-            StopFor("envanter dolu");
-            return;
-        }
         if (free <= 5 && free < _inventoryWarnedAt)
         {
             _inventoryWarnedAt = free;
