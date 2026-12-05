@@ -4,8 +4,9 @@ using SekoBot.Vision;
 namespace SekoBot.Bot;
 
 /// <summary>What the picture shows this tick: the bars (in <paramref name="State"/>), the mobs and items by their names,
-/// and how far the ground slid in the last second (null: not known).</summary>
-internal sealed record VisionView(GameState State, IReadOnlyList<ScreenMob> Mobs, IReadOnlyList<ScreenItem> Items, double? Slide);
+/// and how far the ground slid in the last second (null: not known); whether the chat said the bag is full lately.</summary>
+internal sealed record VisionView(GameState State, IReadOnlyList<ScreenMob> Mobs, IReadOnlyList<ScreenItem> Items, double? Slide,
+    bool BagFull = false);
 
 /// <summary>
 /// Farming from the picture alone (no memory): the user's test of playing only by what is on screen.
@@ -253,6 +254,13 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
                 _nextPickup = now + TimeSpan.FromMilliseconds(450);
             }
             return true;
+        }
+        // The bag full: items aren't walked to (they can't be taken; the user: "envanter doldu ama bot eşyalara gidip
+        // duruyor"). Only the pickup key after a kill (yang goes to the purse, not the bag).
+        if (view.BagFull)
+        {
+            _lastItem = null;
+            return false;
         }
         var me = Feet(view.State);
         var near = view.Items

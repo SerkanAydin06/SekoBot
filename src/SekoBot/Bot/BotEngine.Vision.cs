@@ -43,7 +43,7 @@ internal sealed partial class BotEngine
             {
                 if (_bagFullSeenAt == null)
                 {
-                    string text = "🎒 Çanta doldu (sohbetteki sarı uyarıdan). Görüntüden oynarken eşya atma ve satma yok; bot kesmeye devam ediyor.";
+                    string text = "🎒 Çanta doldu (sohbetteki sarı uyarıdan). Görüntüden oynarken eşya atma ve satma yok; bot eşyalara gitmeden kesmeye devam ediyor (5 dakikada bir yeniden denenir).";
                     _log(text);
                     Notify(text);
                     _framesKept--; // not counted with the wrong readings
@@ -58,7 +58,8 @@ internal sealed partial class BotEngine
         }
         var state = new GameState(now, frame.Width, frame.Height, bars.Hp, bars.Mp, bars.Target, 0);
         Volatile.Write(ref _state, state);
-        var view = new VisionView(state, ScreenMobs.Find(frame, bars.TargetArea), ScreenItems.Find(frame, bars.TargetArea), _playSlide);
+        var view = new VisionView(state, ScreenMobs.Find(frame, bars.TargetArea), ScreenItems.Find(frame, bars.TargetArea), _playSlide,
+            _bagFullSeenAt != null);
         string? stopReason = null;
         lock (_botGate)
         {
