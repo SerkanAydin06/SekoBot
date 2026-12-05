@@ -64,6 +64,41 @@ internal sealed partial class GameWorldReader
         return null;
     }
 
+    /// <summary>
+    /// How the map's picture lies over the world, without the M map open: texture pixel = (world + offset) × scale
+    /// (gameManager.MapOffset / MapScale), the picture's own size from the minimap (miniMap_C.MapImgSize). Null when
+    /// not read.
+    /// </summary>
+    public (double OffsetX, double OffsetY, double ScaleX, double ScaleY, double Texture)? ReadMapTransform()
+    {
+        try
+        {
+            if (!_located)
+                return null;
+            long instance = Pointer(_moduleBase + _gameInstance);
+            long instanceClass = Pointer(instance + ObjClass);
+            if (ClassName(instanceClass) != "m2data_C")
+                return null;
+            long ui = Pointer(instance + Offset(instanceClass, "m2data_C", "uiMain"));
+            if (!MemoryReads.IsPointer(ui))
+                return null;
+            long uiClass = Pointer(ui + ObjClass);
+            long gm = Pointer(instance + Offset(instanceClass, "m2data_C", "gm"));
+            long gmClass = Pointer(gm + ObjClass);
+            int offsetAt = Offset(gmClass, "gameManager", "MapOffset"), scaleAt = Offset(gmClass, "gameManager", "MapScale");
+            if (offsetAt <= 0 || scaleAt <= 0 || Float(gm + offsetAt) is not double ox || Float(gm + offsetAt + 4) is not double oy
+                || Float(gm + scaleAt) is not double sx || Float(gm + scaleAt + 4) is not double sy || sx <= 0 || sy <= 0)
+                return null;
+            double texture = 0;
+            if (ClassName(uiClass) == "UI_C" && Offset(uiClass, "UI_C", "miniMap") is int miniAt and > 0 && Pointer(ui + miniAt) is long mini && MemoryReads.IsPointer(mini)
+                && Offset(Pointer(mini + ObjClass), "miniMap_C", "MapImgSize") is int miniSizeAt and > 0 && Float(mini + miniSizeAt) is double t)
+                texture = t;
+            return texture is < 100 or > 8000 ? null : (ox, oy, sx, sy, texture);
+        }
+        catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or OverflowException or InvalidOperationException) { }
+        return null;
+    }
+
     /// <summary>The NPCs on the open M map; null when it isn't open (or can't be read).</summary>
     public List<MapNpc>? ReadMapNpcs()
     {
