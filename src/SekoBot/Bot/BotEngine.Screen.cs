@@ -60,9 +60,10 @@ internal sealed partial class BotEngine
             .Select(d => camera.ToScreen(d.Position, w, h) is PointF p && OnPlayfield(p, w, h) ? (d, p) : ((GroundItem, PointF)?)null)
             .OfType<(GroundItem Item, PointF At)>().ToList();
         var memory = onScreen.Select(d => d.At).ToList();
-        // Still someone's: on screen the owner's name over it; in memory ours, or another's (not ours to pick up).
+        // Still someone's: on screen the owner's name over it; in memory its owner's name not taken off yet. (The
+        // game writes no owner over yang.)
         int ownedScreen = found.Count(i => i.Owned);
-        int ownedMemory = onScreen.Count(d => d.Item.Mine || d.Item.Takeable == false);
+        int ownedMemory = onScreen.Count(d => d.Item.Locked && d.Item.Vnum != 1);
         int othersMemory = onScreen.Count(d => !d.Item.Mine && d.Item.Takeable == false);
         if (screen.Count == 0 && memory.Count == 0)
             return;

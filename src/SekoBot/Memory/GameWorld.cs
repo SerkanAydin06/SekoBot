@@ -165,8 +165,8 @@ internal sealed partial class GameWorldReader : IDisposable
                 // Lying on the ground (a picked-up item is removed from the world).
                 if (Pointer(actor + ActorRoot) is long itemRoot && TryVec3(itemRoot + ComponentWorldLocation, out var at))
                 {
-                    var (vnum, amount, takeable, owner, mine) = DropInfo(gm, gmClass, actor);
-                    drops.Add(new GroundItem(actor, at, vnum, amount, takeable, owner, mine));
+                    var (vnum, amount, takeable, owner, mine, locked) = DropInfo(gm, gmClass, actor);
+                    drops.Add(new GroundItem(actor, at, vnum, amount, takeable, owner, mine, locked));
                 }
             }
             else
@@ -528,7 +528,7 @@ internal sealed partial class GameWorldReader : IDisposable
         return fields;
     }
 
-    private readonly Dictionary<long, (int Vnum, int Count, bool? Takeable, string Owner, bool Mine)> _dropInfo = [];
+    private readonly Dictionary<long, (int Vnum, int Count, bool? Takeable, string Owner, bool Mine, bool Locked)> _dropInfo = [];
     private long _dropInfoGm;
     private DateTime _dropInfoAt = DateTime.MinValue;
 
@@ -539,7 +539,7 @@ internal sealed partial class GameWorldReader : IDisposable
     /// game, not in the reflection): the owner's name (FString at +0x20: the killer's name, "null"
     /// once the item is free for everyone) and at +0x30 a byte that is 1 when it is ours.
     /// </summary>
-    private (int Vnum, int Count, bool? Takeable, string Owner, bool Mine) DropInfo(long gm, long gmClass, long actor)
+    private (int Vnum, int Count, bool? Takeable, string Owner, bool Mine, bool Locked) DropInfo(long gm, long gmClass, long actor)
     {
         if (gm != _dropInfoGm || DateTime.UtcNow - _dropInfoAt > TimeSpan.FromMilliseconds(200))
         {
@@ -562,15 +562,19 @@ internal sealed partial class GameWorldReader : IDisposable
                         {
                             int at = i * stride + 8;
                             bool mine = elements[at + DropMine] != 0;
-                            string? owner = mine ? "" : DropOwner(data + at + DropOwnerName);
+                            // The owner's name stays while the item is still someone's, ours too (the "ours" byte
+                            // stays after the game frees it).
+                            string? name = DropOwner(data + at + DropOwnerName);
+                            bool locked = name is { Length: > 0 } && name != "null";
+                            string? owner = mine ? "" : name;
                             bool? takeable = mine ? true : owner == null ? null : owner.Length == 0 || owner == "null";
                             _dropInfo[BitConverter.ToInt64(elements, at)] =
                                 (BitConverter.ToInt32(elements, at + 0xC), BitConverter.ToInt32(elements, at + 0x10), takeable,
-                                 takeable == false ? owner! : "", mine);
+                                 takeable == false ? owner! : "", mine, locked);
                         }
             }
         }
-        return _dropInfo.TryGetValue(actor, out var info) ? info : (0, 0, null, "", false);
+        return _dropInfo.TryGetValue(actor, out var info) ? info : (0, 0, null, "", false, false);
     }
 
     private const int DropOwnerName = 0x20, DropMine = 0x30;
