@@ -9,7 +9,7 @@ namespace SekoBot.Tests;
 /// mob 9/126) laid on a plain field where they sat.</summary>
 public class ScreenBarsTests
 {
-    private static Frame Screen(bool target = true, int width = 1558, int height = 1000)
+    private static Frame Screen(bool target = true, int width = 1558, int height = 1000, string bottomFile = "alt-bar.png")
     {
         const int W = 1558, H = 1000;
         using var full = new Bitmap(W, H, PixelFormat.Format32bppArgb);
@@ -17,7 +17,7 @@ public class ScreenBarsTests
         using (var g = Graphics.FromImage(bmp))
         {
             g.Clear(Color.FromArgb(70, 95, 40)); // grass
-            using var bottom = new Bitmap(Path.Combine(AppContext.BaseDirectory, "Ekran", "alt-bar.png"));
+            using var bottom = new Bitmap(Path.Combine(AppContext.BaseDirectory, "Ekran", bottomFile));
             g.DrawImageUnscaled(bottom, 0, 940);
             if (target)
             {
@@ -59,6 +59,22 @@ public class ScreenBarsTests
         Assert.InRange(bars.Hp ?? -1, 304 / 836.0 - 0.05, 304 / 836.0 + 0.05);
         Assert.InRange(bars.Mp ?? -1, 212 / 280.0 - 0.05, 212 / 280.0 + 0.05);
         Assert.InRange(bars.Target, 9 / 126.0 - 0.05, 9 / 126.0 + 0.05);
+    }
+
+    /// <summary>Red is the HP; teal after it is what a potion is still filling, then the empty part (dark maroon).</summary>
+    [Theory]
+    [InlineData(0, 507)]
+    [InlineData(1, 542)]
+    [InlineData(2, 635)]
+    [InlineData(3, 674)]
+    [InlineData(4, 690)]
+    [InlineData(5, 267)]
+    public void Hp_is_the_red_part_not_what_a_potion_is_still_filling(int shot, int hp)
+    {
+        using var frame = Screen(target: false, bottomFile: $"can-{shot}.png");
+        var bars = ScreenBars.Read(frame);
+        Assert.InRange(bars.Hp ?? -1, hp / 916.0 - 0.03, hp / 916.0 + 0.03);
+        Assert.InRange(bars.Mp ?? -1, 0.97, 1);
     }
 
     [Fact]
