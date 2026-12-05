@@ -135,8 +135,10 @@ internal static class ScreenItems
     /// selected mob's box.</summary>
     private static bool Playfield(int x, int y, int w, int h, Rectangle? targetBar)
     {
-        // The buttons down the left (Görevler … Statü Geliştir) and in the top left corner.
-        if (y > h * 0.91 || x > w * 0.86 && y < h * 0.36 || x < w * 0.12 && y > h * 0.18 && y < h * 0.76 || x < w * 0.1 && y < h * 0.12)
+        // The buttons down the left (Görevler … Statü / Becerileri Geliştir), in the top left corner, and the chat
+        // over the skill bar (white names on a dark box, like an item's).
+        if (y > h * 0.91 || x > w * 0.86 && y < h * 0.36 || x < w * 0.12 && y > h * 0.18 && y < h * 0.86 || x < w * 0.1 && y < h * 0.12
+            || x > w * 0.22 && x < w * 0.76 && y > h * 0.85)
             return false;
         if (targetBar is Rectangle t && x >= t.Left - t.Height && x <= t.Right + t.Height * 3 && y <= t.Bottom + t.Height && y >= t.Top - t.Height * 3)
             return false;
