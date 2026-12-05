@@ -92,7 +92,7 @@ internal sealed partial class MainForm
             }
             update = update with { TelegramChat = telegramChat };
             // What this one does, noted with its character, then stopped for the update.
-            string character = _engine?.CharacterName ?? "";
+            string character = _engine is { } current ? WorkKey(current) : "";
             if (_engine is { ScanningArea: true })
             {
                 try { File.Delete(update.FilePath); } catch (IOException) { } catch (UnauthorizedAccessException) { }
@@ -157,12 +157,19 @@ internal sealed partial class MainForm
 
     private DateTime _afterUpdateInGame = DateTime.MinValue;
 
+    /// <summary>
+    /// Whose work is noted over an update: the character's name; in GÖRÜNTÜ mode (memory not read, the name not
+    /// known) this PARDUS's own.
+    /// </summary>
+    private string WorkKey(BotEngine e) => e.CharacterName.Length > 0 ? e.CharacterName : Vision ? $"GÖRÜNTÜ-{Instance.Number}" : "";
+
     /// <summary>After an update: this character's noted work started again once it is back in the game (a moment settled).</summary>
     private void ResumeAfterUpdateTick(BotEngine e)
     {
-        string character = e.CharacterName;
+        string character = WorkKey(e);
         var world = e.World;
-        if (_updatingAll || _updating || _pendingUpdate != null || character.Length == 0 || world == null || BotEngine.IsLoginScreen(world.MapName) || world.MapName.Length == 0
+        bool inGame = Vision || world != null && !BotEngine.IsLoginScreen(world.MapName) && world.MapName.Length > 0;
+        if (_updatingAll || _updating || _pendingUpdate != null || character.Length == 0 || !inGame
             || e.BotRunning || e.ScanningMarket || e.Fishing || !File.Exists(AfterUpdateFile))
         {
             _afterUpdateInGame = DateTime.MinValue;

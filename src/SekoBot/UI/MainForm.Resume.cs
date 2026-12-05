@@ -376,6 +376,9 @@ internal sealed partial class MainForm
 
     private bool StartWork(BotEngine e, int mode, string why = "Oyuna yeniden girildi")
     {
+        // Going on by itself: the "how to play" question (shown on opening) answered with the last choice.
+        if (_chooser.Visible)
+            Choose(Vision);
         bool ok = TryStartMode(e, mode, false, out string error);
         string text = ok ? $"🟢 {why}; kaldığı yerden devam ediliyor ({ModeName(mode)})."
                          : $"{why} ama iş başlatılamadı: {error}";
