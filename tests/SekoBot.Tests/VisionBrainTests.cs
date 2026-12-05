@@ -36,21 +36,64 @@ public class VisionBrainTests
         Assert.DoesNotContain(brain.Tick(View(1.2, hp: 0.3, mp: 0.1)), a => a is KeyTapAction);
     }
 
+    private static bool Down(IEnumerable<BotAction> actions, Keys key) => actions.Any(a => a is KeyDownAction d && d.Key == key);
+    private static bool Up(IEnumerable<BotAction> actions, Keys key) => actions.Any(a => a is KeyUpAction u && u.Key == key);
+
     [Fact]
-    public void The_nearest_mob_is_clicked_then_attacked_while_its_bar_shows()
+    public void The_nearest_mob_is_walked_to_with_the_keys_then_hit()
     {
         var brain = Started();
-        var click = Assert.Single(brain.Tick(View(1, mobs: [Mob(1200, 200), Mob(820, 560)])).OfType<FindTargetAction>());
-        Assert.Equal(new Point(820, 560), click.Candidate);
-        click.Completion!.TrySetResult(true);
-        var fight = brain.Tick(View(2, target: 1, mobs: [Mob(820, 560)]));
-        Assert.Contains(fight, a => a is KeyDownAction { Key: var k } && k == Profile.Keys.Attack);
+        // Up and right of the character (the middle): forward and right held, no mouse.
+        var walk = brain.Tick(View(1, mobs: [Mob(1100, 300), Mob(200, 900)]));
+        Assert.True(Down(walk, Profile.Keys.MoveForward) && Down(walk, Profile.Keys.MoveRight));
+        Assert.False(Down(walk, Profile.Keys.Attack));
+        Assert.DoesNotContain(walk, a => a is FindTargetAction or ClickAction);
+        // Next to it: the keys let go, the attack key held.
+        var hit = brain.Tick(View(2, mobs: [Mob(800, 540), Mob(200, 900)]));
+        Assert.True(Up(hit, Profile.Keys.MoveForward) && Up(hit, Profile.Keys.MoveRight));
+        Assert.True(Down(hit, Profile.Keys.Attack));
+        // Its bar shows, then goes: killed, the pickup key pressed.
+        brain.Tick(View(3, target: 1, mobs: [Mob(800, 540)]));
         Assert.Equal(BotPhase.Fighting, brain.Phase);
-        // Killed: the key let go, the pickup key pressed.
-        var after = brain.Tick(View(5, target: 0));
-        Assert.Contains(after, a => a is KeyUpAction { Key: var k } && k == Profile.Keys.Attack);
+        var after = brain.Tick(View(6, target: 0));
+        Assert.True(Up(after, Profile.Keys.Attack));
         Assert.Contains(after, a => a is KeyTapAction { Key: var k } && k == Profile.Keys.Pickup);
         Assert.Equal(1, brain.Kills);
+    }
+
+    [Fact]
+    public void Next_to_a_mob_with_no_bar_it_is_clicked_once()
+    {
+        var brain = Started();
+        var actions = new List<BotAction>();
+        for (double t = 1; t < 6; t += 0.5)
+            foreach (var a in brain.Tick(View(t, mobs: [Mob(800, 540)])))
+            {
+                actions.Add(a);
+                (a as FindTargetAction)?.Completion?.TrySetResult(false);
+            }
+        Assert.Single(actions.OfType<FindTargetAction>());
+    }
+
+    [Fact]
+    public void A_mob_hit_with_no_bar_whose_name_is_gone_is_killed()
+    {
+        var brain = Started();
+        brain.Tick(View(1, mobs: [Mob(800, 540)]));
+        brain.Tick(View(1.5));
+        Assert.Equal(0, brain.Kills);
+        brain.Tick(View(2.6));
+        Assert.Equal(1, brain.Kills);
+    }
+
+    [Fact]
+    public void Walking_to_a_mob_with_the_ground_still_is_stuck()
+    {
+        var brain = Started();
+        var actions = new List<BotAction>();
+        for (double t = 1; t < 7; t += 0.5)
+            actions.AddRange(brain.Tick(View(t, mobs: [Mob(1300, 200)], slide: 0)));
+        Assert.Contains(actions, a => a is NoteAction n && n.Text.Contains("Takıldı"));
     }
 
     [Fact]
