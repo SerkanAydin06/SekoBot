@@ -246,7 +246,9 @@ internal sealed partial class MainForm
         if (index >= 0)
         {
             _pageTitle.Text = _tabButtons[index].Text.Split("   ", 2)[^1];
-            _pageInfo.Text = PageInfo[index];
+            _pageInfo.Text = _profile.ScreenPlay && Array.IndexOf(MemoryOnlyTabs, index) >= 0
+                ? "Bu sayfa GÖRÜNTÜ modunda kullanılmıyor (bellek gerekir)."
+                : PageInfo[index];
         }
         Mark(_dashButton, index < 0);
         for (int i = 0; i < _tabPages.Length; i++)
