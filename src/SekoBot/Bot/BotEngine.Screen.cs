@@ -32,6 +32,11 @@ internal sealed partial class BotEngine
     /// </summary>
     private void CompareScreen(Frame frame, WorldSnapshot? world, TimeSpan now)
     {
+        if (world != null)
+        {
+            KeepDeathScreens(frame, world);
+            CompareMotion(frame, world, now);
+        }
         if (now - _comparedAt < CompareEvery || world?.Stats is not { MaxHp: > 0 } stats)
             return;
         _comparedAt = now;
@@ -46,6 +51,95 @@ internal sealed partial class BotEngine
              $"{(right ? "✓" : "⚠")} — şimdiye kadar {_comparedRight}/{_compared} doğru." + (kept != null ? $" (ekran kaydedildi: {kept})" : ""));
         CompareMobs(frame, world, bars.TargetArea);
         CompareItems(frame, world, bars.TargetArea);
+        LogMotion();
+    }
+
+    /// <summary>The ground's look a moment ago, where memory had the character then, and when.</summary>
+    private GroundThumb? _thumb;
+    private Vec3 _thumbAt;
+    private TimeSpan _thumbTime;
+    /// <summary>Seconds looked at since the last line / so far: walking by the screen, by memory, both the same.</summary>
+    private int _motionScreen, _motionMemory, _motionSame, _motionAll, _motionSameAll, _motionAllAll;
+    /// <summary>Within this the character counts as standing in memory (map units a second; 100 = 1 m).</summary>
+    private const double StandingMost = 40;
+    private static readonly TimeSpan MotionEvery = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// Every second: did the ground slide on screen (the character walked), beside whether memory's position
+    /// changed. Standing still on screen while the bot walks is how the picture will tell it is stuck.
+    /// </summary>
+    private void CompareMotion(Frame frame, WorldSnapshot world, TimeSpan now)
+    {
+        if (now - _thumbTime < MotionEvery)
+            return;
+        var thumb = ScreenMotion.Thumb(frame);
+        var before = _thumb;
+        var at = _thumbAt;
+        var gap = now - _thumbTime;
+        (_thumb, _thumbAt, _thumbTime) = (thumb, world.Player, now);
+        // Only right after the last look (not after a pause), alive, nothing in the way.
+        if (before == null || thumb == null || world.Dead || gap > MotionEvery * 2 || world.OpenWindows is { Count: > 0 })
+            return;
+        if (ScreenMotion.Slide(before, thumb) is not double slide)
+            return;
+        bool screenWalks = slide > 0, memoryWalks = world.Player.DistanceXY(at) / gap.TotalSeconds > StandingMost;
+        _motionAll++;
+        _motionAllAll++;
+        if (screenWalks)
+            _motionScreen++;
+        if (memoryWalks)
+            _motionMemory++;
+        if (screenWalks == memoryWalks)
+        {
+            _motionSame++;
+            _motionSameAll++;
+        }
+        else if (_motionFramesKept < MotionFramesMost && KeepFrame(frame, $"hareket-ekran{slide:0}px_bellek{world.Player.DistanceXY(at):0}") is { } kept)
+        {
+            _motionFramesKept++;
+            _log($"👁 Hareket uyuşmadı: ekrana göre {(screenWalks ? $"yürüyor ({slide:0} px kaydı)" : "duruyor")}, belleğe göre " +
+                 $"{(memoryWalks ? "yürüyor" : "duruyor")} ({world.Player.DistanceXY(at) / 100:0.0} m). (ekran kaydedildi: {kept})");
+        }
+    }
+
+    private int _motionFramesKept;
+    private const int MotionFramesMost = 6;
+
+    private void LogMotion()
+    {
+        if (_motionAll == 0)
+            return;
+        _log($"👁 Hareket: son {_motionAll} sn'de ekrana göre {_motionScreen} sn yürüdü, belleğe göre {_motionMemory} sn; " +
+             $"{_motionSame}/{_motionAll} saniye aynı {(_motionSame == _motionAll ? "✓" : "⚠")} — şimdiye kadar %{Share(_motionSameAll, _motionAllAll)} aynı.");
+        _motionAll = _motionScreen = _motionMemory = _motionSame = 0;
+    }
+
+    /// <summary>Memory said dead / the button ready last time (to keep each screen once).</summary>
+    private bool _screenDead, _screenReviveReady;
+    private int _deathFramesKept;
+
+    /// <summary>
+    /// The death window as the game shows it, kept to learn it from (it can't be brought on at will): once when
+    /// the character dies ("Burada yeniden başla" still grey), once when the button can be clicked.
+    /// </summary>
+    private void KeepDeathScreens(Frame frame, WorldSnapshot world)
+    {
+        if (world.Dead && !_screenDead || world.ReviveReady && !_screenReviveReady)
+        {
+            string what = world.ReviveReady ? "olum-dugme-hazir" : "olum-pencere";
+            if (_deathFramesKept < 6)
+            {
+                _framesKept--; // not counted with the wrong readings
+                if (KeepFrame(frame, what) is { } kept)
+                {
+                    _deathFramesKept++;
+                    _log($"👁 Ölüm ekranı kaydedildi (görüntüden tanımayı öğrenmek için): {kept}");
+                }
+                else
+                    _framesKept++;
+            }
+        }
+        (_screenDead, _screenReviveReady) = (world.Dead, world.ReviveReady);
     }
 
     /// <summary>The items on the ground found on screen by their names, beside where memory has items on screen.</summary>
