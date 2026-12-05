@@ -16,6 +16,8 @@ internal sealed partial class BotEngine
     private int _compared, _comparedRight, _framesKept;
     /// <summary>Mobs so far: found by name on screen, of them standing where memory has a mob, and memory's on screen.</summary>
     private int _mobsSeen, _mobsRight, _mobsInMemory, _mobsMatched;
+    /// <summary>Items on the ground so far, the same way.</summary>
+    private int _itemsSeen, _itemsRight, _itemsInMemory;
     /// <summary>Screens kept when the reading was off, at most (to see what was read wrong).</summary>
     private const int KeepFramesMost = 20;
 
@@ -41,6 +43,55 @@ internal sealed partial class BotEngine
         _log($"👁 Ekrandan: can {Pct(bars.Hp)} (bellek {Pct(hp)}) · mana {Pct(bars.Mp)} (bellek {Pct(mp)}) · hedef {Pct(bars.Target)} (bellek {Pct(target)}) " +
              $"{(right ? "✓" : "⚠")} — şimdiye kadar {_comparedRight}/{_compared} doğru." + (kept != null ? $" (ekran kaydedildi: {kept})" : ""));
         CompareMobs(frame, world, bars.TargetArea);
+        CompareItems(frame, world, bars.TargetArea);
+    }
+
+    /// <summary>The items on the ground found on screen by their names, beside where memory has items on screen.</summary>
+    private void CompareItems(Frame frame, WorldSnapshot world, Rectangle? targetBar)
+    {
+        if (world.Camera is not CameraView camera)
+            return;
+        int w = frame.Width, h = frame.Height;
+        var screen = ScreenItems.Find(frame, targetBar).Select(i => (PointF)i.Spot).ToList();
+        var memory = (world.Drops ?? [])
+            .Select(d => camera.ToScreen(d.Position, w, h) is PointF p && OnPlayfield(p, w, h) ? p : (PointF?)null)
+            .OfType<PointF>().ToList();
+        if (screen.Count == 0 && memory.Count == 0)
+            return;
+        int rightOnes = Matched(screen, memory, h * 0.06);
+        _itemsSeen += screen.Count;
+        _itemsRight += rightOnes;
+        _itemsInMemory += memory.Count;
+        int wrong = screen.Count - rightOnes;
+        string? kept = wrong > 0 || rightOnes < memory.Count ? KeepFrame(frame, $"esya-ekran{screen.Count}_bellek{memory.Count}_yanlis{wrong}") : null;
+        _log($"👁 Eşyalar: ekranda ismiyle {screen.Count} eşya bulundu, bellekte ekranda {memory.Count} eşya var; {rightOnes} tanesi aynı yerde" +
+             (wrong > 0 ? $", {wrong} tanesi yanlış ⚠" : rightOnes < memory.Count ? " (bazıları bulunamadı) ⚠" : " ✓") +
+             $" — şimdiye kadar bulunanların %{Share(_itemsRight, _itemsSeen)}'i doğru, bellektekilerin %{Share(_itemsRight, _itemsInMemory)}'i bulundu." +
+             (kept != null ? $" (ekran kaydedildi: {kept})" : ""));
+    }
+
+    /// <summary>How many of the points found on screen stand by one of memory's (each of memory's taken once).</summary>
+    private static int Matched(List<PointF> screen, List<PointF> memory, double near)
+    {
+        var free = new List<PointF>(memory);
+        int count = 0;
+        foreach (var s in screen)
+        {
+            int best = -1;
+            double bestD = near;
+            for (int i = 0; i < free.Count; i++)
+            {
+                double d = Math.Sqrt(Math.Pow(free[i].X - s.X, 2) + Math.Pow(free[i].Y - s.Y, 2));
+                if (d <= bestD)
+                    (best, bestD) = (i, d);
+            }
+            if (best >= 0)
+            {
+                count++;
+                free.RemoveAt(best);
+            }
+        }
+        return count;
     }
 
     /// <summary>
@@ -58,25 +109,7 @@ internal sealed partial class BotEngine
             .Select(m => camera.ToScreen(m.Position, w, h) is PointF p && OnPlayfield(p, w, h) ? p : (PointF?)null)
             .OfType<PointF>().ToList();
         // Each found mob to the closest of memory's, near enough (7 % of the height, 70 px at 1000).
-        double near = h * 0.07;
-        var free = new List<PointF>(memory);
-        int rightOnes = 0;
-        foreach (var mob in screen)
-        {
-            int best = -1;
-            double bestD = near;
-            for (int i = 0; i < free.Count; i++)
-            {
-                double d = Math.Sqrt(Math.Pow(free[i].X - mob.Body.X, 2) + Math.Pow(free[i].Y - mob.Body.Y, 2));
-                if (d <= bestD)
-                    (best, bestD) = (i, d);
-            }
-            if (best >= 0)
-            {
-                rightOnes++;
-                free.RemoveAt(best);
-            }
-        }
+        int rightOnes = Matched([.. screen.Select(m => (PointF)m.Body)], memory, h * 0.07);
         _mobsSeen += screen.Count;
         _mobsRight += rightOnes;
         _mobsInMemory += memory.Count;
