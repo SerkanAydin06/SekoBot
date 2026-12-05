@@ -62,17 +62,28 @@ public class VisionBrainTests
     }
 
     [Fact]
-    public void Next_to_a_mob_with_no_bar_it_is_clicked_once()
+    public void Next_to_a_mob_with_no_bar_it_is_hit_never_clicked_then_left()
     {
         var brain = Started();
         var actions = new List<BotAction>();
-        for (double t = 1; t < 6; t += 0.5)
-            foreach (var a in brain.Tick(View(t, mobs: [Mob(800, 540)])))
-            {
-                actions.Add(a);
-                (a as FindTargetAction)?.Completion?.TrySetResult(false);
-            }
-        Assert.Single(actions.OfType<FindTargetAction>());
+        for (double t = 1; t < 12; t += 0.5)
+            actions.AddRange(brain.Tick(View(t, mobs: [Mob(800, 540)])));
+        Assert.DoesNotContain(actions, a => a is FindTargetAction or ClickAction);
+        Assert.True(Down(actions, Profile.Keys.Attack) && Up(actions, Profile.Keys.Attack));
+    }
+
+    [Fact]
+    public void With_a_target_bar_a_far_mob_is_walked_to_without_attacking()
+    {
+        var brain = Started();
+        var walk = brain.Tick(View(1, target: 0.9, mobs: [Mob(1200, 250)]));
+        Assert.True(Down(walk, Profile.Keys.MoveForward) && Down(walk, Profile.Keys.MoveRight));
+        Assert.False(Down(walk, Profile.Keys.Attack));
+        // A bar and no mob in sight: no attack either.
+        var brain2 = Started();
+        Assert.False(Down(brain2.Tick(View(1, target: 0.9)), Profile.Keys.Attack));
+        // Next to it: hit.
+        Assert.True(Down(brain.Tick(View(2, target: 0.9, mobs: [Mob(800, 540)])), Profile.Keys.Attack));
     }
 
     [Fact]
@@ -113,29 +124,38 @@ public class VisionBrainTests
         Assert.DoesNotContain(brain.Tick(View(4, hp: 0)), a => a is StopAction);
     }
 
+    private static int Pickups(IEnumerable<BotAction> actions) =>
+        actions.Count(a => a is KeyTapAction { Key: var k } && k == Profile.Keys.Pickup);
+
     [Fact]
-    public void An_owned_item_still_lying_after_a_try_is_left()
+    public void An_owned_item_still_lying_after_two_presses_is_left()
     {
         var brain = Started();
-        var item = Item(860, 540, owned: true);
-        Assert.Contains(brain.Tick(View(1, items: [item])), a => a is ClickAction);
-        // Still there after the try (someone else's): left, not clicked again.
+        var item = Item(790, 510, owned: true);
         var actions = new List<BotAction>();
-        for (double t = 4; t < 12; t += 0.5)
+        for (double t = 1; t < 8; t += 0.5)
             actions.AddRange(brain.Tick(View(t, items: [item])));
+        Assert.Equal(2, Pickups(actions));
         Assert.DoesNotContain(actions, a => a is ClickAction);
         Assert.Contains(actions, a => a is NoteAction n && n.Text.Contains("Sahipli"));
     }
 
     [Fact]
-    public void A_free_item_is_tried_twice()
+    public void An_item_is_walked_to_with_the_keys_and_taken_with_the_pickup_key()
     {
         var brain = Started();
-        var item = Item(860, 540);
-        int clicks = 0;
-        for (double t = 1; t < 12; t += 0.5)
-            clicks += brain.Tick(View(t, items: [item])).Count(a => a is ClickAction);
-        Assert.Equal(2, clicks);
+        // To the right of the character: walked to, no mouse, no pickup yet.
+        var walk = brain.Tick(View(1, items: [Item(1000, 505)]));
+        Assert.True(Down(walk, Profile.Keys.MoveRight));
+        Assert.DoesNotContain(walk, a => a is ClickAction);
+        Assert.Equal(0, Pickups(walk));
+        // Next to it: the keys let go, the pickup key pressed (a free one up to 4 times, then left).
+        var actions = new List<BotAction>();
+        for (double t = 1.5; t < 8; t += 0.5)
+            actions.AddRange(brain.Tick(View(t, items: [Item(790, 505)])));
+        Assert.True(Up(actions, Profile.Keys.MoveRight));
+        Assert.Equal(4, Pickups(actions));
+        Assert.Contains(actions, a => a is NoteAction n && n.Text.Contains("alınamadı"));
     }
 
     [Fact]
@@ -153,12 +173,12 @@ public class VisionBrainTests
     }
 
     [Fact]
-    public void A_target_not_going_down_while_the_ground_stays_is_stuck()
+    public void Walking_to_the_target_with_the_ground_still_is_stuck()
     {
         var brain = Started();
         var actions = new List<BotAction>();
         for (double t = 1; t < 7; t += 0.5)
-            actions.AddRange(brain.Tick(View(t, target: 0.8, slide: 0)));
+            actions.AddRange(brain.Tick(View(t, target: 0.8, mobs: [Mob(1300, 200)], slide: 0)));
         Assert.Contains(actions, a => a is NoteAction n && n.Text.Contains("Takıldı"));
         Assert.Contains(actions, a => a is KeyHoldAction { Key: var k } && k == Profile.Keys.MoveBack);
     }

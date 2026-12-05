@@ -11,11 +11,13 @@ internal sealed record VisionView(GameState State, IReadOnlyList<ScreenMob> Mobs
 /// Farming from the picture alone (no memory): the user's test of playing only by what is on screen.
 /// <list type="bullet">
 /// <item>The nearest mob by its name is walked to with the direction keys (the camera follows the character: it
-/// stands in the middle, the mob's way is where its name is), then the attack key is held (the user: "direk mobu
-/// bulduğu yerin yanına gitse ve atağa başlasa"). No target bar a while next to it: it is clicked once.</item>
+/// stands in the middle, the mob's way is where its name is), and only next to it the attack key is held (the user:
+/// "mobun yanına kadar gidip ondan sonra saldırması; yakında mob yok ise atak yapmayacak"). The mouse is never used
+/// (the user: "mob seçmek ya da eşya toplamak için mouse kullanmıcaz").</item>
 /// <item>HP / MP potions by the character's own bars; the skills by the keys and timers set for them.</item>
-/// <item>After a kill: the pickup key, then the items lying near by their names (free ones; one still someone's is
-/// tried once — most near us are from our own kills; not taken, it is someone else's and is left a while).</item>
+/// <item>After a kill: the pickup key, then the items lying near by their names are walked to with the direction keys
+/// and taken with the pickup key next to them. One still lying there after a few presses (someone else's, the bag
+/// full) is left a while.</item>
 /// <item>Stuck: the ground doesn't slide while the character should walk (the target's bar doesn't go down
 /// either): it steps back and turns.</item>
 /// <item>The HP bar empty: dead — no reviving from the picture yet; the bot stops.</item>
@@ -34,8 +36,12 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
     internal const double ItemReach = 0.3;
     /// <summary>A mob this near (of the height) is hit: the walking stops, the attack key is held.</summary>
     internal const double AttackReach = 0.08;
-    /// <summary>Next to a mob this long with no target bar: it is clicked once (the old way).</summary>
-    internal static readonly TimeSpan ClickAfter = TimeSpan.FromSeconds(3);
+    /// <summary>Next to a mob this long hitting it, no target bar showing: it is left a while.</summary>
+    internal static readonly TimeSpan NoBarMost = TimeSpan.FromSeconds(9);
+    /// <summary>An item this near the feet (of the height): the pickup key is pressed.</summary>
+    internal const double PickReach = 0.06;
+    /// <summary>An item not reached in this long is left a while.</summary>
+    internal static readonly TimeSpan ItemWalkMost = TimeSpan.FromSeconds(8);
     /// <summary>A mob not reached in this long is left a while.</summary>
     internal static readonly TimeSpan ReachMost = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan Never = TimeSpan.FromDays(-1);
@@ -44,23 +50,24 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
     public int Kills { get; private set; }
 
     private bool _attackHeld;
-    private TimeSpan _since, _hpPotionAt = Never, _mpPotionAt = Never, _nextPickup, _nextItemClick, _nextRoam, _targetLowAt;
+    private TimeSpan _since, _hpPotionAt = Never, _mpPotionAt = Never, _nextPickup, _itemSince, _nextRoam, _targetLowAt;
     private TimeSpan? _emptySince, _noBarsSince, _stillSince;
     private double _targetLow;
     private int _pickupTaps, _roams, _itemTries;
     private Point? _lastItem;
-    private TaskCompletionSource<bool>? _pending;
-    private TimeSpan _pendingAt;
+    /// <summary>The target's bar was showing (its going: killed).</summary>
+    private bool _barSeen;
     private TimeSpan[] _skillAt = [];
-    /// <summary>Mobs clicked lately (their spot) and items left a while: not tried again at once.</summary>
+    /// <summary>Mobs given up lately (their spot) and items left a while: not tried again at once.</summary>
     private readonly List<(Point Spot, TimeSpan Until)> _triedMobs = [], _leftItems = [];
 
     public void Start(TimeSpan now)
     {
         Phase = BotPhase.Searching;
         _since = now;
-        _attackHeld = false;
-        _pending = null;
+        _attackHeld = _barSeen = false;
+        _lastItem = null;
+        _pickupTaps = 3; // the taps after a kill: none before one
         _emptySince = _noBarsSince = _stillSince = _nearSince = null;
         _goal = null;
         _moves.Clear();
@@ -79,7 +86,7 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
     private Point? _goal;
     private TimeSpan _goalSince, _goalSeenAt;
     private TimeSpan? _nearSince;
-    private bool _goalClicked, _goalHadBar;
+    private bool _goalHadBar;
 
     public List<BotAction> Tick(VisionView view)
     {
@@ -119,34 +126,30 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         Potions(state, hp, p, actions);
         Skills(now, p, actions);
 
-        // A mob clicked a moment ago: its answer (selected or not) is waited for.
-        if (_pending is { } pending && !pending.Ended() && now - _pendingAt < TimeSpan.FromSeconds(3))
-            return actions;
-        _pending = null;
-
-        // A target given up stays selected (its bar shows) until another mob is clicked: not fought again.
+        // A target given up stays selected (its bar shows) until another mob is hit: not followed again.
         if (_abandoned is double left && (!state.HasTarget || now - _abandonedAt > TimeSpan.FromSeconds(20)
                                           || Math.Abs((state.TargetHp ?? 0) - left) > 0.03))
             _abandoned = null;
-        if (state.HasTarget && _abandoned == null)
+        bool bar = state.HasTarget && _abandoned == null;
+        if (bar)
         {
-            Fight(view, now, p, actions);
-            return actions;
+            if (Target(view, now, p, actions))
+                return actions;
         }
-        if (Phase == BotPhase.Fighting)
+        else if (_barSeen)
             Killed(now, p, actions); // the target's bar gone
         else if (GoalGone(view, now))
             Killed(now, p, actions); // hit with no bar, its name gone
-        if (p.PickUpDrops && Loot(view, now, p, actions))
-        {
-            SetMoves([], actions);
+        if (!bar && p.PickUpDrops && Loot(view, now, p, actions))
             return actions;
-        }
-        if (Approach(view, now, p, actions))
+        // To the nearest mob, hit next to it (also with a target's bar showing: the attack key only next to a mob).
+        if (Approach(view, now, p, actions, bar))
             return actions;
         _goal = null;
         Release(actions, p);
-        Roam(view, now, p, actions);
+        // A bar and no mob in sight: waited for (given up after a while); nothing at all: looked round.
+        if (!bar)
+            Roam(view, now, p, actions);
         return actions;
     }
 
@@ -185,102 +188,130 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         }
     }
 
-    private void Fight(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
+    /// <summary>
+    /// A target's bar shows: whether its HP goes down. Not for <see cref="GiveUpTarget"/>: given up (true: done this
+    /// tick). The walking to it and hitting it are <see cref="Approach"/>'s (the attack key only next to a mob).
+    /// </summary>
+    private bool Target(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
     {
         double target = view.State.TargetHp ?? 0;
-        if (Phase != BotPhase.Fighting)
+        if (!_barSeen)
         {
-            Enter(BotPhase.Fighting, now);
+            _barSeen = true;
             _targetLow = target;
             _targetLowAt = now;
-            _stillSince = null;
-        }
-        if (!_attackHeld)
-        {
-            actions.Add(new KeyDownAction(p.Keys.Attack));
-            _attackHeld = true;
         }
         _goalHadBar = true;
-        // Not hurting it a moment: the nearest mob (the target, most likely) is too far — stepped towards.
-        var me = Feet(view.State);
-        if (now - _targetLowAt >= TimeSpan.FromSeconds(1.5) && Nearest(view.Mobs.Select(m => m.Body), view.State) is Point near
-            && Distance(near, me) > view.State.Height * AttackReach)
-            SetMoves(Towards(near.X - me.X, near.Y - me.Y, view.State.Height * 0.03, p), actions);
-        else
-            SetMoves([], actions);
         if (target < _targetLow - 0.005)
         {
             _targetLow = target;
             _targetLowAt = now;
-            _stillSince = null;
-            return;
+            return false;
         }
-        // Not hurting it: on the way to it (the ground slides) is fine for a while; standing, it is stuck.
-        if (view.Slide == 0)
-            _stillSince ??= now;
-        else if (view.Slide > 0)
-            _stillSince = null;
-        if (_stillSince is { } still && now - still >= StuckAfter)
-        {
-            Release(actions, p);
-            Unstick(view, now, p, actions, "hedefe gidemiyor (ekranda zemin kaymıyor, hedefin canı düşmüyor)");
-            return;
-        }
-        if (now - _targetLowAt >= GiveUpTarget)
-        {
-            Release(actions, p);
-            actions.Add(new NoteAction($"👁 Hedefin canı {GiveUpTarget.TotalSeconds:0} sn'dir düşmüyor; başka moba geçiliyor."));
-            // The mob nearest the middle (the one selected, most likely) isn't clicked again for a while.
-            Abandon(view, now);
-        }
+        if (now - _targetLowAt < GiveUpTarget)
+            return false;
+        Release(actions, p);
+        actions.Add(new NoteAction($"👁 Hedefin canı {GiveUpTarget.TotalSeconds:0} sn'dir düşmüyor; başka moba geçiliyor."));
+        // The mob nearest the middle (the one hit, most likely) isn't gone for again for a while.
+        Abandon(view, now);
+        return true;
     }
 
-    /// <summary>After a kill: the pickup key a few times, then the items near by their names.</summary>
+    /// <summary>
+    /// After a kill: the pickup key a few times; then the items near by their names, walked to with the direction
+    /// keys and taken with the pickup key next to them (no mouse).
+    /// </summary>
     private bool Loot(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
     {
         int h = view.State.Height;
-        if (Phase == BotPhase.Looting && _pickupTaps < 3 && now >= _nextPickup)
+        if (Phase == BotPhase.Looting && _lastItem == null && _pickupTaps < 3)
         {
-            actions.Add(new KeyTapAction(p.Keys.Pickup));
-            _pickupTaps++;
-            _nextPickup = now + TimeSpan.FromMilliseconds(450);
+            SetMoves([], actions);
+            if (now >= _nextPickup)
+            {
+                actions.Add(new KeyTapAction(p.Keys.Pickup));
+                _pickupTaps++;
+                _nextPickup = now + TimeSpan.FromMilliseconds(450);
+            }
             return true;
         }
-        var middle = Middle(view.State);
-        var item = view.Items
-            .Where(i => Distance(i.Spot, middle) <= h * ItemReach && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04))
-            .OrderBy(i => Distance(i.Spot, middle)).Cast<ScreenItem?>().FirstOrDefault();
-        if (item is { } it && now >= _nextItemClick)
+        var me = Feet(view.State);
+        var near = view.Items
+            .Where(i => Distance(Lies(i, h), me) <= h * ItemReach && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04))
+            .ToList();
+        // The same item followed while walking to it (it moves on screen as the character walks).
+        ScreenItem? item = null;
+        if (_lastItem is Point last)
+            item = near.Where(i => Distance(i.Spot, last) <= h * 0.08).OrderBy(i => Distance(i.Spot, last)).Cast<ScreenItem?>().FirstOrDefault();
+        if (item == null)
         {
-            _itemTries = _lastItem is Point last && Distance(last, it.Spot) <= h * 0.04 ? _itemTries + 1 : 0;
-            _lastItem = it.Spot;
-            // Still lying there after trying: someone else's (still owned), or it can't be got to.
-            if (_itemTries >= (it.Owned ? 1 : 2))
+            item = near.OrderBy(i => Distance(Lies(i, h), me)).Cast<ScreenItem?>().FirstOrDefault();
+            if (item == null)
             {
-                _leftItems.Add((it.Spot, now + TimeSpan.FromSeconds(it.Owned ? 30 : 60)));
                 _lastItem = null;
-                actions.Add(new NoteAction(it.Owned
+                return false;
+            }
+            _itemSince = now;
+            _itemTries = 0;
+            _stillSince = null;
+        }
+        var it = item.Value;
+        _lastItem = it.Spot;
+        Enter(BotPhase.Looting, now);
+        var at = Lies(it, h);
+        double dx = at.X - me.X, dy = at.Y - me.Y;
+        if (Math.Sqrt(dx * dx + dy * dy) > h * PickReach)
+        {
+            if (_attackHeld)
+            {
+                actions.Add(new KeyUpAction(p.Keys.Attack));
+                _attackHeld = false;
+            }
+            SetMoves(Towards(dx, dy, h * 0.015, p), actions);
+            if (view.Slide == 0)
+                _stillSince ??= now;
+            else if (view.Slide > 0)
+                _stillSince = null;
+            if (_stillSince is { } still && now - still >= StuckAfter || now - _itemSince >= ItemWalkMost)
+                LeaveItem(it, now, actions, "👁 Eşya alınamadı (yanına gidilemiyor); bir süre bırakıldı.");
+            return true;
+        }
+        // Next to it: the pickup key.
+        SetMoves([], actions);
+        if (now >= _nextPickup)
+        {
+            // Still lying there after a few presses: someone else's (still owned), or the bag is full.
+            if (_itemTries >= (it.Owned ? 2 : 4))
+            {
+                LeaveItem(it, now, actions, it.Owned
                     ? "👁 Sahipli eşya alınamadı (başkasının); sahiplik kalkınca tekrar denenecek."
-                    : "👁 Eşya alınamadı (yanına gidilemiyor); bir süre bırakıldı."));
+                    : "👁 Eşya yanında olunduğu hâlde alınamadı (çanta dolu olabilir); bir süre bırakıldı.");
                 return true;
             }
-            actions.Add(new ClickAction(it.Spot));
-            Enter(BotPhase.Looting, now);
-            _nextItemClick = now + TimeSpan.FromMilliseconds(2500);
-            // Walked to it: the pickup key once more there.
-            _pickupTaps = 2;
-            _nextPickup = now + TimeSpan.FromMilliseconds(1500);
-            return true;
+            actions.Add(new KeyTapAction(p.Keys.Pickup));
+            _itemTries++;
+            _nextPickup = now + TimeSpan.FromMilliseconds(600);
         }
-        // Still picking (walking to an item, the last taps).
-        return Phase == BotPhase.Looting && (now < _nextItemClick || _pickupTaps < 3);
+        return true;
     }
+
+    private void LeaveItem(ScreenItem it, TimeSpan now, List<BotAction> actions, string note)
+    {
+        _leftItems.Add((it.Spot, now + TimeSpan.FromSeconds(it.Owned ? 30 : 60)));
+        _lastItem = null;
+        _stillSince = null;
+        SetMoves([], actions);
+        actions.Add(new NoteAction(note));
+    }
+
+    /// <summary>Where an item lies: a little under its name.</summary>
+    private static Point Lies(ScreenItem item, int h) => new(item.Spot.X, item.Spot.Y + h * 15 / 1000);
 
     /// <summary>
     /// The mob nearest the character by its name: walked to with the direction keys, hit with the attack key once
     /// next to it. The same mob is followed tick to tick (the one nearest where it was).
     /// </summary>
-    private bool Approach(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
+    private bool Approach(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool bar)
     {
         int h = view.State.Height;
         var me = Feet(view.State);
@@ -298,7 +329,7 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
                 return false;
             _goalSince = now;
             _nearSince = null;
-            _goalClicked = _goalHadBar = false;
+            _goalHadBar = bar;
             _stillSince = null;
         }
         var at = goal.Value;
@@ -344,18 +375,10 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
             _attackHeld = true;
         }
         _nearSince ??= now;
-        Enter(BotPhase.Searching, now);
-        if (!_goalClicked && now - _nearSince >= ClickAfter)
+        Enter(bar ? BotPhase.Fighting : BotPhase.Searching, now);
+        if (!bar && !_goalHadBar && now - _nearSince >= NoBarMost)
         {
-            // No bar: it is clicked once (the attack key may face another way).
-            _goalClicked = true;
-            _pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _pendingAt = now;
-            actions.Add(new FindTargetAction(at) { Completion = _pending });
-        }
-        else if (_goalClicked && now - _nearSince >= ClickAfter * 3)
-        {
-            // Clicked, hit, still no bar: left a while.
+            // Hit a while, no bar ever: left a while.
             _triedMobs.Add((at, now + TimeSpan.FromSeconds(30)));
             _goal = null;
             Release(actions, p);
@@ -380,8 +403,10 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
     {
         Release(actions, p);
         Kills++;
+        _barSeen = false;
         _goal = null;
         _nearSince = null;
+        _lastItem = null;
         Enter(BotPhase.Looting, now);
         _pickupTaps = 0;
     }
@@ -450,7 +475,7 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         actions.Add(new KeyHoldAction(p.Keys.MoveBack, 700));
         actions.Add(new KeyHoldAction(p.Keys.RotateCamera, p.RotateHoldMs * 2));
         // The mob it couldn't get to: left a while.
-        if (Phase == BotPhase.Fighting)
+        if (_barSeen)
             Abandon(view, now);
         _stillSince = null;
         _nextRoam = now + TimeSpan.FromMilliseconds(1500);
@@ -465,6 +490,8 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
             _triedMobs.Add((spot, now + TimeSpan.FromSeconds(30)));
         _abandoned = view.State.TargetHp ?? 0;
         _abandonedAt = now;
+        _barSeen = false;
+        _goal = null;
         Enter(BotPhase.Searching, now);
     }
 
