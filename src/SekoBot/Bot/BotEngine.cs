@@ -154,6 +154,9 @@ internal sealed partial class BotEngine : IDisposable
 
     private bool _previewShown = true;
 
+    /// <summary>How often the bot looks: as set; playing from the picture as often as it can (30 a second).</summary>
+    private static int LookFps(BotProfile p) => p.ScreenPlay ? 30 : Math.Clamp(p.PerceptionFps, 1, 30);
+
     /// <summary>
     /// The live picture on screen or not (the side panel hides it): unseen, the game is captured only as
     /// often as the bot looks (Perception fps) instead of 30 times a second — less work with many bots.
@@ -162,14 +165,14 @@ internal sealed partial class BotEngine : IDisposable
     {
         _previewShown = shown;
         if (_capture is { } c)
-            c.MaxFps = shown ? _previewFps : Math.Clamp(Profile.PerceptionFps, 1, _previewFps);
+            c.MaxFps = shown ? _previewFps : Math.Min(LookFps(Profile), _previewFps);
     }
 
     private void StartCapture(ICaptureSource capture)
     {
         _capture = capture;
         if (!_previewShown)
-            capture.MaxFps = Math.Clamp(Profile.PerceptionFps, 1, _previewFps);
+            capture.MaxFps = Math.Min(LookFps(Profile), _previewFps);
         capture.Failed += message => OnCaptureFailed(capture, message);
         _log("Yakalama yöntemi: " + capture.Name);
         capture.Start(_writer!);
@@ -229,14 +232,16 @@ internal sealed partial class BotEngine : IDisposable
                 var now = _clock.Elapsed;
                 var profile = Profile;
                 // 0.8: a frame coming a little early still counts (captured at just this rate when the picture is hidden).
-                if (now - lastAnalysis >= TimeSpan.FromSeconds(0.8 / Math.Clamp(profile.PerceptionFps, 1, 30)))
+                if (now - lastAnalysis >= TimeSpan.FromSeconds(0.8 / LookFps(profile)))
                 {
                     lastAnalysis = now;
                     try
                     {
                         var watch = Stopwatch.StartNew();
-                        var world = ReadWorld(now);
-                        bool memoryReady = TrackMemory(world != null, now);
+                        // GÖRÜNTÜ mode: the game's memory not read at all (the user: "bellekten hiç bi bilgi almaması lazım").
+                        bool vision = profile.ScreenPlay;
+                        var world = vision ? NoMemory() : ReadWorld(now);
+                        bool memoryReady = TrackMemory(vision || world != null, now);
                         var state = new GameState(now, frame.Width, frame.Height,
                             world?.Stats?.HpFraction, world?.Stats?.MpFraction, world?.TargetHp, 0)
                         {
@@ -294,7 +299,7 @@ internal sealed partial class BotEngine : IDisposable
                             AnalysisMs = watch.Elapsed.TotalMilliseconds,
                         };
                         Volatile.Write(ref _state, state);
-                        if (profile.ScreenReading)
+                        if (profile.ScreenReading && !vision)
                             CompareScreen(frame, world, now);
                         // Playing from the picture: memory does nothing for the bot (it is only compared with).
                         if (profile.ScreenPlay)
@@ -563,7 +568,11 @@ internal sealed partial class BotEngine : IDisposable
             _botStarted = goOn ? _botStarted + away : _clock.Elapsed;
             _brain.Start(_clock.Elapsed, keepCounts: goOn);
             if (byScreen)
+            {
                 Vision.Start(_clock.Elapsed);
+                if (!goOn)
+                    lock (_chatGate) _chat = new ChatTally();
+            }
             _cleaner.Abort(null, Profile, "");
             _refill.Reset();
             _whisper.Abort("");

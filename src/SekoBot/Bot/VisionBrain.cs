@@ -43,10 +43,23 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
     internal const double AttackReach = 0.08;
     /// <summary>Next to a mob this long hitting it, no target bar showing: it is left a while.</summary>
     internal static readonly TimeSpan NoBarMost = TimeSpan.FromSeconds(9);
-    /// <summary>An item this near the feet (of the height): the pickup key is pressed.</summary>
-    internal const double PickReach = 0.06;
+    /// <summary>
+    /// An item this near where the character stands (of the height): the pickup key is pressed. Small: the item
+    /// right under the character (the user: "eşyayı tam ortaya getirmesi lazım ki z ile alabilsin").
+    /// </summary>
+    internal const double PickReach = 0.025;
+    /// <summary>Nearer than this to the item, the direction keys pressed in short steps (not walking past it).</summary>
+    internal const double StepReach = 0.08;
     /// <summary>An item not reached in this long is left a while.</summary>
-    internal static readonly TimeSpan ItemWalkMost = TimeSpan.FromSeconds(8);
+    internal static readonly TimeSpan ItemWalkMost = TimeSpan.FromSeconds(12);
+    /// <summary>
+    /// Where the item is tried for after each two presses that didn't take it (of the height, up the screen
+    /// negative): where it is thought to lie, a little further up, a little further down.
+    /// </summary>
+    private static readonly double[] PickAims = [0, -0.035, 0.035];
+    /// <summary>The last press of the pickup key at an item: when, how far from it (to learn the reach).</summary>
+    private TimeSpan _pickedAt = Never;
+    private Point _pickedOff;
     /// <summary>A mob not reached in this long is left a while.</summary>
     internal static readonly TimeSpan ReachMost = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan Never = TimeSpan.FromDays(-1);
@@ -407,14 +420,19 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
             _lastItem = null;
             return false;
         }
-        var me = Feet(view.State);
+        var me = Stands(view.State);
         var near = view.Items
             .Where(i => Distance(Lies(i, h), me) <= h * ItemReach && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04))
             .ToList();
         // The same item followed while walking to it (it moves on screen as the character walks).
         ScreenItem? item = null;
         if (_lastItem is Point last)
+        {
             item = near.Where(i => Distance(i.Spot, last) <= h * 0.08).OrderBy(i => Distance(i.Spot, last)).Cast<ScreenItem?>().FirstOrDefault();
+            // Gone right after the pickup key: taken (how far it was told, to learn the pickup's reach).
+            if (item == null && now - _pickedAt <= TimeSpan.FromSeconds(1.5))
+                actions.Add(new NoteAction($"👁 Eşya Z ile alındı (karaktere uzaklığı: yatay {_pickedOff.X} px, dikey {_pickedOff.Y} px)."));
+        }
         if (item == null)
         {
             item = near.OrderBy(i => Distance(Lies(i, h), me)).Cast<ScreenItem?>().FirstOrDefault();
@@ -431,15 +449,21 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         _lastItem = it.Spot;
         Enter(BotPhase.Looting, now);
         var at = Lies(it, h);
-        double dx = at.X - me.X, dy = at.Y - me.Y;
-        if (Math.Sqrt(dx * dx + dy * dy) > h * PickReach)
+        // Not taken where it was thought to lie: a little further up, then down.
+        // (Someone else's isn't looked for elsewhere: it lies there, it just can't be taken yet.)
+        if (!it.Owned)
+            at.Y += (int)(h * PickAims[Math.Min(PickAims.Length - 1, _itemTries / 2)]);
+        double dx = at.X - me.X, dy = at.Y - me.Y, d = Math.Sqrt(dx * dx + dy * dy);
+        if (d > h * PickReach)
         {
             if (_attackHeld)
             {
                 actions.Add(new KeyUpAction(p.Keys.Attack));
                 _attackHeld = false;
             }
-            SetMoves(Towards(dx, dy, h * 0.015, p), actions);
+            // Near: short steps (pressed 150 ms, let go 150 ms), not to walk past it.
+            bool step = d > h * StepReach || (int)(now.TotalMilliseconds / 150) % 2 == 0;
+            SetMoves(step ? Towards(dx, dy, h * 0.01, p) : [], actions);
             if (view.Slide == 0)
                 _stillSince ??= now;
             else if (view.Slide > 0)
@@ -452,8 +476,9 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         SetMoves([], actions);
         if (now >= _nextPickup)
         {
-            // Still lying there after a few presses: someone else's (still owned), or the bag is full.
-            if (_itemTries >= (it.Owned ? 2 : 4))
+            // Still lying there after a few presses (tried where it should lie, a little up, a little down):
+            // someone else's (still owned), or the bag is full.
+            if (_itemTries >= (it.Owned ? 2 : 2 * PickAims.Length))
             {
                 LeaveItem(it, now, actions, it.Owned
                     ? "👁 Sahipli eşya alınamadı (başkasının); sahiplik kalkınca tekrar denenecek."
@@ -462,6 +487,8 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
             }
             actions.Add(new KeyTapAction(p.Keys.Pickup));
             _itemTries++;
+            _pickedAt = now;
+            _pickedOff = new Point((int)dx, (int)dy);
             _nextPickup = now + TimeSpan.FromMilliseconds(600);
         }
         return true;
@@ -476,8 +503,8 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         actions.Add(new NoteAction(note));
     }
 
-    /// <summary>Where an item lies: a little under its name.</summary>
-    private static Point Lies(ScreenItem item, int h) => new(item.Spot.X, item.Spot.Y + h * 15 / 1000);
+    /// <summary>Where an item lies: right over its name (seen: the game writes the name under the item).</summary>
+    private static Point Lies(ScreenItem item, int h) => new(item.Spot.X, item.Label.Top - h * 8 / 1000);
 
     /// <summary>
     /// The mob nearest the character by its name: walked to with the direction keys, hit with the attack key once
@@ -691,6 +718,9 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
 
     /// <summary>Where the character's feet are (a little under the middle; a mob's body is under its name too).</summary>
     private static Point Feet(GameState state) => new(state.Width / 2, state.Height * 52 / 100);
+
+    /// <summary>Where the character stands on the ground (its feet; seen: its name over its head at the middle).</summary>
+    private static Point Stands(GameState state) => new(state.Width / 2, state.Height * 54 / 100);
 
     private static Point? Nearest(IEnumerable<Point> spots, GameState state)
     {

@@ -248,7 +248,7 @@ public class VisionBrainTests
     public void An_owned_item_still_lying_after_two_presses_is_left()
     {
         var brain = Started();
-        var item = Item(790, 510, owned: true);
+        var item = Item(779, 556, owned: true);
         var actions = new List<BotAction>();
         for (double t = 1; t < 8; t += 0.5)
             actions.AddRange(brain.Tick(View(t, items: [item])));
@@ -266,13 +266,29 @@ public class VisionBrainTests
         Assert.True(Down(walk, Profile.Keys.MoveRight));
         Assert.DoesNotContain(walk, a => a is ClickAction);
         Assert.Equal(0, Pickups(walk));
-        // Next to it: the keys let go, the pickup key pressed (a free one up to 4 times, then left).
+        // Right under the character (the item over its name): the keys let go, the pickup key pressed.
         var actions = new List<BotAction>();
-        for (double t = 1.5; t < 8; t += 0.5)
-            actions.AddRange(brain.Tick(View(t, items: [Item(790, 505)])));
+        for (double t = 1.5; t < 2.8; t += 0.5)
+            actions.AddRange(brain.Tick(View(t, items: [Item(779, 556)])));
         Assert.True(Up(actions, Profile.Keys.MoveRight));
-        Assert.Equal(4, Pickups(actions));
-        Assert.Contains(actions, a => a is NoteAction n && n.Text.Contains("alınamadı"));
+        Assert.Equal(2, Pickups(actions));
+        // Not taken twice: tried a little further up.
+        Assert.True(Down(brain.Tick(View(3, items: [Item(779, 556)])), Profile.Keys.MoveForward));
+        // Gone right after a press: told taken.
+        var near = Started();
+        near.Tick(View(1, items: [Item(779, 556)]));
+        Assert.Contains(near.Tick(View(1.5, items: [])), a => a is NoteAction n && n.Text.Contains("alındı"));
+    }
+
+    [Fact]
+    public void An_item_a_little_off_is_walked_to_in_short_steps()
+    {
+        var brain = Started();
+        // 50 px right of where the character stands: near, so the right key only now and then.
+        var downs = 0;
+        for (double t = 1; t < 2; t += 0.05)
+            downs += brain.Tick(View(t, items: [Item(829, 556)])).Count(a => a is KeyDownAction { Key: var k } && k == Profile.Keys.MoveRight);
+        Assert.InRange(downs, 2, 5);
     }
 
     [Fact]
