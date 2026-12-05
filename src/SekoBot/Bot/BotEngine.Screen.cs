@@ -7,13 +7,15 @@ namespace SekoBot.Bot;
 /// <summary>Reading the game from the picture alone (being built): checked against memory first.</summary>
 internal sealed partial class BotEngine
 {
-    /// <summary>How often the screen's bars are written beside memory's.</summary>
+    /// <summary>How often the screen's readings are written beside memory's.</summary>
     private static readonly TimeSpan CompareEvery = TimeSpan.FromSeconds(15);
     /// <summary>Within this (5 %) a bar read off the screen counts as right.</summary>
     internal const double ScreenRight = 0.05;
 
     private TimeSpan _comparedAt = TimeSpan.FromDays(-1);
     private int _compared, _comparedRight, _framesKept;
+    /// <summary>Mobs so far: found by name on screen, of them standing where memory has a mob, and memory's on screen.</summary>
+    private int _mobsSeen, _mobsRight, _mobsInMemory, _mobsMatched;
     /// <summary>Screens kept when the reading was off, at most (to see what was read wrong).</summary>
     private const int KeepFramesMost = 20;
 
@@ -21,8 +23,8 @@ internal sealed partial class BotEngine
     internal static string WrongFolder => Path.Combine(Config.ProfileStore.Directory, "ekran-uyumsuz");
 
     /// <summary>
-    /// Every 15 s: the HP / MP / target bars read off the screen, written beside memory's (the user's test before the
-    /// bot plays from the picture alone), with how many readings so far were right.
+    /// Every 15 s: the HP / MP / target bars and the mobs read off the screen, written beside memory's (the user's test
+    /// before the bot plays from the picture alone), with how many readings so far were right.
     /// </summary>
     private void CompareScreen(Frame frame, WorldSnapshot? world, TimeSpan now)
     {
@@ -35,26 +37,79 @@ internal sealed partial class BotEngine
         _compared++;
         if (right)
             _comparedRight++;
-        string? kept = null;
-        if (!right && _framesKept < KeepFramesMost)
-        {
-            // The screen kept, named by what memory said (to find out what was read wrong).
-            try
-            {
-                Directory.CreateDirectory(WrongFolder);
-                kept = $"{DateTime.Now:yyyyMMdd-HHmmss}_can{hp * 100:0}_mana{mp * 100:0}_hedef{target * 100:0}.png";
-                Recording.RecordingFormat.SavePng(frame, Path.Combine(WrongFolder, kept));
-                _framesKept++;
-            }
-            catch (Exception ex)
-            {
-                kept = null;
-                _log("Ekran kaydedilemedi: " + ex.Message);
-            }
-        }
+        string? kept = right ? null : KeepFrame(frame, $"can{hp * 100:0}_mana{mp * 100:0}_hedef{target * 100:0}");
         _log($"👁 Ekrandan: can {Pct(bars.Hp)} (bellek {Pct(hp)}) · mana {Pct(bars.Mp)} (bellek {Pct(mp)}) · hedef {Pct(bars.Target)} (bellek {Pct(target)}) " +
              $"{(right ? "✓" : "⚠")} — şimdiye kadar {_comparedRight}/{_compared} doğru." + (kept != null ? $" (ekran kaydedildi: {kept})" : ""));
+        CompareMobs(frame, world, bars.TargetArea);
     }
+
+    /// <summary>
+    /// The mobs found on screen by their names, beside where memory has mobs on screen: a mob found where memory has
+    /// none is a wrong find (the bot would click at nothing); a mob of memory's with no name on screen is one the
+    /// picture misses (the game doesn't write every mob's name).
+    /// </summary>
+    private void CompareMobs(Frame frame, WorldSnapshot world, Rectangle? targetBar)
+    {
+        if (world.Camera is not CameraView camera)
+            return;
+        int w = frame.Width, h = frame.Height;
+        var screen = ScreenMobs.Find(frame, targetBar);
+        var memory = world.Mobs.Where(m => m.Hp > 0)
+            .Select(m => camera.ToScreen(m.Position, w, h) is PointF p && OnPlayfield(p, w, h) ? p : (PointF?)null)
+            .OfType<PointF>().ToList();
+        // Each found mob to the closest of memory's, near enough (7 % of the height, 70 px at 1000).
+        double near = h * 0.07;
+        var free = new List<PointF>(memory);
+        int rightOnes = 0;
+        foreach (var mob in screen)
+        {
+            int best = -1;
+            double bestD = near;
+            for (int i = 0; i < free.Count; i++)
+            {
+                double d = Math.Sqrt(Math.Pow(free[i].X - mob.Body.X, 2) + Math.Pow(free[i].Y - mob.Body.Y, 2));
+                if (d <= bestD)
+                    (best, bestD) = (i, d);
+            }
+            if (best >= 0)
+            {
+                rightOnes++;
+                free.RemoveAt(best);
+            }
+        }
+        _mobsSeen += screen.Count;
+        _mobsRight += rightOnes;
+        _mobsInMemory += memory.Count;
+        _mobsMatched += rightOnes;
+        int wrong = screen.Count - rightOnes;
+        string? kept = wrong > 0 ? KeepFrame(frame, $"mob-ekran{screen.Count}_bellek{memory.Count}_yanlis{wrong}") : null;
+        _log($"👁 Moblar: ekranda ismiyle {screen.Count} mob bulundu, bellekte ekranda {memory.Count} mob var; {rightOnes} tanesi aynı yerde" +
+             (wrong > 0 ? $", {wrong} tanesi yanlış ⚠" : " ✓") +
+             $" — şimdiye kadar bulunanların %{Share(_mobsRight, _mobsSeen)}'i doğru, bellektekilerin %{Share(_mobsMatched, _mobsInMemory)}'i bulundu." +
+             (kept != null ? $" (ekran kaydedildi: {kept})" : ""));
+    }
+
+    /// <summary>The screen kept in <see cref="WrongFolder"/>, named by what memory said; null: not kept.</summary>
+    private string? KeepFrame(Frame frame, string what)
+    {
+        if (_framesKept >= KeepFramesMost)
+            return null;
+        try
+        {
+            Directory.CreateDirectory(WrongFolder);
+            string name = $"{DateTime.Now:yyyyMMdd-HHmmss}_{what}.png";
+            Recording.RecordingFormat.SavePng(frame, Path.Combine(WrongFolder, name));
+            _framesKept++;
+            return name;
+        }
+        catch (Exception ex)
+        {
+            _log("Ekran kaydedilemedi: " + ex.Message);
+            return null;
+        }
+    }
+
+    private static int Share(int part, int all) => all == 0 ? 0 : (int)Math.Round(100.0 * part / all);
 
     private static bool Near(double? screen, double memory) => screen is double s && Math.Abs(s - memory) <= ScreenRight;
 

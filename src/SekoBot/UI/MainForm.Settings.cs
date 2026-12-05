@@ -745,13 +745,13 @@ internal sealed partial class MainForm
             _profile.ScreenReading = reading.SelectedIndex == 1;
             SaveProfile();
             WriteLog(_profile.ScreenReading
-                ? "👁 Görüntüden okuma denemesi açık: can, mana ve hedef barı ekrandan okunup her 15 sn'de bellekle karşılaştırılacak (bot yine bellekten oynar)."
+                ? "👁 Görüntüden okuma denemesi açık: can, mana, hedef barı ve ekrandaki moblar ekrandan okunup her 15 sn'de bellekle karşılaştırılacak (bot yine bellekten oynar)."
                 : "👁 Görüntüden okuma denemesi kapandı; her şey bellekten.");
         };
         _reloads.Add(() => reading.SelectedIndex = _profile.ScreenReading ? 1 : 0);
         advanced.Controls.Add(reading);
-        Hint(advanced, "Görüntüden: oyun sadece ekrana bakılarak okunur (bellek okunmaz). Yapım aşamasında: şimdilik can, mana ve seçili mobun " +
-            "barı ekrandan okunup günlüğe bellekteki doğru değerle yan yana yazılır; bot yine bellekten oynar. Okuma yeterince doğru çıkınca " +
+        Hint(advanced, "Görüntüden: oyun sadece ekrana bakılarak okunur (bellek okunmaz). Yapım aşamasında: şimdilik can, mana, seçili mobun " +
+            "barı ve ekrandaki moblar (isimlerinden) ekrandan okunup günlüğe bellekteki doğru değerle yan yana yazılır; bot yine bellekten oynar. Okuma yeterince doğru çıkınca " +
             "farm tamamen görüntüden yapılacak.", 210);
     }
 
