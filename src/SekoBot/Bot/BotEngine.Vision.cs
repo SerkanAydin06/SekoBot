@@ -411,7 +411,8 @@ internal sealed partial class BotEngine
             return;
         }
         var view = new VisionView(state, ScreenMobs.Find(frame, bars.TargetArea), ScreenItems.Find(frame, bars.TargetArea), _playSlide,
-            _bagFullSeenAt != null, ScreenDeath.Read(frame), _popupClose, _mapFix, ReadSkills(frame, now), _leafy);
+            _bagFullSeenAt != null, ScreenDeath.Read(frame), _popupClose, _mapFix, ReadSkills(frame, now), _leafy,
+            ScreenInventory.Open(frame));
         int deaths = Vision.Deaths;
         string? stopReason = null;
         lock (_botGate)

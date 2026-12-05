@@ -15,7 +15,7 @@ internal sealed partial class VisionBrain
     internal static readonly TimeSpan WindowShows = TimeSpan.FromMilliseconds(1500), WindowGoes = TimeSpan.FromMilliseconds(800);
 
     /// <summary>The look's steps still to do: what each sends, then how long it waits.</summary>
-    private readonly Queue<(Func<BotProfile, int, int, List<BotAction>> Act, TimeSpan Wait)> _lookSteps = new();
+    private readonly Queue<(Func<VisionView, int, int, List<BotAction>> Act, TimeSpan Wait)> _lookSteps = new();
     /// <summary>The window open now (closed with this key if the look is broken off).</summary>
     private Keys? _lookOpen;
     private TimeSpan _lookNext, _lookWait;
@@ -37,10 +37,11 @@ internal sealed partial class VisionBrain
     private void PlanLook(BotProfile p)
     {
         var k = p.Keys;
-        void Step(Func<BotProfile, int, int, List<BotAction>> act, TimeSpan wait) => _lookSteps.Enqueue((act, wait));
+        void Step(Func<VisionView, int, int, List<BotAction>> act, TimeSpan wait) => _lookSteps.Enqueue((act, wait));
         Step((_, _, _) => { _lookOpen = k.Character; return [new KeyTapAction(k.Character)]; }, WindowShows);
         Step((_, _, _) => { _lookOpen = null; return [new ShotAction("karakter-penceresi"), new KeyTapAction(k.Character)]; }, WindowGoes);
-        Step((_, _, _) => { _lookOpen = k.Inventory; return [new KeyTapAction(k.Inventory)]; }, WindowShows);
+        // The inventory opened (unless it already is: the key opens and closes it).
+        Step((v, _, _) => { _lookOpen = k.Inventory; return v.Inventory ? [] : [new KeyTapAction(k.Inventory)]; }, WindowShows);
         Step((_, _, _) => [new ShotAction("envanter")], TimeSpan.Zero);
         for (int page = 1; page < Vision.ScreenInventory.Pages; page++)
         {
@@ -49,7 +50,7 @@ internal sealed partial class VisionBrain
             Step((_, _, _) => [new ShotAction("envanter-" + (pg + 1))], TimeSpan.Zero);
         }
         Step((_, w, h) => [new ClickAction(Vision.ScreenInventory.Tab(w, h, 0))], Short);
-        Step((_, _, _) => { _lookOpen = null; return [new KeyTapAction(k.Inventory)]; }, WindowGoes);
+        Step((v, _, _) => { _lookOpen = null; return v.Inventory ? [new KeyTapAction(k.Inventory)] : []; }, WindowGoes);
     }
 
     /// <summary>A mob's name near the character (it may come at it while a window is open).</summary>
@@ -103,7 +104,7 @@ internal sealed partial class VisionBrain
             return false;
         }
         var (act, wait) = _lookSteps.Dequeue();
-        actions.AddRange(act(p, view.State.Width, view.State.Height));
+        actions.AddRange(act(view, view.State.Width, view.State.Height));
         _lookWait = now + wait;
         if (_lookSteps.Count == 0 && _lookOpen == null)
             _lookNext = now + LookEvery;

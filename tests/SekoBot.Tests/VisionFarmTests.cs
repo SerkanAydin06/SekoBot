@@ -97,7 +97,8 @@ public class VisionFarmTests
         Assert.DoesNotContain(actions, a => a is KeyTapAction { Key: var e } && e == p.Keys.CloseWindow);
         // Each window opened and closed again.
         Assert.Equal(2, actions.Count(a => a is KeyTapAction { Key: var k } && k == p.Keys.Character));
-        Assert.Equal(2, actions.Count(a => a is KeyTapAction { Key: var k } && k == p.Keys.Inventory));
+        // The inventory's key only to open it (here the picture never shows it open, so it isn't "closed" again).
+        Assert.Equal(1, actions.Count(a => a is KeyTapAction { Key: var k } && k == p.Keys.Inventory));
         Assert.False(brain.Looking);
     }
 
