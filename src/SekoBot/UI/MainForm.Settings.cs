@@ -737,22 +737,27 @@ internal sealed partial class MainForm
             FlatStyle = FlatStyle.Flat,
             Font = new Font("Segoe UI", 9f),
         };
-        reading.Items.AddRange(["Bellekten (önerilen)", "Görüntüden (deneme: şimdilik sadece karşılaştırır)"]);
-        reading.SelectedIndex = _profile.ScreenReading ? 1 : 0;
+        reading.Items.AddRange(["Bellekten (önerilen)", "Bellekten + ekranla karşılaştır", "Görüntüden oyna (deneme)"]);
+        int ReadingIndex() => _profile.ScreenPlay ? 2 : _profile.ScreenReading ? 1 : 0;
+        reading.SelectedIndex = ReadingIndex();
         reading.SelectedIndexChanged += (_, _) =>
         {
             if (_reloading) return;
-            _profile.ScreenReading = reading.SelectedIndex == 1;
+            _profile.ScreenReading = reading.SelectedIndex >= 1;
+            _profile.ScreenPlay = reading.SelectedIndex == 2;
             SaveProfile();
-            WriteLog(_profile.ScreenReading
-                ? "👁 Görüntüden okuma denemesi açık: can, mana, hedef barı, ekrandaki moblar ve yerdeki eşyalar ekrandan okunup her 15 sn'de bellekle karşılaştırılacak (bot yine bellekten oynar)."
-                : "👁 Görüntüden okuma denemesi kapandı; her şey bellekten.");
+            WriteLog(reading.SelectedIndex switch
+            {
+                2 => "👁 Görüntüden oynama açık (deneme): bot sadece ekrana bakarak farm yapar (en yakın mobu ismiyle seçer, barlara göre iksir, ayarlı becerileri süresinde basar, yerdeki eşyaları toplar). " +
+                     "Farm alanı, çanta, satış, oyuncu uyarıları ve ölünce yeniden doğma bu modda yok. Bot çalışıyorsa durdurup yeniden başlat.",
+                1 => "👁 Görüntüden okuma karşılaştırması açık: can, mana, hedef barı, moblar, eşyalar ve yürüme ekrandan okunup bellekle karşılaştırılacak (bot yine bellekten oynar).",
+                _ => "👁 Görüntüden okuma kapandı; her şey bellekten.",
+            });
         };
-        _reloads.Add(() => reading.SelectedIndex = _profile.ScreenReading ? 1 : 0);
+        _reloads.Add(() => reading.SelectedIndex = ReadingIndex());
         advanced.Controls.Add(reading);
-        Hint(advanced, "Görüntüden: oyun sadece ekrana bakılarak okunur (bellek okunmaz). Yapım aşamasında: şimdilik can, mana, seçili mobun " +
-            "barı, ekrandaki moblar ve yerdeki eşyalar (isimlerinden) ekrandan okunup günlüğe bellekteki doğru değerle yan yana yazılır; bot yine bellekten oynar. Okuma yeterince doğru çıkınca " +
-            "farm tamamen görüntüden yapılacak.", 210);
+        Hint(advanced, "Karşılaştır: barlar, moblar, yerdeki eşyalar ve yürüme ekrandan okunup günlüğe bellekteki değerle yan yana yazılır; bot bellekten oynar. " +
+            "Görüntüden oyna (deneme): bot sadece ekrana bakarak farm yapar; farm alanı, çanta, satış, oyuncu uyarıları ve yeniden doğma bu modda yok.", 210);
     }
 
     /// <summary>Pencere · Başlangıç: the window layout for one game on the computer; starting with Windows.</summary>

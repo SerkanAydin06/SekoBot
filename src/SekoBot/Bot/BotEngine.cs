@@ -294,8 +294,11 @@ internal sealed partial class BotEngine : IDisposable
                         Volatile.Write(ref _state, state);
                         if (profile.ScreenReading)
                             CompareScreen(frame, world, now);
+                        // Playing from the picture: memory does nothing for the bot (it is only compared with).
+                        if (profile.ScreenPlay)
+                            VisionTick(frame, now, profile);
                         // No memory (loading screen): the bot waits.
-                        if (memoryReady)
+                        else if (memoryReady)
                         {
                             if (world != null && BotRunning)
                             {
@@ -504,12 +507,13 @@ internal sealed partial class BotEngine : IDisposable
         }
         // Memory is only read on the perception thread; here just look at what it last saw.
         var world = World;
-        if (world == null)
+        bool byScreen = Profile.ScreenPlay;
+        if (world == null && !byScreen)
         {
             error = "Oyunun belleği okunamıyor (" + _memoryStatus + "). PARDUS'u yönetici olarak aç ve karakterle oyuna gir.";
             return false;
         }
-        if (IsLoginScreen(world.MapName))
+        if (world != null && IsLoginScreen(world.MapName))
         {
             error = "Oyun giriş ekranında; önce karakterle oyuna gir.";
             return false;
@@ -520,7 +524,7 @@ internal sealed partial class BotEngine : IDisposable
             return false;
         }
         // In town with a farm area saved on this map: started all the same, it walks there (the user: from anywhere).
-        if (world.InSafeZone && Profile.StopInSafeZone && !GoingToFarm(world, Profile))
+        if (!byScreen && world!.InSafeZone && Profile.StopInSafeZone && !GoingToFarm(world, Profile))
         {
             error = "Karakter güvenli bölgede (şehirde). Önce avlanma alanına git.";
             return false;
@@ -529,7 +533,7 @@ internal sealed partial class BotEngine : IDisposable
         {
             if (_input != null)
                 return true;
-            if (World == null)
+            if (World == null && !byScreen)
             {
                 error = "Oyun belleği okunamıyor. Karakter verisi gelince tekrar dene.";
                 return false;
@@ -556,6 +560,8 @@ internal sealed partial class BotEngine : IDisposable
             _heldTotal = goOn ? _heldTotal + away : TimeSpan.Zero;
             _botStarted = goOn ? _botStarted + away : _clock.Elapsed;
             _brain.Start(_clock.Elapsed, keepCounts: goOn);
+            if (byScreen)
+                Vision.Start(_clock.Elapsed);
             _cleaner.Abort(null, Profile, "");
             _refill.Reset();
             _whisper.Abort("");
@@ -646,6 +652,7 @@ internal sealed partial class BotEngine : IDisposable
             _heldForFaults = false;
             _input = null;
             _brain.Stop();
+            _visionBrain?.Stop();
         }
         if (input == null)
             return;

@@ -1,0 +1,71 @@
+using SekoBot.Capture;
+using SekoBot.Config;
+using SekoBot.Vision;
+
+namespace SekoBot.Bot;
+
+/// <summary>Playing from the picture alone (the setting "Görüntüden oyna"): memory isn't used for anything the bot does.</summary>
+internal sealed partial class BotEngine
+{
+    private VisionBrain? _visionBrain;
+    private VisionBrain Vision => _visionBrain ??= new VisionBrain(() => Profile);
+
+    /// <summary>The ground a second ago, and how far it slid since (the last measure; null: not known).</summary>
+    private GroundThumb? _playThumb;
+    private TimeSpan _playThumbAt = TimeSpan.FromDays(-1);
+    private double? _playSlide;
+
+    /// <summary>The kills so far by the picture (written now and then).</summary>
+    private int _visionKillsLogged;
+
+    /// <summary>
+    /// One look: the bars, mobs and items read off the screen; the state the input checks clicks with (the target
+    /// bar) is the screen's; the vision brain decides.
+    /// </summary>
+    private void VisionTick(Frame frame, TimeSpan now, BotProfile profile)
+    {
+        var bars = ScreenBars.Read(frame);
+        if (now - _playThumbAt >= TimeSpan.FromSeconds(1))
+        {
+            var thumb = ScreenMotion.Thumb(frame);
+            bool fresh = now - _playThumbAt <= TimeSpan.FromSeconds(2);
+            _playSlide = fresh && _playThumb != null && thumb != null ? ScreenMotion.Slide(_playThumb, thumb) : null;
+            (_playThumb, _playThumbAt) = (thumb, now);
+        }
+        var state = new GameState(now, frame.Width, frame.Height, bars.Hp, bars.Mp, bars.Target, 0);
+        Volatile.Write(ref _state, state);
+        var view = new VisionView(state, ScreenMobs.Find(frame, bars.TargetArea), ScreenItems.Find(frame, bars.TargetArea), _playSlide);
+        string? stopReason = null;
+        lock (_botGate)
+        {
+            if (_input == null)
+                return;
+            foreach (var action in Vision.Tick(view))
+            {
+                if (action is StopAction stop)
+                {
+                    stopReason = stop.Reason;
+                    break;
+                }
+                if (action is NoteAction note)
+                {
+                    if (_notes.ShouldWrite(note.Text, now))
+                        _log(note.Text);
+                    continue;
+                }
+                _input.Enqueue(action);
+            }
+        }
+        if (Vision.Kills >= _visionKillsLogged + 10)
+        {
+            _visionKillsLogged = Vision.Kills;
+            _log($"👁 Görüntüden oynanıyor: şimdiye kadar {Vision.Kills} mob kesildi.");
+        }
+        if (stopReason != null)
+        {
+            StopBot(stopReason);
+            BotStopped?.Invoke(stopReason);
+            Notify("⏹ Bot durdu: " + stopReason);
+        }
+    }
+}
