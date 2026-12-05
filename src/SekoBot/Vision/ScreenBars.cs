@@ -10,12 +10,14 @@ internal readonly record struct BarReading(double? Hp, double? Mp, double Target
 /// Reads the character's HP and MP and the selected mob's HP from the picture alone (no memory): the game's bars are
 /// found by their colours wherever they sit, at any window size.
 /// <list type="bullet">
-/// <item>HP (bottom left): red, the empty part teal.</item>
+/// <item>HP (bottom left): red is the HP the character has; teal after it the part a potion is still filling over
+/// time (the user: "turkuaz olan pot kullanıldıktan sonra zamanla dolan kısım"), not HP yet; then the empty part,
+/// dark maroon.</item>
 /// <item>MP (under it): blue, the empty part dark navy.</item>
 /// <item>The selected mob (top middle): red, the empty part dark maroon; not shown with nothing selected.</item>
 /// </list>
-/// The numbers written over the bars ("304/836") hide some columns: the fill is where the full colour gives way to
-/// the empty one, not a count of coloured columns.
+/// The bar is found by all its colours together; how full it is, by where its full colour (red / blue) ends. The
+/// numbers written over it ("304/836") aren't the full colour, but never stand past its end either.
 /// </summary>
 internal static class ScreenBars
 {
@@ -35,16 +37,23 @@ internal static class ScreenBars
         return new(hp?.Fill, mp?.Fill, target?.Fill ?? 0, hp?.Area, mp?.Area, target?.Area);
     }
 
-    /// <summary>1: the bar's full colour; 2: its empty colour; 0: neither (text, frame, ground).</summary>
+    /// <summary>1: the bar's full colour; 2: its other colours (being filled, empty); 0: neither (text, frame, ground).</summary>
     private static int Classify(Kind kind, byte r, byte g, byte b) => kind switch
     {
-        Kind.Hp => Red(r, g, b) ? 1 : r <= 12 && g >= 40 && b * 10 >= g * 6 && b <= g + 4 ? 2 : 0,
+        Kind.Hp => Red(r, g, b) ? 1 : Teal(r, g, b) || Maroon(r, g, b) ? 2 : 0,
         Kind.Mp => b >= 90 && r * 100 <= b * 15 && g * 100 >= b * 30 && g * 100 <= b * 90 ? 1
-            : r is >= 8 and <= 40 && b <= 75 && b >= r + 15 && g >= r && g < b ? 2 : 0,
-        _ => Red(r, g, b) ? 1 : r is >= 35 and <= 80 && g >= 10 && r * 10 >= g * 15 && r * 10 >= b * 15 && Math.Abs(g - b) <= 14 ? 2 : 0,
+            : r is >= 8 and <= 40 && b <= 75 && b >= r + 15 && g >= r && g < b || Maroon(r, g, b) ? 2 : 0,
+        _ => Red(r, g, b) ? 1 : Maroon(r, g, b) ? 2 : 0,
     };
 
     private static bool Red(byte r, byte g, byte b) => r >= 45 && g * 5 < r && b * 5 < r;
+
+    /// <summary>HP a potion is still filling.</summary>
+    private static bool Teal(byte r, byte g, byte b) => r <= 12 && g >= 40 && b * 10 >= g * 6 && b <= g + 4;
+
+    /// <summary>A bar's empty part (dark maroon).</summary>
+    private static bool Maroon(byte r, byte g, byte b) =>
+        r is >= 35 and <= 80 && g >= 10 && r * 10 >= g * 15 && r * 10 >= b * 15 && Math.Abs(g - b) <= 14;
 
     /// <summary>The bar of this kind in the area, and how full it is.</summary>
     private static (Rectangle Area, double Fill)? Find(Frame frame, Rectangle area, Kind kind)
@@ -102,32 +111,21 @@ internal static class ScreenBars
         if (right - left + 1 < minRun)
             return null;
         var rect = Rectangle.FromLTRB(left, best[0].Y, right + 1, best[^1].Y + 1);
-        // Per column: full or empty by most of the rows; the fill is where full gives way to empty.
-        int width = rect.Width;
-        var score = new int[width];
-        for (int x = 0; x < width; x++)
+        // How full: where the full colour ends (the last column with it in a third of the rows).
+        int width = rect.Width, need = Math.Max(1, rect.Height / 3), end = 0;
+        for (int x = width - 1; x >= 0 && end == 0; x--)
         {
-            int full = 0, empty = 0;
+            int full = 0;
             for (int y = rect.Top; y < rect.Bottom; y++)
             {
                 int i = y * frame.Stride + (rect.Left + x) * 4;
-                switch (Classify(kind, data[i + 2], data[i + 1], data[i]))
-                {
-                    case 1: full++; break;
-                    case 2: empty++; break;
-                }
+                if (Classify(kind, data[i + 2], data[i + 1], data[i]) == 1)
+                    full++;
             }
-            score[x] = Math.Sign(full - empty);
+            if (full >= need)
+                end = x + 1;
         }
-        // The split maximising full columns on its left and empty ones on its right.
-        int sum = 0, bestSum = 0, split = 0;
-        for (int x = 0; x < width; x++)
-        {
-            sum += score[x];
-            if (sum > bestSum)
-                (bestSum, split) = (sum, x + 1);
-        }
-        return (rect, (double)split / width);
+        return (rect, (double)end / width);
     }
 
     private static int Weight(List<(int Y, int Left, int Right)> band) => band.Sum(r => r.Right - r.Left + 1);
