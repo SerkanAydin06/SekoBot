@@ -271,9 +271,13 @@ public class VisionBrainTests
         for (double t = 1.5; t < 2.8; t += 0.5)
             actions.AddRange(brain.Tick(View(t, items: [Item(779, 556)])));
         Assert.True(Up(actions, Profile.Keys.MoveRight));
-        Assert.Equal(2, Pickups(actions));
-        // Not taken twice: tried a little further up.
-        Assert.True(Down(brain.Tick(View(3, items: [Item(779, 556)])), Profile.Keys.MoveForward));
+        Assert.InRange(Pickups(actions), 2, 3);
+        // Not taken after a few presses: left (no long fine-tuning round it).
+        var left = new List<BotAction>();
+        for (double t = 3; t < 5; t += 0.5)
+            left.AddRange(brain.Tick(View(t, items: [Item(779, 556)])));
+        Assert.Contains(left, a => a is NoteAction n && n.Text.Contains("bırakıldı"));
+        Assert.False(Down(left, Profile.Keys.MoveForward) || Down(left, Profile.Keys.MoveBack));
         // Gone right after a press: told taken.
         var near = Started();
         near.Tick(View(1, items: [Item(779, 556)]));
@@ -281,14 +285,26 @@ public class VisionBrainTests
     }
 
     [Fact]
-    public void An_item_a_little_off_is_walked_to_in_short_steps()
+    public void An_item_a_little_off_is_walked_to_with_steady_keys()
     {
         var brain = Started();
-        // 50 px right of where the character stands: near, so the right key only now and then.
-        var downs = 0;
+        // 60 px right of where the character stands: the right key held (not pressed and let go again and again).
+        var actions = new List<BotAction>();
         for (double t = 1; t < 2; t += 0.05)
-            downs += brain.Tick(View(t, items: [Item(829, 556)])).Count(a => a is KeyDownAction { Key: var k } && k == Profile.Keys.MoveRight);
-        Assert.InRange(downs, 2, 5);
+            actions.AddRange(brain.Tick(View(t, items: [Item(839, 556)])));
+        Assert.Equal(1, actions.Count(a => a is KeyDownAction { Key: var k } && k == Profile.Keys.MoveRight));
+        Assert.DoesNotContain(actions, a => a is KeyUpAction);
+    }
+
+    [Fact]
+    public void The_keys_are_not_turned_another_way_a_moment_after()
+    {
+        var brain = Started();
+        // The item wavers left and right of the character on screen: the keys kept a moment, not flipped each look.
+        var actions = new List<BotAction>();
+        for (double t = 1; t < 1.5; t += 0.05)
+            actions.AddRange(brain.Tick(View(t, items: [Item((int)(t * 20) % 2 == 0 ? 860 : 700, 556)])));
+        Assert.True(actions.Count(a => a is KeyDownAction) <= 3);
     }
 
     [Fact]

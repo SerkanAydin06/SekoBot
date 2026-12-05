@@ -229,11 +229,22 @@ internal sealed partial class MainForm
         Section(_visionFarm, "GÖRÜNTÜ MODU: FARM ALANI · GRUP", 0);
         NumberRow(_visionFarm, "Alan sınırı (metre)", L, 24, 0, 500, () => Math.Round(_profile.LeashMeters), 0, 5,
             v => _profile.LeashMeters = v);
-        Check(_visionFarm, "Mobları toplayıp birden kes", R, 24, ColW, () => _profile.PullGroups, v => _profile.PullGroups = v);
+        Check(_visionFarm, "Mobları toplayıp birden kes", R, 24, 280, () => _profile.PullGroups, v => _profile.PullGroups = v);
         NumberRow(_visionFarm, "Toplanacak en fazla mob", L, 58, 3, 30, () => _profile.PullMaxMobs, 0, 1,
             v => _profile.PullMaxMobs = (int)v);
-        Theme.Label(_visionFarm, "Alanın merkezi botun başladığı yer (küçük haritadan); 0 = sınır yok. Toplanan mob sayısı canın " +
-            "durumuna göre 3'ten başlayıp bu sayıya kadar artar.", new Rectangle(R, 52, 436, 40), 8.5f, Theme.Muted, FontStyle.Regular, ContentAlignment.TopLeft);
+        Theme.Label(_visionFarm, "Alan kaydedilir ve sonraki açılışlarda küçük haritadan tanınır (ağaçta takılınan noktalar da). " +
+            "0 = sınır yok. Toplanan mob sayısı 3'ten başlar, can iyi giderse artar.", new Rectangle(R, 52, 436, 40), 8.5f, Theme.Muted, FontStyle.Regular, ContentAlignment.TopLeft);
+        var resetArea = Theme.Button(_visionFarm, "Kayıtlı alanı sil", new Rectangle(R + 290, 24, 140, 26), Theme.Inset, Theme.Surface);
+        resetArea.Click += (_, _) =>
+        {
+            if (_engine?.BotRunning == true)
+            {
+                WriteLog("Kayıtlı alanı silmek için önce botu durdur.");
+                return;
+            }
+            SekoBot.Vision.VisionAreaFile.Delete();
+            WriteLog("🧭 Kayıtlı farm alanı silindi; bot bir sonraki başlatmada başladığı yeri yeni alan olarak kaydedecek.");
+        };
         Hint(potions, "İksir alma: satıcıya satışa gidince eksik iksirler tamamlanır; iksir azalınca satıcıya ayrıca gidilir. " +
             "Tehlikede kaç: can bu yüzdenin altına düşer ve en az 3 mob saldırırsa bot vurmayı bırakıp moblardan uzaklaşır (iksir içmeye " +
             "devam eder); can %60'ı geçince ya da 2 sn kimse saldırmayınca (en çok 20 sn) dövüşe döner. 0 = kapalı.", 400);

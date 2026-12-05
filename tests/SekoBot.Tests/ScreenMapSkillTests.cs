@@ -51,16 +51,6 @@ public class ScreenMapSkillTests
     }
 
     [Fact]
-    public void The_mobs_on_the_little_map_are_its_green_dots()
-    {
-        using var frame = Screen(("kucuk-harita-1.png", W - 300, 0));
-        var mobs = ScreenMinimap.Mobs(frame);
-        Assert.Equal(2, mobs.Count);
-        // One up (north) of the character, near the rim.
-        Assert.Contains(mobs, m => Math.Abs(m.X + 4) <= 2 && Math.Abs(m.Y + 70) <= 2);
-    }
-
-    [Fact]
     public void A_place_far_from_the_start_is_kept_by_summing_the_slides()
     {
         // A made-up ground (smooth hills of light) looked at from places further and further east.
@@ -76,8 +66,32 @@ public class ScreenMapSkillTests
         Assert.Equal((0, 0), (tracker.X, tracker.Y));
     }
 
+    [Fact]
+    public void The_farm_area_is_kept_in_a_file_and_known_again()
+    {
+        var tracker = new MinimapTracker();
+        for (int step = 0; step <= 20; step++)
+            tracker.Feed(Ground(step * 4, step * 2));
+        string path = Path.Combine(Path.GetTempPath(), $"alan-{Guid.NewGuid():N}.bin");
+        try
+        {
+            new VisionAreaFile(new Point(0, 0), [.. tracker.Marks], [new Point(40, 20)]).Save(path);
+            var kept = VisionAreaFile.Load(path)!;
+            Assert.Equal([new Point(40, 20)], kept.Bad);
+            Assert.Equal(tracker.Marks.Count, kept.Marks.Count);
+            // Started again somewhere in it: the place is that area's.
+            var again = new MinimapTracker();
+            Assert.True(again.Recognize(Ground(50, 27), kept.Marks));
+            Assert.InRange(again.X, 49, 51);
+            Assert.InRange(again.Y, 26, 28);
+            // Somewhere else (another ground): not known.
+            Assert.False(new MinimapTracker().Recognize(Ground(30, 10, other: true), kept.Marks));
+        }
+        finally { File.Delete(path); }
+    }
+
     /// <summary>The little map's disk as seen from (x, y) of a made-up ground.</summary>
-    private static ScreenMinimap.Disk Ground(int x, int y)
+    private static ScreenMinimap.Disk Ground(int x, int y, bool other = false)
     {
         const int r = 87, size = 2 * r + 1;
         var light = new float[size * size];
@@ -88,6 +102,7 @@ public class ScreenMapSkillTests
                 double d = Math.Sqrt(dx * dx + dy * dy);
                 double gx = x + dx, gy = y + dy;
                 light[j * size + i] = d > r * 0.85 || d < r * 0.14 ? float.NaN
+                    : other ? (float)(100 + 35 * Math.Cos(gx / 6.0 + gy / 17.0) + 30 * Math.Sin(gy / 8.0) * Math.Sin(gx / 15.0))
                     : (float)(100 + 40 * Math.Sin(gx / 9.0) * Math.Cos(gy / 13.0) + 25 * Math.Sin((gx + 2 * gy) / 21.0) + 15 * Math.Cos(gx / 5.0 - gy / 7.0));
             }
         return new ScreenMinimap.Disk(light, size, 1);

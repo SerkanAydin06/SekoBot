@@ -77,12 +77,29 @@ internal sealed partial class BotEngine
     /// <summary>A slot's picture this alike to a place in the buff row: its buff is on (seen: 0.87 on, under 0.5 off).</summary>
     private const double BuffAlike = 0.75;
 
-    /// <summary>Starting: the little map's place and the skill slots read anew.</summary>
+    /// <summary>The farm area kept in a file (null: none yet), whether the first look was matched with it, its middle,
+    /// when it was last written.</summary>
+    private VisionAreaFile? _savedArea;
+    private bool _areaChecked;
+    private Point _areaHome;
+    private TimeSpan _areaSavedAt;
+    private Task? _areaSaving;
+    /// <summary>The screen covered with leaves (looked at twice a second); a frame kept when first seen.</summary>
+    private bool _leafy;
+    private TimeSpan _leavesLookedAt = TimeSpan.FromDays(-1);
+    private int _leafFramesKept;
+
+    /// <summary>Starting: the little map's place and the skill slots read anew; the farm area kept read.</summary>
     private void ResetVisionReads()
     {
         _mapTracker.Reset();
         _mapFix = null;
         _mapLostTold = false;
+        _savedArea = VisionAreaFile.Load();
+        _areaChecked = false;
+        _areaHome = Point.Empty;
+        _areaSavedAt = _clock.Elapsed;
+        _leafy = false;
         Array.Clear(_slotMost);
         Array.Clear(_slotIcon);
         Array.Clear(_slotBuffed);
@@ -98,10 +115,35 @@ internal sealed partial class BotEngine
             _mapFix = null;
             return;
         }
-        _mapTracker.Feed(disk);
+        if (!_areaChecked && BotRunning)
+        {
+            // The first look: the farm area kept from before known again (its middle and bad spots kept), else a new one here.
+            _areaChecked = true;
+            if (_savedArea is { Marks.Count: > 0 } saved && _mapTracker.Recognize(disk, saved.Marks))
+            {
+                _areaHome = saved.Home;
+                Vision.UseBadSpots(saved.Bad);
+                double metres = Math.Sqrt(Math.Pow(_mapTracker.X - saved.Home.X, 2) + Math.Pow(_mapTracker.Y - saved.Home.Y, 2))
+                                / MinimapTracker.PixelsPerMetre(frame.Height);
+                _log($"🧭 Kayıtlı farm alanı tanındı: merkezine {metres:0} m uzakta; {saved.Bad.Count} girilmeyecek nokta biliniyor.");
+            }
+            else
+            {
+                _mapTracker.Reset();
+                _mapTracker.Feed(disk);
+                _areaHome = new Point(_mapTracker.X, _mapTracker.Y);
+                _savedArea = null;
+                _log("🧭 Farm alanı burası olarak kaydediliyor (merkezi: botun başladığı yer). Sonraki açılışlarda küçük haritadan tanınacak.");
+                SaveVisionArea(now);
+            }
+        }
+        else
+            _mapTracker.Feed(disk);
+        if (BotRunning && now - _areaSavedAt >= TimeSpan.FromMinutes(1))
+            SaveVisionArea(now);
         if (_mapTracker.Known)
         {
-            _mapFix = new MapFix(_mapTracker.X, _mapTracker.Y, now, ScreenMinimap.Mobs(frame));
+            _mapFix = new MapFix(_mapTracker.X, _mapTracker.Y, now, _areaHome);
             _mapLostTold = false;
         }
         else
@@ -112,6 +154,39 @@ internal sealed partial class BotEngine
                 _mapLostTold = true;
                 _log("🧭 Küçük harita okunamıyor (önünde bir pencere ya da harita değişti); konum bulunana kadar alan sınırı beklemede.");
             }
+        }
+    }
+
+    /// <summary>The farm area written to its file (on another thread).</summary>
+    private void SaveVisionArea(TimeSpan now)
+    {
+        _areaSavedAt = now;
+        if (!_areaChecked || _areaSaving is { IsCompleted: false })
+            return;
+        var area = new VisionAreaFile(_areaHome, [.. _mapTracker.Marks], [.. _visionBrain?.BadSpots ?? []]);
+        _areaSaving = Task.Run(() =>
+        {
+            try { area.Save(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        });
+    }
+
+    /// <summary>The screen covered with leaves (the character in a tree): looked at twice a second.</summary>
+    private void ReadLeaves(Frame frame, TimeSpan now)
+    {
+        if (now - _leavesLookedAt < TimeSpan.FromMilliseconds(500))
+            return;
+        _leavesLookedAt = now;
+        bool was = _leafy;
+        _leafy = ScreenLeaves.Leafy(frame);
+        // Kept a few times, to check the leaves are told right.
+        if (_leafy && !was && BotRunning && _leafFramesKept < 8)
+        {
+            _framesKept--;
+            if (KeepFrame(frame, "yaprak") != null)
+                _leafFramesKept++;
+            else
+                _framesKept++;
         }
     }
 
@@ -216,8 +291,9 @@ internal sealed partial class BotEngine
         var state = new GameState(now, frame.Width, frame.Height, bars.Hp, bars.Mp, bars.Target, 0);
         Volatile.Write(ref _state, state);
         ReadMap(frame, now);
+        ReadLeaves(frame, now);
         var view = new VisionView(state, ScreenMobs.Find(frame, bars.TargetArea), ScreenItems.Find(frame, bars.TargetArea), _playSlide,
-            _bagFullSeenAt != null, ScreenDeath.Read(frame), _popupClose, _mapFix, ReadSkills(frame, now));
+            _bagFullSeenAt != null, ScreenDeath.Read(frame), _popupClose, _mapFix, ReadSkills(frame, now), _leafy);
         int deaths = Vision.Deaths;
         string? stopReason = null;
         lock (_botGate)

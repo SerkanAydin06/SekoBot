@@ -30,6 +30,36 @@ internal sealed class MinimapTracker
     /// <summary>The place is known (the start seen, the last looks believed).</summary>
     public bool Known { get; private set; }
 
+    /// <summary>The marks kept (the ground every few steps, where it was): saved with the farm area.</summary>
+    public IReadOnlyList<(ScreenMinimap.Disk Disk, int X, int Y)> Marks => _marks;
+
+    /// <summary>
+    /// The first look matched against the marks of a farm area kept from before: found (alike enough round one of
+    /// them), the place is that area's and its marks are used from now on.
+    /// </summary>
+    public bool Recognize(ScreenMinimap.Disk disk, IReadOnlyList<(ScreenMinimap.Disk Disk, int X, int Y)> saved)
+    {
+        double best = Least;
+        (int X, int Y)? found = null;
+        foreach (var mark in saved)
+        {
+            var (dx, dy, alike) = ScreenMinimap.SlideNear(mark.Disk, disk, 0, 0, RecognizeReach);
+            if (alike > best)
+                (best, found) = (alike, (mark.X - dx, mark.Y - dy));
+        }
+        if (found is not { } at)
+            return false;
+        Reset();
+        _marks.AddRange(saved);
+        (X, Y) = at;
+        _last = disk;
+        Known = true;
+        return true;
+    }
+
+    /// <summary>A kept area is found from this far from one of its marks (pixels of the little map; ~16 m).</summary>
+    internal const int RecognizeReach = 24;
+
     /// <summary>Pixels of the little map in one metre, at a window this high.</summary>
     public static double PixelsPerMetre(int height) => 100 / UnitsPerPixel * height / 1000.0;
 

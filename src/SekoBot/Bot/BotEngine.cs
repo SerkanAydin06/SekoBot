@@ -298,7 +298,10 @@ internal sealed partial class BotEngine : IDisposable
                                 : Math.Max(Potion(world, profile.Keys.HpPotion)?.Drinkable ?? 0, KindCount(world.Progress!, "HP")),
                             AnalysisMs = watch.Elapsed.TotalMilliseconds,
                         };
-                        Volatile.Write(ref _state, state);
+                        // GÖRÜNTÜ: the state is the screen's (written by VisionTick); this one has no HP / MP (the panel
+                        // showed them empty a moment now and then).
+                        if (!vision)
+                            Volatile.Write(ref _state, state);
                         if (profile.ScreenReading && !vision)
                             CompareScreen(frame, world, now);
                         // Playing from the picture: memory does nothing for the bot (it is only compared with).
@@ -654,6 +657,9 @@ internal sealed partial class BotEngine : IDisposable
         if (_noGo.Changed)
             _noGo.Save();
         _brain.Lore.Save();
+        // GÖRÜNTÜ: the farm area (and the bad spots found) written at once.
+        if (Profile.ScreenPlay && _areaChecked)
+            SaveVisionArea(_clock.Elapsed);
         lock (_journal)
             if (_journal.Changed)
                 _journal.Save(JournalPath);

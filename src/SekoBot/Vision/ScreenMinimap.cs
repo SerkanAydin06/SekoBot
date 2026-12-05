@@ -127,60 +127,6 @@ internal static class ScreenMinimap
         return (bx, by, best);
     }
 
-    /// <summary>
-    /// The mobs on the little map: its green dots (seen: (57, 255, 0) at their core, 4 × 4 px), each one's middle
-    /// from the map's middle (its pixels; x east, y south).
-    /// </summary>
-    public static List<PointF> Mobs(Frame frame)
-    {
-        var found = new List<PointF>();
-        int w = frame.Width, h = frame.Height;
-        if (w < 400 || h < 300)
-            return found;
-        var (mid, r) = Where(w, h);
-        int size = 2 * r + 1;
-        var seen = new bool[size * size];
-        var data = frame.Data;
-        double outer = r * 0.92;
-        bool Green(int x, int y)
-        {
-            int fx = mid.X + x - r, fy = mid.Y + y - r;
-            if (fx < 0 || fy < 0 || fx >= w || fy >= h)
-                return false;
-            int dx = x - r, dy = y - r;
-            if (dx * dx + dy * dy > outer * outer)
-                return false;
-            int i = fy * frame.Stride + fx * 4;
-            return data[i + 1] >= 200 && data[i + 2] <= 100 && data[i] <= 60;
-        }
-        var stack = new Stack<(int X, int Y)>();
-        for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-            {
-                if (seen[y * size + x] || !Green(x, y))
-                    continue;
-                // One dot: its green pixels joined.
-                double sx = 0, sy = 0;
-                int n = 0;
-                seen[y * size + x] = true;
-                stack.Push((x, y));
-                while (stack.Count > 0)
-                {
-                    var (px, py) = stack.Pop();
-                    sx += px; sy += py; n++;
-                    foreach (var (nx, ny) in new[] { (px + 1, py), (px - 1, py), (px, py + 1), (px, py - 1) })
-                        if (nx >= 0 && ny >= 0 && nx < size && ny < size && !seen[ny * size + nx] && Green(nx, ny))
-                        {
-                            seen[ny * size + nx] = true;
-                            stack.Push((nx, ny));
-                        }
-                }
-                if (n is >= 2 and <= 40)
-                    found.Add(new PointF((float)(sx / n - r), (float)(sy / n - r)));
-            }
-        return found;
-    }
-
     /// <summary>The ground of <paramref name="a"/> at (x, y) against <paramref name="b"/>'s at (x + sx, y + sy).</summary>
     internal static double Correlation(Disk a, Disk b, int sx, int sy, int size, int step, int least = 200)
     {
