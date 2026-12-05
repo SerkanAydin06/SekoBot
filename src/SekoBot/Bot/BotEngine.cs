@@ -587,9 +587,10 @@ internal sealed partial class BotEngine : IDisposable
             _botHome = _farmSpot ?? World?.Player;
             _sessionStarted = true;
         }
+        string how = Profile.ScreenPlay ? " (GÖRÜNTÜ modu)" : "";
         _log(dryRun ? "Bot kuru çalışmada başladı (girdi gönderilmez)."
-            : background ? $"Bot başladı (oyun arka planda kalabilir). Acil durdurma: {StopKeys}"
-            : $"Bot başladı. Acil durdurma: {StopKeys}");
+            : background ? $"Bot başladı{how} (oyun arka planda kalabilir). Acil durdurma: {StopKeys}"
+            : $"Bot başladı{how}. Acil durdurma: {StopKeys}");
         return true;
     }
 

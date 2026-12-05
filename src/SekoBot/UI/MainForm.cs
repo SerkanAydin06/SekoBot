@@ -255,15 +255,17 @@ internal sealed partial class MainForm : Form
         _stopBot.Click += (_, _) => { if (!CancelGoingOn("kullanıcı durdurdu")) StopBot("kullanıcı durdurdu", byUser: true); };
         hero.Controls.Add(_stopBot);
         _startBot = new ProButton { Text = "Başlat\n" + StartKey, Icon = "play", Kind = ButtonKind.Gold,
-                                    Bounds = new Rectangle(_stopBot.Left - 12 - 186, 20, 186, 46), Font = new Font("Segoe UI", 10f), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+                                    Bounds = new Rectangle(_stopBot.Left - 12 - 150, 20, 150, 46), Font = new Font("Segoe UI", 10f), Anchor = AnchorStyles.Top | AnchorStyles.Right };
         _startBot.Click += (_, _) => ToggleBot();
         hero.Controls.Add(_startBot);
-        _timer = Theme.Label(hero, "--:--", new Rectangle(_startBot.Left - 18 - 150, 14, 150, 36), 16f, Theme.Faint, FontStyle.Bold, ContentAlignment.MiddleRight);
+        _timer = Theme.Label(hero, "--:--", new Rectangle(_startBot.Left - 14 - 112, 14, 112, 36), 16f, Theme.Faint, FontStyle.Bold, ContentAlignment.MiddleRight);
         _timer.Font = new Font("Consolas", 16f, FontStyle.Bold);
         _timer.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        _timerNote = Theme.Label(hero, "bu oturum", new Rectangle(_timer.Left, 50, 150, 20), 8f, Theme.Faint, FontStyle.Regular, ContentAlignment.MiddleRight);
+        _timerNote = Theme.Label(hero, "bu oturum", new Rectangle(_timer.Left, 50, 112, 20), 8f, Theme.Faint, FontStyle.Regular, ContentAlignment.MiddleRight);
         _timerNote.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        _status.Width = _timer.Left - 12 - _status.Left;
+        // BELLEK | GÖRÜNTÜ: how the bot plays (see MainForm.PlayMode).
+        BuildPlayModes(hero, _timer.Left - 12);
+        _status.Width = _playModes.Left - 12 - _status.Left;
         _heroName.Width = _status.Width;
 
         // ── The panel: the session's numbers, the live view, the character and what just happened ──
@@ -761,7 +763,9 @@ internal sealed partial class MainForm : Form
             : _attackInPreview;
         _attackButton.Visible = farm || market;
         _timer.Visible = _timerNote.Visible = !market;
-        _status.Width = (market ? _attackButton.Left : _timer.Left) - _status.Left - 12;
+        _playModes.Visible = rail;
+        ShowPlayMode();
+        _status.Width = (market ? _attackButton.Left : rail ? _playModes.Left : _timer.Left) - _status.Left - 12;
         _heroName.Width = _status.Width;
         _fishDashAt = DateTime.MinValue;
         for (int i = 0; i < _modeButtons.Length; i++)
