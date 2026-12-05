@@ -103,13 +103,13 @@ internal static class ScreenItems
 
     /// <summary>
     /// The owner's name over the item's name in the same box: bright green writing (the game's pure green) right
-    /// above it, about as far to each side as a name is long.
+    /// above it, within the name's width (both are written in the middle of the box; a mob's green "Lv" beside the
+    /// box is no owner).
     /// </summary>
     private static bool OwnerOver(Frame frame, Rectangle label)
     {
         int h = frame.Height;
-        int middle = label.Left + label.Width / 2, half = Math.Max(label.Width / 2, h * 4 / 100);
-        int x0 = Math.Max(0, middle - half), x1 = Math.Min(frame.Width, middle + half);
+        int x0 = Math.Max(0, label.Left), x1 = Math.Min(frame.Width, label.Right);
         int y0 = Math.Max(0, label.Top - h * 22 / 1000), y1 = Math.Min(h, label.Top + 1);
         int green = 0;
         var data = frame.Data;
