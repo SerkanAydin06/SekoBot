@@ -21,7 +21,7 @@ internal static class ChatText
     private static bool _tried;
 
     /// <summary>Windows' Turkish text reader (null: not on this computer).</summary>
-    private static OcrEngine? Engine
+    internal static OcrEngine? Engine
     {
         get
         {
