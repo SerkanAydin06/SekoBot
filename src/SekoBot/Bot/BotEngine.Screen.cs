@@ -18,6 +18,8 @@ internal sealed partial class BotEngine
     private int _mobsSeen, _mobsRight, _mobsInMemory, _mobsMatched;
     /// <summary>Items on the ground so far, the same way.</summary>
     private int _itemsSeen, _itemsRight, _itemsInMemory;
+    /// <summary>Times the items still someone's (an owner's name over them) were counted, and counted the same as memory.</summary>
+    private int _ownedCompared, _ownedRight;
     /// <summary>Screens kept when the reading was off, at most (to see what was read wrong).</summary>
     private const int KeepFramesMost = 20;
 
@@ -52,20 +54,32 @@ internal sealed partial class BotEngine
         if (world.Camera is not CameraView camera)
             return;
         int w = frame.Width, h = frame.Height;
-        var screen = ScreenItems.Find(frame, targetBar).Select(i => (PointF)i.Spot).ToList();
-        var memory = (world.Drops ?? [])
-            .Select(d => camera.ToScreen(d.Position, w, h) is PointF p && OnPlayfield(p, w, h) ? p : (PointF?)null)
-            .OfType<PointF>().ToList();
+        var found = ScreenItems.Find(frame, targetBar);
+        var screen = found.Select(i => (PointF)i.Spot).ToList();
+        var onScreen = (world.Drops ?? [])
+            .Select(d => camera.ToScreen(d.Position, w, h) is PointF p && OnPlayfield(p, w, h) ? (d, p) : ((GroundItem, PointF)?)null)
+            .OfType<(GroundItem Item, PointF At)>().ToList();
+        var memory = onScreen.Select(d => d.At).ToList();
+        // Still someone's: on screen the owner's name over it; in memory ours, or another's (not ours to pick up).
+        int ownedScreen = found.Count(i => i.Owned);
+        int ownedMemory = onScreen.Count(d => d.Item.Mine || d.Item.Takeable == false);
+        int othersMemory = onScreen.Count(d => !d.Item.Mine && d.Item.Takeable == false);
         if (screen.Count == 0 && memory.Count == 0)
             return;
         int rightOnes = Matched(screen, memory, h * 0.06);
         _itemsSeen += screen.Count;
         _itemsRight += rightOnes;
         _itemsInMemory += memory.Count;
+        _ownedCompared++;
+        if (ownedScreen == ownedMemory)
+            _ownedRight++;
         int wrong = screen.Count - rightOnes;
-        string? kept = wrong > 0 || rightOnes < memory.Count ? KeepFrame(frame, $"esya-ekran{screen.Count}_bellek{memory.Count}_yanlis{wrong}") : null;
+        string? kept = wrong > 0 || rightOnes < memory.Count || ownedScreen != ownedMemory
+            ? KeepFrame(frame, $"esya-ekran{screen.Count}_bellek{memory.Count}_yanlis{wrong}_sahipli{ownedScreen}-{ownedMemory}") : null;
         _log($"👁 Eşyalar: ekranda ismiyle {screen.Count} eşya bulundu, bellekte ekranda {memory.Count} eşya var; {rightOnes} tanesi aynı yerde" +
              (wrong > 0 ? $", {wrong} tanesi yanlış ⚠" : rightOnes < memory.Count ? " (bazıları bulunamadı) ⚠" : " ✓") +
+             $" · sahipli: ekranda {ownedScreen}, bellekte {ownedMemory}" + (othersMemory > 0 ? $" ({othersMemory} tanesi başkasının)" : "") +
+             (ownedScreen == ownedMemory ? " ✓" : " ⚠") + $" (sahiplik şimdiye kadar {_ownedRight}/{_ownedCompared} doğru)" +
              $" — şimdiye kadar bulunanların %{Share(_itemsRight, _itemsSeen)}'i doğru, bellektekilerin %{Share(_itemsRight, _itemsInMemory)}'i bulundu." +
              (kept != null ? $" (ekran kaydedildi: {kept})" : ""));
     }

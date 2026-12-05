@@ -3,7 +3,9 @@ using SekoBot.Capture;
 namespace SekoBot.Vision;
 
 /// <summary>An item on the ground seen on screen by its name: the name's box (clicked to pick it up).</summary>
-internal readonly record struct ScreenItem(Rectangle Label)
+/// <param name="Owned">Someone's name stands over it in green: it is still someone's (ours, or another player's, who
+/// killed the mob); a while later the game takes the name off and anyone may pick it up.</param>
+internal readonly record struct ScreenItem(Rectangle Label, bool Owned = false)
 {
     public Point Spot => new(Label.Left + Label.Width / 2, Label.Top + Label.Height / 2);
 }
@@ -93,7 +95,32 @@ internal static class ScreenItems
                 j = found.Count;
             }
         }
+        for (int i = 0; i < found.Count; i++)
+            if (OwnerOver(frame, found[i].Label))
+                found[i] = found[i] with { Owned = true };
         return found;
+    }
+
+    /// <summary>
+    /// The owner's name over the item's name in the same box: bright green writing (the game's pure green) right
+    /// above it, about as far to each side as a name is long.
+    /// </summary>
+    private static bool OwnerOver(Frame frame, Rectangle label)
+    {
+        int h = frame.Height;
+        int middle = label.Left + label.Width / 2, half = Math.Max(label.Width / 2, h * 4 / 100);
+        int x0 = Math.Max(0, middle - half), x1 = Math.Min(frame.Width, middle + half);
+        int y0 = Math.Max(0, label.Top - h * 22 / 1000), y1 = Math.Min(h, label.Top + 1);
+        int green = 0;
+        var data = frame.Data;
+        for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++)
+        {
+            int i = y * frame.Stride + x * 4;
+            if (data[i + 1] >= 150 && data[i + 2] <= 60 && data[i] <= 60)
+                green++;
+        }
+        return green >= Math.Max(10, h / 50);
     }
 
     /// <summary>
