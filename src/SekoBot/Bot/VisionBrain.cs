@@ -6,7 +6,7 @@ namespace SekoBot.Bot;
 /// <summary>What the picture shows this tick: the bars (in <paramref name="State"/>), the mobs and items by their names,
 /// and how far the ground slid in the last second (null: not known); whether the chat said the bag is full lately.</summary>
 internal sealed record VisionView(GameState State, IReadOnlyList<ScreenMob> Mobs, IReadOnlyList<ScreenItem> Items, double? Slide,
-    bool BagFull = false, DeathWindow Death = DeathWindow.None);
+    bool BagFull = false, DeathWindow Death = DeathWindow.None, Point? Popup = null);
 
 /// <summary>
 /// Farming from the picture alone (no memory): the user's test of playing only by what is on screen.
@@ -64,6 +64,18 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
     /// <summary>The buff skills still to press after coming back up (their slots), and when the next one is.</summary>
     private readonly Queue<int> _buffs = new();
     private TimeSpan _buffAt;
+
+    /// <summary>After coming back up: the HP filled first, then the buffs (none: farming as ever).</summary>
+    private enum Revived { No, Filling, Buffing }
+    private Revived _revived;
+    /// <summary>The HP last tick and when it last went down (hit): hit while filling, the mob hitting is fought.</summary>
+    private double? _lastHp;
+    private TimeSpan _hitAt = Never;
+    private bool _toldHit;
+    /// <summary>Hit this lately: fought back (also while the HP fills or the buffs wait).</summary>
+    internal static readonly TimeSpan HitLately = TimeSpan.FromSeconds(4);
+    /// <summary>A window over the play: its close button clicked again no sooner than this.</summary>
+    private TimeSpan _nextPopupClick;
     private bool _dead;
     /// <summary>Dead by the HP bar this long with no death window: something else is wrong, the bot stops.</summary>
     internal static readonly TimeSpan DeadWindowMost = TimeSpan.FromMinutes(2);
@@ -145,6 +157,18 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
             }
             return actions;
         }
+        // A window the game opened over the play (an ad): closed with its X (nothing else of it clicked).
+        if (view.Popup is Point close)
+        {
+            Release(actions, p);
+            if (now >= _nextPopupClick)
+            {
+                actions.Add(new NoteAction("🪟 Oyun ekrana bir pencere açtı; sağ üstteki X düğmesiyle kapatılıyor."));
+                actions.Add(new ClickAction(close));
+                _nextPopupClick = now + TimeSpan.FromSeconds(3);
+            }
+            return actions;
+        }
         if (Phase == BotPhase.Setup)
         {
             if (_setupUntil == null)
@@ -193,29 +217,43 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         {
             _dead = false;
             _recoverSince = now;
+            _revived = Revived.Filling;
+            _lastHp = null;
+            _hitAt = Never;
+            _toldHit = false;
             Enter(BotPhase.Recovering, now);
-            actions.Add(new NoteAction("💀 Burada yeniden başlandı; can dolana kadar bekleniyor."));
+            actions.Add(new NoteAction("💀 Burada yeniden başlandı; can iksiriyle can dolduruluyor."));
         }
+        // Hit: the HP went down since the last look.
+        if (_lastHp is double was && hp < was - 0.02)
+            _hitAt = now;
+        _lastHp = hp;
+        bool hit = now - _hitAt < HitLately;
 
-        Potions(state, hp, p, actions, filling: Phase == BotPhase.Recovering);
-        if (Phase == BotPhase.Recovering)
+        Potions(state, hp, p, actions, filling: _revived == Revived.Filling);
+        if (_revived == Revived.Filling)
         {
             if (hp < FullHp && now - _recoverSince < RecoverMost)
-                return actions;
-            // The buffs are gone with the death: all pressed again before farming on.
-            _buffs.Clear();
-            var keys = p.Keys.Skills;
-            for (int i = 0; i < keys.Length; i++)
-                if (i < p.SkillEverySec.Length && p.SkillEverySec[i] > 0)
-                    _buffs.Enqueue(i);
-            _buffAt = now;
-            Enter(BotPhase.Buffing, now);
-            actions.Add(new NoteAction(_buffs.Count > 0
-                ? $"💀 Can %{hp * 100:0}; önce buff skilleri basılıyor ({_buffs.Count} skill), sonra farma devam."
-                : $"💀 Can %{hp * 100:0}; farma devam ediliyor."));
+            {
+                if (!hit)
+                {
+                    Release(actions, p);
+                    Enter(BotPhase.Recovering, now);
+                    return actions;
+                }
+                // Hit while filling: the mob fought back (the potions go on).
+                if (!_toldHit)
+                {
+                    _toldHit = true;
+                    actions.Add(new NoteAction("💀 Can dolarken vuruluyor; iksir içilirken saldırana karşılık veriliyor."));
+                }
+            }
+            else
+                Rebuff(now, hp, p, actions);
         }
-        if (Phase == BotPhase.Buffing)
+        if (_revived == Revived.Buffing && !hit)
         {
+            Enter(BotPhase.Buffing, now);
             Release(actions, p);
             if (_buffs.Count > 0)
             {
@@ -231,9 +269,11 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
             }
             if (now < _buffAt)
                 return actions;
+            _revived = Revived.No;
             Enter(BotPhase.Searching, now);
         }
-        Skills(now, p, actions);
+        if (_revived == Revived.No)
+            Skills(now, p, actions);
 
         // A target given up stays selected (its bar shows) until another mob is hit: not followed again.
         if (_abandoned is double left && (!state.HasTarget || now - _abandonedAt > TimeSpan.FromSeconds(20)
@@ -260,6 +300,21 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         if (!bar)
             Roam(view, now, p, actions);
         return actions;
+    }
+
+    /// <summary>Back up with the HP full: the buffs (gone with the death) all pressed again before farming on.</summary>
+    private void Rebuff(TimeSpan now, double hp, BotProfile p, List<BotAction> actions)
+    {
+        _buffs.Clear();
+        var keys = p.Keys.Skills;
+        for (int i = 0; i < keys.Length; i++)
+            if (i < p.SkillEverySec.Length && p.SkillEverySec[i] > 0)
+                _buffs.Enqueue(i);
+        _buffAt = now;
+        _revived = Revived.Buffing;
+        actions.Add(new NoteAction(_buffs.Count > 0
+            ? $"💀 Can %{hp * 100:0}; önce buff skilleri basılıyor ({_buffs.Count} skill), sonra farma devam."
+            : $"💀 Can %{hp * 100:0}; farma devam ediliyor."));
     }
 
     /// <summary>The potions by the set limits; <paramref name="filling"/>: back up, HP potions until it's full.</summary>

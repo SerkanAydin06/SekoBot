@@ -35,9 +35,16 @@ internal static class ScreenBars
         // MP lies right under HP, as wide (the blue ring of the badge left of them is no part of it).
         var mp = Find(frame, hp is { Area: var a } ? Rectangle.FromLTRB(Math.Max(0, a.Left - 2), a.Bottom, Math.Min(w, a.Right + 2), own.Bottom) : own, Kind.Mp);
         var target = Find(frame, top, Kind.Target);
-        // Dead: the screen red, the bar's empty part too (read as full): its HP is none.
-        if (hp is { } bar && ScreenDeath.Tinted(frame))
-            hp = bar with { Fill = 0 };
+        // The numbers written over the bar, where read: exact ("537/876"; dead "0/836" though the bar looks full).
+        // Else dead by the screen painted red (the bar's empty part red too): its HP is none.
+        if (hp is { } bar)
+        {
+            bool tinted = ScreenDeath.Tinted(frame);
+            if (ScreenNumbers.Read(frame, bar.Area, tinted) is var (now, most))
+                hp = bar with { Fill = (double)now / most };
+            else if (tinted)
+                hp = bar with { Fill = 0 };
+        }
         return new(hp?.Fill, mp?.Fill, target?.Fill ?? 0, hp?.Area, mp?.Area, target?.Area);
     }
 

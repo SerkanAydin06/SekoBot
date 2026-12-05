@@ -19,6 +19,11 @@ internal sealed partial class BotEngine
     private TimeSpan _chatLookedAt = TimeSpan.FromDays(-1);
     private TimeSpan? _bagFullSeenAt;
 
+    /// <summary>A window the game opened over the play: last looked for, its close button (null: none).</summary>
+    private TimeSpan _popupLookedAt = TimeSpan.FromDays(-1);
+    private Point? _popupClose;
+    private int _popupFramesKept;
+
     /// <summary>Playing from the picture (the GÖRÜNTÜ mode): its numbers for the window and the side panel.</summary>
     public int VisionKills => _visionBrain?.Kills ?? 0;
     public int VisionDeaths => _visionBrain?.Deaths ?? 0;
@@ -63,10 +68,28 @@ internal sealed partial class BotEngine
             else if (_bagFullSeenAt is TimeSpan seen && now - seen > TimeSpan.FromMinutes(5))
                 _bagFullSeenAt = null;
         }
+        if (now - _popupLookedAt >= TimeSpan.FromSeconds(1))
+        {
+            _popupLookedAt = now;
+            var found = ScreenPopup.Find(frame);
+            if (found is var (close, score) && _popupClose == null && _popupFramesKept < 10)
+            {
+                // Kept to learn the windows the game opens (each new sighting, a few).
+                _framesKept--;
+                if (KeepFrame(frame, "acilir-pencere") is { } kept)
+                {
+                    _popupFramesKept++;
+                    _log($"🪟 Ekranda oyunun açtığı bir pencere görüldü (benzerlik {score:0.00}); X ile kapatılacak. (ekran kaydedildi: {kept})");
+                }
+                else
+                    _framesKept++;
+            }
+            _popupClose = found?.Close;
+        }
         var state = new GameState(now, frame.Width, frame.Height, bars.Hp, bars.Mp, bars.Target, 0);
         Volatile.Write(ref _state, state);
         var view = new VisionView(state, ScreenMobs.Find(frame, bars.TargetArea), ScreenItems.Find(frame, bars.TargetArea), _playSlide,
-            _bagFullSeenAt != null, ScreenDeath.Read(frame));
+            _bagFullSeenAt != null, ScreenDeath.Read(frame), _popupClose);
         int deaths = Vision.Deaths;
         string? stopReason = null;
         lock (_botGate)
