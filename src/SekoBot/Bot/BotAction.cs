@@ -52,6 +52,9 @@ internal sealed record TypeTextAction(string Text, bool ClearFirst = false) : Bo
 /// <summary>The picture now kept as an example of a game window (GÖRÜNTÜ mode, to learn the window's layout).</summary>
 internal sealed record ShotAction(string Name) : BotAction;
 
+/// <summary>The mouse put over a point of the game and left there (an item's name shows under it).</summary>
+internal sealed record HoverAction(Point Client) : BotAction;
+
 internal sealed record KeyTapAction(Keys Key) : BotAction
 {
     internal Func<bool>? StillWanted { get; init; }

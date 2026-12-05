@@ -411,6 +411,9 @@ internal sealed class InputExecutor : IDisposable
                 bool sent = await ClickAsync(click.Client, 30, 60, token, click.StillWanted, click.Right);
                 click.Completion?.TrySetResult(sent);
                 break;
+            case HoverAction hover:
+                await HoverAsync(hover.Client, token);
+                break;
             case MouseDragAction drag:
                 if (drag.StillWanted?.Invoke() == false) break;
                 await DragAsync(drag, token);
@@ -808,6 +811,20 @@ internal sealed class InputExecutor : IDisposable
             : (down ? Win32.MOUSEEVENTF_LEFTDOWN : Win32.MOUSEEVENTF_LEFTUP)),
             PressTime.Tap(), token);
         return true;
+    }
+
+    /// <summary>The mouse over a point of the game, left there (in the background only the game is told where it is).</summary>
+    private async Task HoverAsync(Point client, CancellationToken token)
+    {
+        if (_background && !_driverMode)
+        {
+            nint lParam = (nint)((client.Y << 16) | (client.X & 0xFFFF));
+            Win32.PostMessage(_window.Handle, Win32.WM_MOUSEMOVE, 0, lParam);
+            return;
+        }
+        var screen = WindowService.ClientToScreen(_window, client);
+        if (_driverMode) await ApproachAsync(screen, token);
+        else MoveMouse(screen);
     }
 
     private bool AtClickTarget(Point client, Point screen)

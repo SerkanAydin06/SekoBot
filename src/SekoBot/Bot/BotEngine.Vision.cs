@@ -174,20 +174,58 @@ internal sealed partial class BotEngine
     /// <summary>Pictures of the game's windows kept this run (a few: to learn their layout).</summary>
     private int _windowShotsKept;
 
+    /// <summary>The character window last read (null: not yet).</summary>
+    private CharacterSheet? _sheet;
+    public CharacterSheet? VisionCharacter => _sheet;
+    /// <summary>Free slots of each inventory page last looked at (-1: not known).</summary>
+    private readonly int[] _bagFree = [-1, -1, -1, -1];
+    public int VisionBagFree => _bagFree.All(f => f >= 0) ? _bagFree.Sum() : -1;
+
     private void KeepWindowShot(Frame frame, string name)
     {
-        if (_windowShotsKept >= 6)
-            return;
-        _windowShotsKept++;
-        try
+        if (_windowShotsKept < 14)
         {
-            string folder = Path.Combine(Config.ProfileStore.Directory, "pencere-ornek");
-            Directory.CreateDirectory(folder);
-            string file = $"{DateTime.Now:yyyyMMdd-HHmmss}_{name}.png";
-            Recording.RecordingFormat.SavePng(frame, Path.Combine(folder, file));
-            _log($"🪟 {(name == "envanter" ? "Envantere" : "Karakter penceresine")} bakıldı (ekran kaydedildi: {file}).");
+            _windowShotsKept++;
+            try
+            {
+                string folder = Path.Combine(Config.ProfileStore.Directory, "pencere-ornek");
+                Directory.CreateDirectory(folder);
+                Recording.RecordingFormat.SavePng(frame, Path.Combine(folder, $"{DateTime.Now:yyyyMMdd-HHmmss}_{name}.png"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        if (name == "karakter-penceresi")
+        {
+            var pieces = ScreenCharacter.Cut(frame);
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    if (await ScreenCharacter.Read(pieces) is not { } sheet)
+                    {
+                        _log("📋 Karakter penceresi okunamadı (yeri farklı olabilir).");
+                        return;
+                    }
+                    bool first = _sheet == null || _sheet.Name != sheet.Name || _sheet.Level != sheet.Level;
+                    _sheet = sheet;
+                    if (first)
+                        _log($"📋 Karakter: {sheet.Name} · Seviye {sheet.Level} · EXP {sheet.Exp:N0}" + (sheet.Needed > 0 ? $" · seviye atlamaya {sheet.Needed:N0} EXP" : "") + " (C penceresinden).");
+                }
+                catch (Exception ex) { _log("📋 Karakter penceresi okunamadı: " + ex.Message); }
+            });
+        }
+        else if (name.StartsWith("envanter", StringComparison.Ordinal))
+        {
+            int page = name == "envanter" ? 0 : name[^1] - '1';
+            if (page is < 0 or >= 4)
+                return;
+            var empty = ScreenInventory.Read(frame);
+            _bagFree[page] = empty == null ? -1 : ScreenInventory.Free(empty);
+            if (empty == null)
+                _log($"🎒 Envanter sayfa {page + 1} okunamadı (pencere açık görünmüyor).");
+            else if (page == 3 && VisionBagFree is int free and >= 0)
+                _log($"🎒 Envanter: {free} boş yer ({string.Join(" + ", _bagFree)}; 4 sayfa).");
+        }
     }
 
     /// <summary>The screen covered with leaves (the character in a tree): looked at twice a second.</summary>
