@@ -1,0 +1,53 @@
+using System.Drawing.Imaging;
+using SekoBot.Capture;
+using SekoBot.Vision;
+using Xunit;
+
+namespace SekoBot.Tests;
+
+/// <summary>The numbers over the HP bar and the close button of a window the game opens, from real screen pieces.</summary>
+public class ScreenNumbersTests
+{
+    private const int W = 1558, H = 1000;
+
+    private static Frame Screen(string file, int x, int y)
+    {
+        using var bmp = new Bitmap(W, H, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.Clear(Color.FromArgb(40, 70, 30));
+            using var piece = new Bitmap(Path.Combine(AppContext.BaseDirectory, "Ekran", file));
+            g.DrawImageUnscaled(piece, x, y);
+        }
+        var data = bmp.LockBits(new Rectangle(0, 0, W, H), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        var bytes = new byte[W * H * 4];
+        System.Runtime.InteropServices.Marshal.Copy(data.Scan0, bytes, 0, bytes.Length);
+        bmp.UnlockBits(data);
+        return Frame.FromArray(W, H, bytes);
+    }
+
+    [Theory]
+    [InlineData("can-sayi.png", 537, 876)]
+    [InlineData("can-sayi-118.png", 118, 836)]
+    [InlineData("can-sayi-parilti.png", 592, 1196)] // a glint over the bar where its full part ends
+    public void The_hp_numbers_are_read(string file, int now, int most)
+    {
+        using var frame = Screen(file, 40, 950);
+        var bars = ScreenBars.Read(frame);
+        Assert.NotNull(bars.HpArea);
+        Assert.Equal((now, most), ScreenNumbers.Read(frame, bars.HpArea!.Value));
+        Assert.Equal((double)now / most, bars.Hp!.Value, 3);
+    }
+
+    [Fact]
+    public void A_window_s_close_button_is_found()
+    {
+        using var frame = Screen("pencere-kapat.png", 940, 190);
+        var found = ScreenPopup.Find(frame);
+        Assert.NotNull(found);
+        Assert.InRange(found!.Value.Close.X, 980, 996);
+        Assert.InRange(found.Value.Close.Y, 218, 232);
+        using var plain = Screen("can-sayi.png", 40, 950);
+        Assert.Null(ScreenPopup.Find(plain));
+    }
+}

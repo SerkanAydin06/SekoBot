@@ -36,8 +36,8 @@ public class VisionBrainTests
 
     private static VisionView View(double t, double? hp = 1, double? mp = 1, double target = 0,
         ScreenMob[]? mobs = null, ScreenItem[]? items = null, double? slide = null, bool full = false,
-        DeathWindow death = DeathWindow.None) =>
-        new(new GameState(TimeSpan.FromSeconds(t), W, H, hp, mp, target, 0), mobs ?? [], items ?? [], slide, full, death);
+        DeathWindow death = DeathWindow.None, Point? popup = null) =>
+        new(new GameState(TimeSpan.FromSeconds(t), W, H, hp, mp, target, 0), mobs ?? [], items ?? [], slide, full, death, popup);
 
     [Fact]
     public void Dead_it_waits_for_the_button_clicks_it_then_waits_for_full_hp()
@@ -200,6 +200,36 @@ public class VisionBrainTests
         Assert.True(Down(brain.Tick(View(10, hp: 1, mobs: [Mob(800, 540)])), p.Keys.Attack));
         // Their timers start again from then: not pressed again soon.
         Assert.DoesNotContain(brain.Tick(View(11, hp: 1, mobs: [Mob(800, 540)])), a => a is KeyTapAction { Key: var s } && s == p.Keys.Skills[0]);
+    }
+
+    [Fact]
+    public void Hit_while_the_hp_fills_the_mob_is_fought_back()
+    {
+        var brain = Started();
+        brain.Tick(View(1, death: DeathWindow.Ready));
+        Assert.False(Down(brain.Tick(View(2, hp: 0.6, mobs: [Mob(800, 540)])), Profile.Keys.Attack));
+        // The HP goes down: hit; the mob next to it hit back, the potions on.
+        var hit = brain.Tick(View(3.6, hp: 0.5, mobs: [Mob(800, 540)]));
+        Assert.True(Down(hit, Profile.Keys.Attack));
+        Assert.Contains(hit, a => a is KeyTapAction { Key: var k } && k == Profile.Keys.HpPotion);
+        // Not hit any more: waited again till full.
+        brain.Tick(View(4.5, hp: 0.6, mobs: []));
+        brain.Tick(View(7, hp: 0.7, mobs: []));
+        var calm = brain.Tick(View(9, hp: 0.8, mobs: [Mob(800, 540)]));
+        Assert.False(Down(calm, Profile.Keys.Attack));
+        Assert.Equal(BotPhase.Recovering, brain.Phase);
+    }
+
+    [Fact]
+    public void A_window_over_the_play_is_closed_by_its_x_only()
+    {
+        var brain = Started();
+        var close = new Point(988, 225);
+        var first = brain.Tick(View(1, mobs: [Mob(800, 540)], popup: close));
+        Assert.Equal([close], first.OfType<ClickAction>().Select(c => c.Client));
+        Assert.False(Down(first, Profile.Keys.Attack));
+        Assert.Empty(brain.Tick(View(2, popup: close)).OfType<ClickAction>());
+        Assert.Single(brain.Tick(View(4.1, popup: close)).OfType<ClickAction>());
     }
 
     [Fact]
