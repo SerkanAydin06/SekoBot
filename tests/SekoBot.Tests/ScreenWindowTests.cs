@@ -46,7 +46,8 @@ public class ScreenWindowTests
     [Fact]
     public async Task The_character_window_gives_the_name_level_and_exp()
     {
-        if (!ChatText.Available)
+        // Only with Windows' Turkish text reader (the build machine may have another, reading otherwise).
+        if (ChatText.Engine?.RecognizerLanguage.LanguageTag.StartsWith("tr", StringComparison.OrdinalIgnoreCase) != true)
             return;
         using var frame = Screen(("karakter-penceresi.png", 285, 250));
         var pieces = ScreenCharacter.Cut(frame);
