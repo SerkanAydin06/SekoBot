@@ -107,7 +107,8 @@ internal sealed record SkillInfo(int Id, string Name, int Level, SkillKind Kind,
 /// <summary>An item lying on the ground: its item number (1 = yang) and how many (the yang amount).</summary>
 /// <param name="Takeable">The game lets us pick it up: ours, or free for everyone (null: not known).</param>
 /// <param name="Owner">Whose it is while it isn't free ("" when free or not known).</param>
-internal readonly record struct GroundItem(long Id, Vec3 Position, int Vnum = 0, int Count = 0, bool? Takeable = null, string Owner = "")
+/// <param name="Mine">The game marks it as ours (from our kill).</param>
+internal readonly record struct GroundItem(long Id, Vec3 Position, int Vnum = 0, int Count = 0, bool? Takeable = null, string Owner = "", bool Mine = false)
 {
     public LootKind Kind => Loot.KindOf(Vnum);
 }

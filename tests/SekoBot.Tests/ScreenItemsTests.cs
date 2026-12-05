@@ -41,6 +41,27 @@ public class ScreenItemsTests
     }
 
     [Fact]
+    public void An_item_with_an_owner_name_over_it_is_owned()
+    {
+        // "Kobra Hançeri+0" and "Kırmızı İksir(O)" with the owner's name in green over them (a "Yang" over the
+        // potion's box, no owner's); "Yang" and the stack "Yang", "Yang", "Kobra Hançeri+0" free for everyone.
+        using var frame = Screen(("esya-sahipli.png", 400, 400), ("esya-sahipli-iksir.png", 800, 300), ("esya-sahipsiz.png", 1000, 600));
+        var items = ScreenItems.Find(frame);
+        Assert.Equal(7, items.Count);
+        Assert.True(Assert.Single(items, i => new Rectangle(400, 400, 114, 46).Contains(i.Spot)).Owned);
+        var potion = items.Where(i => new Rectangle(800, 300, 97, 56).Contains(i.Spot)).OrderBy(i => i.Spot.Y).ToList();
+        Assert.Equal([false, true], potion.Select(i => i.Owned));
+        Assert.Equal(4, items.Count(i => new Rectangle(1000, 600, 110, 86).Contains(i.Spot) && !i.Owned));
+    }
+
+    [Fact]
+    public void Items_with_no_owner_name_are_free()
+    {
+        using var frame = Screen(("esya-yang.png", 340, 560), ("esya-kilic.png", 1070, 465), ("esya-elbise.png", 980, 290));
+        Assert.All(ScreenItems.Find(frame), i => Assert.False(i.Owned));
+    }
+
+    [Fact]
     public void Mob_names_are_no_items()
     {
         using var frame = Screen(("mob-1.png", 270, 505), ("mob-2.png", 690, 250));
