@@ -726,6 +726,33 @@ internal sealed partial class MainForm
             checkUpdate.Click += async (_, _) => await CheckForUpdatesAsync(startup: false);
         }
         openFolder.Click += (_, _) => OpenProfileFolder();
+        // ── How the game is read: memory, or the picture alone (being built) ──
+        Section(advanced, "OKUMA YÖNTEMİ", 150);
+        var reading = new ComboBox
+        {
+            Bounds = new Rectangle(0, 174, 440, 26),
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            BackColor = Theme.Inset,
+            ForeColor = Theme.Text,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 9f),
+        };
+        reading.Items.AddRange(["Bellekten (önerilen)", "Görüntüden (deneme: şimdilik sadece karşılaştırır)"]);
+        reading.SelectedIndex = _profile.ScreenReading ? 1 : 0;
+        reading.SelectedIndexChanged += (_, _) =>
+        {
+            if (_reloading) return;
+            _profile.ScreenReading = reading.SelectedIndex == 1;
+            SaveProfile();
+            WriteLog(_profile.ScreenReading
+                ? "👁 Görüntüden okuma denemesi açık: can, mana ve hedef barı ekrandan okunup her 15 sn'de bellekle karşılaştırılacak (bot yine bellekten oynar)."
+                : "👁 Görüntüden okuma denemesi kapandı; her şey bellekten.");
+        };
+        _reloads.Add(() => reading.SelectedIndex = _profile.ScreenReading ? 1 : 0);
+        advanced.Controls.Add(reading);
+        Hint(advanced, "Görüntüden: oyun sadece ekrana bakılarak okunur (bellek okunmaz). Yapım aşamasında: şimdilik can, mana ve seçili mobun " +
+            "barı ekrandan okunup günlüğe bellekteki doğru değerle yan yana yazılır; bot yine bellekten oynar. Okuma yeterince doğru çıkınca " +
+            "farm tamamen görüntüden yapılacak.", 210);
     }
 
     /// <summary>Pencere · Başlangıç: the window layout for one game on the computer; starting with Windows.</summary>
