@@ -59,6 +59,20 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
     internal const double FullHp = 0.95;
     internal static readonly TimeSpan RecoverMost = TimeSpan.FromMinutes(3);
     private bool _dead;
+    /// <summary>Dead by the HP bar this long with no death window: something else is wrong, the bot stops.</summary>
+    internal static readonly TimeSpan DeadWindowMost = TimeSpan.FromMinutes(2);
+
+    private void Died(TimeSpan now, List<BotAction> actions, string note)
+    {
+        _dead = true;
+        Deaths++;
+        _goal = null;
+        _barSeen = false;
+        _lastItem = null;
+        _nextRevive = now;
+        Enter(BotPhase.Dead, now);
+        actions.Add(new NoteAction(note));
+    }
     private TimeSpan _nextRevive, _recoverSince;
 
     private bool _attackHeld;
@@ -116,29 +130,13 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         {
             Release(actions, p);
             if (!_dead)
-            {
-                _dead = true;
-                Deaths++;
-                _goal = null;
-                _barSeen = false;
-                _lastItem = null;
-                _nextRevive = now;
-                Enter(BotPhase.Dead, now);
-                actions.Add(new NoteAction("💀 Karakter öldü (ekranda ölüm penceresi); \"Burada yeniden başla\" basılabilir olunca basılacak."));
-            }
+                Died(now, actions, "💀 Karakter öldü (ekranda ölüm penceresi); \"Burada yeniden başla\" basılabilir olunca basılacak.");
             if (view.Death == DeathWindow.Ready && now >= _nextRevive)
             {
                 actions.Add(new ClickAction(ScreenDeath.HereButton(state.Width, state.Height)));
                 _nextRevive = now + TimeSpan.FromSeconds(3);
             }
             return actions;
-        }
-        if (_dead)
-        {
-            _dead = false;
-            _recoverSince = now;
-            Enter(BotPhase.Recovering, now);
-            actions.Add(new NoteAction("💀 Burada yeniden başlandı; can dolana kadar bekleniyor."));
         }
         if (Phase == BotPhase.Setup)
         {
@@ -167,18 +165,30 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         }
         _noBarsSince = null;
 
-        // Dead: the HP bar empty a moment (not one frame of a hit).
+        // Dead: the HP bar empty a moment (not one frame of a hit). The game shows its death window only once
+        // "Burada yeniden başla" can be clicked (seen: ~15 s after dying): waited for, nothing else done.
         if (hp <= 0.005)
         {
             _emptySince ??= now;
             if (now - _emptySince >= DeadAfter)
             {
                 Release(actions, p);
-                actions.Add(new StopAction("ekrana göre karakter öldü (can barı boş) ama ölüm penceresi görünmedi"));
+                if (!_dead)
+                    Died(now, actions, "💀 Karakter öldü (can barı boş); ölüm penceresi bekleniyor, açılınca burada yeniden başlanacak.");
+                if (now - _emptySince >= DeadWindowMost)
+                    actions.Add(new StopAction($"ekrana göre karakter öldü ama {DeadWindowMost.TotalMinutes:0} dakikada ölüm penceresi çıkmadı"));
             }
             return actions;
         }
         _emptySince = null;
+        // Back up (the death window gone, the HP bar not empty): the HP filled before farming on.
+        if (_dead)
+        {
+            _dead = false;
+            _recoverSince = now;
+            Enter(BotPhase.Recovering, now);
+            actions.Add(new NoteAction("💀 Burada yeniden başlandı; can dolana kadar bekleniyor."));
+        }
 
         Potions(state, hp, p, actions);
         if (Phase == BotPhase.Recovering)

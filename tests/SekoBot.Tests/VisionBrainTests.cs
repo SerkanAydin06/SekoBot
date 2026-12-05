@@ -158,11 +158,25 @@ public class VisionBrainTests
     }
 
     [Fact]
-    public void An_empty_hp_bar_for_a_moment_stops_the_bot()
+    public void An_empty_hp_bar_is_death_the_window_waited_for()
     {
         var brain = Started();
-        Assert.DoesNotContain(brain.Tick(View(1, hp: 0)), a => a is StopAction);
-        Assert.Contains(brain.Tick(View(3.5, hp: 0)), a => a is StopAction);
+        brain.Tick(View(1, hp: 0));
+        // Dead (no window yet, as the game shows it ~15 s later): nothing done, not stopped.
+        var waiting = brain.Tick(View(3.5, hp: 0, mobs: [Mob(800, 540)]));
+        Assert.DoesNotContain(waiting, a => a is StopAction);
+        Assert.False(Down(waiting, Profile.Keys.Attack));
+        Assert.Equal(BotPhase.Dead, brain.Phase);
+        Assert.Equal(1, brain.Deaths);
+        // The window: clicked; up again: the HP waited for.
+        Assert.Contains(brain.Tick(View(18, hp: 0, death: DeathWindow.Ready)), a => a is ClickAction);
+        brain.Tick(View(20, hp: 0.3));
+        Assert.Equal(BotPhase.Recovering, brain.Phase);
+        Assert.Equal(1, brain.Deaths);
+        // No window for minutes: stopped.
+        var other = Started();
+        other.Tick(View(1, hp: 0));
+        Assert.Contains(other.Tick(View(1 + 121, hp: 0)), a => a is StopAction);
     }
 
     [Fact]
