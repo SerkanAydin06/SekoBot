@@ -25,7 +25,7 @@ internal sealed partial class MainForm
         _playModes.Controls.Add(_screenMode);
         var tips = new ToolTip();
         tips.SetToolTip(_memoryMode, "Bellek modu: bot her şeyi oyunun belleğinden okur (tüm özellikler).");
-        tips.SetToolTip(_screenMode, "Görüntü modu: bot sadece ekrana bakarak farm yapar. Farm alanı, satış, pazar, oyuncu uyarıları ve yeniden doğma bu modda yok.");
+        tips.SetToolTip(_screenMode, "Görüntü modu: bot sadece ekrana bakarak farm yapar. Ölünce burada yeniden başlar, can dolunca devam eder. Farm alanı, satış, pazar ve oyuncu uyarıları bu modda yok.");
         _reloads.Add(ShowPlayMode);
         ShowPlayMode();
     }
@@ -44,7 +44,7 @@ internal sealed partial class MainForm
         ShowPlayMode();
         WriteLog(screen
             ? "👁 GÖRÜNTÜ moduna geçildi: bot sadece ekrana bakarak farm yapar (moba yön tuşlarıyla yürüyüp yanında boşlukla vurur, eşyaların yanına gidip Z ile alır; fare kullanmaz). " +
-              "Farm alanı, satış, pazar, oyuncu uyarıları ve ölünce yeniden doğma bu modda yok; onların ayar sayfaları gri."
+              "Ölünce burada yeniden başlar, can dolunca devam eder. Farm alanı, satış, pazar ve oyuncu uyarıları bu modda yok; onların ayar sayfaları gri."
             : "🧠 BELLEK moduna geçildi: bot her şeyi oyunun belleğinden okur.");
     }
 

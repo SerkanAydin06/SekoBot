@@ -35,8 +35,31 @@ public class VisionBrainTests
     }
 
     private static VisionView View(double t, double? hp = 1, double? mp = 1, double target = 0,
-        ScreenMob[]? mobs = null, ScreenItem[]? items = null, double? slide = null, bool full = false) =>
-        new(new GameState(TimeSpan.FromSeconds(t), W, H, hp, mp, target, 0), mobs ?? [], items ?? [], slide, full);
+        ScreenMob[]? mobs = null, ScreenItem[]? items = null, double? slide = null, bool full = false,
+        DeathWindow death = DeathWindow.None) =>
+        new(new GameState(TimeSpan.FromSeconds(t), W, H, hp, mp, target, 0), mobs ?? [], items ?? [], slide, full, death);
+
+    [Fact]
+    public void Dead_it_waits_for_the_button_clicks_it_then_waits_for_full_hp()
+    {
+        var brain = Started();
+        // The button not clickable yet: no click, nothing else.
+        var waiting = new List<BotAction>();
+        for (double t = 1; t < 6; t += 0.5)
+            waiting.AddRange(brain.Tick(View(t, mobs: [Mob(800, 540)], death: DeathWindow.Waiting)));
+        Assert.DoesNotContain(waiting, a => a is ClickAction);
+        Assert.False(Down(waiting, Profile.Keys.Attack));
+        Assert.Equal(1, brain.Deaths);
+        // Clickable: "Burada yeniden başla" clicked (once in 3 s).
+        var ready = brain.Tick(View(6, death: DeathWindow.Ready));
+        Assert.Contains(ready, a => a is ClickAction c && c.Client == ScreenDeath.HereButton(W, H));
+        Assert.DoesNotContain(brain.Tick(View(7, death: DeathWindow.Ready)), a => a is ClickAction);
+        // Up again, HP low: no farming till it is full.
+        Assert.False(Down(brain.Tick(View(8, hp: 0.5, mobs: [Mob(800, 540)])), Profile.Keys.Attack));
+        Assert.Equal(BotPhase.Recovering, brain.Phase);
+        Assert.True(Down(brain.Tick(View(30, hp: 1, mobs: [Mob(800, 540)])), Profile.Keys.Attack));
+        Assert.Equal(1, brain.Deaths);
+    }
 
     [Fact]
     public void With_the_bag_full_items_are_not_gone_for()
