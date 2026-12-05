@@ -152,8 +152,6 @@ internal sealed partial class MainForm
         Section(items, "ÇANTA DOLARKEN", 216);
         Check(items, "Yer azalınca 'At' işaretlileri ve ucuz silah / zırhı at", L, 240, ColW,
             () => _profile.ThrowWhenInventoryFull, v => _profile.ThrowWhenInventoryFull = v);
-        Check(items, "Atılacak bir şey yoksa çanta dolunca dur", R, 240, ColW, () => _profile.StopWhenInventoryFull,
-            v => _profile.StopWhenInventoryFull = v);
         Check(items, "Fiyatı için alınan efsunsuz silah / zırhı market NPC'sine götürüp sat", L, 274, 918,
             () => _profile.SellToNpc, v => _profile.SellToNpc = v);
         var throwNow = Theme.Button(items, "🗑  Şimdi at", new Rectangle(L, 310, 214, 30), Theme.Secondary, Theme.SecondaryHover);

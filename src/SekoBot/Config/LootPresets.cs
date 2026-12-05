@@ -17,7 +17,7 @@ internal static class LootPresets
         nameof(BotProfile.LootBonuses), nameof(BotProfile.LootAlways), nameof(BotProfile.LootPick),
         nameof(BotProfile.LootSkip), nameof(BotProfile.LootThrow), nameof(BotProfile.EventLoot),
         nameof(BotProfile.DropRangeMetres), nameof(BotProfile.ThrowWhenInventoryFull),
-        nameof(BotProfile.StopWhenInventoryFull), nameof(BotProfile.SellToNpc),
+        nameof(BotProfile.SellToNpc),
     ];
 
     public static string Folder { get; set; } = Path.Combine(ProfileStore.Directory, "esya-ayarlari");

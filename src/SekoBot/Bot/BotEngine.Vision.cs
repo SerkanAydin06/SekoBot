@@ -15,6 +15,10 @@ internal sealed partial class BotEngine
     private TimeSpan _playThumbAt = TimeSpan.FromDays(-1);
     private double? _playSlide;
 
+    /// <summary>The bag-full warning in the chat: last looked for, last seen (null: not seen lately).</summary>
+    private TimeSpan _chatLookedAt = TimeSpan.FromDays(-1);
+    private TimeSpan? _bagFullSeenAt;
+
     /// <summary>The kills so far by the picture (written now and then).</summary>
     private int _visionKillsLogged;
 
@@ -31,6 +35,26 @@ internal sealed partial class BotEngine
             bool fresh = now - _playThumbAt <= TimeSpan.FromSeconds(2);
             _playSlide = fresh && _playThumb != null && thumb != null ? ScreenMotion.Slide(_playThumb, thumb) : null;
             (_playThumb, _playThumbAt) = (thumb, now);
+        }
+        if (now - _chatLookedAt >= TimeSpan.FromSeconds(2))
+        {
+            _chatLookedAt = now;
+            if (ScreenChat.BagFull(frame))
+            {
+                if (_bagFullSeenAt == null)
+                {
+                    string text = "🎒 Çanta doldu (sohbetteki sarı uyarıdan). Görüntüden oynarken eşya atma ve satma yok; bot kesmeye devam ediyor.";
+                    _log(text);
+                    Notify(text);
+                    _framesKept--; // not counted with the wrong readings
+                    if (KeepFrame(frame, "canta-dolu") == null)
+                        _framesKept++;
+                }
+                _bagFullSeenAt = now;
+            }
+            // Not seen for a good while (the bag emptied by hand): told again when it fills.
+            else if (_bagFullSeenAt is TimeSpan seen && now - seen > TimeSpan.FromMinutes(5))
+                _bagFullSeenAt = null;
         }
         var state = new GameState(now, frame.Width, frame.Height, bars.Hp, bars.Mp, bars.Target, 0);
         Volatile.Write(ref _state, state);
