@@ -55,6 +55,8 @@ public class ChatTallyTests
     [InlineData("Mavi İksir (3) Kazandın.", "Mavi İksir", 3)]
     [InlineData("Mavi İksir x2 Kazandın.", "Mavi İksir", 2)]
     [InlineData("5 adet Kırmızı İksir Kazandın.", "Kırmızı İksir", 5)]
+    [InlineData("Gök Mavisi Takım+O Kazandın.", "Gök Mavisi Takım+0", 1)]
+    [InlineData("Turkuaz Elbise+l Kazandın.", "Turkuaz Elbise+1", 1)]
     public void How_many_of_an_item(string line, string name, int count)
     {
         Assert.Equal((0L, name, count), ChatTally.Parse(line));
