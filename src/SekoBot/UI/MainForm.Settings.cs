@@ -746,7 +746,7 @@ internal sealed partial class MainForm
             SaveProfile();
             WriteLog(reading.SelectedIndex switch
             {
-                2 => "👁 Görüntüden oynama açık (deneme): bot sadece ekrana bakarak farm yapar (en yakın mobu ismiyle seçer, barlara göre iksir, ayarlı becerileri süresinde basar, yerdeki eşyaları toplar). " +
+                2 => "👁 Görüntüden oynama açık (deneme): bot sadece ekrana bakarak farm yapar (en yakın moba yön tuşlarıyla yürüyüp yanında boşlukla vurur, eşyaların yanına gidip Z ile alır; fare kullanmaz. Barlara göre iksir içer, ayarlı becerileri süresinde basar). " +
                      "Farm alanı, çanta, satış, oyuncu uyarıları ve ölünce yeniden doğma bu modda yok. Bot çalışıyorsa durdurup yeniden başlat.",
                 1 => "👁 Görüntüden okuma karşılaştırması açık: can, mana, hedef barı, moblar, eşyalar ve yürüme ekrandan okunup bellekle karşılaştırılacak (bot yine bellekten oynar).",
                 _ => "👁 Görüntüden okuma kapandı; her şey bellekten.",
