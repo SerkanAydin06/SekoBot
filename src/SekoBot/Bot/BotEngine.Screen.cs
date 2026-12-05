@@ -78,7 +78,7 @@ internal sealed partial class BotEngine
         var gap = now - _thumbTime;
         (_thumb, _thumbAt, _thumbTime) = (thumb, world.Player, now);
         // Only right after the last look (not after a pause), alive, nothing in the way.
-        if (before == null || thumb == null || world.Dead || gap > MotionEvery * 2 || world.OpenWindows is { Count: > 0 })
+        if (before == null || thumb == null || world.Dead || gap > MotionEvery * 2 || State is { PopupTarget: not null })
             return;
         if (ScreenMotion.Slide(before, thumb) is not double slide)
             return;
