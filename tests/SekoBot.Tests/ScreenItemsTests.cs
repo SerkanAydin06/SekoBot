@@ -32,10 +32,11 @@ public class ScreenItemsTests
     public void Each_item_is_found_by_its_white_name_in_a_dark_box()
     {
         // Three "Yang", "Geniş kılıç+1", "Gök Mavisi Elbise+0" (its words not taken for two items).
-        using var frame = Screen(("esya-yang.png", 340, 690), ("esya-kilic.png", 1070, 465), ("esya-elbise.png", 980, 290));
+        // (Laid higher than they were: the chat over the skill bar is left out.)
+        using var frame = Screen(("esya-yang.png", 340, 560), ("esya-kilic.png", 1070, 465), ("esya-elbise.png", 980, 290));
         var items = ScreenItems.Find(frame);
         Assert.Equal(5, items.Count);
-        Assert.Equal(3, items.Count(i => new Rectangle(340, 690, 200, 190).Contains(i.Spot)));
+        Assert.Equal(3, items.Count(i => new Rectangle(340, 560, 200, 190).Contains(i.Spot)));
         Assert.Single(items, i => new Rectangle(980, 290, 150, 40).Contains(i.Spot));
     }
 
