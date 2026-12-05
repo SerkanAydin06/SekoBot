@@ -13,7 +13,7 @@ namespace SekoBot.Vision;
 internal static class ChatText
 {
     /// <summary>Where the chat's lines are (of the width / height).</summary>
-    private const double Left = 0.21, Right = 0.75, Top = 0.80, Bottom = 0.955;
+    private const double Left = 0.21, Right = 0.75, Top = 0.70, Bottom = 0.955;
     /// <summary>The small writing made this many times bigger for the reader.</summary>
     private const int Scale = 2;
 
@@ -37,7 +37,16 @@ internal static class ChatText
 
     public static bool Available => Engine != null;
 
-    /// <summary>The chat's piece of the screen, made bigger (BGRA): taken on the looking thread, read on another.</summary>
+    /// <summary>
+    /// The game's own lines are pure yellow (red as much as green, no blue; seen: ffff00, d2d204); players' lines
+    /// (turquoise, white, green) and mobs' names over the chat (red) are not.
+    /// </summary>
+    private static bool Yellow(byte r, byte g, byte b) => r >= 80 && g >= 80 && Math.Abs(r - g) <= Math.Max(16, r / 6) && b * 3 <= r;
+
+    /// <summary>
+    /// The chat's piece of the screen, made bigger, only its yellow writing kept (black on white, the rest left out):
+    /// taken on the looking thread, read on another.
+    /// </summary>
     public static (byte[] Data, int Width, int Height)? Cut(Frame frame)
     {
         int w = frame.Width, h = frame.Height;
@@ -53,9 +62,9 @@ internal static class ChatText
             for (int x = 0; x < cw; x++)
             {
                 int s = row + (x0 + x / Scale) * 4, d = (y * cw + x) * 4;
-                data[d] = src[s];
-                data[d + 1] = src[s + 1];
-                data[d + 2] = src[s + 2];
+                byte r = src[s + 2], g = src[s + 1], b = src[s];
+                byte v = Yellow(r, g, b) ? (byte)Math.Max(0, 255 - Math.Min(255, r * 5 / 4)) : (byte)255;
+                data[d] = data[d + 1] = data[d + 2] = v;
                 data[d + 3] = 255;
             }
         }
@@ -103,6 +112,9 @@ internal sealed class ChatTally
         string what = won.Groups["what"].Value.Trim(' ', '"', '\'', '[', ']', '.', '•', '*');
         if (YangWon.Match(what) is { Success: true } y)
             return long.TryParse(y.Groups["n"].Value.Replace(".", "").Replace(",", ""), out long amount) ? (amount, null, 0) : null;
+        // The upgrade the reader reads as a letter: "+O" is +0, "+l" is +1.
+        what = Regex.Replace(what, @"\+\s*([0-9OoQDlIi|]+)$", m => "+" + m.Groups[1].Value
+            .Replace('O', '0').Replace('o', '0').Replace('Q', '0').Replace('D', '0').Replace('l', '1').Replace('I', '1').Replace('i', '1').Replace('|', '1'));
         int count = 1;
         if (Many.Match(what) is { Success: true } m && int.TryParse(m.Groups["n"].Value, out int n) && n > 0)
             (what, count) = (m.Groups["name"].Value.Trim(), n);
