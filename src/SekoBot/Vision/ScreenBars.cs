@@ -35,6 +35,9 @@ internal static class ScreenBars
         // MP lies right under HP, as wide (the blue ring of the badge left of them is no part of it).
         var mp = Find(frame, hp is { Area: var a } ? Rectangle.FromLTRB(Math.Max(0, a.Left - 2), a.Bottom, Math.Min(w, a.Right + 2), own.Bottom) : own, Kind.Mp);
         var target = Find(frame, top, Kind.Target);
+        // Dead: the screen red, the bar's empty part too (read as full): its HP is none.
+        if (hp is { } bar && ScreenDeath.Tinted(frame))
+            hp = bar with { Fill = 0 };
         return new(hp?.Fill, mp?.Fill, target?.Fill ?? 0, hp?.Area, mp?.Area, target?.Area);
     }
 
