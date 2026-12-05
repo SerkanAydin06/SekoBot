@@ -13,6 +13,7 @@ internal readonly record struct BarReading(double? Hp, double? Mp, double Target
 /// <item>HP (bottom left): red is the HP the character has; teal after it the part a potion is still filling over
 /// time (the user: "turkuaz olan pot kullanıldıktan sonra zamanla dolan kısım"), not HP yet; then the empty part,
 /// dark maroon.</item>
+/// <item>Orange right after the red: HP just lost (it slides down a moment later); not HP either.</item>
 /// <item>MP (under it): blue, the empty part dark navy.</item>
 /// <item>The selected mob (top middle): red, the empty part dark maroon; not shown with nothing selected.</item>
 /// </list>
@@ -40,11 +41,15 @@ internal static class ScreenBars
     /// <summary>1: the bar's full colour; 2: its other colours (being filled, empty); 0: neither (text, frame, ground).</summary>
     private static int Classify(Kind kind, byte r, byte g, byte b) => kind switch
     {
-        Kind.Hp => Red(r, g, b) ? 1 : Teal(r, g, b) || Maroon(r, g, b) ? 2 : 0,
+        Kind.Hp => Red(r, g, b) ? 1 : Teal(r, g, b) || Maroon(r, g, b) || Orange(r, g, b) ? 2 : 0,
         Kind.Mp => b >= 90 && r * 100 <= b * 15 && g * 100 >= b * 30 && g * 100 <= b * 90 ? 1
-            : r is >= 8 and <= 40 && b <= 75 && b >= r + 15 && g >= r && g < b || Maroon(r, g, b) ? 2 : 0,
-        _ => Red(r, g, b) ? 1 : Maroon(r, g, b) ? 2 : 0,
+            : r is >= 8 and <= 40 && b <= 75 && b >= r + 15 && g >= r && g < b || Maroon(r, g, b) || Orange(r, g, b)
+              || r is >= 40 and <= 140 && g >= 150 && b >= 160 ? 2 : 0, // the last: its numbers (light blue)
+        _ => Red(r, g, b) ? 1 : Maroon(r, g, b) || Orange(r, g, b) ? 2 : 0,
     };
+
+    /// <summary>Just lost (and the numbers written over the bar, yellow): part of the bar, not of the fill.</summary>
+    private static bool Orange(byte r, byte g, byte b) => r >= 100 && g * 4 >= r && g * 100 <= r * 95 && b * 3 < g;
 
     private static bool Red(byte r, byte g, byte b) => r >= 45 && g * 5 < r && b * 5 < r;
 
@@ -60,7 +65,9 @@ internal static class ScreenBars
     {
         int w = frame.Width;
         int minRun = Math.Max(40, w / 22);          // a bar is long (1558 wide: 70 px)
-        int gapMost = Math.Max(8, frame.Height / 45); // the numbers written over it
+        // Small gaps only (the numbers' dark outlines): the numbers themselves count as the bar's, and the badge or
+        // the orb beside a bar lies further off.
+        int gapMost = Math.Max(5, frame.Height / 125);
         var data = frame.Data;
         // Each row: the longest stretch of the bar's two colours (small gaps allowed).
         var rows = new List<(int Y, int Left, int Right)>();
@@ -103,7 +110,8 @@ internal static class ScreenBars
         }
         if (Weight(band) > Weight(best))
             best = band;
-        if (best.Count < 2 || best.Count > Math.Max(30, frame.Height / 30))
+        // At least 4 rows (1000 tall): the thin EXP line over the skill bar is no bar to read.
+        if (best.Count < Math.Max(4, frame.Height / 220) || best.Count > Math.Max(30, frame.Height / 30))
             return null;
         // The rows' middle ends (a rounded end or the frame's shading cuts a row or two short).
         int left = best.Select(r => r.Left).OrderBy(v => v).ElementAt(best.Count / 2);

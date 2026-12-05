@@ -9,7 +9,7 @@ namespace SekoBot.Tests;
 /// mob 9/126) laid on a plain field where they sat.</summary>
 public class ScreenBarsTests
 {
-    private static Frame Screen(bool target = true, int width = 1558, int height = 1000, string bottomFile = "alt-bar.png")
+    private static Frame Screen(bool target = true, int width = 1558, int height = 1000, string bottomFile = "alt-bar.png", string topFile = "hedef-bar.png")
     {
         const int W = 1558, H = 1000;
         using var full = new Bitmap(W, H, PixelFormat.Format32bppArgb);
@@ -21,7 +21,7 @@ public class ScreenBarsTests
             g.DrawImageUnscaled(bottom, 0, 940);
             if (target)
             {
-                using var top = new Bitmap(Path.Combine(AppContext.BaseDirectory, "Ekran", "hedef-bar.png"));
+                using var top = new Bitmap(Path.Combine(AppContext.BaseDirectory, "Ekran", topFile));
                 g.DrawImageUnscaled(top, 630, 0);
             }
         }
@@ -69,12 +69,23 @@ public class ScreenBarsTests
     [InlineData(3, 674)]
     [InlineData(4, 690)]
     [InlineData(5, 267)]
+    [InlineData(6, 602 * 916 / 956)] // HP just lost (orange) and the numbers over where the red ends
     public void Hp_is_the_red_part_not_what_a_potion_is_still_filling(int shot, int hp)
     {
         using var frame = Screen(target: false, bottomFile: $"can-{shot}.png");
         var bars = ScreenBars.Read(frame);
         Assert.InRange(bars.Hp ?? -1, hp / 916.0 - 0.03, hp / 916.0 + 0.03);
         Assert.InRange(bars.Mp ?? -1, 0.97, 1);
+    }
+
+    /// <summary>The mob's bar: red, orange just lost, then dark maroon.</summary>
+    [Theory]
+    [InlineData("hedef-1.png", 106)]
+    [InlineData("hedef-2.png", 62)]
+    public void The_mobs_hp_is_the_red_part_not_what_it_just_lost(string file, int hp)
+    {
+        using var frame = Screen(topFile: file);
+        Assert.InRange(ScreenBars.Read(frame).Target, hp / 180.0 - 0.03, hp / 180.0 + 0.03);
     }
 
     [Fact]
