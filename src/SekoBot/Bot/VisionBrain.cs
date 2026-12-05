@@ -7,7 +7,7 @@ namespace SekoBot.Bot;
 /// and how far the ground slid in the last second (null: not known); whether the chat said the bag is full lately.</summary>
 internal sealed record VisionView(GameState State, IReadOnlyList<ScreenMob> Mobs, IReadOnlyList<ScreenItem> Items, double? Slide,
     bool BagFull = false, DeathWindow Death = DeathWindow.None, Point? Popup = null, MapFix? Map = null,
-    IReadOnlyList<ScreenSlot>? Skills = null, bool Leafy = false);
+    IReadOnlyList<ScreenSlot>? Skills = null, bool Leafy = false, bool Inventory = false);
 
 /// <summary>Where the character is by the little map (its pixels; x east, y south), when that was read, and the farm
 /// area's middle (where the bot first started there; kept in a file).</summary>
