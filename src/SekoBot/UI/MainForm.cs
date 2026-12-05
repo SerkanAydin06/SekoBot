@@ -297,7 +297,7 @@ internal sealed partial class MainForm : Form
 
         var feedCard = new Card { Bounds = new Rectangle(0, 116, LeftW, 200), Caption = "DURUM" };
         _dashboard.Controls.Add(feedCard);
-        var openLiveMap = new ProButton { Text = "Canlı harita", Icon = "map", Kind = ButtonKind.Ghost, Bounds = new Rectangle(LeftW - 14 - 300, 6, 138, 30), Font = new Font("Segoe UI", 8.5f) };
+        var openLiveMap = _openLiveMap = new ProButton { Text = "Canlı harita", Icon = "map", Kind = ButtonKind.Ghost, Bounds = new Rectangle(LeftW - 14 - 300, 6, 138, 30), Font = new Font("Segoe UI", 8.5f) };
         openLiveMap.Click += (_, _) => OpenLiveMap();
         feedCard.Controls.Add(openLiveMap);
         var openView = new ProButton { Text = "Oyun görüntüsü", Icon = "eye", Kind = ButtonKind.Ghost, Bounds = new Rectangle(LeftW - 14 - 156, 6, 156, 30), Font = new Font("Segoe UI", 8.5f) };
@@ -645,7 +645,12 @@ internal sealed partial class MainForm : Form
         };
         Shown += (_, _) =>
         {
-            if (_profile.MiniMode)
+            ApplyPlayMode();
+            // Opened by hand: how to play is asked first (going on by itself after an update, a crash or Windows
+            // starting: the last choice, nothing asked — the user: "seçince botun geri kalan arayüzü açılsın").
+            if (_resume == null)
+                ShowChooser();
+            else if (_profile.MiniMode)
                 BeginInvoke(new Action(GoMini));
         };
         FormClosed += (_, _) => Watchdog.ClosedOnPurpose();
@@ -664,6 +669,8 @@ internal sealed partial class MainForm : Form
             _frameBitmap?.Dispose();
         };
 
+        // The choice of BELLEK / GÖRÜNTÜ when PARDUS is opened by hand (see MainForm.PlayMode).
+        BuildChooser(B);
         // Everything a size smaller (the window was bigger than needed).
         Compact(this, UiScale);
         // Under the header and the control bar: one body that scrolls when the screen is too small for the
@@ -761,10 +768,11 @@ internal sealed partial class MainForm : Form
         _attackButton.Bounds = market
             ? new Rectangle(_startBot.Left - (_stopBot.Left - _startBot.Right) - _startBot.Width, _startBot.Top, _startBot.Width, _startBot.Height)
             : _attackInPreview;
-        _attackButton.Visible = farm || market;
+        _attackButton.Visible = farm && !Vision || market;
         _timer.Visible = _timerNote.Visible = !market;
         _playModes.Visible = rail;
         ShowPlayMode();
+        FitVisionLayout(farm);
         _status.Width = (market ? _attackButton.Left : rail ? _playModes.Left : _timer.Left) - _status.Left - 12;
         _heroName.Width = _status.Width;
         _fishDashAt = DateTime.MinValue;

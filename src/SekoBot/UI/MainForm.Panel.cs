@@ -35,6 +35,15 @@ internal sealed partial class MainForm
 
     private void ShowNumbers()
     {
+        if (Vision)
+        {
+            ShowVisionNumbers();
+            return;
+        }
+        _kExp.Caption = "SAATTE EXP";
+        _kKills.Caption = "ÖLDÜRÜLEN";
+        _kYang.Caption = "YANG";
+        _kPotion.Caption = "İKSİR";
         var engine = _engine;
         var stats = engine?.Stats;
         var session = stats?.Session;
@@ -380,6 +389,8 @@ internal sealed partial class MainForm
         // The market watch and fishing: their own numbers, not the farm's (the user: "pazarda hâlâ farm bilgileri çıkıyor").
         if (e != null && MiniMode() is MarketMode or FishingMode)
             return WorkSummary(e, now, tone, world, inGame);
+        if (Vision)
+            return VisionSummary(e, now, tone);
 
         var tiles = new List<StatusSummary.Tile>();
         // The bag: free places, what was sold this run.
@@ -488,6 +499,71 @@ internal sealed partial class MainForm
             ExpHistory = ExpHistory(session?.Exp),
             PullMax = _profile.PullMaxMobs,
             Attack = _profile.Attack,
+        };
+    }
+
+    // ── The GÖRÜNTÜ mode: only what it does (what the screen shows, what it counted) ──
+
+    private void ShowVisionNumbers()
+    {
+        var e = _engine;
+        var stats = e?.Stats;
+        double hours = stats?.BotUptime.TotalHours ?? 0;
+        int kills = e?.VisionKills ?? 0, deaths = e?.VisionDeaths ?? 0;
+        _kExp.Caption = "KESİLEN MOB";
+        _kExp.Curve = [];
+        _kExp.Show(e != null ? kills.ToString("N0") : "—", sub: hours >= 1 / 60.0 ? $"{kills / hours:N0} / saat" : "");
+        _kKills.Caption = "ÖLÜM";
+        _kKills.Show(e != null ? deaths.ToString("N0") : "—", sub: deaths > 0 ? "burada yeniden başlandı" : "", valueColor: deaths > 0 ? Theme.Red : null);
+        _kYang.Caption = "ÇANTA";
+        _kYang.Show(e == null ? "—" : e.VisionBagFull ? "Dolu" : "Yer var", sub: e?.VisionBagFull == true ? "eşyaya gidilmiyor" : "sohbetten",
+            subColor: Theme.Muted, valueColor: e?.VisionBagFull == true ? Theme.Yellow : null);
+        var state = e?.State;
+        _kPotion.Caption = "CAN · MANA";
+        _kPotion.ShowLines(
+            [("HP", state?.Hp is double hp ? $"%{hp * 100:0}" : "—", Theme.Text),
+             ("MP", state?.Mp is double mp ? $"%{mp * 100:0}" : "—", Theme.Text)],
+            bar: state?.Hp);
+        _kPotion.BarColor = Color.FromArgb(255, 79, 96);
+        _kLevel.Caption = "MOD";
+        _kLevel.Show("Görüntü", sub: "sadece ekrana bakarak", bar: null);
+        _hpMeter.Detail = state?.Hp is double hpShare ? $"%{hpShare * 100:0}" : "";
+        _targetMeter.Caption = "Hedef";
+    }
+
+    private SidePanel.Summary VisionSummary(BotEngine? e, string now, Tone tone)
+    {
+        var stats = e?.Stats;
+        double hours = stats?.BotUptime.TotalHours ?? 0;
+        int kills = e?.VisionKills ?? 0, deaths = e?.VisionDeaths ?? 0;
+        bool full = e?.VisionBagFull == true;
+        var tiles = new List<StatusSummary.Tile>
+        {
+            new("ÇANTA", e == null ? "—" : full ? "Dolu" : "Yer var", full ? "eşyalara gidilmiyor" : "sohbet uyarısına göre", full ? Tone.Amber : Tone.Neutral, Icon: "bag"),
+            new("BU OTURUM", e != null ? $"{kills:N0} mob" : "—", e != null ? $"{deaths} ölüm" : "", deaths > 0 ? Tone.Red : Tone.Neutral, Icon: "skull"),
+        };
+        if (_link is { } link)
+        {
+            var (words, bars, level) = SekoBot.Native.ConnectionWatch.Quality(link.PingMs);
+            tiles.Add(new("BAĞLANTI", link.PingMs is int m ? $"{m} ms · {words}" : "—", link.PublicIp.Length > 0 ? "IP " + link.PublicIp : "",
+                level switch { 3 => Tone.Red, 2 => Tone.Amber, _ => Tone.Neutral }, link.PingMs != null ? bars : null, "globe"));
+        }
+        string runTime = stats is { } st && (e!.BotRunning || st.BotUptime > TimeSpan.Zero) ? Duration(st.BotUptime) : "";
+        var run = e == null ? null : new List<(string, string, Tone)>
+        {
+            ("MOB", kills.ToString("N0"), Tone.Neutral),
+            ("SAATTE", hours >= 1 / 60.0 ? (kills / hours).ToString("N0") : "—", Tone.Neutral),
+            ("ÖLÜM", deaths.ToString("N0"), deaths > 0 ? Tone.Red : Tone.Neutral),
+        };
+        var alerts = new List<(string, Tone, int)>();
+        if (full)
+            alerts.Add(("Çanta dolu: görüntü modunda satış / atma yok", Tone.Amber, -1));
+        return new SidePanel.Summary(now, tone, tiles, runTime, run, "")
+        {
+            InputMode = InputModeDisplay,
+            Chips = [("MOD", "Görüntü"), ("KESİLEN", e != null ? kills.ToString("N0") : "—"), ("ÇANTA", e == null ? "—" : full ? "Dolu" : "Yer var")],
+            Alerts = alerts,
+            Vision = true,
         };
     }
 

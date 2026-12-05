@@ -32,6 +32,8 @@ internal sealed class SidePanel : Form
         /// <summary>The quick controls' values: the most mobs to gather, attack on.</summary>
         internal int PullMax { get; init; }
         internal bool Attack { get; init; } = true;
+        /// <summary>The GÖRÜNTÜ mode: only what it does is shown (no EXP, bag, items, map, quick controls).</summary>
+        internal bool Vision { get; init; }
     }
 
     /// <summary>The bag for the panel: each slot's colour, free places, to sell / to throw, the last market visit.</summary>
@@ -138,8 +140,12 @@ internal sealed class SidePanel : Form
     private Win32.WinEventProc? _onMove;
 
     private const int PageStatus = 0, PageItems = 1, PageLog = 2, PageMap = 3;
-    private static readonly string[] Pages = ["Durum", "Eşyalar", "Günlük", "Harita"];
-    private static readonly string[] PageIcons = ["grid", "bag", "list", "map"];
+    private static readonly string[] AllPages = ["Durum", "Eşyalar", "Günlük", "Harita"];
+    private static readonly string[] AllPageIcons = ["grid", "bag", "list", "map"];
+    /// <summary>The pages shown (by number): GÖRÜNTÜ has only Durum and Günlük.</summary>
+    private int[] PageIds => _now.Vision ? [PageStatus, PageLog] : [PageStatus, PageItems, PageLog, PageMap];
+    private string[] Pages => [.. PageIds.Select(i => AllPages[i])];
+    private string[] PageIcons => [.. PageIds.Select(i => AllPageIcons[i])];
     /// <summary>Hit areas: the page tabs 0–3, the buttons 10–13.</summary>
     private const int TabBase = 0, ButtonBase = 10;
     private const int StartStop = 0, Big = 1, Arrange = 2, CloseButton = 3, Market = 4;
@@ -147,7 +153,7 @@ internal sealed class SidePanel : Form
     private const int QuickLess = 20, QuickMore = 21, QuickClean = 22, QuickAttack = 23, QuickSpot = 24;
 
     /// <summary>The quick controls show: the farm (not the market watch or fishing).</summary>
-    private bool QuickRow => _info.Market == null && PullBy != null;
+    private bool QuickRow => _info.Market == null && PullBy != null && !_now.Vision;
 
     /// <summary>The fixed part (header, tabs, gaps, buttons), with the quick row when shown.</summary>
     private float Chrome => 374 + (QuickRow ? QuickHeight + 8 : 0);
@@ -253,6 +259,12 @@ internal sealed class SidePanel : Form
             return;
         _info = _read();
         _now = _summary();
+        // Gone to GÖRÜNTÜ on a page it doesn't have: DURUM.
+        if (Array.IndexOf(PageIds, _page) < 0)
+        {
+            _page = PageStatus;
+            PlaceMap();
+        }
         _lines = _importantOnly && ImportantLog != null ? ImportantLog() : _log();
         Tie(_info.GameWindow);
         var work = (_info.Game is { IsEmpty: false } seen ? Screen.FromRectangle(seen) : Screen.FromControl(this)).WorkingArea;
@@ -460,9 +472,9 @@ internal sealed class SidePanel : Form
             return;
         }
         int hit = HitTest(e.Location);
-        if (hit is >= TabBase and < TabBase + 4)
+        if (hit >= TabBase && hit < TabBase + Pages.Length)
         {
-            _page = hit - TabBase;
+            _page = PageIds[hit - TabBase];
             _scroll = _logBack = 0;
             _previousPage = _nextPage = RectangleF.Empty;
             PlaceMap();
@@ -593,6 +605,15 @@ internal sealed class SidePanel : Form
                     TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             }
         }
+        // GÖRÜNTÜ: no EXP (memory's) — what the mode is in its place.
+        else if (_now.Vision)
+        {
+            float full = Width - 2 * pad;
+            TextRenderer.DrawText(g, "GÖRÜNTÜ MODU", tiny, Rectangle.Round(new RectangleF(pad, y, full, 14 * s)), Theme.GoldLight, left);
+            TextRenderer.DrawText(g, "Sadece ekrana bakarak oynuyor: moba yürüyüp vurur, eşyayı Z ile alır, ölünce burada kalkar.", small,
+                Rectangle.Round(new RectangleF(pad, y + 15 * s, full, 32 * s)), Theme.Muted,
+                TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
         // ── EXP: how far into the level, how long to the next one (the user: "can ve mananın altına EXP çubuğu,
         // altına seviye atlamak için kalan süre") ──
         else
@@ -659,7 +680,7 @@ internal sealed class SidePanel : Form
         for (int i = 0; i < Pages.Length; i++)
         {
             var r = TabRect(i);
-            bool on = _page == i, over = _hover == TabBase + i;
+            bool on = _page == PageIds[i], over = _hover == TabBase + i;
             if (on || over)
             {
                 using var path = Theme.RoundRect(r, 7 * s);
@@ -932,7 +953,7 @@ internal sealed class SidePanel : Form
         }
 
         // ── The game's drop events (the farm's) ──
-        if (_info.Market == null && _info.Events is { } events)
+        if (_info.Market == null && !_now.Vision && _info.Events is { } events)
             y = DrawEvents(g, area, y, events, bold, small, tiny) + gap;
 
         // ── The bag, slot by slot ──
@@ -1125,7 +1146,7 @@ internal sealed class SidePanel : Form
     private (List<StatusSummary.Tile> Tiles, List<StatusSummary.Tile> Slim) StatusTiles()
     {
         var tiles = _now.Tiles.Where(t => _now.Run == null || t.Caption != "BU OTURUM").ToList();
-        if (_info.Market == null && !tiles.Any(t => t.Caption == "SON 10 DAKİKA"))
+        if (_info.Market == null && !_now.Vision && !tiles.Any(t => t.Caption == "SON 10 DAKİKA"))
             tiles.Add(new("SON 10 DAKİKA", _info.Exp10.Length > 0 ? _info.Exp10 + " EXP" : "—", _info.Exp10.Length > 0 ? (_info.Exp10Average.Length > 0 ? _info.Exp10Average : "bu sürede kazanılan") : "ölçülüyor", Icon: "bolt"));
         if (_now.BagView != null)
             tiles.RemoveAll(t => t.Caption == "ÇANTA");

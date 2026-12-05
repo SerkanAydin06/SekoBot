@@ -19,6 +19,13 @@ internal sealed partial class BotEngine
     private TimeSpan _chatLookedAt = TimeSpan.FromDays(-1);
     private TimeSpan? _bagFullSeenAt;
 
+    /// <summary>Playing from the picture (the GÖRÜNTÜ mode): its numbers for the window and the side panel.</summary>
+    public int VisionKills => _visionBrain?.Kills ?? 0;
+    public int VisionDeaths => _visionBrain?.Deaths ?? 0;
+    /// <summary>The chat said the bag is full lately.</summary>
+    public bool VisionBagFull => _bagFullSeenAt != null;
+    public string VisionPhaseText => _visionBrain?.Phase.ToTurkish() ?? "Durduruldu";
+
     /// <summary>The kills so far by the picture (written now and then).</summary>
     private int _visionKillsLogged;
 
