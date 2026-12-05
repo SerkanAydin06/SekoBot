@@ -60,6 +60,91 @@ internal sealed partial class BotEngine
             _chatReading = Task.Run(() => ChatText.Read(piece));
     }
 
+    /// <summary>Where the character is by the little map (read ~2.5 times a second), the last read.</summary>
+    private readonly MinimapTracker _mapTracker = new();
+    private TimeSpan _mapReadAt = TimeSpan.FromDays(-1);
+    private MapFix? _mapFix;
+    private bool _mapLostTold;
+
+    /// <summary>The skill bar: each slot's lightest look (its picture when it can be used), that picture, whether its
+    /// buff shows at the top left (looked now and then).</summary>
+    private readonly double[] _slotMost = new double[ScreenSkills.Slots];
+    private readonly float[]?[] _slotIcon = new float[ScreenSkills.Slots][];
+    private readonly bool?[] _slotBuffed = new bool?[ScreenSkills.Slots];
+    private TimeSpan _buffsLookedAt = TimeSpan.FromDays(-1);
+    /// <summary>A slot this much as light as its lightest: it can be used (seen: dark ~0.3, lighting up to ~0.75 as it waits).</summary>
+    private const double SlotReady = 0.85;
+    /// <summary>A slot's picture this alike to a place in the buff row: its buff is on (seen: 0.87 on, under 0.5 off).</summary>
+    private const double BuffAlike = 0.75;
+
+    /// <summary>Starting: the little map's place and the skill slots read anew.</summary>
+    private void ResetVisionReads()
+    {
+        _mapTracker.Reset();
+        _mapFix = null;
+        _mapLostTold = false;
+        Array.Clear(_slotMost);
+        Array.Clear(_slotIcon);
+        Array.Clear(_slotBuffed);
+    }
+
+    private void ReadMap(Frame frame, TimeSpan now)
+    {
+        if (now - _mapReadAt < TimeSpan.FromMilliseconds(400))
+            return;
+        _mapReadAt = now;
+        if (ScreenMinimap.Read(frame) is not { } disk)
+        {
+            _mapFix = null;
+            return;
+        }
+        _mapTracker.Feed(disk);
+        if (_mapTracker.Known)
+        {
+            _mapFix = new MapFix(_mapTracker.X, _mapTracker.Y, now, ScreenMinimap.Mobs(frame));
+            _mapLostTold = false;
+        }
+        else
+        {
+            _mapFix = null;
+            if (!_mapLostTold && BotRunning)
+            {
+                _mapLostTold = true;
+                _log("🧭 Küçük harita okunamıyor (önünde bir pencere ya da harita değişti); konum bulunana kadar alan sınırı beklemede.");
+            }
+        }
+    }
+
+    private List<ScreenSlot>? ReadSkills(Frame frame, TimeSpan now)
+    {
+        if (ScreenSkills.Read(frame) is not { } slots)
+            return null;
+        bool look = now - _buffsLookedAt >= TimeSpan.FromMilliseconds(1500);
+        if (look)
+            _buffsLookedAt = now;
+        var read = new List<ScreenSlot>(slots.Length);
+        for (int i = 0; i < slots.Length; i++)
+        {
+            var s = slots[i];
+            if (!s.Filled)
+            {
+                _slotMost[i] = 0;
+                _slotIcon[i] = null;
+                _slotBuffed[i] = null;
+                read.Add(new ScreenSlot(false, false, null));
+                continue;
+            }
+            _slotMost[i] = Math.Max(_slotMost[i], s.Light);
+            bool ready = s.Light >= _slotMost[i] * SlotReady;
+            if (ready)
+                _slotIcon[i] = s.Icon;
+            if (look && _slotIcon[i] is { } icon)
+                _slotBuffed[i] = ScreenSkills.InBuffRow(frame, icon) >= BuffAlike;
+            read.Add(new ScreenSlot(true, ready, _slotBuffed[i]));
+        }
+        return read;
+    }
+
     /// <summary>A window the game opened over the play: last looked for, its close button (null: none).</summary>
     private TimeSpan _popupLookedAt = TimeSpan.FromDays(-1);
     private Point? _popupClose;
@@ -130,8 +215,9 @@ internal sealed partial class BotEngine
         }
         var state = new GameState(now, frame.Width, frame.Height, bars.Hp, bars.Mp, bars.Target, 0);
         Volatile.Write(ref _state, state);
+        ReadMap(frame, now);
         var view = new VisionView(state, ScreenMobs.Find(frame, bars.TargetArea), ScreenItems.Find(frame, bars.TargetArea), _playSlide,
-            _bagFullSeenAt != null, ScreenDeath.Read(frame), _popupClose);
+            _bagFullSeenAt != null, ScreenDeath.Read(frame), _popupClose, _mapFix, ReadSkills(frame, now));
         int deaths = Vision.Deaths;
         string? stopReason = null;
         lock (_botGate)

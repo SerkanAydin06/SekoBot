@@ -569,6 +569,7 @@ internal sealed partial class BotEngine : IDisposable
             _brain.Start(_clock.Elapsed, keepCounts: goOn);
             if (byScreen)
             {
+                ResetVisionReads();
                 Vision.Start(_clock.Elapsed);
                 if (!goOn)
                     lock (_chatGate) _chat = new ChatTally();

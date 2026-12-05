@@ -9,7 +9,7 @@ namespace SekoBot.Tests;
 public class VisionBrainTests
 {
     private const int W = 1558, H = 1000;
-    private static readonly BotProfile Profile = new() { SkillEverySec = [0, 0, 0, 0, 0] };
+    private static readonly BotProfile Profile = new() { SkillEverySec = [0, 0, 0, 0, 0], PullGroups = false };
 
     /// <summary>Started 10 s ago, the camera set since (its keys held at the start).</summary>
     private static VisionBrain Started(BotProfile? p = null)

@@ -6,7 +6,16 @@ namespace SekoBot.Bot;
 /// <summary>What the picture shows this tick: the bars (in <paramref name="State"/>), the mobs and items by their names,
 /// and how far the ground slid in the last second (null: not known); whether the chat said the bag is full lately.</summary>
 internal sealed record VisionView(GameState State, IReadOnlyList<ScreenMob> Mobs, IReadOnlyList<ScreenItem> Items, double? Slide,
-    bool BagFull = false, DeathWindow Death = DeathWindow.None, Point? Popup = null);
+    bool BagFull = false, DeathWindow Death = DeathWindow.None, Point? Popup = null, MapFix? Map = null,
+    IReadOnlyList<ScreenSlot>? Skills = null);
+
+/// <summary>Where the character is by the little map (its pixels from where the bot started; x east, y south), when
+/// that was read, and the mobs it shows (green dots, from the character, in its pixels).</summary>
+internal sealed record MapFix(int X, int Y, TimeSpan At, IReadOnlyList<PointF> Mobs);
+
+/// <summary>A skill slot (F1–F5) by the picture: a skill in it, it can be used now (its picture not dark), its buff
+/// shows at the top left (null: not known).</summary>
+internal readonly record struct ScreenSlot(bool Filled, bool Ready, bool? Buffed);
 
 /// <summary>
 /// Farming from the picture alone (no memory): the user's test of playing only by what is on screen.
@@ -26,10 +35,15 @@ internal sealed record VisionView(GameState State, IReadOnlyList<ScreenMob> Mobs
 /// <item>Dead (the game's death window on screen): "Burada yeniden başla" clicked once it can be (right after dying it
 /// can't a while), then waited till the HP bar is full before farming on (the user: "burada kalkıp farma devam edecek,
 /// canı dolduktan sonra").</item>
+/// <item>The little map (top right): where the character is (its ground sliding), the farm area kept, mobs off screen
+/// walked to (its green dots).</item>
+/// <item>The skill bar: buffs pressed when their picture is gone from the top left, attack skills in fights, each only
+/// when its slot isn't dark.</item>
+/// <item>Groups: mobs touched one by one till several follow, then all hit together.</item>
 /// </list>
-/// No map, farm area, bag, selling or player watch: those need memory.
+/// No bag, selling or player watch: those need memory.
 /// </summary>
-internal sealed class VisionBrain(Func<BotProfile> profile)
+internal sealed partial class VisionBrain(Func<BotProfile> profile)
 {
     /// <summary>A target whose bar doesn't go down this long is given up (can't be reached).</summary>
     internal static readonly TimeSpan GiveUpTarget = TimeSpan.FromSeconds(10);
@@ -137,6 +151,9 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         // The skills: each at once, then by its timer.
         _skillAt = new TimeSpan[profile().Keys.Skills.Length];
         Array.Fill(_skillAt, now);
+        ResetArea();
+        ResetSkills();
+        ResetPull();
     }
 
     public void Stop() => Phase = BotPhase.Stopped;
@@ -157,6 +174,8 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         var actions = new List<BotAction>();
         if (Phase == BotPhase.Stopped)
             return actions;
+        _now = now;
+        Learn(view);
         if (view.Death != DeathWindow.None)
         {
             _emptySince = now; // dead a while longer: the stop after minutes counted from the window
@@ -262,7 +281,7 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
                 }
             }
             else
-                Rebuff(now, hp, p, actions);
+                Rebuff(view, now, hp, p, actions);
         }
         if (_revived == Revived.Buffing && !hit)
         {
@@ -274,6 +293,8 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
                 {
                     int slot = _buffs.Dequeue();
                     actions.Add(new KeyTapAction(p.Keys.Skills[slot]));
+                    if (slot < _pressedAt.Length)
+                        _pressedAt[slot] = now;
                     if (slot < _skillAt.Length)
                         _skillAt[slot] = now + TimeSpan.FromSeconds(p.SkillEverySec[slot]);
                     _buffAt = now + BuffGap;
@@ -286,42 +307,64 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
             Enter(BotPhase.Searching, now);
         }
         if (_revived == Revived.No)
-            Skills(now, p, actions);
+        {
+            if (ScreenSkillsOn(view, p))
+                AutoSkills(view, now, p, actions);
+            else
+                Skills(now, p, actions);
+        }
+
+        // Out of the farm area: walked back (fighting back only what hits).
+        if (Leash(view, now, p, actions, hit))
+            return actions;
 
         // A target given up stays selected (its bar shows) until another mob is hit: not followed again.
         if (_abandoned is double left && (!state.HasTarget || now - _abandonedAt > TimeSpan.FromSeconds(20)
                                           || Math.Abs((state.TargetHp ?? 0) - left) > 0.03))
             _abandoned = null;
         bool bar = state.HasTarget && _abandoned == null;
+        // Gathering a group: the bar is of the mob touched last (not followed, not a kill when it goes).
+        bool pulling = _pull == PullState.Pulling;
         if (bar)
         {
-            if (Target(view, now, p, actions))
+            if (!pulling && Target(view, now, p, actions))
                 return actions;
         }
         else if (_barSeen)
-            Killed(now, p, actions); // the target's bar gone
-        else if (GoalGone(view, now))
+        {
+            if (pulling)
+                _barSeen = false;
+            else
+                Killed(now, p, actions); // the target's bar gone
+        }
+        else if (!pulling && GoalGone(view, now))
             Killed(now, p, actions); // hit with no bar, its name gone
-        if (!bar && p.PickUpDrops && Loot(view, now, p, actions))
+        if (!bar && !pulling && p.PickUpDrops && Loot(view, now, p, actions))
             return actions;
+        pulling = Pull(view, now, p, hp, hit, actions);
         // To the nearest mob, hit next to it (also with a target's bar showing: the attack key only next to a mob).
-        if (Approach(view, now, p, actions, bar))
+        if (Approach(view, now, p, actions, bar, pulling, hit))
             return actions;
         _goal = null;
+        // A bar and no mob in sight: waited for (given up after a while); nothing at all: to a mob on the little map,
+        // or round the farm area (without it: looked round).
+        if (!bar && MapRoam(view, now, p, actions))
+            return actions;
         Release(actions, p);
-        // A bar and no mob in sight: waited for (given up after a while); nothing at all: looked round.
         if (!bar)
             Roam(view, now, p, actions);
         return actions;
     }
 
     /// <summary>Back up with the HP full: the buffs (gone with the death) all pressed again before farming on.</summary>
-    private void Rebuff(TimeSpan now, double hp, BotProfile p, List<BotAction> actions)
+    private void Rebuff(VisionView view, TimeSpan now, double hp, BotProfile p, List<BotAction> actions)
     {
         _buffs.Clear();
         var keys = p.Keys.Skills;
         for (int i = 0; i < keys.Length; i++)
-            if (i < p.SkillEverySec.Length && p.SkillEverySec[i] > 0)
+            if (ScreenSkillsOn(view, p)
+                    ? i < view.Skills!.Count && view.Skills[i].Filled && _kinds[i] == SkillKind.Buff
+                    : i < p.SkillEverySec.Length && p.SkillEverySec[i] > 0)
                 _buffs.Enqueue(i);
         _buffAt = now;
         _revived = Revived.Buffing;
@@ -380,6 +423,14 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
             _targetLowAt = now;
         }
         _goalHadBar = true;
+        // In a group the bar goes to the next mob when one dies (the attack key held picks the next): counted.
+        if (_targetLow < 0.15 && target > _targetLow + 0.3)
+        {
+            Kills++;
+            _targetLow = target;
+            _targetLowAt = now;
+            return false;
+        }
         if (target < _targetLow - 0.005)
         {
             _targetLow = target;
@@ -510,11 +561,15 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
     /// The mob nearest the character by its name: walked to with the direction keys, hit with the attack key once
     /// next to it. The same mob is followed tick to tick (the one nearest where it was).
     /// </summary>
-    private bool Approach(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool bar)
+    private bool Approach(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool bar, bool pulling = false, bool hit = false)
     {
         int h = view.State.Height;
         var me = Feet(view.State);
         var free = view.Mobs.Select(m => m.Body).Where(b => !_triedMobs.Any(t => Distance(t.Spot, b) <= h * 0.05)).ToList();
+        // Gathering: after the first, the mobs not with the character yet (those round it are the ones touched, following).
+        var pick = free.Where(b => (!pulling || _touched == 0 || Distance(b, me) > h * NearRing)
+                                   && (!pulling || !_touchedMobs.Any(t => Distance(t.Spot, b) <= h * 0.05))
+                                   && (hit || InArea(b, view, p))).ToList();
         Point? goal = null;
         if (_goal is Point was)
             goal = free.Where(b => Distance(b, was) <= h * 0.08).OrderBy(b => Distance(b, was)).Cast<Point?>().FirstOrDefault();
@@ -523,7 +578,7 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
             return true;
         if (goal == null)
         {
-            goal = free.OrderBy(b => Distance(b, me)).Cast<Point?>().FirstOrDefault();
+            goal = pick.OrderBy(b => Distance(b, me)).Cast<Point?>().FirstOrDefault();
             if (goal is null)
                 return false;
             _goalSince = now;
@@ -545,7 +600,7 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
                 _attackHeld = false;
             }
             SetMoves(Towards(dx, dy, h * 0.03, p), actions);
-            Enter(BotPhase.Moving, now);
+            Enter(pulling ? BotPhase.Gathering : BotPhase.Moving, now);
             if (view.Slide == 0)
                 _stillSince ??= now;
             else if (view.Slide > 0)
@@ -574,7 +629,9 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
             _attackHeld = true;
         }
         _nearSince ??= now;
-        Enter(bar ? BotPhase.Fighting : BotPhase.Searching, now);
+        if (pulling && Touched(at, now))
+            return true;
+        Enter(pulling ? BotPhase.Gathering : bar ? BotPhase.Fighting : BotPhase.Searching, now);
         if (!bar && !_goalHadBar && now - _nearSince >= NoBarMost)
         {
             // Hit a while, no bar ever: left a while.
@@ -627,11 +684,18 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         {
             actions.Add(new KeyUpAction(key));
             _moves.Remove(key);
+            _movesChangedAt = _now;
         }
         foreach (var key in wanted)
             if (_moves.Add(key))
+            {
                 actions.Add(new KeyDownAction(key));
+                _movesChangedAt = _now;
+            }
     }
+
+    /// <summary>This tick's time (for what's done in helpers without it).</summary>
+    private TimeSpan _now;
 
     /// <summary>No mob in sight: the camera turned to look round, and every third time a few steps forward.</summary>
     private void Roam(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
@@ -651,6 +715,7 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         }
         if (now < _nextRoam)
             return;
+        _movesChangedAt = now;
         if (_roams++ % 3 == 2)
         {
             actions.Add(new KeyHoldAction(p.Keys.MoveForward, p.MoveHoldMs * 2));
@@ -662,6 +727,7 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         else
         {
             actions.Add(new KeyHoldAction(p.Keys.RotateCamera, p.RotateHoldMs));
+            CameraTurned(now);
             Enter(BotPhase.Turning, now);
             _stillSince = null;
             _nextRoam = now + TimeSpan.FromMilliseconds(p.RotateHoldMs + 900);
@@ -673,6 +739,7 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         actions.Add(new NoteAction($"👁 Takıldı: {why}; geri çekilip başka yöne dönülüyor."));
         actions.Add(new KeyHoldAction(p.Keys.MoveBack, 700));
         actions.Add(new KeyHoldAction(p.Keys.RotateCamera, p.RotateHoldMs * 2));
+        CameraTurned(now);
         // The mob it couldn't get to: left a while.
         if (_barSeen)
             Abandon(view, now);

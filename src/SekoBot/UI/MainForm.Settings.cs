@@ -52,6 +52,8 @@ internal sealed partial class MainForm
 
     // Controls made on a settings page and kept for later (their text follows the bot). Not readonly only because a
     // page's own method makes them; [MemberNotNull] on that method has the compiler check each is made.
+    private Panel _visionFarm = null!;
+    private const int VisionFarmHeight = 96;
     private Label _bagState, _skillList, _farmState, _respawnState, _positionState, _marketState;
     private Label _calibrationState, _technical, _calibrationHint;
     private Button _findArea, _scanMarket, _record, _replay;
@@ -217,10 +219,21 @@ internal sealed partial class MainForm
         NumberRow(potions, "Tehlikede kaç: can % altı", L, 236, 0, 90, () => Math.Round(_profile.FleeAtHp * 100), 0, 5,
             v => _profile.FleeAtHp = v / 100);
         Section(potions, "BECERİLER", 284);
-        Check(potions, "Becerileri otomatik kullan (bellekten)", L, 308, ColW, () => _profile.AutoSkills, v => _profile.AutoSkills = v);
+        Check(potions, "Becerileri otomatik kullan", L, 308, ColW, () => _profile.AutoSkills, v => _profile.AutoSkills = v);
         NumberRow(potions, "Alan becerisi: en az mob", R, 308, 1, 15, () => _profile.AreaSkillMinMobs, 0, 1,
             v => _profile.AreaSkillMinMobs = (int)v);
         _skillList = Theme.Label(potions, "", new Rectangle(L, 342, 918, 54), 8.5f, Theme.Muted, FontStyle.Regular, ContentAlignment.TopLeft);
+        // GÖRÜNTÜ: its Saldırı and Alan pages are hidden (they need memory); the farm area and the groups set here.
+        _visionFarm = new Panel { Bounds = new Rectangle(0, 400, 918, VisionFarmHeight), BackColor = potions.BackColor };
+        potions.Controls.Add(_visionFarm);
+        Section(_visionFarm, "GÖRÜNTÜ MODU: FARM ALANI · GRUP", 0);
+        NumberRow(_visionFarm, "Alan sınırı (metre)", L, 24, 0, 500, () => Math.Round(_profile.LeashMeters), 0, 5,
+            v => _profile.LeashMeters = v);
+        Check(_visionFarm, "Mobları toplayıp birden kes", R, 24, ColW, () => _profile.PullGroups, v => _profile.PullGroups = v);
+        NumberRow(_visionFarm, "Toplanacak en fazla mob", L, 58, 3, 30, () => _profile.PullMaxMobs, 0, 1,
+            v => _profile.PullMaxMobs = (int)v);
+        Theme.Label(_visionFarm, "Alanın merkezi botun başladığı yer (küçük haritadan); 0 = sınır yok. Toplanan mob sayısı canın " +
+            "durumuna göre 3'ten başlayıp bu sayıya kadar artar.", new Rectangle(R, 52, 436, 40), 8.5f, Theme.Muted, FontStyle.Regular, ContentAlignment.TopLeft);
         Hint(potions, "İksir alma: satıcıya satışa gidince eksik iksirler tamamlanır; iksir azalınca satıcıya ayrıca gidilir. " +
             "Tehlikede kaç: can bu yüzdenin altına düşer ve en az 3 mob saldırırsa bot vurmayı bırakıp moblardan uzaklaşır (iksir içmeye " +
             "devam eder); can %60'ı geçince ya da 2 sn kimse saldırmayınca (en çok 20 sn) dövüşe döner. 0 = kapalı.", 400);
