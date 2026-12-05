@@ -111,6 +111,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     {
         _dead = true;
         Deaths++;
+        PullAfterDeath(now, actions);
+        _fleeUntil = Never;
         _goal = null;
         _barSeen = false;
         _lastItem = null;
@@ -314,6 +316,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 Skills(now, p, actions);
         }
 
+        // Away from a mob too strong (it hit hard, its HP hardly went down).
+        if (Fleeing(view, now, p, actions, hit, hp))
+            return actions;
         // Out of the farm area: walked back (fighting back only what hits).
         if (Leash(view, now, p, actions, hit))
             return actions;
@@ -327,7 +332,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         bool pulling = _pull == PullState.Pulling;
         if (bar)
         {
-            if (!pulling && Target(view, now, p, actions))
+            if (!pulling && Target(view, now, p, actions, hp))
                 return actions;
         }
         else if (_barSeen)
@@ -413,7 +418,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// A target's bar shows: whether its HP goes down. Not for <see cref="GiveUpTarget"/>: given up (true: done this
     /// tick). The walking to it and hitting it are <see cref="Approach"/>'s (the attack key only next to a mob).
     /// </summary>
-    private bool Target(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
+    private bool Target(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, double hp)
     {
         double target = view.State.TargetHp ?? 0;
         if (!_barSeen)
@@ -421,6 +426,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _barSeen = true;
             _targetLow = target;
             _targetLowAt = now;
+            (_fightHp, _fightTarget) = (hp, target);
         }
         _goalHadBar = true;
         // In a group the bar goes to the next mob when one dies (the attack key held picks the next): counted.
@@ -429,7 +435,17 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             Kills++;
             _targetLow = target;
             _targetLowAt = now;
+            (_fightHp, _fightTarget) = (hp, target);
             return false;
+        }
+        _fightHp = Math.Max(_fightHp, hp);
+        // Too strong (the user's Lv.7 against a Lv.30 "Lykos" of 2940 HP, died again and again): its HP hardly down
+        // while ours went down a lot: left, walked away from.
+        if (_fightHp - hp >= StrongHpLoss && _fightTarget - target < StrongTargetLoss)
+        {
+            Flee(view, now, p, actions, $"⚠ Hedef çok güçlü: canımız %{(_fightHp - hp) * 100:0} düştü, onunki %{Math.Max(0, _fightTarget - target) * 100:0}; " +
+                                        "bırakılıp ondan uzaklaşılıyor (3 dakika ona gidilmeyecek).");
+            return true;
         }
         if (target < _targetLow - 0.005)
         {

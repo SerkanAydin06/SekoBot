@@ -178,4 +178,42 @@ public class VisionFarmTests
         Assert.True(Note(low, "can %50"));
         Assert.Equal(VisionBrain.PullState.Fighting, brain.Pulling);
     }
+
+    [Fact]
+    public void A_mob_too_strong_is_left_and_walked_away_from()
+    {
+        var p = Plain(leash: 0);
+        var brain = Started(p);
+        // Hitting a mob next to the character (up of it on screen): its HP hardly goes down, ours a lot.
+        brain.Tick(View(1, hp: 1, target: 1, mobs: [Mob(780, 470)]));
+        brain.Tick(View(2, hp: 0.85, target: 0.99, mobs: [Mob(780, 470)]));
+        var away = brain.Tick(View(3, hp: 0.6, target: 0.98, mobs: [Mob(780, 470)]));
+        Assert.True(Note(away, "çok güçlü"));
+        Assert.True(brain.Fled);
+        Assert.True(Up(away, p.Keys.Attack));
+        // Away from it: down the screen (the back key).
+        Assert.True(Down(away, p.Keys.MoveBack));
+        // Not gone for again (not walked to, not hit) after the walk away.
+        var after = new List<BotAction>();
+        for (double t = 3.5; t < 15; t += 0.5)
+            after.AddRange(brain.Tick(View(t, hp: 0.9, mobs: [Mob(780, 470)])));
+        Assert.False(Down(after, p.Keys.Attack));
+    }
+
+    [Fact]
+    public void After_dying_fewer_mobs_are_gathered_and_none_for_a_while()
+    {
+        var p = Plain(leash: 0, pull: true);
+        var brain = Started(p);
+        brain.Tick(View(1, mobs: [Mob(800, 540), Mob(1100, 300)]));
+        Assert.Equal(VisionBrain.PullState.Pulling, brain.Pulling);
+        brain.Tick(View(2, hp: 0, mobs: [Mob(800, 540)]));
+        var dead = brain.Tick(View(4.5, hp: 0, mobs: [Mob(800, 540)]));
+        Assert.True(Note(dead, "mob toplama 2 dakika yapılmayacak"));
+        Assert.Equal(2, brain.PullWant);
+        // Back up: no gathering for a while.
+        brain.Tick(View(30, hp: 1, mobs: [Mob(1100, 300)]));
+        brain.Tick(View(60, hp: 1, mobs: [Mob(1100, 300)]));
+        Assert.NotEqual(VisionBrain.PullState.Pulling, brain.Pulling);
+    }
 }
