@@ -58,7 +58,8 @@ internal sealed partial class MainForm
         ApplyPlayMode();
         WriteLog(screen
             ? "👁 GÖRÜNTÜ moduna geçildi: bot sadece ekrana bakarak farm yapar (moba yön tuşlarıyla yürüyüp yanında boşlukla vurur, " +
-              "eşyaların yanına gidip Z ile alır, ölünce burada yeniden başlar). Bu modda yapılmayanlar gizlendi."
+              "eşyaların yanına gidip Z ile alır, küçük haritadan farm alanında kalır, skilleri çubuktan kullanır, ölünce burada yeniden " +
+              "başlar). Bu modda yapılmayanlar gizlendi."
             : "🧠 BELLEK moduna geçildi: bot her şeyi oyunun belleğinden okur.");
     }
 
@@ -72,6 +73,10 @@ internal sealed partial class MainForm
         _modeButtons[MarketMode].Visible = _modeButtons[FishingMode].Visible = !screen;
         _modeButtons[SettingsMode].Left = screen ? _modeButtons[FarmMode].Right + 2 : _modeButtons[FishingMode].Right + 2;
         _modeButtons[FarmMode].Parent!.Width = _modeButtons[SettingsMode].Right + 4;
+        // The farm area and groups on the İksir page only in GÖRÜNTÜ (in BELLEK they are on their own pages).
+        _visionFarm.Visible = screen;
+        _visionFarm.Height = screen ? VisionFarmHeight : 0;
+        StackHints(_tabPages[3]);
         if (screen && _mode is MarketMode or FishingMode && !_inSettings)
             SetMode(FarmMode);
         else
@@ -137,10 +142,10 @@ internal sealed partial class MainForm
         _chooseScreen = Choice(600, "GÖRÜNTÜ", "eye",
         [
             "Sadece ekrana bakar, belleğe dokunmaz.",
-            "Moba yön tuşlarıyla yürür, yanında boşlukla vurur.",
-            "Eşyanın yanına gidip Z ile alır; çanta dolunca bırakır.",
-            "Ölünce burada yeniden başlar, can dolunca devam eder.",
-            "Harita, satış ve pazar bu modda henüz yok.",
+            "Mobları toplayıp vurur, skilleri alttaki çubuktan kullanır.",
+            "Eşyaları Z ile alır; ölünce burada kalkıp devam eder.",
+            "Küçük haritadan yerini bulur, farm alanında kalır.",
+            "Satış ve pazar bu modda yok.",
         ], true).Item1;
         _chooserLast = Theme.Label(_chooser, "", new Rectangle(0, 584, 1180, 24), 9f, Theme.Faint, FontStyle.Regular, ContentAlignment.MiddleCenter);
     }

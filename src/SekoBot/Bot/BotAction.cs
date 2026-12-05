@@ -101,7 +101,11 @@ internal enum BotPhase
     Dead,
     Recovering,
     /// <summary>Back up after dying, the HP full: the buff skills pressed before farming on.</summary>
-    Buffing
+    Buffing,
+    /// <summary>Out of the farm area: walking back to its middle.</summary>
+    Returning,
+    /// <summary>Touching mobs one by one so a group follows (then hit together).</summary>
+    Gathering
 }
 
 internal static class BotPhaseText
@@ -117,6 +121,8 @@ internal static class BotPhaseText
         BotPhase.Dead => "Öldü, yeniden doğma bekleniyor",
         BotPhase.Recovering => "Can dolduruluyor",
         BotPhase.Buffing => "Buff basılıyor",
+        BotPhase.Returning => "Farm alanına dönüyor",
+        BotPhase.Gathering => "Mob topluyor",
         _ => "Durduruldu"
     };
 }
