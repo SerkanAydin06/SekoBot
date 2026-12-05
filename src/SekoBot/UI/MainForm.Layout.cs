@@ -181,7 +181,7 @@ internal sealed partial class MainForm
     /// </summary>
     private void LayoutRail(IReadOnlyList<int>? only)
     {
-        var order = only ?? (_inSettings ? GeneralTabs : FarmTabs);
+        var order = (only ?? (_inSettings ? GeneralTabs : FarmTabs)).Where(TabUsed).ToList();
         foreach (var button in _tabButtons)
             button.Visible = false;
         for (int k = 0; k < order.Count; k++)
@@ -222,7 +222,7 @@ internal sealed partial class MainForm
         }
         static string Plain(string text) => string.Join(' ', text.Split((char[])[' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries)).ToLower(Turkish);
         bool Has(int i) => Plain(_tabButtons[i].Text + " " + PageInfo[i] + " " + WordsOf(_tabPages[i])).Contains(query, StringComparison.Ordinal);
-        var found = GeneralTabs.Concat(FarmTabs).Where(Has).ToList();
+        var found = GeneralTabs.Concat(FarmTabs).Where(TabUsed).Where(Has).ToList();
         LayoutRail(found);
         if (found.Count == 0)
             return;
@@ -237,6 +237,9 @@ internal sealed partial class MainForm
     /// <summary>-1: the dashboard (preview, stats); otherwise a settings page.</summary>
     private void SelectTab(int index)
     {
+        // A page the GÖRÜNTÜ mode doesn't use: the first one it does.
+        if (index >= 0 && !TabUsed(index))
+            index = (_inSettings ? GeneralTabs : FarmTabs).FirstOrDefault(TabUsed, -1);
         if (_inSettings && index >= 0 && _search.Text.Trim().Length < 2)
             _settingsTab = index;
         // The card at the top stays (start / stop); under it the panel or the settings page.
@@ -246,9 +249,7 @@ internal sealed partial class MainForm
         if (index >= 0)
         {
             _pageTitle.Text = _tabButtons[index].Text.Split("   ", 2)[^1];
-            _pageInfo.Text = _profile.ScreenPlay && Array.IndexOf(MemoryOnlyTabs, index) >= 0
-                ? "Bu sayfa GÖRÜNTÜ modunda kullanılmıyor (bellek gerekir)."
-                : PageInfo[index];
+            _pageInfo.Text = PageInfo[index];
         }
         Mark(_dashButton, index < 0);
         for (int i = 0; i < _tabPages.Length; i++)

@@ -106,6 +106,8 @@ internal sealed partial class BotEngine : IDisposable
     {
         get
         {
+            if (Profile.ScreenPlay)
+                return "👁 " + VisionPhaseText;
             if (_selling)
                 return _sellStage.Length > 0 ? _sellStage : "💰 Satış yapılıyor";
             if (_holdRevive)
