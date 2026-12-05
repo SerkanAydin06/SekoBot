@@ -35,8 +35,19 @@ public class VisionBrainTests
     }
 
     private static VisionView View(double t, double? hp = 1, double? mp = 1, double target = 0,
-        ScreenMob[]? mobs = null, ScreenItem[]? items = null, double? slide = null) =>
-        new(new GameState(TimeSpan.FromSeconds(t), W, H, hp, mp, target, 0), mobs ?? [], items ?? [], slide);
+        ScreenMob[]? mobs = null, ScreenItem[]? items = null, double? slide = null, bool full = false) =>
+        new(new GameState(TimeSpan.FromSeconds(t), W, H, hp, mp, target, 0), mobs ?? [], items ?? [], slide, full);
+
+    [Fact]
+    public void With_the_bag_full_items_are_not_gone_for()
+    {
+        var brain = Started();
+        var actions = new List<BotAction>();
+        for (double t = 1; t < 5; t += 0.5)
+            actions.AddRange(brain.Tick(View(t, items: [Item(1000, 505), Item(790, 505)], full: true)));
+        Assert.False(Down(actions, Profile.Keys.MoveRight));
+        Assert.DoesNotContain(actions, a => a is KeyTapAction { Key: var k } && k == Profile.Keys.Pickup);
+    }
 
     private static ScreenMob Mob(int x, int y) => new(new Rectangle(x - 40, y - 40, 80, 12), new Point(x, y));
 
