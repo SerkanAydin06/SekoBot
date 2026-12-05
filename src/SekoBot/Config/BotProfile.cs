@@ -216,6 +216,13 @@ internal sealed class BotProfile
     /// <summary>One game on this computer: it is kept at <see cref="SingleGameWidth"/> × <see cref="SingleGameHeight"/>
     /// (its picture) in the screen's top left corner, PARDUS beside it, the small mode a panel at its side.</summary>
     public bool SingleGame { get; set; } = true;
+
+    /// <summary>
+    /// How the game is read: false, from its memory (everything); true, from the picture alone (being built: for now
+    /// the HP / MP / target bars are read off the screen and written to the log beside what memory says, to see how
+    /// right they are; the bot still plays from memory).
+    /// </summary>
+    public bool ScreenReading { get; set; }
     /// <summary>0: automatic — the biggest 16:9 picture the screen holds beside the side panel (each computer its own).</summary>
     public int SingleGameWidth { get; set; }
     public int SingleGameHeight { get; set; } = 0;

@@ -292,6 +292,8 @@ internal sealed partial class BotEngine : IDisposable
                             AnalysisMs = watch.Elapsed.TotalMilliseconds,
                         };
                         Volatile.Write(ref _state, state);
+                        if (profile.ScreenReading)
+                            CompareScreen(frame, world, now);
                         // No memory (loading screen): the bot waits.
                         if (memoryReady)
                         {
