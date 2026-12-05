@@ -11,11 +11,27 @@ public class VisionBrainTests
     private const int W = 1558, H = 1000;
     private static readonly BotProfile Profile = new() { SkillEverySec = [0, 0, 0, 0, 0] };
 
+    /// <summary>Started 10 s ago, the camera set since (its keys held at the start).</summary>
     private static VisionBrain Started(BotProfile? p = null)
     {
         var brain = new VisionBrain(() => p ?? Profile);
-        brain.Start(TimeSpan.Zero);
+        brain.Start(TimeSpan.FromSeconds(-10));
+        brain.Tick(View(-10));
+        brain.Tick(View(-5));
         return brain;
+    }
+
+    [Fact]
+    public void Before_farming_the_camera_is_set_with_G_then_F()
+    {
+        var brain = new VisionBrain(() => Profile);
+        brain.Start(TimeSpan.Zero);
+        var first = brain.Tick(View(0, mobs: [Mob(800, 540)]));
+        var holds = first.OfType<KeyHoldAction>().Select(h => h.Key).ToList();
+        Assert.Equal([Profile.Keys.CameraTop, Profile.Keys.ZoomOut], holds);
+        Assert.False(Down(first, Profile.Keys.Attack));
+        // Nothing else while the keys are held.
+        Assert.Empty(brain.Tick(View(1, mobs: [Mob(800, 540)])));
     }
 
     private static VisionView View(double t, double? hp = 1, double? mp = 1, double target = 0,
@@ -201,6 +217,6 @@ public class VisionBrainTests
         int presses = 0;
         for (double t = 0; t < 65; t += 0.5)
             presses += brain.Tick(View(t)).Count(a => a is KeyTapAction { Key: var k } && k == p.Keys.Skills[0]);
-        Assert.Equal(3, presses); // 0, 30, 60 s
+        Assert.Equal(2, presses); // -5 (when the camera was set), 25, 55 s
     }
 }

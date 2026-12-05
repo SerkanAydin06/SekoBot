@@ -14,6 +14,8 @@ internal sealed record VisionView(GameState State, IReadOnlyList<ScreenMob> Mobs
 /// stands in the middle, the mob's way is where its name is), and only next to it the attack key is held (the user:
 /// "mobun yanına kadar gidip ondan sonra saldırması; yakında mob yok ise atak yapmayacak"). The mouse is never used
 /// (the user: "mob seçmek ya da eşya toplamak için mouse kullanmıcaz").</item>
+/// <item>Before farming the camera is set as in memory play: the "camera up" key (G) held, then the zoom-out key (F)
+/// (the user: "kamerayı da ayarlamalı farma başlamadan önce g ve f tuşlarına basılı tutarak").</item>
 /// <item>HP / MP potions by the character's own bars; the skills by the keys and timers set for them.</item>
 /// <item>After a kill: the pickup key, then the items lying near by their names are walked to with the direction keys
 /// and taken with the pickup key next to them. One still lying there after a few presses (someone else's, the bag
@@ -61,9 +63,13 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
     /// <summary>Mobs given up lately (their spot) and items left a while: not tried again at once.</summary>
     private readonly List<(Point Spot, TimeSpan Until)> _triedMobs = [], _leftItems = [];
 
+    /// <summary>The camera set at the start: until then nothing else is done (null: still to press).</summary>
+    private TimeSpan? _setupUntil;
+
     public void Start(TimeSpan now)
     {
-        Phase = BotPhase.Searching;
+        Phase = BotPhase.Setup;
+        _setupUntil = null;
         _since = now;
         _attackHeld = _barSeen = false;
         _lastItem = null;
@@ -96,6 +102,19 @@ internal sealed class VisionBrain(Func<BotProfile> profile)
         var actions = new List<BotAction>();
         if (Phase == BotPhase.Stopped)
             return actions;
+        if (Phase == BotPhase.Setup)
+        {
+            if (_setupUntil == null)
+            {
+                actions.Add(new NoteAction("📷 Kamera ayarlanıyor: yukarıdan ve en uzaktan bakacak (G, sonra F basılı)."));
+                actions.Add(new KeyHoldAction(p.Keys.CameraTop, p.CameraSetupHoldMs));
+                actions.Add(new KeyHoldAction(p.Keys.ZoomOut, p.CameraSetupHoldMs));
+                _setupUntil = now + TimeSpan.FromMilliseconds(2 * p.CameraSetupHoldMs + 600);
+            }
+            if (now < _setupUntil)
+                return actions;
+            Enter(BotPhase.Searching, now);
+        }
         _triedMobs.RemoveAll(t => t.Until <= now);
         _leftItems.RemoveAll(t => t.Until <= now);
 
