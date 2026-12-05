@@ -95,8 +95,9 @@ internal static class ScreenItems
                 j = found.Count;
             }
         }
+        var labels = found.Select(i => i.Label).ToList();
         for (int i = 0; i < found.Count; i++)
-            if (OwnerOver(frame, found[i].Label))
+            if (OwnerOver(frame, found[i].Label, labels))
                 found[i] = found[i] with { Owned = true };
         return found;
     }
@@ -104,23 +105,41 @@ internal static class ScreenItems
     /// <summary>
     /// The owner's name over the item's name in the same box: bright green writing (the game's pure green) right
     /// above it, within the name's width (both are written in the middle of the box; a mob's green "Lv" beside the
-    /// box is no owner).
+    /// box is no owner). Only below another item's name lying just over it: names lying over each other, the green
+    /// over the upper one is its owner, not the lower one's.
     /// </summary>
-    private static bool OwnerOver(Frame frame, Rectangle label)
+    private static bool OwnerOver(Frame frame, Rectangle label, List<Rectangle> others)
     {
         int h = frame.Height;
         int x0 = Math.Max(0, label.Left), x1 = Math.Min(frame.Width, label.Right);
         int y0 = Math.Max(0, label.Top - h * 22 / 1000), y1 = Math.Min(h, label.Top + 1);
-        int green = 0;
+        foreach (var o in others)
+            if (o != label && o.Top < label.Top && o.Bottom > y0 && o.Left < x1 && o.Right > x0)
+                y0 = Math.Max(y0, o.Bottom);
+        int green = 0, gl = int.MaxValue, gr = -1, gt = int.MaxValue, gb = -1;
         var data = frame.Data;
         for (int y = y0; y < y1; y++)
         for (int x = x0; x < x1; x++)
         {
             int i = y * frame.Stride + x * 4;
             if (data[i + 1] >= 150 && data[i + 2] <= 60 && data[i] <= 60)
+            {
                 green++;
+                gl = Math.Min(gl, x); gr = Math.Max(gr, x); gt = Math.Min(gt, y); gb = Math.Max(gb, y);
+            }
         }
-        return green >= Math.Max(10, h / 50);
+        if (green < Math.Max(10, h / 50))
+            return false;
+        // A mob's green "Lv.3" has its red name right after it; an owner's name has the dark box round it.
+        int red = 0;
+        for (int y = gt; y <= gb; y++)
+        for (int x = gr + 1; x < Math.Min(frame.Width, gr + 1 + h * 2 / 100); x++)
+        {
+            int i = y * frame.Stride + x * 4;
+            if (data[i + 2] >= 120 && data[i + 1] <= 45 && data[i] <= 45)
+                red++;
+        }
+        return red < 5;
     }
 
     /// <summary>
