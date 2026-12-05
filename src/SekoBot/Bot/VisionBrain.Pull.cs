@@ -36,8 +36,24 @@ internal sealed partial class VisionBrain
     /// <summary>How many to gather at first.</summary>
     internal const int PullFirst = 3;
 
+    /// <summary>No gathering till then (after dying, after a mob too strong).</summary>
+    private TimeSpan _noPullUntil;
+
+    /// <summary>Died: fewer gathered from now on, none for a while.</summary>
+    private void PullAfterDeath(TimeSpan now, List<BotAction> actions)
+    {
+        if (!profile().PullGroups)
+            return;
+        int was = _pullWant;
+        _pullWant = Math.Max(2, _pullWant - 2);
+        _pull = PullState.Off;
+        _noPullUntil = now + TimeSpan.FromMinutes(2);
+        actions.Add(new NoteAction($"🐺 Ölündüğü için mob toplama 2 dakika yapılmayacak; sonra {_pullWant} mob toplanacak (önce {was})."));
+    }
+
     private void ResetPull()
     {
+        _noPullUntil = TimeSpan.Zero;
         _pull = PullState.Off;
         _calmSince = null;
         _pullWant = Math.Min(PullFirst, Math.Max(2, profile().PullMaxMobs));
@@ -46,7 +62,7 @@ internal sealed partial class VisionBrain
     /// <summary>The group's state this tick (true: gathering, the mobs not with the character yet gone to).</summary>
     private bool Pull(VisionView view, TimeSpan now, BotProfile p, double hp, bool hit, List<BotAction> actions)
     {
-        if (!p.PullGroups || _revived != Revived.No || _returning)
+        if (!p.PullGroups || _revived != Revived.No || _returning || now < _noPullUntil)
         {
             _pull = PullState.Off;
             return false;
@@ -107,7 +123,7 @@ internal sealed partial class VisionBrain
                 int was = _pullWant;
                 if (_fightLow < 0.35)
                     _pullWant = Math.Max(2, _pullWant - 1);
-                else if (_fightLow > 0.6 && _fightMost >= _pullWant - 1)
+                else if (_fightLow > 0.7 && _fightMost >= _pullWant - 1)
                     _pullWant = Math.Min(cap, _pullWant + 1);
                 if (_pullWant != was)
                     actions.Add(new NoteAction($"🐺 Grup kesildi (en düşük can %{_fightLow * 100:0}); bundan sonra {_pullWant} mob toplanacak."));
