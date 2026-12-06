@@ -649,12 +649,16 @@ internal sealed partial class MainForm : Form
         };
         Shown += (_, _) =>
         {
+            // Opened by hand: straight in the GÖRÜNTÜ mode, nothing asked (the user: "botu kapatıp açınca varsayılan
+            // olarak direk görüntü modunda başlasın"); going on by itself (an update, a crash): the last mode. The card
+            // at the top still switches it.
+            if (_resume == null && !_profile.ScreenPlay)
+            {
+                _profile.ScreenPlay = true;
+                SaveProfile();
+            }
             ApplyPlayMode();
-            // Opened by hand: how to play is asked first (going on by itself after an update, a crash or Windows
-            // starting: the last choice, nothing asked — the user: "seçince botun geri kalan arayüzü açılsın").
-            if (_resume == null)
-                ShowChooser();
-            else if (_profile.MiniMode)
+            if (_profile.MiniMode)
                 BeginInvoke(new Action(GoMini));
         };
         FormClosed += (_, _) => Watchdog.ClosedOnPurpose();

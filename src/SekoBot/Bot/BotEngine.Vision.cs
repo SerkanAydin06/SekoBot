@@ -564,7 +564,7 @@ internal sealed partial class BotEngine
         {
             _popupLookedAt = now;
             // The bot's own window (character, inventory) open: not an advert.
-            var found = _visionBrain?.Looking == true || _bag?.Active == true ? null : ScreenPopup.Find(frame);
+            var found = _visionBrain?.Looking == true || _bag?.Active == true || _sellTrip != SellTrip.None || _mapLook != MapLook.None ? null : ScreenPopup.Find(frame);
             if (found is var (close, score) && _popupClose == null && _popupFramesKept < 10)
             {
                 // Kept to learn the windows the game opens (each new sighting, a few).
@@ -616,6 +616,7 @@ internal sealed partial class BotEngine
             return;
         }
         // At the seller: the selling uses the game (the brain waits); going and coming back the brain walks.
+        MapAfterTrip(frame, now);
         if (SellTripTick(frame, now, blurred, bars.Hp) is { } sellActions)
         {
             lock (_botGate)
@@ -624,7 +625,15 @@ internal sealed partial class BotEngine
                         _input.Enqueue(action);
             return;
         }
-        var view = new VisionView(state, ScreenMobs.Find(frame, bars.TargetArea), ScreenItems.Find(frame, bars.TargetArea), _playSlide,
+        // The M map open on the way: what is read inside its window is no mob nor item.
+        var mobs = ScreenMobs.Find(frame, bars.TargetArea);
+        var items = ScreenItems.Find(frame, bars.TargetArea);
+        if (_bigMapArea is { } bigMap)
+        {
+            mobs.RemoveAll(m => bigMap.IntersectsWith(m.Label));
+            items.RemoveAll(i => bigMap.IntersectsWith(i.Label));
+        }
+        var view = new VisionView(state, mobs, items, _playSlide,
             _bagFullSeenAt != null || _freeNow == 0, ScreenDeath.Read(frame), _popupClose, _mapFix, ReadSkills(frame, now), _leafy,
             ScreenInventory.Open(frame), bars.HpNow, bars.HpMost);
         int deaths = Vision.Deaths;

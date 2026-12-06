@@ -273,12 +273,10 @@ internal sealed partial class MainForm
             "göre karar verir. İksirler, görev eşyaları, sandıklar asla atılmaz. Değer: dükkan fiyatı ya da pazardaki en ucuzu (yüksek olan). " +
             "Listelere virgülle ad yaz (adın bir parçası yeter). Envanterin 3. ve 4. sayfası açılmamışsa onlara bakılmaz.", 212);
         Section(page, "SATICIYA SATIŞ", 290);
-        var sellNow = Theme.Button(page, "Satışa şimdi git (deneme)", new Rectangle(L, 314, 220, 26), Theme.Inset, Theme.Surface);
-        sellNow.Click += (_, _) => WriteLog(_engine?.SellTripNow() ?? "💰 Önce oyuna bağlan ve botu başlat.");
-        Hint(page, "Çanta dolarken bot M haritasını kısa bir an açıp okuna bakarak nerede olduğunu bulur; kayıtlı yollardan ve satıcının " +
-            "kayıtlı yerinden yolu hesaplayıp satıcıya yürür (arada M ile yerini düzeltir). Sadece kendi topladığı ve tutulmayan eşyaları " +
+        Hint(page, "Çanta dolarken bot M haritasını açıp okuna bakarak nerede olduğunu bulur; kayıtlı yollardan ve satıcının " +
+            "kayıtlı yerinden yolu hesaplayıp harita açıkken satıcıya yürür (yan paneldeki \"Satışa şimdi git\" ile hemen de gider). Sadece kendi topladığı ve tutulmayan eşyaları " +
             "satar (her eşyanın adını satış sorusunda okuyup yeniden karar verir), sonra başladığı yere döner. Harita ya da satıcı " +
-            "tanınmazsa eşyalar eskisi gibi atılır.", 348);
+            "tanınmazsa eşyalar eskisi gibi atılır.", 314);
     }
 
     /// <summary>Alan: where the bot farms.</summary>

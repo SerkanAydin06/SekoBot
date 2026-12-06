@@ -7,11 +7,12 @@ namespace SekoBot.Bot;
 
 /// <summary>
 /// GÖRÜNTÜ mode: selling at the market NPC (never memory). Where the character is comes from the game's M map: opened
-/// a moment, the orange arrow found on its picture (<see cref="ScreenBigMap"/>), the map told by its picture (the
-/// ones kept before, haritalar\[map].yollar.png); with the roads and the market NPC's place kept from before (the user:
-/// "tüm yolları bellekte yaptığımız zaman bulmuştuk"), the way there is found along the roads. Walked by the little map
-/// (its ground's slide), the M map opened again now and then to put the place right. At the seller the items the bot
-/// picked and judged to go are sold (<see cref="VisionSell"/>), then the same way back to where the trip began.
+/// and left open on the way (the user: "satıcıya giderken kapatıp açmasına gerek yok sürekli açık kalsın"), the orange
+/// arrow found on its picture (<see cref="ScreenBigMap"/>), the map told by its picture (the ones kept before,
+/// haritalar\[map].yollar.png). With the roads and the market NPC's place kept from before (the user: "tüm yolları
+/// bellekte yaptığımız zaman bulmuştuk"), the way there is found along the roads and walked (the little map's slide,
+/// put right by the arrow twice a second). At the seller the M map is closed, the items the bot picked and judged to go
+/// sold (<see cref="VisionSell"/>), the windows closed, the M map opened again and the way walked back.
 /// </summary>
 internal sealed partial class BotEngine
 {
@@ -22,20 +23,20 @@ internal sealed partial class BotEngine
     private TimeSpan _sellNext = TimeSpan.FromDays(-1);
     /// <summary>A trip that failed: not tried again this long (the items thrown meanwhile as before).</summary>
     private static readonly TimeSpan SellAgainAfter = TimeSpan.FromMinutes(20);
-    /// <summary>The user asked for a trip now (to try it).</summary>
+    /// <summary>The user asked for a trip now.</summary>
     private volatile bool _sellNow;
     private double? _sellHp;
 
-    /// <summary>The M map looked at: opening (the key pressed), closing (read, the key pressed again).</summary>
-    private enum MapLook { None, Opening, Closing }
+    /// <summary>The M map: being opened (the key pressed), open (read on the way), being closed.</summary>
+    private enum MapLook { None, Opening, Open, Closing }
     private MapLook _mapLook;
-    private TimeSpan _mapLookSince, _mapLookedAt = TimeSpan.FromDays(-1);
-    private int _mapLookFails;
-    /// <summary>The last look found the place.</summary>
-    private bool _lookOk;
-    /// <summary>The M map read again this often on the way.</summary>
-    private static readonly TimeSpan MapLookEvery = TimeSpan.FromSeconds(12);
-    private static readonly TimeSpan MapShows = TimeSpan.FromMilliseconds(2500);
+    private TimeSpan _mapLookSince, _mapReadNext, _mapGoodAt;
+    private int _mapOpenTries;
+    /// <summary>The M map read this often while open; given up when no place was found from it this long.</summary>
+    private static readonly TimeSpan MapReadEvery = TimeSpan.FromMilliseconds(500), MapShows = TimeSpan.FromMilliseconds(2500),
+        MapLostMost = TimeSpan.FromSeconds(25);
+    /// <summary>The open M map's window (mobs and items read inside it are none).</summary>
+    private Rectangle? _bigMapArea;
 
     /// <summary>Where the M map last put the character: the map, its place (world units), the little map's place then.</summary>
     private sealed record BigFix(string Map, double X, double Y, int MapX, int MapY);
@@ -44,17 +45,19 @@ internal sealed partial class BotEngine
     private List<(double X, double Y)>? _tripWorld;
     private (double X, double Y)? _tripFrom;
     private string? _tripMap;
+    /// <summary>The map wasn't known / no seller kept: the trip can't be made.</summary>
+    private string? _tripCant;
 
-    /// <summary>The button: a trip to the seller now (the bot running), to try it.</summary>
+    /// <summary>The side panel's button: a trip to the seller now (the bot running).</summary>
     public string SellTripNow()
     {
         if (!BotRunning || !Profile.ScreenPlay)
-            return "💰 Satış denemesi için önce botu görüntü modunda başlat.";
+            return "💰 Satışa gitmek için önce botu görüntü modunda başlat.";
         if (_sellTrip != SellTrip.None)
-            return "💰 Zaten bir satış gezisi sürüyor.";
+            return "💰 Zaten satıcıya gidiliyor.";
         _sellNow = true;
         _sellNext = TimeSpan.Zero;
-        return "💰 Sakin bir anda satıcıya gidilecek (deneme).";
+        return "💰 Sakin bir anda satıcıya gidilecek.";
     }
 
     /// <summary>The bag filling with items to go: off to the seller (true: the trip started).</summary>
@@ -74,15 +77,14 @@ internal sealed partial class BotEngine
         _tripWorld = null;
         _tripFrom = null;
         _tripMap = null;
-        _bigFix = null;
-        _mapLookFails = 0;
+        _tripCant = null;
         brain.StopTrip();
         var release = new List<BotAction>();
         brain.Pause(release);
         Enqueue(release);
-        _log(asked ? "💰 Satıcıya gidiliyor (deneme); yer M haritasından bulunuyor."
+        _log(asked ? "💰 Satıcıya gidiliyor; yer M haritasından bulunuyor."
                    : $"💰 Çantada {_freeNow} boş yer kaldı; botun topladığı {_bagMap.JunkCount} yerlik tutulmayan eşya satılmak üzere satıcıya gidiliyor (yer M haritasından bulunuyor).");
-        StartMapLook(now);
+        OpenMap(now);
         return true;
     }
 
@@ -94,85 +96,123 @@ internal sealed partial class BotEngine
                     _input.Enqueue(action);
     }
 
-    private void StartMapLook(TimeSpan now)
+    private void OpenMap(TimeSpan now)
     {
         _mapLook = MapLook.Opening;
         _mapLookSince = now;
-        _lookOk = false;
+        _mapGoodAt = now;
+        _mapOpenTries = 1;
+        _bigFix = null;
         Enqueue([new KeyTapAction(Profile.Keys.Map)]);
     }
 
-    /// <summary>The M map being looked at this tick (true: the brain waits meanwhile).</summary>
-    private bool MapLookTick(Frame frame, TimeSpan now)
+    private void CloseMap(TimeSpan now)
+    {
+        _mapLook = MapLook.Closing;
+        _mapLookSince = now;
+        Enqueue([new KeyTapAction(Profile.Keys.Map)]);
+    }
+
+    /// <summary>The M map this tick: opened, read, closed (true: the brain waits meanwhile — opening, closing).</summary>
+    private bool MapTick(Frame frame, TimeSpan now, VisionBrain brain)
     {
         switch (_mapLook)
         {
             case MapLook.Opening:
                 if (ScreenBigMap.Find(frame) is { } seen)
                 {
-                    Located(frame, seen);
-                    _mapLook = MapLook.Closing;
-                    _mapLookSince = now;
-                    Enqueue([new KeyTapAction(Profile.Keys.Map)]);
-                    return true;
+                    _mapLook = MapLook.Open;
+                    _mapReadNext = now;
+                    return ReadBigMap(frame, now, seen, brain);
                 }
                 if (now - _mapLookSince > MapShows)
                 {
-                    _mapLook = MapLook.None;
-                    _mapLookedAt = now;
-                    _mapLookFails++;
-                    KeepWindowShot(frame, "m-haritasi-bulunamadi");
-                    _log($"🗺 M haritası açılmadı ya da tanınmadı ({_mapLookFails}. kez).");
+                    if (_mapOpenTries >= 3)
+                    {
+                        KeepWindowShot(frame, "m-haritasi-bulunamadi");
+                        _tripCant = "M haritası açılmadı ya da tanınmadı";
+                        _mapLook = MapLook.None;
+                        return false;
+                    }
+                    // Not seen: the key pressed again (it may not have been taken).
+                    _mapOpenTries++;
+                    _mapLookSince = now;
+                    Enqueue([new KeyTapAction(Profile.Keys.Map)]);
                 }
                 return true;
-            case MapLook.Closing:
+            case MapLook.Open:
+                if (now < _mapReadNext)
+                    return _tripWorld == null;
+                _mapReadNext = now + MapReadEvery;
                 if (ScreenBigMap.Find(frame) is not { } open)
                 {
+                    // Closed meanwhile (a click, a window of the game): opened again.
+                    _bigMapArea = null;
+                    _mapLook = MapLook.Opening;
+                    _mapLookSince = now;
+                    _mapOpenTries = 1;
+                    var release = new List<BotAction>();
+                    brain.Pause(release);
+                    release.Add(new KeyTapAction(Profile.Keys.Map));
+                    Enqueue(release);
+                    return true;
+                }
+                return ReadBigMap(frame, now, open, brain);
+            case MapLook.Closing:
+                if (ScreenBigMap.Find(frame) is not { } still)
+                {
                     _mapLook = MapLook.None;
-                    _mapLookedAt = now;
+                    _bigMapArea = null;
                     return false;
                 }
                 // Still open: its X clicked.
                 if (now - _mapLookSince > TimeSpan.FromMilliseconds(1500))
                 {
                     _mapLookSince = now;
-                    Enqueue([new ClickAction(open.Close)]);
+                    Enqueue([new ClickAction(still.Close)]);
                 }
                 return true;
         }
         return false;
     }
 
-    /// <summary>The M map open: the map told by its picture, the arrow's place turned into the map's.</summary>
-    private void Located(Frame frame, ScreenBigMap.Seen seen)
+    /// <summary>The open M map read: the place put right, the way found the first time (true: the brain waits).</summary>
+    private bool ReadBigMap(Frame frame, TimeSpan now, ScreenBigMap.Seen seen, VisionBrain brain)
+    {
+        _bigMapArea = Rectangle.FromLTRB(seen.Picture.Left - 12, seen.Close.Y - 20, seen.Close.X + 16, seen.Picture.Bottom + 12);
+        if (Located(frame, seen))
+        {
+            _mapGoodAt = now;
+            if (_tripWorld == null)
+                FindWay(brain, frame.Height);
+            else
+                SendWay(brain, frame.Height, "", false);
+        }
+        else if (now - _mapGoodAt > MapLostMost)
+            _tripCant ??= "M haritasında yer bulunamadı";
+        return _tripWorld == null;
+    }
+
+    /// <summary>The M map open: the map told by its picture, the arrow's place turned into the map's (true: found).</summary>
+    private bool Located(Frame frame, ScreenBigMap.Seen seen)
     {
         if (ScreenBigMap.Arrow(frame, seen.Picture) is not { } arrow)
-        {
-            _mapLookFails++;
-            KeepWindowShot(frame, "m-haritasi-ok-yok");
-            _log("🗺 M haritasında karakterin oku bulunamadı.");
-            return;
-        }
+            return false;
         string? map = _tripMap ?? WhichMap(frame, seen.Picture);
         if (map == null || _terrain.RoadsOf(map) is not { } roads)
         {
-            _mapLookFails = 99;
             KeepWindowShot(frame, "m-haritasi-taninmadi");
-            _log("🗺 Bu harita tanınmadı (kayıtlı yolları yok); satıcıya gidilemiyor.");
-            return;
+            _tripCant = "bu harita tanınmadı (kayıtlı yolları yok)";
+            return false;
         }
         _tripMap = map;
+        // The little map unread (its corner under the M map, a moment): the place found next time.
+        if (!_mapTracker.Known)
+            return false;
         double x = roads.StartX + (arrow.X - seen.Picture.Left) / seen.Picture.Width * roads.Columns * RoadMap.Cell;
         double y = roads.StartY + (arrow.Y - seen.Picture.Top) / seen.Picture.Height * roads.Rows * RoadMap.Cell;
-        if (!_mapTracker.Known)
-        {
-            _mapLookFails++;
-            _log("🗺 M haritasında yer bulundu ama küçük harita okunamıyor; biraz sonra yeniden bakılacak.");
-            return;
-        }
         _bigFix = new BigFix(map, x, y, _mapTracker.X, _mapTracker.Y);
-        _mapLookFails = 0;
-        _lookOk = true;
+        return true;
     }
 
     /// <summary>Which kept map the picture is (null: none alike).</summary>
@@ -192,7 +232,7 @@ internal sealed partial class BotEngine
     }
 
     /// <summary>A place of the map (world units) on the little map now (its pixels), by the last M map look.</summary>
-    private Point ToLittleMap(BigFix fix, double x, double y, int height)
+    private static Point ToLittleMap(BigFix fix, double x, double y, int height)
     {
         double perUnit = MinimapTracker.PixelsPerMetre(height) / 100;
         return new Point(fix.MapX + (int)Math.Round((x - fix.X) * perUnit), fix.MapY + (int)Math.Round((y - fix.Y) * perUnit));
@@ -210,6 +250,47 @@ internal sealed partial class BotEngine
         return way;
     }
 
+    /// <summary>The place first found: the way there (the seller, or back where the trip began) found and started.</summary>
+    private void FindWay(VisionBrain brain, int height)
+    {
+        if (_bigFix is not { } fix)
+            return;
+        (double X, double Y) here = (fix.X, fix.Y);
+        (double X, double Y)? goal;
+        string to;
+        if (_sellTrip == SellTrip.Going)
+        {
+            _tripFrom ??= here;
+            goal = Seller(fix.Map, here);
+            to = "satıcıya";
+            if (goal == null)
+            {
+                _tripCant = $"{fix.Map} haritasında kayıtlı satıcı (Market) yeri yok";
+                return;
+            }
+        }
+        else
+        {
+            goal = _tripFrom;
+            to = "farm alanına";
+            if (goal == null)
+                return;
+        }
+        if (Way(fix.Map, here, goal.Value) is not { } way)
+        {
+            _tripCant = "yol bulunamadı";
+            return;
+        }
+        _tripWorld = way;
+        double metres = 0;
+        var all = new List<(double X, double Y)> { here };
+        all.AddRange(way);
+        for (int i = 1; i < all.Count; i++)
+            metres += Math.Sqrt(Math.Pow(all[i].X - all[i - 1].X, 2) + Math.Pow(all[i].Y - all[i - 1].Y, 2)) / 100;
+        _log($"🗺 M haritasından yer bulundu ({fix.Map}: {here.X / 100:0}, {here.Y / 100:0}); {to} yollardan {metres:0} m yürünecek ({way.Count} köşe), harita açık kalacak.");
+        SendWay(brain, height, to, true);
+    }
+
     /// <summary>The trip's way handed to the brain (on the little map, by the last M map look).</summary>
     private void SendWay(VisionBrain brain, int height, string to, bool first)
     {
@@ -222,64 +303,62 @@ internal sealed partial class BotEngine
             brain.UpdateTrip(path);
     }
 
+    /// <summary>The market NPC nearest on the map (kept from before).</summary>
+    private static (double X, double Y)? Seller(string map, (double X, double Y) from)
+    {
+        var places = NpcBook.Shared.On(map, new Vec3(from.X, from.Y, 0));
+        var market = places.FirstOrDefault(p => NpcBook.Shops.GetValueOrDefault(p.Vnum) == "Market") ?? places.FirstOrDefault();
+        return market == null ? null : (market.X, market.Y);
+    }
+
     /// <summary>The trip's state this tick (not null: the actions this tick, the brain waits).</summary>
     private List<BotAction>? SellTripTick(Frame frame, TimeSpan now, bool blurred, double? hp)
     {
         if (_sellTrip == SellTrip.None || _visionBrain is not { } brain)
             return null;
-        // The M map being looked at: the brain waits.
-        if (_mapLook != MapLook.None)
+        bool wait = MapTick(frame, now, brain);
+        if (_tripCant is { } cant)
         {
-            if (MapLookTick(frame, now))
-                return [];
-            AfterLook(brain, frame.Height, now);
+            _tripCant = null;
+            Failed(brain, now, cant);
             return [];
         }
+        if (wait)
+            return [];
         switch (_sellTrip)
         {
             case SellTrip.Going:
             case SellTrip.Back:
-                if (_mapLookFails >= 3)
-                {
-                    Failed(brain, now, "yer M haritasından bulunamadı");
+                if (_mapLook == MapLook.Closing)
                     return [];
-                }
-                if (!brain.Tripping && !brain.TripDone && !brain.TripFailed && now - _mapLookedAt > TimeSpan.FromSeconds(2))
-                {
-                    // Not started yet (the last look found nothing): looked again.
-                    StartMapLook(now);
-                    return [];
-                }
                 if (brain.TripFailed)
                 {
                     Failed(brain, now, "yolda takıldı ya da varılamadı");
+                    return [];
+                }
+                if (!brain.TripDone)
+                    return null;
+                // Arrived: the M map closed first.
+                if (_mapLook == MapLook.Open)
+                {
+                    var release = new List<BotAction>();
+                    brain.Pause(release);
+                    Enqueue(release);
+                    CloseMap(now);
+                    return [];
+                }
+                if (_sellTrip == SellTrip.Back)
+                {
+                    _sellTrip = SellTrip.None;
+                    brain.StopTrip();
+                    _log("💰 Satış gezisi bitti; farma devam ediliyor.");
                     return null;
                 }
-                if (brain.TripDone)
-                {
-                    if (_sellTrip == SellTrip.Back)
-                    {
-                        _sellTrip = SellTrip.None;
-                        _log("💰 Satış gezisi bitti; farma devam ediliyor.");
-                        return null;
-                    }
-                    _sell ??= new VisionSell(() => Profile, _log, VisionMarket, _bagMap.IsJunk, _bagMap.Emptied, _pagesLocked, KeepWindowShot);
-                    _sell.Start(now);
-                    _sellHp = hp;
-                    _sellTrip = SellTrip.Selling;
-                    var release = new List<BotAction>();
-                    brain.Pause(release);
-                    return release;
-                }
-                // On the way: the place put right by the M map now and then (not while fighting).
-                if (brain.TripWalking && now - _mapLookedAt > MapLookEvery)
-                {
-                    var release = new List<BotAction>();
-                    brain.Pause(release);
-                    StartMapLook(now);
-                    return release;
-                }
-                return null;
+                _sell ??= new VisionSell(() => Profile, _log, VisionMarket, _bagMap.IsJunk, _bagMap.Emptied, _pagesLocked, KeepWindowShot);
+                _sell.Start(now);
+                _sellHp = hp;
+                _sellTrip = SellTrip.Selling;
+                return [];
             case SellTrip.Selling:
                 List<BotAction> actions;
                 if (hp is double hpNow && _sellHp is double was && hpNow < was - 0.02)
@@ -306,78 +385,21 @@ internal sealed partial class BotEngine
         return null;
     }
 
-    /// <summary>A look at the M map done: the way found (first) or put right.</summary>
-    private void AfterLook(VisionBrain brain, int height, TimeSpan now)
-    {
-        if (!_lookOk || _bigFix is not { } fix)
-            return;
-        bool first = _tripWorld == null;
-        if (first)
-        {
-            (double X, double Y) here = (fix.X, fix.Y);
-            (double X, double Y)? goal;
-            string to;
-            if (_sellTrip == SellTrip.Going)
-            {
-                _tripFrom = here;
-                goal = Seller(fix.Map, here);
-                to = "satıcıya";
-                if (goal == null)
-                {
-                    _mapLookFails = 99;
-                    _log($"💰 {fix.Map} haritasında kayıtlı satıcı (Market) yeri yok; satıcıya gidilemiyor.");
-                    return;
-                }
-            }
-            else
-            {
-                goal = _tripFrom;
-                to = "farm alanına";
-                if (goal == null)
-                {
-                    _sellTrip = SellTrip.None;
-                    return;
-                }
-            }
-            _tripWorld = Way(fix.Map, here, goal.Value);
-            if (_tripWorld == null)
-            {
-                _mapLookFails = 99;
-                return;
-            }
-            double metres = 0;
-            var all = new List<(double X, double Y)> { here };
-            all.AddRange(_tripWorld);
-            for (int i = 1; i < all.Count; i++)
-                metres += Math.Sqrt(Math.Pow(all[i].X - all[i - 1].X, 2) + Math.Pow(all[i].Y - all[i - 1].Y, 2)) / 100;
-            _log($"🗺 M haritasından yer bulundu ({fix.Map}: {here.X / 100:0}, {here.Y / 100:0}); {to} yollardan {metres:0} m yürünecek ({_tripWorld.Count} köşe).");
-            SendWay(brain, height, to, true);
-        }
-        else
-            SendWay(brain, height, "", false);
-    }
-
-    /// <summary>The market NPC nearest on the map (kept from before).</summary>
-    private static (double X, double Y)? Seller(string map, (double X, double Y) from)
-    {
-        var places = NpcBook.Shared.On(map, new Vec3(from.X, from.Y, 0));
-        var market = places.FirstOrDefault(p => NpcBook.Shops.GetValueOrDefault(p.Vnum) == "Market") ?? places.FirstOrDefault();
-        return market == null ? null : (market.X, market.Y);
-    }
-
-    /// <summary>Back the way it came (the place looked at on the M map first).</summary>
+    /// <summary>Back where the trip began: the M map opened again, the way found from where it is.</summary>
     private void GoBack(TimeSpan now)
     {
         _sellTrip = SellTrip.Back;
         _tripWorld = null;
-        _mapLookFails = 0;
         _visionBrain?.StopTrip();
         if (_tripFrom == null)
         {
             _sellTrip = SellTrip.None;
             return;
         }
-        StartMapLook(now);
+        if (_mapLook == MapLook.Open)
+            _mapGoodAt = now;
+        else
+            OpenMap(now);
     }
 
     private void Failed(VisionBrain brain, TimeSpan now, string why)
@@ -391,6 +413,15 @@ internal sealed partial class BotEngine
         _log($"💰 Satış gezisi bırakıldı ({why}); bot olduğu yerden devam ediyor. Satış 20 dakika sonra yeniden denenecek.");
         _sellTrip = SellTrip.None;
         brain.StopTrip();
+        if (_mapLook is MapLook.Open or MapLook.Opening)
+            CloseMap(now);
+    }
+
+    /// <summary>The trip over but the M map still being closed: closed on (the brain farms meanwhile).</summary>
+    private void MapAfterTrip(Frame frame, TimeSpan now)
+    {
+        if (_sellTrip == SellTrip.None && _mapLook == MapLook.Closing && _visionBrain is { } brain)
+            MapTick(frame, now, brain);
     }
 
     /// <summary>The bot stopped: a trip given up.</summary>
@@ -398,6 +429,7 @@ internal sealed partial class BotEngine
     {
         _sellTrip = SellTrip.None;
         _mapLook = MapLook.None;
+        _bigMapArea = null;
         _sellNow = false;
         return _sell?.Abort("bot durdu") ?? [];
     }
