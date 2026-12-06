@@ -6,24 +6,26 @@ namespace SekoBot.Bot;
 
 /// <summary>
 /// GÖRÜNTÜ mode: the bag emptied by looking at it, the way a person does. The inventory (I) opened, each page shown
-/// (its button), each slot with an item clicked: the game opens the item's menu with its name, the name read and the
-/// item judged (<see cref="VisionItems.Judge"/>: the saved item data, the market prices, the mode's own settings).
-/// To throw: "Yere At" in the menu, the question answered with Enter, the slot looked at again (empty: thrown).
-/// While trying the settings ("Deneme") nothing is clicked in the menu: only written what would be thrown.
-/// An item already looked at is known again by its slot's picture (not clicked again). Hit meanwhile: the windows
-/// closed (Esc) and it is tried again later. Pure logic over the frames: the engine sends the actions.
+/// (its button). Only the slots the bot filled itself are looked at (the user's own items never: not even clicked).
+/// Each item known by its picture (<see cref="VisionIconBook"/>, learnt before) is judged at once; one not known yet
+/// is pointed at (its "new" glow goes) and looked at again, else clicked: the game opens its menu with its name, the
+/// name read, the item judged (<see cref="VisionItems.Judge"/>) and its picture learnt. Every page looked at first,
+/// then decided: too little room even after throwing (<see cref="BotEngine.SellBelowFree"/>): nothing thrown, the bot
+/// goes to the seller (<see cref="SellInstead"/>); else the items to throw clicked again: "Yere At", the question
+/// answered, the slot looked at again (empty: thrown). While trying the settings ("Deneme") nothing is thrown. Hit
+/// meanwhile: the windows closed (Esc) and it is tried again later. Pure logic over the frames: the engine sends the actions.
 /// </summary>
 internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Func<string, double?> market, Action<Frame, string>? keep = null,
     VisionPicked? picked = null, bool[]? pagesLocked = null, Action<string>? thrown = null,
     Action<int, bool[,], bool>? seen = null, Action<int, int, int, bool>? emptied = null, Func<int, int, int, bool>? botSlot = null, Action<int, int, int, bool>? judged = null,
-    Action<int, Frame>? pageSeen = null)
+    Action<int, Frame>? pageSeen = null, VisionIconBook? icons = null, Func<int, int, bool>? sellInstead = null)
 {
-    private enum Step { Open, Tab, ReadPage, Pick, AwaitMenu, AwaitName, Confirm, Verify, Close, CloseCheck }
+    private enum Step { Open, Tab, ReadPage, Look, Hovered, Away, AwaitMenu, AwaitName, Decide, ThrowTab, ThrowPick, Confirm, Verify, Close, CloseCheck }
 
     public static readonly TimeSpan Most = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan WindowShows = TimeSpan.FromMilliseconds(1200), TabShows = TimeSpan.FromMilliseconds(600),
         MenuShows = TimeSpan.FromMilliseconds(450), MenuMost = TimeSpan.FromSeconds(2), NameMost = TimeSpan.FromSeconds(3),
-        QuestionShows = TimeSpan.FromMilliseconds(700), GoneShows = TimeSpan.FromMilliseconds(900);
+        QuestionShows = TimeSpan.FromMilliseconds(700), GoneShows = TimeSpan.FromMilliseconds(900), HoverShows = TimeSpan.FromMilliseconds(450), AwayShows = TimeSpan.FromMilliseconds(250);
 
     private Step _step;
     private TimeSpan _started, _waitUntil, _stepSince;
@@ -31,12 +33,16 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     private readonly Queue<(int Row, int Column)> _cells = new();
     private Task<string>? _name;
     private ItemVerdict _verdict;
-    private double[]? _picture;
+    private float[]? _print;
+    private bool _throwing;
     private readonly int[] _free = [-1, -1, -1, -1];
-    private int _looked, _toThrow, _thrown, _throwFails, _questionsKept;
+    private int _byPicture, _byName, _toSell, _thrown, _throwFails, _questionsKept;
 
-    /// <summary>Items seen (by their slot's picture): their verdict, not clicked again this run of the bot.</summary>
-    private readonly List<(double[] Picture, ItemVerdict Verdict)> _known = [];
+    /// <summary>The bot's items to throw found on the pages (thrown once every page is looked at).</summary>
+    private readonly List<(int Page, int Row, int Column, bool Tall, string Name, float[] Print)> _throws = [];
+    private int _throwAt;
+    /// <summary>The lower half of a tall item found above it: not looked at again.</summary>
+    private readonly HashSet<(int, int, int)> _covered = [];
     /// <summary>Names already written as "would be thrown" (once each).</summary>
     private readonly HashSet<string> _toldDry = new(StringComparer.CurrentCultureIgnoreCase);
     /// <summary>Throwing failed again and again: not tried any more this run (only judged).</summary>
@@ -46,6 +52,8 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     /// <summary>Free slots of the 4 pages after the last look (-1: not known).</summary>
     public int Free => _free.Where((_, k) => pagesLocked?[k] != true).All(f => f >= 0) ? _free.Where(f => f > 0).Sum() : -1;
     public int Thrown => _thrown;
+    /// <summary>The last look found too little room even after throwing: nothing thrown, the seller wanted.</summary>
+    public bool SellInstead { get; private set; }
 
     public void Start(TimeSpan now)
     {
@@ -54,8 +62,12 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
         _step = Step.Open;
         _page = _opens = 0;
         _cells.Clear();
+        _throws.Clear();
+        _covered.Clear();
+        _throwAt = 0;
         _name = null;
-        _looked = _toThrow = _thrown = 0;
+        _throwing = SellInstead = false;
+        _byPicture = _byName = _toSell = _thrown = 0;
         Array.Fill(_free, -1);
     }
 
@@ -80,6 +92,11 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
         _waitUntil = now + wait;
     }
 
+    /// <summary>Where the pointer is put off the items: the window's title plate.</summary>
+    private static Point Aside(int w, int h) => new(w - (int)Math.Round(215 * h / 1000.0), (int)Math.Round(170 * h / 1000.0));
+
+    private bool Bots(int page, int row, int column) => botSlot == null || botSlot(page, row, column);
+
     public List<BotAction> Tick(Frame frame, TimeSpan now)
     {
         var actions = new List<BotAction>();
@@ -100,7 +117,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
             case Step.Open:
                 if (ScreenInventory.Open(frame))
                 {
-                    Go(Step.Tab, now, TimeSpan.Zero);
+                    Go(_throwing ? Step.ThrowTab : Step.Tab, now, TimeSpan.Zero);
                     break;
                 }
                 if (++_opens > 3)
@@ -117,32 +134,26 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                 Go(Step.ReadPage, now, TabShows);
                 break;
             case Step.ReadPage:
-                if (ScreenInventory.Read(frame) is not { } empty)
-                {
-                    Go(Step.Open, now, TimeSpan.Zero);
-                    break;
-                }
-                _free[_page] = ScreenInventory.Free(empty);
-                pageSeen?.Invoke(_page, frame);
-                _cells.Clear();
-                bool pageLocked = pagesLocked != null && ScreenInventory.PageLocked(frame);
-                seen?.Invoke(_page, empty, pageLocked);
-                if (pageLocked)
-                {
-                    pagesLocked![_page] = true;
-                    _free[_page] = 0;
-                    Go(Step.Pick, now, TimeSpan.Zero); // nothing in it: the next page
-                    break;
-                }
-                for (int r = 0; r < ScreenInventory.Rows; r++)
-                    for (int c = 0; c < ScreenInventory.Columns; c++)
-                        if (!empty[r, c] && !ScreenInventory.Locked(frame, r, c))
-                            _cells.Enqueue((r, c));
-                Go(Step.Pick, now, TimeSpan.Zero);
+                ReadPage(frame, now);
                 break;
-            case Step.Pick:
-                Pick(frame, now, p, actions);
+            case Step.Look:
+                Look(frame, now, actions);
                 break;
+            case Step.Hovered:
+                // Pointed at (its glow goes): the pointer taken off it (it would cover the picture).
+                actions.Add(new HoverAction(Aside(w, h)));
+                Go(Step.Away, now, AwayShows);
+                break;
+            case Step.Away:
+            {
+                // Known by its picture now, else clicked for its name.
+                _print = ScreenItemIcon.Print(frame, _row, _column);
+                if (Known(_print, now))
+                    break;
+                actions.Add(new ClickAction(ScreenInventory.Middle(w, h, _row, _column)));
+                Go(Step.AwaitMenu, now, MenuShows);
+                break;
+            }
             case Step.AwaitMenu:
                 if (ScreenItemMenu.Open(frame))
                 {
@@ -151,23 +162,36 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                     Go(Step.AwaitName, now, TimeSpan.Zero);
                 }
                 else if (now - _stepSince > MenuMost)
-                    Go(Step.Pick, now, TimeSpan.Zero); // nothing opened (an empty part of a big item): the next
+                    Go(_throwing ? Step.ThrowPick : Step.Look, now, TimeSpan.Zero); // nothing opened: the next
                 break;
             case Step.AwaitName:
                 if (_name is not { IsCompleted: true } task)
                 {
                     if (now - _stepSince > NameMost)
-                        Go(Step.Pick, now, TimeSpan.Zero);
+                        Go(_throwing ? Step.ThrowPick : Step.Look, now, TimeSpan.Zero);
                     break;
                 }
                 string read = task.IsCompletedSuccessfully ? task.Result.Trim() : "";
                 _name = null;
                 if (read.Length < 3)
                 {
-                    Go(Step.Pick, now, TimeSpan.Zero);
+                    Go(_throwing ? Step.ThrowPick : Step.Look, now, TimeSpan.Zero);
                     break;
                 }
-                Judged(read, now, p, actions);
+                if (_throwing)
+                    ThrowJudged(read, now, p, actions);
+                else
+                    NameRead(read, now);
+                break;
+            case Step.Decide:
+                Decide(now, p, actions);
+                break;
+            case Step.ThrowTab:
+                actions.Add(new ClickAction(ScreenInventory.Tab(w, h, _page)));
+                Go(Step.ThrowPick, now, TabShows);
+                break;
+            case Step.ThrowPick:
+                ThrowPick(frame, now, actions);
                 break;
             case Step.Confirm:
                 if (_questionsKept < 3)
@@ -180,45 +204,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                 Go(Step.Verify, now, GoneShows);
                 break;
             case Step.Verify:
-                // The question still open (the screen blurred under it; seen: Enter doesn't answer it in this game):
-                // its "Evet" clicked.
-                if (ScreenBars.Blurred(frame) && !_yesClicked)
-                {
-                    _yesClicked = true;
-                    log("🗑 Enter soruyu kapatmadı; \"Evet\" düğmesine tıklanıyor.");
-                    actions.Add(new ClickAction(ScreenItemMenu.YesButton(w, h)));
-                    Go(Step.Verify, now, GoneShows);
-                    break;
-                }
-                bool open = ScreenInventory.Open(frame);
-                if (open && ScreenInventory.Empty(frame, _row, _column))
-                {
-                    _thrown++;
-                    _throwFails = 0;
-                    picked?.Thrown(_verdict.Info?.Name ?? _readName);
-                    thrown?.Invoke(_verdict.Info?.Name ?? _readName);
-                    emptied?.Invoke(_page, _row, _column, _verdict.Info is { } info && SekoBot.Memory.CharacterProgress.TwoSlots(info.Vnum));
-                    log($"🗑 Atıldı: {_verdict.Why}.");
-                }
-                else
-                {
-                    keep?.Invoke(frame, "atilamadi");
-                    log($"🗑 {_verdict.Info?.Name ?? "Eşya"} atılamadı (yerinde duruyor).");
-                    if (++_throwFails >= 2)
-                    {
-                        _throwingOff = true;
-                        log("🗑 Eşya atma iki kez olmadı; bu çalışmada artık atılmayacak (sadece log'a yazılacak).");
-                    }
-                }
-                if (!open)
-                {
-                    // The inventory closed meanwhile: opened again, the same page read again.
-                    _opens = 0;
-                    _cells.Clear();
-                    Go(Step.Open, now, TimeSpan.Zero);
-                    break;
-                }
-                Go(Step.Pick, now, TimeSpan.Zero);
+                Verify(frame, now, actions);
                 break;
             case Step.Close:
                 actions.Add(new KeyTapAction(p.Keys.CloseWindow));
@@ -228,85 +214,237 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                 if (ScreenInventory.Open(frame))
                     actions.Add(new KeyTapAction(p.Keys.Inventory));
                 Active = false;
-                bool dry = p.VisionThrowDryRun || _throwingOff;
-                log($"🎒 Çantaya bakıldı: {(Free >= 0 ? $"{Free} boş yer, " : "")}{_looked} eşyanın adı okundu; " +
-                    (dry ? $"{_toThrow} eşya atılacaktı (deneme: hiçbir şey atılmadı)." : $"{_thrown} eşya atıldı."));
                 break;
         }
         return actions;
     }
 
-    private void Pick(Frame frame, TimeSpan now, BotProfile p, List<BotAction> actions)
+    private void ReadPage(Frame frame, TimeSpan now)
     {
-        int w = frame.Width, h = frame.Height;
+        if (ScreenInventory.Read(frame) is not { } empty)
+        {
+            Go(Step.Open, now, TimeSpan.Zero);
+            return;
+        }
+        _free[_page] = ScreenInventory.Free(empty);
+        pageSeen?.Invoke(_page, frame);
+        _cells.Clear();
+        bool pageLocked = pagesLocked != null && ScreenInventory.PageLocked(frame);
+        seen?.Invoke(_page, empty, pageLocked);
+        if (pageLocked)
+        {
+            pagesLocked![_page] = true;
+            _free[_page] = 0;
+            NextPage(now);
+            return;
+        }
+        bool emptyKept = false;
+        for (int r = 0; r < ScreenInventory.Rows; r++)
+            for (int c = 0; c < ScreenInventory.Columns; c++)
+            {
+                if (empty[r, c])
+                {
+                    if (!emptyKept)
+                    {
+                        ScreenItemIcon.SeenEmpty(frame, r, c);
+                        emptyKept = true;
+                    }
+                    continue;
+                }
+                // Only the bot's own items (the user's never looked at, not even clicked).
+                if (!ScreenInventory.Locked(frame, r, c) && Bots(_page, r, c))
+                    _cells.Enqueue((r, c));
+            }
+        Go(Step.Look, now, TimeSpan.Zero);
+    }
+
+    /// <summary>The page's bot items in turn: known by their picture at once, else pointed at.</summary>
+    private void Look(Frame frame, TimeSpan now, List<BotAction> actions)
+    {
         while (_cells.Count > 0)
         {
             var (r, c) = _cells.Dequeue();
-            if (ScreenInventory.Empty(frame, r, c))
+            if (_covered.Contains((_page, r, c)) || ScreenInventory.Empty(frame, r, c))
                 continue;
-            var picture = ScreenInventory.Picture(frame, r, c);
-            var known = _known.FirstOrDefault(k => ScreenInventory.Same(k.Picture, picture));
-            if (known.Picture != null && !(known.Verdict.Throw && CanThrow(p)))
+            (_row, _column) = (r, c);
+            _print = ScreenItemIcon.Print(frame, r, c);
+            if (Known(_print, now))
+                return; // Known() went on to the next (Step.Look)
+            // Not known as it shows (a new item glows): pointed at, looked at again.
+            actions.Add(new HoverAction(ScreenInventory.Middle(_w, _h, r, c)));
+            Go(Step.Hovered, now, HoverShows);
+            return;
+        }
+        NextPage(now);
+    }
+
+    /// <summary>The item known by its picture (and its verdict the same for every upgrade of it): judged, on to the next.</summary>
+    private bool Known(float[] print, TimeSpan now)
+    {
+        if (icons?.Find(print) is not { } name || VisionItems.JudgeBase(name, profile(), market) is not { } verdict)
+            return false;
+        _byPicture++;
+        var info = VisionItems.Find(name + "+0") ?? VisionItems.Find(name);
+        Judged(verdict, name, info != null && SekoBot.Memory.CharacterProgress.TwoSlots(info.Vnum), print);
+        Go(Step.Look, now, TimeSpan.Zero);
+        return true;
+    }
+
+    /// <summary>A not known item's name read off its menu: judged, its picture learnt.</summary>
+    private void NameRead(string read, TimeSpan now)
+    {
+        _byName++;
+        var verdict = VisionItems.Judge(read, profile(), market);
+        // Learnt only for a name found in the saved item data (a name read wrong isn't kept).
+        if (verdict.Info is { } info && _print != null)
+            icons?.Learn(info.Name, _print);
+        Judged(verdict, verdict.Info?.Name ?? read, verdict.Info is { } i && SekoBot.Memory.CharacterProgress.TwoSlots(i.Vnum), _print ?? []);
+        Go(Step.Look, now, TimeSpan.Zero);
+    }
+
+    private void Judged(ItemVerdict verdict, string name, bool tall, float[] print)
+    {
+        judged?.Invoke(_page, _row, _column, verdict.Throw);
+        if (tall && _row + 1 < ScreenInventory.Rows)
+            _covered.Add((_page, _row + 1, _column));
+        if (verdict.Throw)
+            _throws.Add((_page, _row, _column, tall, name, print));
+        else
+            _toSell++;
+    }
+
+    private void NextPage(TimeSpan now)
+    {
+        do _page++;
+        while (_page < ScreenInventory.Pages && pagesLocked?[_page] == true);
+        Go(_page < ScreenInventory.Pages ? Step.Tab : Step.Decide, now, TimeSpan.Zero);
+    }
+
+    /// <summary>Every page looked at: thrown, or (too little room even then) the seller.</summary>
+    private void Decide(TimeSpan now, BotProfile p, List<BotAction> actions)
+    {
+        int free = Free, room = _throws.Sum(t => t.Tall ? 2 : 1);
+        log($"🎒 Çantaya bakıldı: {(free >= 0 ? $"{free} boş yer; " : "")}botun {_throws.Count + _toSell} eşyası: {_throws.Count} atılacak ({room} yer), {_toSell} satılacak " +
+            $"({_byPicture} tanesi resminden tanındı, {_byName} tanesinin adı okundu).");
+        if (free >= 0 && sellInstead?.Invoke(free, room) == true)
+        {
+            SellInstead = true;
+            Finish(now, actions);
+            return;
+        }
+        if (_throws.Count == 0)
+        {
+            Finish(now, actions);
+            return;
+        }
+        if (!CanThrow(p))
+        {
+            foreach (var t in _throws)
+                if (_toldDry.Add(t.Name))
+                    log($"🗑 (deneme) Atılacaktı: {t.Name}.");
+            Finish(now, actions);
+            return;
+        }
+        // The throws page by page.
+        _throws.Sort((a, b) => (a.Page, a.Row, a.Column).CompareTo((b.Page, b.Row, b.Column)));
+        _throwing = true;
+        _throwAt = 0;
+        _page = _throws[0].Page;
+        Go(Step.ThrowTab, now, TimeSpan.Zero);
+    }
+
+    private void Finish(TimeSpan now, List<BotAction> actions)
+    {
+        actions.Add(new ClickAction(ScreenInventory.Tab(_w, _h, 0)));
+        Go(Step.Close, now, TabShows);
+    }
+
+    private void ThrowPick(Frame frame, TimeSpan now, List<BotAction> actions)
+    {
+        while (_throwAt < _throws.Count)
+        {
+            var t = _throws[_throwAt];
+            if (t.Page != _page)
             {
-                if (known.Verdict.Throw)
-                    _toThrow++;
-                continue;
+                _page = t.Page;
+                Go(Step.ThrowTab, now, TimeSpan.Zero);
+                return;
             }
-            (_row, _column, _picture) = (r, c, picture);
-            actions.Add(new ClickAction(ScreenInventory.Middle(w, h, r, c)));
+            _throwAt++;
+            if (ScreenInventory.Empty(frame, t.Row, t.Column))
+                continue;
+            (_row, _column, _print) = (t.Row, t.Column, t.Print);
+            actions.Add(new ClickAction(ScreenInventory.Middle(_w, _h, t.Row, t.Column)));
             Go(Step.AwaitMenu, now, MenuShows);
             return;
         }
-        // This page done: the next one, or closed.
-        // Pages found locked (not opened yet) are not looked at.
-        do _page++;
-        while (_page < ScreenInventory.Pages && pagesLocked?[_page] == true);
-        if (_page < ScreenInventory.Pages)
-            Go(Step.Tab, now, TimeSpan.Zero);
-        else
-        {
-            actions.Add(new ClickAction(ScreenInventory.Tab(w, h, 0)));
-            Go(Step.Close, now, TabShows);
-        }
+        log($"🎒 {_thrown} eşya atıldı.");
+        Finish(now, actions);
     }
 
     private bool CanThrow(BotProfile p) => !p.VisionThrowDryRun && !_throwingOff;
 
     private string _readName = "";
 
-    private void Judged(string read, TimeSpan now, BotProfile p, List<BotAction> actions)
+    /// <summary>Its menu open to throw it: the name read judged again (only thrown when still to throw), then "Yere At".</summary>
+    private void ThrowJudged(string read, TimeSpan now, BotProfile p, List<BotAction> actions)
     {
-        _looked++;
         _readName = read;
         _verdict = VisionItems.Judge(read, p, market);
-        // Only what the bot picked up itself is thrown (the user's own items never: the slot the bot put it in, by the
-        // bag's map; a stack the bot only added to isn't its own): not kept as known, as the bot may pick one later.
-        bool bots = botSlot != null ? botSlot(_page, _row, _column) : picked == null || picked.Count(read) > 0;
-        if (bots)
-            judged?.Invoke(_page, _row, _column, _verdict.Throw);
-        if (_verdict.Throw && !bots)
-        {
-            _verdict = _verdict with { Throw = false, Why = $"{_verdict.Info?.Name ?? read}: bot toplamadı, dokunulmuyor" };
-            Go(Step.Pick, now, TimeSpan.Zero);
-            return;
-        }
-        if (_picture != null && !_known.Any(k => ScreenInventory.Same(k.Picture, _picture)))
-            _known.Add((_picture, _verdict));
         if (!_verdict.Throw)
         {
-            Go(Step.Pick, now, TimeSpan.Zero);
-            return;
-        }
-        _toThrow++;
-        if (!CanThrow(p))
-        {
-            if (_toldDry.Add(_verdict.Info?.Name ?? read))
-                log($"🗑 (deneme) Atılacaktı: {_verdict.Why}.");
-            Go(Step.Pick, now, TimeSpan.Zero);
+            // Known by its picture wrongly (or the upgrade makes it worth more): not thrown, sold.
+            log($"🎒 {_verdict.Info?.Name ?? read} atılmadı: adı okununca {_verdict.Why}.");
+            judged?.Invoke(_page, _row, _column, false);
+            if (_verdict.Info is { } info && _print is { Length: > 0 })
+                icons?.Learn(info.Name, _print);
+            Go(Step.ThrowPick, now, TimeSpan.Zero);
             return;
         }
         actions.Add(new ClickAction(ScreenItemMenu.ThrowButton(_w, _h)));
         Go(Step.Confirm, now, QuestionShows);
+    }
+
+    private void Verify(Frame frame, TimeSpan now, List<BotAction> actions)
+    {
+        // The question still open (the screen blurred under it; seen: Enter doesn't answer it in this game): its "Evet" clicked.
+        if (ScreenBars.Blurred(frame) && !_yesClicked)
+        {
+            _yesClicked = true;
+            actions.Add(new ClickAction(ScreenItemMenu.YesButton(_w, _h)));
+            Go(Step.Verify, now, GoneShows);
+            return;
+        }
+        bool open = ScreenInventory.Open(frame);
+        if (open && ScreenInventory.Empty(frame, _row, _column))
+        {
+            _thrown++;
+            _throwFails = 0;
+            picked?.Thrown(_verdict.Info?.Name ?? _readName);
+            thrown?.Invoke(_verdict.Info?.Name ?? _readName);
+            emptied?.Invoke(_page, _row, _column, _verdict.Info is { } info && SekoBot.Memory.CharacterProgress.TwoSlots(info.Vnum));
+            log($"🗑 Atıldı: {_verdict.Why}.");
+        }
+        else
+        {
+            keep?.Invoke(frame, "atilamadi");
+            log($"🗑 {_verdict.Info?.Name ?? "Eşya"} atılamadı (yerinde duruyor).");
+            if (++_throwFails >= 2)
+            {
+                _throwingOff = true;
+                log("🗑 Eşya atma iki kez olmadı; bu çalışmada artık atılmayacak.");
+                Finish(now, actions);
+                return;
+            }
+        }
+        if (!open)
+        {
+            // The inventory closed meanwhile: opened again, on with the throws.
+            _opens = 0;
+            Go(Step.Open, now, TimeSpan.Zero);
+            return;
+        }
+        Go(Step.ThrowPick, now, TimeSpan.Zero);
     }
 
     private int _w = 1558, _h = 1000;

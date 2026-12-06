@@ -113,7 +113,7 @@ public class ScreenWindowTests
     {
         var p = new SekoBot.Config.BotProfile { VisionThrowDryRun = true, VisionKeepMinValue = 1_000_000_000 };
         var logs = new List<string>();
-        var bag = new SekoBot.Bot.VisionBag(() => p, logs.Add, _ => null);
+        var bag = new SekoBot.Bot.VisionBag(() => p, logs.Add, _ => null, pagesLocked: [false, true, true, true]);
         using var page = Screen(("envanter-sayfa2.png", 1150, 150));
         using var menu = Screen(("envanter-sayfa2.png", 1150, 150), ("esya-menusu.png", 905, 690));
         var actions = new List<SekoBot.Bot.BotAction>();
@@ -127,8 +127,8 @@ public class ScreenWindowTests
         }
         Assert.False(bag.Active);
         var clicks = actions.OfType<SekoBot.Bot.ClickAction>().Select(c => c.Client).ToList();
-        // The pages' buttons and the items clicked; never "Yere At", never Enter.
-        Assert.Contains(SekoBot.Vision.ScreenInventory.Tab(W, H, 1), clicks);
+        // The page button and the items pointed at and clicked (their names read); never "Yere At", never Enter.
+        Assert.Contains(SekoBot.Vision.ScreenInventory.Tab(W, H, 0), clicks);
         Assert.Contains(clicks, c => c.Y > 300 && c.X > 1160);
         Assert.DoesNotContain(SekoBot.Vision.ScreenItemMenu.ThrowButton(W, H), clicks);
         Assert.DoesNotContain(actions, a => a is SekoBot.Bot.KeyTapAction { Key: Keys.Enter });

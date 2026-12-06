@@ -31,6 +31,9 @@ internal sealed class VisionBagMap
     public event Action? BotChanged;
     private readonly object _gate = new();
 
+    /// <summary>A slot found taken that was empty at the last look counts as the bot's (it only picks up meanwhile).</summary>
+    public bool NoteNew { get; set; } = true;
+
     /// <summary>A page looked at: its slots as seen (true: empty).</summary>
     public void Seen(int page, bool[,] empty)
     {
@@ -42,6 +45,9 @@ internal sealed class VisionBagMap
                 for (int c = 0; c < Columns; c++)
                 {
                     int i = page * PerPage + r * Columns + c;
+                    // Empty when last seen, taken now: the bot picked it up meanwhile (wherever the game put it).
+                    if (NoteNew && _cells[i] == false && !empty[r, c] && _bot.Add(i))
+                        changed = true;
                     _cells[i] = !empty[r, c];
                     // Emptied meanwhile (thrown, sold, moved by the user): not the bot's any more.
                     if (empty[r, c] && _bot.Remove(i))

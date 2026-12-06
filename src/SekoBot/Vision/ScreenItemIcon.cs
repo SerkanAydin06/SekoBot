@@ -1,0 +1,85 @@
+using SekoBot.Capture;
+
+namespace SekoBot.Vision;
+
+/// <summary>
+/// An inventory slot's item by its picture: the slot's inside as 10 × 10 colour cells (the corner where the game writes
+/// the count or the "+N" left out: it changes, the picture not), less an empty slot's. Two pictures of the same item
+/// in any slot are nearly the same (seen: 0.01 apart); different items 0.15 and more.
+/// </summary>
+internal static class ScreenItemIcon
+{
+    public const int Cells = 10;
+    private const double From = 0.12, Span = 0.76;
+    /// <summary>The same item at most this far apart (by <see cref="Apart"/>).</summary>
+    public const double Alike = 0.09;
+
+    /// <summary>An empty slot's picture (as last seen: every empty slot looks the same).</summary>
+    private static float[]? _empty;
+
+    private static bool Masked(int i, int j)
+    {
+        double step = Span / Cells, fx = From + i * step, fy = From - 0.04 + j * step;
+        return fx + step > 0.45 && fy + step > 0.62;
+    }
+
+    /// <summary>The slot's picture (r, g, b of each cell, row by row).</summary>
+    public static float[] Print(Frame frame, int row, int column)
+    {
+        int w = frame.Width, h = frame.Height;
+        double s = h / 1000.0, size = 58 * s, step = Span / Cells;
+        var corner = ScreenInventory.Corner(w, h, row, column);
+        var print = new float[Cells * Cells * 3];
+        for (int j = 0; j < Cells; j++)
+            for (int i = 0; i < Cells; i++)
+            {
+                int xa = (int)(corner.X + (From + i * step) * size), ya = (int)(corner.Y + (From - 0.04 + j * step) * size);
+                int xb = Math.Max(xa + 1, (int)(corner.X + (From + (i + 1) * step) * size));
+                int yb = Math.Max(ya + 1, (int)(corner.Y + (From - 0.04 + (j + 1) * step) * size));
+                double r = 0, g = 0, b = 0;
+                int n = 0;
+                for (int y = ya; y < yb && y < h; y++)
+                    for (int x = xa; x < xb && x < w; x++)
+                    {
+                        int k = y * frame.Stride + x * 4;
+                        b += frame.Data[k];
+                        g += frame.Data[k + 1];
+                        r += frame.Data[k + 2];
+                        n++;
+                    }
+                int at = (j * Cells + i) * 3;
+                if (n > 0)
+                    (print[at], print[at + 1], print[at + 2]) = ((float)(r / n), (float)(g / n), (float)(b / n));
+            }
+        return print;
+    }
+
+    /// <summary>An empty slot seen: its picture kept (taken from what the items are told apart by).</summary>
+    public static void SeenEmpty(Frame frame, int row, int column) => _empty = Print(frame, row, column);
+
+    /// <summary>How far apart two pictures are: 0 the same, 1 nothing alike.</summary>
+    public static double Apart(float[] a, float[] b)
+    {
+        if (a.Length != b.Length)
+            return 1;
+        var empty = _empty ?? EmptyGuess;
+        double diff = 0, ink = 0;
+        for (int j = 0; j < Cells; j++)
+            for (int i = 0; i < Cells; i++)
+            {
+                if (Masked(i, j))
+                    continue;
+                for (int ch = 0; ch < 3; ch++)
+                {
+                    int k = (j * Cells + i) * 3 + ch;
+                    double fa = a[k] - empty[k], fb = b[k] - empty[k];
+                    diff += Math.Abs(fa - fb);
+                    ink += Math.Abs(fa) + Math.Abs(fb);
+                }
+            }
+        return ink < 1e-3 ? 0 : diff / ink;
+    }
+
+    /// <summary>An empty slot's picture before one is seen (dark: its usual colour).</summary>
+    private static readonly float[] EmptyGuess = Enumerable.Repeat(22f, Cells * Cells * 3).ToArray();
+}

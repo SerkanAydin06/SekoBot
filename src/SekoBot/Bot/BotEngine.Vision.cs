@@ -313,6 +313,23 @@ internal sealed partial class BotEngine
 
     /// <summary>The bag emptied by looking at it (GÖRÜNTÜ mode); when it may next be looked at.</summary>
     private VisionBag? _bag;
+    private VisionIconBook? _icons;
+    /// <summary>The items' pictures learnt (kept in a file: known at once next time).</summary>
+    private VisionIconBook Icons => _icons ??= new VisionIconBook(Path.Combine(Config.ProfileStore.Directory, "gorunum-esya-resimleri.json"));
+    /// <summary>The trip to the seller is for the bag (too little room even after throwing).</summary>
+    private bool _sellForBag;
+
+    /// <summary>The bag looked at: fewer than <see cref="SellBelowFree"/> free even after the throws, and the seller can be
+    /// reached: nothing thrown, all sold instead.</summary>
+    private bool BagSellInstead(int free, int throwRoom)
+    {
+        if (free + throwRoom >= SellBelowFree || _bagMap.BotCount == 0 || _clock.Elapsed < _sellNext)
+            return false;
+        if (!Directory.Exists(_terrain.Folder) || Directory.GetFiles(_terrain.Folder, "*.yollar.png").Length == 0)
+            return false;
+        _log($"💰 Atılacaklar atılsa bile {free + throwRoom} boş yer kalacak ({SellBelowFree}'dan az): hiçbir şey atılmıyor, satıcıya gidilecek.");
+        return true;
+    }
     /// <summary>After throwing: the bot stands still till then.</summary>
     private TimeSpan _restUntil;
     private static readonly TimeSpan RestAfterThrow = TimeSpan.FromSeconds(15);
@@ -341,12 +358,12 @@ internal sealed partial class BotEngine
         _bag ??= new VisionBag(() => Profile, _log, SekoBot.Bot.VisionItems.Market(Config.ProfileStore.Directory), KeepWindowShot, _picked, _pagesLocked,
             name => { lock (_chatGate) _thrownNow[name] = _thrownNow.GetValueOrDefault(name) + 1; },
             (page, empty, locked) => { if (locked) _bagMap.Lock(page); else _bagMap.Seen(page, empty); },
-            _bagMap.Emptied, _bagMap.IsBot, _bagMap.Judged, Potions.PageSeen);
+            _bagMap.Emptied, _bagMap.IsBot, _bagMap.Judged, Potions.PageSeen, Icons, BagSellInstead);
         _bagNext = now + BagEvery;
         _bagHp = hp;
         _bag.Start(now);
-        _log(few ? $"🎒 Çantada {free} boş yer kaldı; envantere bakılıyor (eşyaların adları okunup karar verilecek)."
-                 : "🎒 Çanta dolu; envantere bakılıyor (eşyaların adları okunup karar verilecek).");
+        _log(few ? $"🎒 Çantada {free} boş yer kaldı; envantere bakılıyor (botun topladığı eşyalar resminden tanınıyor)."
+                 : "🎒 Çanta dolu; envantere bakılıyor (botun topladığı eşyalar resminden tanınıyor).");
         var release = new List<BotAction>();
         brain.Pause(release);
         lock (_botGate)
@@ -654,6 +671,12 @@ internal sealed partial class BotEngine
                     (_freeNow, _freeAt) = (after, DateTime.Now);
                 if (_bag.Free > Profile.VisionCleanAtFree || _bag.Thrown > 0)
                     _bagFullSeenAt = null;
+                // Too little room even after throwing: nothing thrown, off to the seller.
+                if (_bag.SellInstead && BotRunning)
+                {
+                    _sellNow = _sellForBag = true;
+                    _sellNext = TimeSpan.Zero;
+                }
                 // Thrown at a calm spot: waited there a while, then the farm (the user: "üstünü boşaltacak ve bi süre bekleyecek").
                 if (_bag.Thrown > 0 && BotRunning)
                 {
