@@ -211,6 +211,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         Waiting = false;
         Learn(view);
         NoteMobs(view, now);
+        Census(view, now, p, actions);
         if (view.Death != DeathWindow.None)
         {
             _emptySince = now; // dead a while longer: the stop after minutes counted from the window
@@ -975,6 +976,29 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     private static Point Middle(GameState state) => new(state.Width / 2, state.Height / 2);
 
     /// <summary>Where the character's feet are (a little under the middle; a mob's body is under its name too).</summary>
+    private TimeSpan _censusAt;
+
+    /// <summary>Every 20 s while farming: how many mobs on screen, how many in the area, how many round the
+    /// character, how many it may go to (to see why it fights few while many stand by).</summary>
+    private void Census(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
+    {
+        if (now - _censusAt < TimeSpan.FromSeconds(20) || _start != StartStep.Done || _trip != null || view.Mobs.Count == 0)
+            return;
+        _censusAt = now;
+        int h = view.State.Height;
+        var me = Feet(view.State);
+        var bodies = view.Mobs.Select(m => m.Body).ToList();
+        int near = bodies.Count(b => Distance(b, me) <= h * NearRing);
+        int inside = bodies.Count(b => InArea(b, view, p));
+        int bad = bodies.Count(b => InArea(b, view, p) && TowardsBad(b, view));
+        int tried = bodies.Count(b => _triedMobs.Any(t => Distance(t.Spot, b) <= h * 0.05));
+        int go = Gatherable(view, me, h, now, p, any: true).Count();
+        string pull = _pull switch { PullState.Pulling => "topluyor", PullState.Fighting => "kesiyor", _ => "boşta" };
+        string scale = _mapPerScreen is double k ? $"ekran ≈ {k * h / MinimapTracker.PixelsPerMetre(h):0} m" : "ekran ölçüsü bilinmiyor";
+        actions.Add(new NoteAction($"🔎 Ekranda {bodies.Count} mob: {near} yanında, {inside} alanın içinde ({bad} takılma noktası yönünde, {tried} bırakılmış), {go} tanesine gidilebilir · {pull} (hedef {_pullWant}) · {scale}"
+            + (_home is null || view.Map is null ? " · küçük harita okunmuyor" : !HeadingKnown ? " · yön bilinmiyor" : "")));
+    }
+
     private static Point Feet(GameState state) => new(state.Width / 2, state.Height * 52 / 100);
 
     /// <summary>Where the character stands on the ground (its feet; seen: its name over its head at the middle).</summary>
