@@ -1,95 +1,20 @@
-using SekoBot.Config;
 using SekoBot.Capture;
+using SekoBot.Config;
+using SekoBot.Memory;
 using SekoBot.Vision;
 
 namespace SekoBot.Bot;
 
 /// <summary>
-/// GÖRÜNTÜ mode: selling at the market NPC (never memory). The way there is taught once (the user: "satıcının
-/// yanındayım"): the button pressed next to the "Satıcı", then walked to the farm area by the user; the little map's
-/// ground kept every few steps on the way. Once the farm area is known again on the little map, the way is turned
-/// into the farm area's own map and kept (veri/gorunum-satici.bin). With the bag filling and items the bot picked
-/// judged to go: the way walked, the items sold (<see cref="VisionSell"/>), the way walked back.
+/// GÖRÜNTÜ mode: selling at the market NPC (never memory). Where the character is comes from the game's M map: opened
+/// a moment, the orange arrow found on its picture (<see cref="ScreenBigMap"/>), the map told by its picture (the
+/// ones kept before, haritalar\[map].yollar.png); with the roads and the market NPC's place kept from before (the user:
+/// "tüm yolları bellekte yaptığımız zaman bulmuştuk"), the way there is found along the roads. Walked by the little map
+/// (its ground's slide), the M map opened again now and then to put the place right. At the seller the items the bot
+/// picked and judged to go are sold (<see cref="VisionSell"/>), then the same way back to where the trip began.
 /// </summary>
 internal sealed partial class BotEngine
 {
-    /// <summary>The way kept: from the farm area to the seller (its points on the farm area's little map), its marks.</summary>
-    private VisionAreaFile? _sellerRoute = VisionAreaFile.Load(SellerRoutePath);
-    private static string SellerRoutePath => Path.Combine(Config.ProfileStore.Directory, "gorunum-satici.bin");
-    public bool VisionSellerKnown => _sellerRoute is { Bad.Count: > 1 };
-
-    /// <summary>Teaching the way: its own map from the seller, the points walked, when the farm area was last looked for.</summary>
-    private MinimapTracker? _routeTracker;
-    private readonly List<Point> _routePath = [];
-    private TimeSpan _routeProbeAt = TimeSpan.FromDays(-1);
-    public bool VisionRouteRecording => _routeTracker != null;
-
-    /// <summary>The button: started next to the seller (or stopped when already started).</summary>
-    public string ToggleSellerRoute()
-    {
-        if (_routeTracker != null)
-        {
-            _routeTracker = null;
-            return "🧭 Satıcı yolunu kaydetme iptal edildi.";
-        }
-        if (BotRunning)
-            return "🧭 Satıcı yolunu kaydetmek için önce botu durdur, karakteri satıcının yanına götür.";
-        if (VisionAreaFile.Load() is not { Marks.Count: > 0 })
-            return "🧭 Önce farm alanı kaydedilmeli (botu farm yerinde bir kez başlat), sonra satıcı yolu kaydedilir.";
-        _routeTracker = new MinimapTracker();
-        _routePath.Clear();
-        return "🧭 Satıcı yolu kaydediliyor: şimdi karakteri kendin farm alanına yürüt. Bot farm alanını küçük haritadan " +
-               "tanıyınca yol kendiliğinden kaydedilecek.";
-    }
-
-    /// <summary>The kept way forgotten (the items thrown again when the bag fills).</summary>
-    public string ForgetSellerRoute()
-    {
-        _routeTracker = null;
-        _sellerRoute = null;
-        try { File.Delete(SellerRoutePath); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        return "🧭 Kayıtlı satıcı yolu silindi; çanta dolunca botun eşyaları eskisi gibi atılacak.";
-    }
-
-    /// <summary>Teaching the way: one look at the little map.</summary>
-    private void RecordRoute(ScreenMinimap.Disk disk, int height)
-    {
-        if (_routeTracker is not { } tracker)
-            return;
-        tracker.Feed(disk);
-        if (!tracker.Known)
-            return;
-        var at = new Point(tracker.X, tracker.Y);
-        if (_routePath.Count == 0 || Math.Sqrt(Math.Pow(_routePath[^1].X - at.X, 2) + Math.Pow(_routePath[^1].Y - at.Y, 2)) >= 6)
-            _routePath.Add(at);
-        var now = _clock.Elapsed;
-        if (now - _routeProbeAt < TimeSpan.FromSeconds(1) || _routePath.Count < 3)
-            return;
-        _routeProbeAt = now;
-        if (VisionAreaFile.Load() is not { Marks.Count: > 0 } area)
-            return;
-        var probe = new MinimapTracker();
-        if (!probe.Recognize(disk, area.Marks))
-            return;
-        // The farm area known: the way turned into its map (the seller first, walked to the farm area).
-        int ox = probe.X - tracker.X, oy = probe.Y - tracker.Y;
-        double home = Math.Sqrt(Math.Pow(probe.X - area.Home.X, 2) + Math.Pow(probe.Y - area.Home.Y, 2));
-        var path = _routePath.Select(p => new Point(p.X + ox, p.Y + oy)).Reverse().ToList();
-        var marks = tracker.Marks.Select(m => (m.Disk, m.X + ox, m.Y + oy)).ToList();
-        double metres = 0;
-        for (int i = 1; i < path.Count; i++)
-            metres += Math.Sqrt(Math.Pow(path[i].X - path[i - 1].X, 2) + Math.Pow(path[i].Y - path[i - 1].Y, 2));
-        metres /= MinimapTracker.PixelsPerMetre(height);
-        var route = new VisionAreaFile(path[^1], marks, path);
-        try { route.Save(SellerRoutePath); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        _sellerRoute = route;
-        _routeTracker = null;
-        _log($"🧭 Satıcı yolu kaydedildi ({metres:0} m, {path.Count} nokta; farm alanının merkezine {home / MinimapTracker.PixelsPerMetre(height):0} m). " +
-             "Çanta dolarken bot satıcıya bu yoldan gidip botun topladığı tutulmayan eşyaları satacak.");
-    }
-
     /// <summary>A trip to the seller: going, selling, coming back.</summary>
     private enum SellTrip { None, Going, Selling, Back }
     private SellTrip _sellTrip;
@@ -97,48 +22,267 @@ internal sealed partial class BotEngine
     private TimeSpan _sellNext = TimeSpan.FromDays(-1);
     /// <summary>A trip that failed: not tried again this long (the items thrown meanwhile as before).</summary>
     private static readonly TimeSpan SellAgainAfter = TimeSpan.FromMinutes(20);
+    /// <summary>The user asked for a trip now (to try it).</summary>
+    private volatile bool _sellNow;
+    private double? _sellHp;
 
-    /// <summary>The bag filling with items to go and the way known: off to the seller (true: the trip started).</summary>
-    private bool StartSellTripIfDue(TimeSpan now, BotProfile profile, VisionBrain brain, bool few)
+    /// <summary>The M map looked at: opening (the key pressed), closing (read, the key pressed again).</summary>
+    private enum MapLook { None, Opening, Closing }
+    private MapLook _mapLook;
+    private TimeSpan _mapLookSince, _mapLookedAt = TimeSpan.FromDays(-1);
+    private int _mapLookFails;
+    /// <summary>The last look found the place.</summary>
+    private bool _lookOk;
+    /// <summary>The M map read again this often on the way.</summary>
+    private static readonly TimeSpan MapLookEvery = TimeSpan.FromSeconds(12);
+    private static readonly TimeSpan MapShows = TimeSpan.FromMilliseconds(2500);
+
+    /// <summary>Where the M map last put the character: the map, its place (world units), the little map's place then.</summary>
+    private sealed record BigFix(string Map, double X, double Y, int MapX, int MapY);
+    private BigFix? _bigFix;
+    /// <summary>The trip's way (world units) and where it began (to come back to).</summary>
+    private List<(double X, double Y)>? _tripWorld;
+    private (double X, double Y)? _tripFrom;
+    private string? _tripMap;
+
+    /// <summary>The button: a trip to the seller now (the bot running), to try it.</summary>
+    public string SellTripNow()
     {
-        if (_sellTrip != SellTrip.None || now < _sellNext || _sellerRoute is not { Bad.Count: > 1 } route || _bagMap.JunkCount == 0)
+        if (!BotRunning || !Profile.ScreenPlay)
+            return "💰 Satış denemesi için önce botu görüntü modunda başlat.";
+        if (_sellTrip != SellTrip.None)
+            return "💰 Zaten bir satış gezisi sürüyor.";
+        _sellNow = true;
+        _sellNext = TimeSpan.Zero;
+        return "💰 Sakin bir anda satıcıya gidilecek (deneme).";
+    }
+
+    /// <summary>The bag filling with items to go: off to the seller (true: the trip started).</summary>
+    private bool StartSellTripIfDue(TimeSpan now, VisionBrain brain, bool few)
+    {
+        if (_sellTrip != SellTrip.None || now < _sellNext)
             return false;
-        if (!few && _bagFullSeenAt == null)
+        if (!_sellNow && (_bagMap.JunkCount == 0 || (!few && _bagFullSeenAt == null)))
             return false;
+        // Nothing kept to find the way with: the items thrown as before.
+        if (!Directory.Exists(_terrain.Folder) || Directory.GetFiles(_terrain.Folder, "*.yollar.png").Length == 0)
+            return false;
+        bool asked = _sellNow;
+        _sellNow = false;
         _sellTrip = SellTrip.Going;
         _sellNext = now + SellAgainAfter;
-        brain.StartTrip(route.Bad, "satıcıya");
-        _log($"💰 Çantada {_freeNow} boş yer kaldı; botun topladığı {_bagMap.JunkCount} yerlik tutulmayan eşya satılmak üzere satıcıya gidiliyor.");
+        _tripWorld = null;
+        _tripFrom = null;
+        _tripMap = null;
+        _bigFix = null;
+        _mapLookFails = 0;
+        brain.StopTrip();
+        var release = new List<BotAction>();
+        brain.Pause(release);
+        Enqueue(release);
+        _log(asked ? "💰 Satıcıya gidiliyor (deneme); yer M haritasından bulunuyor."
+                   : $"💰 Çantada {_freeNow} boş yer kaldı; botun topladığı {_bagMap.JunkCount} yerlik tutulmayan eşya satılmak üzere satıcıya gidiliyor (yer M haritasından bulunuyor).");
+        StartMapLook(now);
         return true;
     }
 
-    /// <summary>The trip's state this tick (true: the selling uses the game; the brain waits).</summary>
+    private void Enqueue(List<BotAction> actions)
+    {
+        lock (_botGate)
+            if (_input != null)
+                foreach (var action in actions)
+                    _input.Enqueue(action);
+    }
+
+    private void StartMapLook(TimeSpan now)
+    {
+        _mapLook = MapLook.Opening;
+        _mapLookSince = now;
+        _lookOk = false;
+        Enqueue([new KeyTapAction(Profile.Keys.Map)]);
+    }
+
+    /// <summary>The M map being looked at this tick (true: the brain waits meanwhile).</summary>
+    private bool MapLookTick(Frame frame, TimeSpan now)
+    {
+        switch (_mapLook)
+        {
+            case MapLook.Opening:
+                if (ScreenBigMap.Find(frame) is { } seen)
+                {
+                    Located(frame, seen);
+                    _mapLook = MapLook.Closing;
+                    _mapLookSince = now;
+                    Enqueue([new KeyTapAction(Profile.Keys.Map)]);
+                    return true;
+                }
+                if (now - _mapLookSince > MapShows)
+                {
+                    _mapLook = MapLook.None;
+                    _mapLookedAt = now;
+                    _mapLookFails++;
+                    KeepWindowShot(frame, "m-haritasi-bulunamadi");
+                    _log($"🗺 M haritası açılmadı ya da tanınmadı ({_mapLookFails}. kez).");
+                }
+                return true;
+            case MapLook.Closing:
+                if (ScreenBigMap.Find(frame) is not { } open)
+                {
+                    _mapLook = MapLook.None;
+                    _mapLookedAt = now;
+                    return false;
+                }
+                // Still open: its X clicked.
+                if (now - _mapLookSince > TimeSpan.FromMilliseconds(1500))
+                {
+                    _mapLookSince = now;
+                    Enqueue([new ClickAction(open.Close)]);
+                }
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>The M map open: the map told by its picture, the arrow's place turned into the map's.</summary>
+    private void Located(Frame frame, ScreenBigMap.Seen seen)
+    {
+        if (ScreenBigMap.Arrow(frame, seen.Picture) is not { } arrow)
+        {
+            _mapLookFails++;
+            KeepWindowShot(frame, "m-haritasi-ok-yok");
+            _log("🗺 M haritasında karakterin oku bulunamadı.");
+            return;
+        }
+        string? map = _tripMap ?? WhichMap(frame, seen.Picture);
+        if (map == null || _terrain.RoadsOf(map) is not { } roads)
+        {
+            _mapLookFails = 99;
+            KeepWindowShot(frame, "m-haritasi-taninmadi");
+            _log("🗺 Bu harita tanınmadı (kayıtlı yolları yok); satıcıya gidilemiyor.");
+            return;
+        }
+        _tripMap = map;
+        double x = roads.StartX + (arrow.X - seen.Picture.Left) / seen.Picture.Width * roads.Columns * RoadMap.Cell;
+        double y = roads.StartY + (arrow.Y - seen.Picture.Top) / seen.Picture.Height * roads.Rows * RoadMap.Cell;
+        if (!_mapTracker.Known)
+        {
+            _mapLookFails++;
+            _log("🗺 M haritasında yer bulundu ama küçük harita okunamıyor; biraz sonra yeniden bakılacak.");
+            return;
+        }
+        _bigFix = new BigFix(map, x, y, _mapTracker.X, _mapTracker.Y);
+        _mapLookFails = 0;
+        _lookOk = true;
+    }
+
+    /// <summary>Which kept map the picture is (null: none alike).</summary>
+    private string? WhichMap(Frame frame, Rectangle picture)
+    {
+        var shape = ScreenBigMap.Shape(frame, picture);
+        string? best = null;
+        double most = ScreenBigMap.SameMap;
+        try
+        {
+            foreach (var file in Directory.GetFiles(_terrain.Folder, "*.yollar.png"))
+                if (ScreenBigMap.ShapeOfFile(file) is { } kept && ScreenBigMap.Alikeness(shape, kept) is var like && like > most)
+                    (most, best) = (like, Path.GetFileName(file)[..^".yollar.png".Length]);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return best;
+    }
+
+    /// <summary>A place of the map (world units) on the little map now (its pixels), by the last M map look.</summary>
+    private Point ToLittleMap(BigFix fix, double x, double y, int height)
+    {
+        double perUnit = MinimapTracker.PixelsPerMetre(height) / 100;
+        return new Point(fix.MapX + (int)Math.Round((x - fix.X) * perUnit), fix.MapY + (int)Math.Round((y - fix.Y) * perUnit));
+    }
+
+    /// <summary>The way (world units) along the kept roads, its end the place itself.</summary>
+    private List<(double X, double Y)>? Way(string map, (double X, double Y) from, (double X, double Y) to)
+    {
+        if (_terrain.RoadsOf(map) is not { } roads)
+            return null;
+        var along = roads.WayAlong(new Vec3(from.X, from.Y, 0), new Vec3(to.X, to.Y, 0), 8000);
+        var way = along?.Select(v => (v.X, v.Y)).ToList() ?? [];
+        // Not by road (no road near, or the two not joined): straight there.
+        way.Add(to);
+        return way;
+    }
+
+    /// <summary>The trip's way handed to the brain (on the little map, by the last M map look).</summary>
+    private void SendWay(VisionBrain brain, int height, string to, bool first)
+    {
+        if (_bigFix is not { } fix || _tripWorld == null)
+            return;
+        var path = _tripWorld.Select(p => ToLittleMap(fix, p.X, p.Y, height)).ToList();
+        if (first)
+            brain.StartTrip(path, to);
+        else
+            brain.UpdateTrip(path);
+    }
+
+    /// <summary>The trip's state this tick (not null: the actions this tick, the brain waits).</summary>
     private List<BotAction>? SellTripTick(Frame frame, TimeSpan now, bool blurred, double? hp)
     {
         if (_sellTrip == SellTrip.None || _visionBrain is not { } brain)
             return null;
+        // The M map being looked at: the brain waits.
+        if (_mapLook != MapLook.None)
+        {
+            if (MapLookTick(frame, now))
+                return [];
+            AfterLook(brain, frame.Height, now);
+            return [];
+        }
         switch (_sellTrip)
         {
             case SellTrip.Going:
+            case SellTrip.Back:
+                if (_mapLookFails >= 3)
+                {
+                    Failed(brain, now, "yer M haritasından bulunamadı");
+                    return [];
+                }
+                if (!brain.Tripping && !brain.TripDone && !brain.TripFailed && now - _mapLookedAt > TimeSpan.FromSeconds(2))
+                {
+                    // Not started yet (the last look found nothing): looked again.
+                    StartMapLook(now);
+                    return [];
+                }
                 if (brain.TripFailed)
                 {
-                    _log("💰 Satıcıya gidilemedi (yol bulunamadı ya da takıldı); eşyalar çanta dolunca eskisi gibi atılacak, satış 20 dakika sonra yeniden denenecek.");
-                    _sellTrip = SellTrip.Back;
-                    brain.StartTrip(Back(), "farm alanına");
+                    Failed(brain, now, "yolda takıldı ya da varılamadı");
                     return null;
                 }
-                if (!brain.TripDone)
-                    return null;
-                _sell ??= new VisionSell(() => Profile, _log, VisionMarket, _bagMap.IsJunk, _bagMap.Emptied, _pagesLocked, KeepWindowShot);
-                _sell.Start(now);
-                _sellHp = hp;
-                _sellTrip = SellTrip.Selling;
-                var release = new List<BotAction>();
-                brain.Pause(release);
-                return release;
+                if (brain.TripDone)
+                {
+                    if (_sellTrip == SellTrip.Back)
+                    {
+                        _sellTrip = SellTrip.None;
+                        _log("💰 Satış gezisi bitti; farma devam ediliyor.");
+                        return null;
+                    }
+                    _sell ??= new VisionSell(() => Profile, _log, VisionMarket, _bagMap.IsJunk, _bagMap.Emptied, _pagesLocked, KeepWindowShot);
+                    _sell.Start(now);
+                    _sellHp = hp;
+                    _sellTrip = SellTrip.Selling;
+                    var release = new List<BotAction>();
+                    brain.Pause(release);
+                    return release;
+                }
+                // On the way: the place put right by the M map now and then (not while fighting).
+                if (brain.TripWalking && now - _mapLookedAt > MapLookEvery)
+                {
+                    var release = new List<BotAction>();
+                    brain.Pause(release);
+                    StartMapLook(now);
+                    return release;
+                }
+                return null;
             case SellTrip.Selling:
                 List<BotAction> actions;
-                if (hp is double now_hp && _sellHp is double was && now_hp < was - 0.02)
+                if (hp is double hpNow && _sellHp is double was && hpNow < was - 0.02)
                     actions = _sell!.Abort("karakter vuruldu", blurred);
                 else
                 {
@@ -155,27 +299,106 @@ internal sealed partial class BotEngine
                         if (_bagMap.Free >= 0)
                             _freeNow = _bagMap.Free;
                     }
-                    _sellTrip = SellTrip.Back;
-                    brain.StartTrip(Back(), "farm alanına");
+                    GoBack(now);
                 }
                 return actions;
-            case SellTrip.Back:
-                if (brain.TripDone || brain.TripFailed || !brain.Tripping)
-                    _sellTrip = SellTrip.None;
-                return null;
         }
         return null;
     }
 
-    private double? _sellHp;
+    /// <summary>A look at the M map done: the way found (first) or put right.</summary>
+    private void AfterLook(VisionBrain brain, int height, TimeSpan now)
+    {
+        if (!_lookOk || _bigFix is not { } fix)
+            return;
+        bool first = _tripWorld == null;
+        if (first)
+        {
+            (double X, double Y) here = (fix.X, fix.Y);
+            (double X, double Y)? goal;
+            string to;
+            if (_sellTrip == SellTrip.Going)
+            {
+                _tripFrom = here;
+                goal = Seller(fix.Map, here);
+                to = "satıcıya";
+                if (goal == null)
+                {
+                    _mapLookFails = 99;
+                    _log($"💰 {fix.Map} haritasında kayıtlı satıcı (Market) yeri yok; satıcıya gidilemiyor.");
+                    return;
+                }
+            }
+            else
+            {
+                goal = _tripFrom;
+                to = "farm alanına";
+                if (goal == null)
+                {
+                    _sellTrip = SellTrip.None;
+                    return;
+                }
+            }
+            _tripWorld = Way(fix.Map, here, goal.Value);
+            if (_tripWorld == null)
+            {
+                _mapLookFails = 99;
+                return;
+            }
+            double metres = 0;
+            var all = new List<(double X, double Y)> { here };
+            all.AddRange(_tripWorld);
+            for (int i = 1; i < all.Count; i++)
+                metres += Math.Sqrt(Math.Pow(all[i].X - all[i - 1].X, 2) + Math.Pow(all[i].Y - all[i - 1].Y, 2)) / 100;
+            _log($"🗺 M haritasından yer bulundu ({fix.Map}: {here.X / 100:0}, {here.Y / 100:0}); {to} yollardan {metres:0} m yürünecek ({_tripWorld.Count} köşe).");
+            SendWay(brain, height, to, true);
+        }
+        else
+            SendWay(brain, height, "", false);
+    }
 
-    /// <summary>The way back: the kept way the other way round.</summary>
-    private List<Point> Back() => _sellerRoute is { Bad: var path } ? [.. Enumerable.Reverse(path)] : [];
+    /// <summary>The market NPC nearest on the map (kept from before).</summary>
+    private static (double X, double Y)? Seller(string map, (double X, double Y) from)
+    {
+        var places = NpcBook.Shared.On(map, new Vec3(from.X, from.Y, 0));
+        var market = places.FirstOrDefault(p => NpcBook.Shops.GetValueOrDefault(p.Vnum) == "Market") ?? places.FirstOrDefault();
+        return market == null ? null : (market.X, market.Y);
+    }
+
+    /// <summary>Back the way it came (the place looked at on the M map first).</summary>
+    private void GoBack(TimeSpan now)
+    {
+        _sellTrip = SellTrip.Back;
+        _tripWorld = null;
+        _mapLookFails = 0;
+        _visionBrain?.StopTrip();
+        if (_tripFrom == null)
+        {
+            _sellTrip = SellTrip.None;
+            return;
+        }
+        StartMapLook(now);
+    }
+
+    private void Failed(VisionBrain brain, TimeSpan now, string why)
+    {
+        if (_sellTrip == SellTrip.Going && _tripFrom != null)
+        {
+            _log($"💰 Satıcıya gidilemedi ({why}); farm alanına dönülüyor. Eşyalar çanta dolunca eskisi gibi atılacak, satış 20 dakika sonra yeniden denenecek.");
+            GoBack(now);
+            return;
+        }
+        _log($"💰 Satış gezisi bırakıldı ({why}); bot olduğu yerden devam ediyor. Satış 20 dakika sonra yeniden denenecek.");
+        _sellTrip = SellTrip.None;
+        brain.StopTrip();
+    }
 
     /// <summary>The bot stopped: a trip given up.</summary>
     private List<BotAction> StopSellTrip()
     {
         _sellTrip = SellTrip.None;
+        _mapLook = MapLook.None;
+        _sellNow = false;
         return _sell?.Abort("bot durdu") ?? [];
     }
 }

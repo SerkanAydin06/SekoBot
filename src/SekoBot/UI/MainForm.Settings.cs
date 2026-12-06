@@ -273,32 +273,12 @@ internal sealed partial class MainForm
             "göre karar verir. İksirler, görev eşyaları, sandıklar asla atılmaz. Değer: dükkan fiyatı ya da pazardaki en ucuzu (yüksek olan). " +
             "Listelere virgülle ad yaz (adın bir parçası yeter). Envanterin 3. ve 4. sayfası açılmamışsa onlara bakılmaz.", 212);
         Section(page, "SATICIYA SATIŞ", 290);
-        var route = Theme.Button(page, "Satıcı yolunu kaydet", new Rectangle(L, 314, 200, 26), Theme.Inset, Theme.Surface);
-        route.Click += (_, _) =>
-        {
-            if (_engine == null)
-            {
-                WriteLog("🧭 Önce oyuna bağlan (bot hazır olmalı), sonra satıcı yolunu kaydet.");
-                return;
-            }
-            WriteLog(_engine.ToggleSellerRoute());
-        };
-        var forget = Theme.Button(page, "Kayıtlı yolu sil", new Rectangle(L + 210, 314, 160, 26), Theme.Inset, Theme.Surface);
-        forget.Click += (_, _) =>
-        {
-            if (_engine == null)
-                return;
-            if (_engine.BotRunning)
-            {
-                WriteLog("Kayıtlı satıcı yolunu silmek için önce botu durdur.");
-                return;
-            }
-            WriteLog(_engine.ForgetSellerRoute());
-        };
-        Hint(page, "Bir kez öğretilir: bot dururken karakteri satıcının yanına götür, düğmeye bas, sonra kendin farm alanına yürü. " +
-            "Bot farm alanını küçük haritada tanıyınca yolu kaydeder. Sonra çanta dolunca bot bu yoldan satıcıya gider, sadece kendi " +
-            "topladığı ve tutulmayan eşyaları satar (her eşyanın adını satış sorusunda okuyup yeniden karar verir), sonra farm alanına döner. " +
-            "Yol yoksa ya da gidilemezse eşyalar eskisi gibi atılır.", 348);
+        var sellNow = Theme.Button(page, "Satışa şimdi git (deneme)", new Rectangle(L, 314, 220, 26), Theme.Inset, Theme.Surface);
+        sellNow.Click += (_, _) => WriteLog(_engine?.SellTripNow() ?? "💰 Önce oyuna bağlan ve botu başlat.");
+        Hint(page, "Çanta dolarken bot M haritasını kısa bir an açıp okuna bakarak nerede olduğunu bulur; kayıtlı yollardan ve satıcının " +
+            "kayıtlı yerinden yolu hesaplayıp satıcıya yürür (arada M ile yerini düzeltir). Sadece kendi topladığı ve tutulmayan eşyaları " +
+            "satar (her eşyanın adını satış sorusunda okuyup yeniden karar verir), sonra başladığı yere döner. Harita ya da satıcı " +
+            "tanınmazsa eşyalar eskisi gibi atılır.", 348);
     }
 
     /// <summary>Alan: where the bot farms.</summary>

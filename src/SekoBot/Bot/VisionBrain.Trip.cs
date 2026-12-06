@@ -16,11 +16,27 @@ internal sealed partial class VisionBrain
     /// <summary>A point counts as reached this near (little map pixels).</summary>
     internal const double TripNear = 6;
     /// <summary>A trip given up after this long, or with the little map not read this long.</summary>
-    internal static readonly TimeSpan TripMost = TimeSpan.FromMinutes(5), TripBlindMost = TimeSpan.FromSeconds(30);
+    internal static readonly TimeSpan TripMost = TimeSpan.FromMinutes(8), TripBlindMost = TimeSpan.FromSeconds(30);
 
     public bool Tripping => _trip != null;
     public bool TripDone { get; private set; }
     public bool TripFailed { get; private set; }
+    /// <summary>On a trip and walking this tick (not fighting).</summary>
+    public bool TripWalking { get; private set; }
+
+    /// <summary>The trip given up (nothing done or failed).</summary>
+    public void StopTrip()
+    {
+        _trip = null;
+        TripDone = TripFailed = TripWalking = false;
+    }
+
+    /// <summary>The same way, its points put right (the place found again): walked on from where it was.</summary>
+    public void UpdateTrip(IReadOnlyList<Point> path)
+    {
+        if (_trip != null && path.Count == _trip.Count)
+            _trip = [.. path];
+    }
 
     /// <summary>A way to walk (points on the farm area's little map).</summary>
     public void StartTrip(IReadOnlyList<Point> path, string to)
@@ -45,6 +61,7 @@ internal sealed partial class VisionBrain
     private void EndTrip(List<BotAction> actions, BotProfile p, bool done, string note)
     {
         _trip = null;
+        TripWalking = false;
         TripDone = done;
         TripFailed = !done;
         Release(actions, p);
@@ -67,6 +84,7 @@ internal sealed partial class VisionBrain
             return true;
         }
         // A mob hitting, its bar showing: fought first.
+        TripWalking = false;
         if (hit && view.State.HasTarget)
             return false;
         if (view.Map is not { } fix)
@@ -87,7 +105,8 @@ internal sealed partial class VisionBrain
                     _tripAt = i;
         }
         // Reached points passed; a later point already nearer than the next one: jumped to.
-        while (_tripAt < path.Count && Far(fix, path[_tripAt]) < TripNear)
+        // The last point (the seller, the place the trip began) counts as reached a little further off.
+        while (_tripAt < path.Count && Far(fix, path[_tripAt]) < (_tripAt == path.Count - 1 ? 2 * TripNear : TripNear))
             _tripAt++;
         for (int i = _tripAt + 1; i < Math.Min(path.Count, _tripAt + 6); i++)
             if (Far(fix, path[i]) < Far(fix, path[_tripAt]))
@@ -98,6 +117,7 @@ internal sealed partial class VisionBrain
             return true;
         }
         var goal = path[_tripAt];
+        TripWalking = true;
         Enter(BotPhase.Moving, now);
         WalkMap(goal.X - fix.X, goal.Y - fix.Y, view, now, p, actions, $"{_tripTo} giderken yürüyemiyor");
         return true;
