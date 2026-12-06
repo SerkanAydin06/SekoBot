@@ -33,7 +33,9 @@ internal static class ScreenBars
         int w = frame.Width, h = frame.Height;
         if (w < 200 || h < 150)
             return new(null, null, 0, null, null, null);
-        var own = new Rectangle(0, (int)(h * 0.82), (int)(w * 0.40), h - (int)(h * 0.82));
+        // Only the game's bottom panel (the bars at ~958–992 of 1000): the ground over it is never looked at (on a
+        // bridge the water's blue was taken for the MP bar, the HP looked for over it: read 0).
+        var own = new Rectangle(0, (int)(h * 0.945), (int)(w * 0.40), h - (int)(h * 0.945));
         var top = new Rectangle((int)(w * 0.25), 0, (int)(w * 0.50), (int)(h * 0.20));
         // HP lies right over MP: looked for there first (a red banner over the bars, "HAPPY HOUR", was taken for the
         // HP bar: full all the time, no potion drunk); MP not found: anywhere in the corner.

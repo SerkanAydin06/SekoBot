@@ -12,6 +12,20 @@ public class ScreenShopTests
         Assert.True(ScreenShop.Open(ScreenWindowTests.Screen(("satici-dukkan.png", 390, 110))));
         Assert.False(ScreenShop.Open(ScreenWindowTests.Screen(("satis-sorusu.png", 430, 330))));
         Assert.False(ScreenShop.Open(ScreenWindowTests.Screen(("envanter-penceresi.png", 0, 0))));
+        foreach (var other in new[] { "buyuk-harita-2.png", "buyuk-harita-3.png", "buyuk-harita-4.png", "satici-kasaba.png" })
+            Assert.True(ScreenShop.Likeness(ScreenWindowTests.Screen((other, 0, 0))) < ScreenShop.Alike, other);
+    }
+
+    [Fact]
+    public void The_shop_window_a_pixel_off_is_known_and_its_close_button_found()
+    {
+        // Seen live: the shop open (the inventory beside it) a pixel up and left: not known, the seller clicked again
+        // and the windows left open.
+        var frame = ScreenWindowTests.Screen(("satici-dukkan-2.png", 0, 0));
+        Assert.True(ScreenShop.Open(frame), $"{ScreenShop.Likeness(frame):0.000}");
+        var close = ScreenShop.Close(frame);
+        Assert.InRange(close.X, 695, 705);
+        Assert.InRange(close.Y, 131, 141);
     }
 
     [Theory]

@@ -15,13 +15,37 @@ internal static class ScreenShop
     /// <summary>The title plate this alike (correlation): the shop is open (seen: 1.0 open; other screens under 0.64).</summary>
     internal const double Alike = 0.85;
 
-    public static double Likeness(Frame frame)
+    /// <summary>Looked for this far round its usual place (the window moved a little: seen 1 px, then not known).</summary>
+    private const int Reach = 12;
+
+    /// <summary>The title's best likeness round its usual place (every pixel tried: the plate is sharp).</summary>
+    public static double Likeness(Frame frame) => Best(frame).Like;
+
+    /// <summary>The title's best place round its usual one (pixels of the screen) and how alike there.</summary>
+    private static (double Like, int Dx, int Dy) Best(Frame frame)
     {
         int w = frame.Width, h = frame.Height;
         if (w < 800 || h < 500)
+            return (0, 0, 0);
+        double s = h / 1000.0;
+        int x0 = (int)Math.Round(TitleLeft * s), y0 = (int)Math.Round(TitleTop * s), reach = (int)Math.Ceiling(Reach * s);
+        // The usual place first (most often it is there).
+        double first = LikenessAt(frame, x0, y0, s);
+        if (first >= Alike)
+            return (first, 0, 0);
+        (double Like, int Dx, int Dy) best = (first, 0, 0);
+        for (int dy = -reach; dy <= reach; dy++)
+            for (int dx = -reach; dx <= reach; dx++)
+                if ((dx != 0 || dy != 0) && LikenessAt(frame, x0 + dx, y0 + dy, s) is var like && like > best.Like)
+                    best = (like, dx, dy);
+        return best;
+    }
+
+    private static double LikenessAt(Frame frame, int x0, int y0, double s)
+    {
+        double b = Block * s;
+        if (x0 < 0 || y0 < 0 || x0 + TitleW * b >= frame.Width || y0 + TitleH * b >= frame.Height)
             return 0;
-        double s = h / 1000.0, b = Block * s;
-        int x0 = (int)Math.Round(TitleLeft * s), y0 = (int)Math.Round(TitleTop * s);
         var seen = new double[TitleW * TitleH];
         for (int j = 0; j < TitleH; j++)
             for (int i = 0; i < TitleW; i++)
@@ -49,6 +73,11 @@ internal static class ScreenShop
 
     public static bool Open(Frame frame) => Likeness(frame) >= Alike;
 
-    /// <summary>The shop's close button (its X; seen at 701, 137).</summary>
-    public static Point Close(int width, int height) => new((int)Math.Round(701 * height / 1000.0), (int)Math.Round(137 * height / 1000.0));
+    /// <summary>The shop's close button (its X; seen at 701, 137), moved with the window as found.</summary>
+    public static Point Close(Frame frame)
+    {
+        double s = frame.Height / 1000.0;
+        var (_, dx, dy) = Best(frame);
+        return new((int)Math.Round(701 * s) + dx, (int)Math.Round(137 * s) + dy);
+    }
 }

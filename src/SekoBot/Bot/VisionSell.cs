@@ -23,7 +23,11 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
 
     private Step _step;
     private TimeSpan _started, _waitUntil, _stepSince;
-    private int _page, _row, _column, _npcTries, _opens, _findTries;
+    private int _page, _row, _column, _npcTries, _opens, _findTries, _closeTries;
+    /// <summary>The selling couldn't be done (already told why).</summary>
+    private bool _failed;
+    /// <summary>How long the shop is waited for after the click (longer when the seller stood further off).</summary>
+    private TimeSpan _shopWait = ShopShows;
     private readonly Queue<(int Row, int Column)> _cells = new();
     private Task<List<(string Name, Rectangle Label)>>? _names;
     private Task<ScreenQuestion.Reading?>? _question;
@@ -45,7 +49,8 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
         Sold = 0;
         Yang = 0;
         _started = now;
-        _page = _npcTries = _opens = _findTries = 0;
+        _page = _npcTries = _opens = _findTries = _closeTries = 0;
+        _failed = false;
         _cells.Clear();
         _names = null;
         _question = null;
@@ -100,7 +105,8 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                 {
                     log("💰 Satıcı ekranda bulunamadı (yeşil \"Satıcı\" yazısı); satış yapılamadı.");
                     keep?.Invoke(frame, "satici-bulunamadi");
-                    Active = false;
+                    _failed = true;
+                    Go(Step.Close, now, TimeSpan.Zero);
                     break;
                 }
                 var labels = ScreenNpcs.Labels(frame);
@@ -132,10 +138,16 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                 {
                     log("💰 Satıcıya tıklandı ama dükkânı açılmadı; satış yapılamadı.");
                     keep?.Invoke(frame, "dukkan-acilmadi");
-                    Active = false;
+                    _failed = true;
+                    Go(Step.Close, now, TimeSpan.Zero);
                     break;
                 }
-                actions.Add(new ClickAction(ScreenNpcs.Body(seller.Label, _h)));
+                var body = ScreenNpcs.Body(seller.Label, _h);
+                // Not near yet: the click walks the character there first (the shop opens on arriving): waited longer,
+                // not clicked again meanwhile.
+                double far = Math.Sqrt(Math.Pow(body.X - _w / 2.0, 2) + Math.Pow(body.Y - _h * 0.54, 2)) / _h;
+                _shopWait = far > 0.12 ? TimeSpan.FromSeconds(8) : ShopShows;
+                actions.Add(new ClickAction(body));
                 Go(Step.AwaitShop, now, TimeSpan.FromMilliseconds(700));
                 break;
             case Step.AwaitShop:
@@ -145,7 +157,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                     log("💰 Satıcının dükkânı açıldı; botun topladığı, tutulmayacak eşyalar satılıyor.");
                     Go(Step.Inventory, now, TimeSpan.FromMilliseconds(300));
                 }
-                else if (now - _stepSince > ShopShows)
+                else if (now - _stepSince > _shopWait)
                     Go(Step.FindNpc, now, TimeSpan.Zero);
                 break;
             case Step.Inventory:
@@ -158,6 +170,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                 if (++_opens > 3)
                 {
                     log("💰 Envanter açılmadı (I tuşu); satış yapılamadı.");
+                    _failed = true;
                     Go(Step.Close, now, TimeSpan.Zero);
                     break;
                 }
@@ -252,14 +265,22 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                 if (ScreenInventory.Open(frame))
                     actions.Add(new KeyTapAction(p.Keys.Inventory));
                 if (ScreenShop.Open(frame))
-                    actions.Add(new ClickAction(ScreenShop.Close(_w, _h)));
+                    actions.Add(new ClickAction(ScreenShop.Close(frame)));
                 Go(Step.CloseCheck, now, TabShows);
                 break;
             case Step.CloseCheck:
-                if (ScreenShop.Open(frame) || ScreenInventory.Open(frame))
+                // Every window closed before going on (left open, the inventory lay over the M map on the way back).
+                if ((ScreenShop.Open(frame) || ScreenInventory.Open(frame)) && ++_closeTries <= 3)
+                {
                     actions.Add(new KeyTapAction(p.Keys.CloseWindow));
+                    Go(Step.CloseCheck, now, TabShows);
+                    break;
+                }
                 Active = false;
-                log(Sold > 0 ? $"💰 Satış bitti: {Sold} eşya satıldı, {Yang:N0} yang kazanıldı." : "💰 Satış bitti: satılacak eşya yoktu.");
+                if (Sold > 0)
+                    log($"💰 Satış bitti: {Sold} eşya satıldı, {Yang:N0} yang kazanıldı.");
+                else if (!_failed)
+                    log("💰 Satış bitti: satılacak eşya yoktu.");
                 break;
         }
         return actions;

@@ -96,4 +96,29 @@ public class ScreenBarsTests
         Assert.Equal(0, bars.Target);
         Assert.NotNull(bars.Hp);
     }
+
+    [Fact]
+    public void Blue_water_over_the_bottom_panel_is_not_taken_for_the_mp_bar()
+    {
+        // On a bridge (the user: "köprüden geçerken can ve mp ... 0 gösteriyor"): water's blue in the corner over the
+        // panel. A live screen, HP and MP full.
+        using var bmp = new Bitmap(Path.Combine(AppContext.BaseDirectory, "Ekran", "satici-dukkan-2.png"));
+        using (var g = Graphics.FromImage(bmp))
+        using (var water = new SolidBrush(Color.FromArgb(12, 70, 160)))
+        {
+            g.FillRectangle(water, 0, 800, 620, 40);
+            g.FillRectangle(new SolidBrush(Color.FromArgb(150, 20, 20)), 0, 860, 620, 14);
+            g.FillRectangle(water, 0, 880, 620, 60);
+        }
+        var data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), System.Drawing.Imaging.ImageLockMode.ReadOnly,
+            System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        var bytes = new byte[bmp.Width * bmp.Height * 4];
+        System.Runtime.InteropServices.Marshal.Copy(data.Scan0, bytes, 0, bytes.Length);
+        bmp.UnlockBits(data);
+        using var frame = Frame.FromArray(bmp.Width, bmp.Height, bytes);
+        var bars = ScreenBars.Read(frame);
+        Assert.InRange(bars.Hp ?? 0, 0.95, 1.0);
+        Assert.InRange(bars.Mp ?? 0, 0.95, 1.0);
+        Assert.True(bars.MpArea!.Value.Top > 950, bars.MpArea.ToString());
+    }
 }
