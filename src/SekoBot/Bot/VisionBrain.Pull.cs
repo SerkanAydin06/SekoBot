@@ -80,7 +80,7 @@ internal sealed partial class VisionBrain
     }
 
     /// <summary>A group fought this long before the next is gathered while its last mob is still hit.</summary>
-    internal static readonly TimeSpan RegatherAfter = TimeSpan.FromSeconds(2);
+    internal static readonly TimeSpan RegatherAfter = TimeSpan.FromSeconds(1);
     private TimeSpan _fightSince;
     /// <summary>More gathered during a fight only with the HP at least this high (the potions drunk meanwhile).</summary>
     internal const double RegatherHp = 0.65;
@@ -175,9 +175,9 @@ internal sealed partial class VisionBrain
                 // The group almost down (one left at most) and more mobs standing round: the next group gathered at
                 // once (it went on with one or two at a time while many stood round: the user "sürekli toplayıp
                 // toplayıp kesmesi lazım").
-                // Half the group down already: the next ones gathered meanwhile (the user: "3 mob kesiyor diyelim, biraz
-                // yanında bir grup daha var, hemen onları da alacak").
-                if (near <= Math.Max(1, _pullWant / 2) && now - _fightSince >= RegatherAfter && !HoldPull && hp >= RegatherHp && MoreToGather(view, me, h, now))
+                // Fewer round it than wanted and more in the area: gathered meanwhile, never one or two fought while
+                // many stand by (the user: "yanda 10 tane mob beklerken 1 tane mobu kesmekle uğraşıyor").
+                if (near < _pullWant && now - _fightSince >= RegatherAfter && !HoldPull && hp >= RegatherHp && MoreToGather(view, me, h, now))
                 {
                     GroupDone(actions, cap);
                     _pull = PullState.Pulling;
