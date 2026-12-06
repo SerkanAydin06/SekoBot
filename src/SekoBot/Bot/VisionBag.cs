@@ -36,7 +36,13 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     private float[]? _print;
     private bool _throwing;
     private readonly int[] _free = [-1, -1, -1, -1];
-    private int _byPicture, _byName, _toSell, _thrown, _throwFails, _questionsKept;
+    private int _byPicture, _byName, _byMemory, _toSell, _thrown, _throwFails, _questionsKept;
+
+    /// <summary>What each slot held at the last look (its picture, verdict, name): the same picture there next time is
+    /// not clicked again (the user: "bot hâlâ tüm itemlere bakıp duruyor").</summary>
+    private readonly Dictionary<(int Page, int Row, int Column), (float[] Print, ItemVerdict Verdict, string Name, bool Tall)> _remembered = [];
+    /// <summary>The name the item to throw now was judged by (the name read again before "Yere At" may be misread).</summary>
+    private string _throwName = "";
 
     /// <summary>The bot's items to throw found on the pages (thrown once every page is looked at).</summary>
     private readonly List<(int Page, int Row, int Column, bool Tall, string Name, float[] Print)> _throws = [];
@@ -67,7 +73,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
         _throwAt = 0;
         _name = null;
         _throwing = SellInstead = false;
-        _byPicture = _byName = _toSell = _thrown = 0;
+        _byPicture = _byName = _byMemory = _toSell = _thrown = 0;
         Array.Fill(_free, -1);
     }
 
@@ -244,6 +250,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
             {
                 if (empty[r, c])
                 {
+                    _remembered.Remove((_page, r, c));
                     if (!emptyKept)
                     {
                         ScreenItemIcon.SeenEmpty(frame, r, c);
@@ -281,6 +288,14 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     /// <summary>The item known by its picture (and its verdict the same for every upgrade of it): judged, on to the next.</summary>
     private bool Known(float[] print, TimeSpan now)
     {
+        // The same picture in the same slot as at the last look: judged as then.
+        if (_remembered.TryGetValue((_page, _row, _column), out var was) && ScreenItemIcon.Apart(was.Print, print) <= ScreenItemIcon.Alike)
+        {
+            _byMemory++;
+            Judged(was.Verdict, was.Name, was.Tall, print);
+            Go(Step.Look, now, TimeSpan.Zero);
+            return true;
+        }
         if (icons?.Find(print) is not { } name || VisionItems.JudgeBase(name, profile(), market) is not { } verdict)
             return false;
         _byPicture++;
@@ -305,6 +320,8 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     private void Judged(ItemVerdict verdict, string name, bool tall, float[] print)
     {
         judged?.Invoke(_page, _row, _column, verdict.Throw);
+        if (print.Length > 0)
+            _remembered[(_page, _row, _column)] = (print, verdict, name, tall);
         if (tall && _row + 1 < ScreenInventory.Rows)
             _covered.Add((_page, _row + 1, _column));
         if (verdict.Throw)
@@ -325,7 +342,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     {
         int free = Free, room = _throws.Sum(t => t.Tall ? 2 : 1);
         log($"🎒 Çantaya bakıldı: {(free >= 0 ? $"{free} boş yer; " : "")}botun {_throws.Count + _toSell} eşyası: {_throws.Count} atılacak ({room} yer), {_toSell} satılacak " +
-            $"({_byPicture} tanesi resminden tanındı, {_byName} tanesinin adı okundu).");
+            $"({_byMemory} tanesi önceki bakıştan biliniyordu, {_byPicture} tanesi resminden tanındı, {_byName} tanesinin adı okundu).");
         if (free >= 0 && sellInstead?.Invoke(free, room) == true)
         {
             SellInstead = true;
@@ -373,7 +390,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
             _throwAt++;
             if (ScreenInventory.Empty(frame, t.Row, t.Column))
                 continue;
-            (_row, _column, _print) = (t.Row, t.Column, t.Print);
+            (_row, _column, _print, _throwName) = (t.Row, t.Column, t.Print, t.Name);
             actions.Add(new ClickAction(ScreenInventory.Middle(_w, _h, t.Row, t.Column)));
             Go(Step.AwaitMenu, now, MenuShows);
             return;
@@ -391,6 +408,16 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     {
         _readName = read;
         _verdict = VisionItems.Judge(read, p, market);
+        // The name read again not found in the item data (misread: "Kapları Plaka Zırh+D"): judged by the name it was
+        // known by before (it was never thrown so: the bag stayed full).
+        if (_verdict.Info == null && _throwName.Length > 0)
+        {
+            var before = VisionItems.Judge(_throwName, p, market);
+            if (before.Info == null && !_throwName.Contains('+'))
+                before = VisionItems.Judge(_throwName + "+0", p, market);
+            if (before.Info != null)
+                _verdict = before;
+        }
         if (!_verdict.Throw)
         {
             // Known by its picture wrongly (or the upgrade makes it worth more): not thrown, sold.
@@ -420,6 +447,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
         {
             _thrown++;
             _throwFails = 0;
+            _remembered.Remove((_page, _row, _column));
             picked?.Thrown(_verdict.Info?.Name ?? _readName);
             thrown?.Invoke(_verdict.Info?.Name ?? _readName);
             emptied?.Invoke(_page, _row, _column, _verdict.Info is { } info && SekoBot.Memory.CharacterProgress.TwoSlots(info.Vnum));
