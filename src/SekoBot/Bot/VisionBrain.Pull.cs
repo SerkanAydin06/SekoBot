@@ -75,8 +75,9 @@ internal sealed partial class VisionBrain
     /// </summary>
     private bool GatherThoughHit(VisionView view, TimeSpan now, BotProfile p, double hp, bool hit, bool bar, List<BotAction> actions)
     {
+        // Not before the start's steps are done (the windows, the buffs): what hits only fought back.
         if (_pull != PullState.Off || !(bar || hit) || !p.PullGroups || _revived != Revived.No || _returning || _trip != null || now < _noPullUntil
-            || hp < PullStartHp)
+            || hp < PullStartHp || _start != StartStep.Done)
             return false;
         int h = view.State.Height;
         var me = Feet(view.State);
@@ -89,7 +90,9 @@ internal sealed partial class VisionBrain
         _touched = Math.Max(1, near);
         _goal = null;
         _nearSince = null;
-        actions.Add(new NoteAction($"🐺 {Math.Max(1, near)} mob zaten vuruyor, yakında başkaları da var: onlar da toplanıyor (hedef {_pullWant} mob)."));
+        actions.Add(new NoteAction(hit
+            ? $"🐺 {Math.Max(1, near)} mob zaten vuruyor, yakında başkaları da var: onlar da toplanıyor (hedef {_pullWant} mob)."
+            : $"🐺 Bir mob seçili, yakında başkaları da var: onlar da toplanıyor (hedef {_pullWant} mob)."));
         return true;
     }
 
@@ -99,7 +102,7 @@ internal sealed partial class VisionBrain
     /// <summary>The group's state this tick (true: gathering, the mobs not with the character yet gone to).</summary>
     private bool Pull(VisionView view, TimeSpan now, BotProfile p, double hp, bool hit, List<BotAction> actions)
     {
-        if (!p.PullGroups || _revived != Revived.No || _returning || _trip != null || now < _noPullUntil)
+        if (!p.PullGroups || _revived != Revived.No || _returning || _trip != null || now < _noPullUntil || _start != StartStep.Done)
         {
             _pull = PullState.Off;
             return false;

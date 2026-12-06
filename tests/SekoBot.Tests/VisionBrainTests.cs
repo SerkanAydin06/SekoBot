@@ -69,7 +69,7 @@ public class VisionBrainTests
         Assert.Equal(BotPhase.Recovering, brain.Phase);
         // While waiting the character window (C) and the inventory (I) looked at.
         var looked = Run(brain, 8.5, 30, t => View(t, hp: t < 15 ? 0.5 : 1, mobs: [Mob(800, 540)]));
-        Assert.Contains(looked, a => a is ShotAction { Name: "karakter-penceresi" });
+        Assert.Contains(looked, a => a is ShotAction { Name: "karakter-penceresi-1" });
         Assert.Contains(looked, a => a is ShotAction { Name: "envanter" });
         Assert.True(Down(looked, Profile.Keys.Attack));
         Assert.Equal(1, brain.Deaths);

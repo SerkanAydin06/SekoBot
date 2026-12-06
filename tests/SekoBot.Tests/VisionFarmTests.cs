@@ -92,7 +92,7 @@ public class VisionFarmTests
         for (double t = 1; t < 50; t += 0.2)
             actions.AddRange(brain.Tick(View(t, map: At(t, 0, 0), slide: 5)));
         var shots = actions.OfType<ShotAction>().Select(s => s.Name).ToList();
-        Assert.Equal(["karakter-penceresi", "envanter", "envanter-2", "envanter-3", "envanter-4"], shots.Take(5));
+        Assert.Equal(["karakter-penceresi-1", "karakter-penceresi-2", "envanter", "envanter-2", "envanter-3", "envanter-4"], shots.Take(6));
         // Nothing clicked in the inventory but its page buttons; no Esc (it would close the inventory too).
         Assert.DoesNotContain(actions, a => a is KeyTapAction { Key: var e } && e == p.Keys.CloseWindow);
         // Each window opened and closed again.
@@ -245,13 +245,53 @@ public class VisionFarmTests
     }
 
     [Fact]
+    public void At_the_start_a_bar_left_selected_doesnt_stop_the_windows_nor_starts_gathering()
+    {
+        var p = Plain(leash: 0, pull: true);
+        var brain = new VisionBrain(() => p) { LookAtStart = true };
+        brain.Start(TimeSpan.FromSeconds(-10));
+        var all = new List<BotAction>();
+        // A mob's bar showing from before, mobs near, the HP full (nothing hitting).
+        for (double t = -10; t < 4; t += 0.25)
+            all.AddRange(brain.Tick(View(t, target: 0.9, mobs: [Mob(800, 540), Mob(1100, 300), Mob(500, 750)])));
+        Assert.Contains(all, a => a is KeyTapAction k && k.Key == p.Keys.Character);
+        // Gathered only once the start is done.
+        var notes = all.OfType<NoteAction>().Select(n => n.Text).ToList();
+        int done = notes.FindIndex(n => n.Contains("Başlangıç tamam")), gather = notes.FindIndex(n => n.Contains("toplanıyor"));
+        Assert.True(done >= 0 && (gather < 0 || gather > done), string.Join(" / ", notes));
+        Assert.DoesNotContain(notes, n => n.Contains("zaten vuruyor"));
+    }
+
+    [Fact]
+    public void At_the_start_hit_after_the_windows_the_buff_is_pressed_while_fighting()
+    {
+        var p = Plain(leash: 0);
+        var book = new VisionSkillBook();
+        var buff = Icon(1);
+        book.Learn(buff, VisionBrain.SkillKind.Buff);
+        var brain = new VisionBrain(() => p) { SkillBook = book, LookAtStart = true };
+        brain.Start(TimeSpan.FromSeconds(-10));
+        ScreenSlot[] off = [new(true, true, false, buff)];
+        brain.Tick(View(-10, skills: off));
+        double t = 0;
+        for (; t < 12 && brain.Starting == VisionBrain.StartStep.Look; t += 0.25)
+            brain.Tick(View(t, skills: off));
+        // Hit now (the HP going down, a mob on the character): the buff still pressed.
+        var fight = new List<BotAction>();
+        double hp = 1;
+        for (double u = t; u < t + 2; u += 0.25, hp -= 0.03)
+            fight.AddRange(brain.Tick(View(u, hp: hp, target: 0.9, mobs: [Mob(800, 540)], skills: off)));
+        Assert.Contains(fight, a => a is KeyTapAction k && k.Key == p.Keys.Skills[0]);
+    }
+
+    [Fact]
     public void A_mob_hitting_already_others_near_are_gathered_too()
     {
         var p = Plain(leash: 0, pull: true);
         var brain = Started(p);
         // One mob hitting (its bar showing) next to the character, two more a little away: they are gathered too.
         var hit = brain.Tick(View(1, target: 0.9, mobs: [Mob(800, 540), Mob(1100, 300), Mob(500, 750)]));
-        Assert.True(Note(hit, "zaten vuruyor"));
+        Assert.True(Note(hit, "toplanıyor"));
         Assert.Equal(VisionBrain.PullState.Pulling, brain.Pulling);
         // The HP low: no gathering started.
         var low = Started(p);

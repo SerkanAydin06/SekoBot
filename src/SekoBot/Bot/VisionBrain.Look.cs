@@ -42,7 +42,9 @@ internal sealed partial class VisionBrain
         var k = p.Keys;
         void Step(Func<VisionView, int, int, List<BotAction>> act, TimeSpan wait) => _lookSteps.Enqueue((act, wait));
         Step((_, _, _) => { _lookOpen = k.Character; return [new KeyTapAction(k.Character)]; }, WindowShows);
-        Step((_, _, _) => { _lookOpen = null; return [new ShotAction("karakter-penceresi"), new KeyTapAction(k.Character)]; }, WindowGoes);
+        // Two pictures a moment apart: the second read if the first can't be (a damage number fell over the window).
+        Step((_, _, _) => [new ShotAction("karakter-penceresi-1")], Short);
+        Step((_, _, _) => { _lookOpen = null; return [new ShotAction("karakter-penceresi-2"), new KeyTapAction(k.Character)]; }, WindowGoes);
         // The inventory opened (unless it already is: the key opens and closes it).
         Step((v, _, _) => { _lookOpen = k.Inventory; return v.Inventory ? [] : [new KeyTapAction(k.Inventory)]; }, WindowShows);
         Step((_, _, _) => [new ShotAction("envanter")], TimeSpan.Zero);
@@ -77,7 +79,8 @@ internal sealed partial class VisionBrain
     /// <param name="force">Looked at now, calm or not (back up after dying, waiting for the HP).</param>
     private bool Look(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool hit, bool force = false)
     {
-        Calm = !hit && !view.State.HasTarget && !_attackHeld && _pull != PullState.Pulling && _lastItem == null
+        // At the start a mob's bar may show from before (selected earlier, nothing hitting): only the HP going down counts.
+        Calm = !hit && (_start == StartStep.Look || !view.State.HasTarget) && !_attackHeld && _pull != PullState.Pulling && _lastItem == null
                && Phase is BotPhase.Searching or BotPhase.Moving or BotPhase.Turning
                && (_start == StartStep.Look || !MobClose(view));
         if (!Looking)
@@ -138,11 +141,28 @@ internal sealed partial class VisionBrain
     /// <summary>The start's steps this tick (true: busy with them). A mob hitting: fought first, then on.</summary>
     private bool StartSteps(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool hit)
     {
-        if (hit || view.State.HasTarget)
+        // The windows looked at: on to the buffs, hit or not (pressed while fighting too).
+        if (_start == StartStep.Look && !Looking && _lookedAt >= _startedAt && now >= _lookedAt)
+        {
+            _start = StartStep.Buff;
+            _startBuffSince = now;
+            if (!hit)
+            {
+                Release(actions, p);
+                return true; // the skills known by their picture next tick (not looked at while the windows were)
+            }
+        }
+        // Hit (the HP going down; a mob's bar left selected from before doesn't count): fought first, then on.
+        if (hit)
         {
             if (Looking)
                 Look(view, now, p, actions, hit: true); // the windows closed
             _lookNext = now;
+            if (_start == StartStep.Buff && now - _startBuffSince >= StartBuffMost)
+            {
+                _start = StartStep.Done;
+                actions.Add(new NoteAction("🚀 Başlangıç tamam (pencerelere bakıldı, buff'lar savaşırken basıldı); farma devam ediliyor."));
+            }
             return false;
         }
         if (_start == StartStep.Look)
