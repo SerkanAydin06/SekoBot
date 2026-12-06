@@ -31,6 +31,16 @@ internal sealed class VisionBagMap
     public event Action? BotChanged;
     private readonly object _gate = new();
 
+    /// <summary>The bot started: what was seen before forgotten (what the user put in the bag meanwhile isn't the bot's).</summary>
+    public void ForgetSeen()
+    {
+        lock (_gate)
+        {
+            Array.Clear(_cells);
+            Array.Clear(_potionAt);
+        }
+    }
+
     /// <summary>The slots a potion was in at the last look.</summary>
     private readonly bool[] _potionAt = new bool[Pages * PerPage];
 
@@ -50,6 +60,12 @@ internal sealed class VisionBagMap
                     if (_potionAt[i] && !isEmpty && !isPotion && _bot.Add(i))
                     {
                         _cells[i] = true;
+                        changed = true;
+                    }
+                    // A potion is never taken as the bot's (the user's bought ones were shown "to sell / throw").
+                    if (isPotion && _bot.Remove(i))
+                    {
+                        _junk.Remove(i);
                         changed = true;
                     }
                     _potionAt[i] = isPotion;

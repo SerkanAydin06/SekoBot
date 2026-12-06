@@ -611,6 +611,11 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     private bool Loot(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
     {
         int h = view.State.Height;
+        // No item's name near: no pickup taps (it stood still pressing the key after every kill: the user "boş
+        // dururken çok sık eşya topluyor yazıyor").
+        if (Phase == BotPhase.Looting && _lastItem == null && _pickupTaps < 3
+            && !view.Items.Any(i => Distance(Lies(i, h), Stands(view.State)) <= h * ItemReach))
+            _pickupTaps = 3;
         if (Phase == BotPhase.Looting && _lastItem == null && _pickupTaps < 3)
         {
             SetMoves([], actions);

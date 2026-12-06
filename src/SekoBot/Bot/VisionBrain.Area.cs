@@ -38,7 +38,7 @@ internal sealed partial class VisionBrain
     /// <summary>The ground must have moved this far between two looks (its pixels) to learn from it.</summary>
     private const double LearnMoved = 1.5;
     /// <summary>Back in the area: when this much of its limit from its middle.</summary>
-    internal const double BackInside = 0.6;
+    internal const double BackInside = 0.4;
 
     private void ResetArea()
     {
@@ -137,18 +137,23 @@ internal sealed partial class VisionBrain
     /// A mob on screen may be gone for: always but near the area's limit, where only those not further out are
     /// (by which way they are on the little map).
     /// </summary>
+    /// <summary>Within this share of the limit mobs are gone to any way; further out only back towards the middle.</summary>
+    internal const double CoreShare = 0.5;
+
     private bool InArea(Point body, VisionView view, BotProfile p)
     {
         double r = AreaPx(p, view.State.Height);
         if (r <= 0 || view.Map is not { } fix || _home is not Point home || !HeadingKnown)
             return true;
         double ox = fix.X - home.X, oy = fix.Y - home.Y, d = Math.Sqrt(ox * ox + oy * oy);
-        if (d < r * 0.75)
+        // Kept to the middle (the user: "alanın tam merkezi sürekli olması gereken yer olmalı, dışına doğru çok
+        // fazla yaklaşmamalı"): past half the limit only mobs back towards the middle (or across) are gone to.
+        if (d < r * CoreShare)
             return true;
         var me = Feet(view.State);
         var (mx, my) = ScreenToMap(body.X - me.X, body.Y - me.Y);
         double m = Math.Sqrt(mx * mx + my * my);
-        return m < 1 || mx * ox + my * oy <= 0.3 * m * d;
+        return m < 1 || mx * ox + my * oy <= 0;
     }
 
     /// <summary>
@@ -283,7 +288,7 @@ internal sealed partial class VisionBrain
         {
             if (Math.Sqrt(Math.Pow(m.X - fix.X, 2) + Math.Pow(m.Y - fix.Y, 2)) < 10)
                 continue; // here (none now): elsewhere
-            if (r > 0 && Math.Sqrt(Math.Pow(m.X - home.X, 2) + Math.Pow(m.Y - home.Y, 2)) > r * 0.9)
+            if (r > 0 && Math.Sqrt(Math.Pow(m.X - home.X, 2) + Math.Pow(m.Y - home.Y, 2)) > r * 0.6)
                 continue;
             if (_badSpots.Any(b => SegmentDistance(b, fix.X, fix.Y, m.X, m.Y) < BadReach * 1.5))
                 continue;
@@ -308,7 +313,7 @@ internal sealed partial class VisionBrain
         for (int tries = 0; tries < 20; tries++)
         {
             double angle = Random.Shared.NextDouble() * 2 * Math.PI;
-            double reach = r > 0 ? r * 0.7 * Math.Sqrt(Random.Shared.NextDouble()) : 20 + 30 * Random.Shared.NextDouble();
+            double reach = r > 0 ? r * 0.45 * Math.Sqrt(Random.Shared.NextDouble()) : 20 + 30 * Random.Shared.NextDouble();
             double cx = r > 0 ? home.X : fix.X, cy = r > 0 ? home.Y : fix.Y;
             pick = (cx + reach * Math.Cos(angle), cy + reach * Math.Sin(angle));
             if (!_badSpots.Any(b => SegmentDistance(b, fix.X, fix.Y, pick.X, pick.Y) < BadReach * 1.5))

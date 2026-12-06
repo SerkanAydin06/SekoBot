@@ -76,7 +76,7 @@ internal sealed partial class VisionBrain
             .Where(b => Distance(b, me) is var d && (any || d > h * NearRing) && d <= h * PullReach
                         && !_triedMobs.Any(t => Distance(t.Spot, b) <= h * 0.05)
                         && !_touchedMobs.Any(t => Distance(t.Spot, b) <= h * 0.05)
-                        && (hit || InArea(b, view, p) && !TowardsBad(b, view)));
+                        && InArea(b, view, p) && !TowardsBad(b, view));
     }
 
     /// <summary>A group fought this long before the next is gathered while its last mob is still hit.</summary>
