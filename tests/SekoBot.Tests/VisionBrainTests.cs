@@ -255,7 +255,7 @@ public class VisionBrainTests
         Assert.Contains(asked, a => a is ShotAction { Name: "karakter-penceresi" });
         brain.CharacterHp(500);
         var low = Run(brain, 18, 21, t => View(t, hp: 1, hpNow: 1196, hpMost: 1196, mobs: [Mob(800, 540)]));
-        Assert.Contains(low, a => a is NoteAction n && n.Text.Contains("500/1.196"));
+        Assert.Contains(low, a => a is NoteAction n && n.Text.Contains($"500/{1196:N0}"));
         Assert.Contains(low, a => a is KeyTapAction { Key: var k } && k == Profile.Keys.HpPotion);
         Assert.False(Down(low, Profile.Keys.Attack));
         // Asked again: full now; farming.
