@@ -168,6 +168,7 @@ internal sealed partial class BotEngine
         _mapTracker.Reset();
         _mapFix = null;
         _mapLostTold = false;
+        _bagMap.ForgetSeen();
         _savedArea = VisionAreaFile.Load();
         _areaChecked = false;
         _areaHome = Point.Empty;

@@ -116,12 +116,12 @@ public class VisionBrainTests
         var hit = brain.Tick(View(2, mobs: [Mob(800, 540), Mob(200, 900)]));
         Assert.True(Up(hit, Profile.Keys.MoveForward) && Up(hit, Profile.Keys.MoveRight));
         Assert.True(Down(hit, Profile.Keys.Attack));
-        // Its bar shows, then goes: killed, the pickup key pressed.
+        // Its bar shows, then goes: killed (no item near: the pickup key not pressed, no standing still).
         brain.Tick(View(3, target: 1, mobs: [Mob(800, 540)]));
         Assert.Equal(BotPhase.Fighting, brain.Phase);
         var after = brain.Tick(View(6, target: 0));
         Assert.True(Up(after, Profile.Keys.Attack));
-        Assert.Contains(after, a => a is KeyTapAction { Key: var k } && k == Profile.Keys.Pickup);
+        Assert.DoesNotContain(after, a => a is KeyTapAction { Key: var k } && k == Profile.Keys.Pickup);
         Assert.Equal(1, brain.Kills);
     }
 
