@@ -105,15 +105,20 @@ internal sealed partial class BotEngine
                     // Where the game put it: the free slots known without looking (a tall item takes two).
                     var info = SekoBot.Bot.VisionItems.Find(item);
                     LockBagPages();
-                    int took = _bagMap.Picked(item, info);
-                    string room = "";
+                    // Judged now by its name (the saved item data: its NPC price, the market's; the mode's settings),
+                    // the way the bag will be emptied: shown on the side panel.
+                    var verdict = SekoBot.Bot.VisionItems.Judge(item, Profile, VisionMarket);
+                    int took = _bagMap.Picked(item, info, verdict.Throw);
+                    string room = took > 0 ? (verdict.Throw ? $" → atılacak ({Reason(verdict)})" : $" → kalacak ({Reason(verdict)})") : "";
                     if (_bagMap.Free is int left and >= 0 && took > 0)
                     {
                         _freeNow = left;
-                        room = $"; çantada {left} boş yer kaldı ({took} yer tuttu)";
+                        room = $"; çantada {left} boş yer kaldı ({took} yer tuttu)" + room;
                     }
                     else if (took == 0 && info != null && VisionBagMap.Stacks(info))
                         room = "; yığınına eklendi";
+                    else if (took > 0)
+                        room = ";" + room;
                     _log($"🎒 Toplandı: {item} (bu oturumda {count} tane){room}.");
                     _picked.Add(item); // remembered for good: only what the bot picked may be thrown
                 }
@@ -252,6 +257,13 @@ internal sealed partial class BotEngine
         }
     }
 
+    /// <summary>The market's prices (the saved price history; read once).</summary>
+    private Func<string, double?>? _visionMarket;
+    private double? VisionMarket(string name) => (_visionMarket ??= SekoBot.Bot.VisionItems.Market(Config.ProfileStore.Directory))(name);
+
+    /// <summary>A verdict's why, without the item's name in front.</summary>
+    private static string Reason(ItemVerdict v) => v.Why.IndexOf(": ", StringComparison.Ordinal) is int k and >= 0 ? v.Why[(k + 2)..] : v.Why;
+
     /// <summary>The slots the bot filled itself, kept per character (veri/gorunum-canta.json): known after PARDUS
     /// is opened again, so the user's own items are never taken for the bot's.</summary>
     private static string BagBotFile => Path.Combine(Config.ProfileStore.Directory, "gorunum-canta.json");
@@ -316,7 +328,7 @@ internal sealed partial class BotEngine
         _bag ??= new VisionBag(() => Profile, _log, SekoBot.Bot.VisionItems.Market(Config.ProfileStore.Directory), KeepWindowShot, _picked, _pagesLocked,
             name => { lock (_chatGate) _thrownNow[name] = _thrownNow.GetValueOrDefault(name) + 1; },
             (page, empty, locked) => { if (locked) _bagMap.Lock(page); else _bagMap.Seen(page, empty); },
-            _bagMap.Emptied, _bagMap.IsBot);
+            _bagMap.Emptied, _bagMap.IsBot, _bagMap.Judged);
         _bagNext = now + BagEvery;
         _bagHp = hp;
         _bag.Start(now);

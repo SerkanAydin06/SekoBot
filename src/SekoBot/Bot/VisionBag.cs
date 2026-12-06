@@ -15,7 +15,7 @@ namespace SekoBot.Bot;
 /// </summary>
 internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Func<string, double?> market, Action<Frame, string>? keep = null,
     VisionPicked? picked = null, bool[]? pagesLocked = null, Action<string>? thrown = null,
-    Action<int, bool[,], bool>? seen = null, Action<int, int, int, bool>? emptied = null, Func<int, int, int, bool>? botSlot = null)
+    Action<int, bool[,], bool>? seen = null, Action<int, int, int, bool>? emptied = null, Func<int, int, int, bool>? botSlot = null, Action<int, int, int, bool>? judged = null)
 {
     private enum Step { Open, Tab, ReadPage, Pick, AwaitMenu, AwaitName, Confirm, Verify, Close, CloseCheck }
 
@@ -280,6 +280,8 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
         // Only what the bot picked up itself is thrown (the user's own items never: the slot the bot put it in, by the
         // bag's map; a stack the bot only added to isn't its own): not kept as known, as the bot may pick one later.
         bool bots = botSlot != null ? botSlot(_page, _row, _column) : picked == null || picked.Count(read) > 0;
+        if (bots)
+            judged?.Invoke(_page, _row, _column, _verdict.Throw);
         if (_verdict.Throw && !bots)
         {
             _verdict = _verdict with { Throw = false, Why = $"{_verdict.Info?.Name ?? read}: bot toplamadı, dokunulmuyor" };

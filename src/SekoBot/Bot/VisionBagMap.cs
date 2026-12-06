@@ -23,6 +23,10 @@ internal sealed class VisionBagMap
     /// items (and a stack the bot only added to) are never touched (the user: "benim aldığım itemlere kesinlikle
     /// dokunmayacak, sadece kendi topladığı itemler için").</summary>
     private readonly HashSet<int> _bot = [];
+    /// <summary>The bot's slots whose item is to be thrown (judged when picked up, by its name).</summary>
+    private readonly HashSet<int> _junk = [];
+    /// <summary>In the file a slot to be thrown is kept as its number plus this.</summary>
+    private const int JunkMark = 1000;
     /// <summary>The bot's slots changed (to be kept in the file).</summary>
     public event Action? BotChanged;
     private readonly object _gate = new();
@@ -41,7 +45,10 @@ internal sealed class VisionBagMap
                     _cells[i] = !empty[r, c];
                     // Emptied meanwhile (thrown, sold, moved by the user): not the bot's any more.
                     if (empty[r, c] && _bot.Remove(i))
+                    {
+                        _junk.Remove(i);
                         changed = true;
+                    }
                 }
         if (changed)
             BotChanged?.Invoke();
@@ -57,20 +64,44 @@ internal sealed class VisionBagMap
     /// <summary>The bot's slots (for the file) / set from the file.</summary>
     public int[] BotSlots
     {
-        get { lock (_gate) return [.. _bot.Order()]; }
+        get { lock (_gate) return [.. _bot.Order().Select(i => _junk.Contains(i) ? i + JunkMark : i)]; }
         set
         {
             lock (_gate)
             {
                 _bot.Clear();
-                foreach (int i in value)
-                    if (i >= 0 && i < _cells.Length)
-                        _bot.Add(i);
+                _junk.Clear();
+                foreach (int v in value)
+                {
+                    int i = v >= JunkMark ? v - JunkMark : v;
+                    if (i < 0 || i >= _cells.Length)
+                        continue;
+                    _bot.Add(i);
+                    if (v >= JunkMark)
+                        _junk.Add(i);
+                }
             }
         }
     }
 
     public int BotCount { get { lock (_gate) return _bot.Count; } }
+
+    /// <summary>The bag looked at, the item in a bot's slot judged again by its name read there.</summary>
+    public void Judged(int page, int row, int column, bool junk)
+    {
+        lock (_gate)
+        {
+            int i = page * PerPage + row * Columns + column;
+            if (!_bot.Contains(i))
+                return;
+            if (junk) _junk.Add(i); else _junk.Remove(i);
+            if (row + 1 < Rows && _bot.Contains(i + Columns) && _junk.Contains(i + Columns) != junk)
+            {
+                if (junk) _junk.Add(i + Columns); else _junk.Remove(i + Columns);
+            }
+        }
+        BotChanged?.Invoke();
+    }
 
     /// <summary>A page that isn't opened yet (locked): no slot of it counts.</summary>
     public void Lock(int page)
@@ -90,10 +121,12 @@ internal sealed class VisionBagMap
             int i = page * PerPage + row * Columns + column;
             _cells[i] = false;
             _bot.Remove(i);
+            _junk.Remove(i);
             if (tall && row + 1 < Rows)
             {
                 _cells[i + Columns] = false;
                 _bot.Remove(i + Columns);
+                _junk.Remove(i + Columns);
             }
         }
         BotChanged?.Invoke();
@@ -131,15 +164,16 @@ internal sealed class VisionBagMap
     /// An item picked up (the chat said so): put where the game puts it. Returns the slots it took (0: added to a
     /// stack, or the bag not known; 1 or 2).
     /// </summary>
-    public int Picked(string name, ItemInfo? info)
+    /// <param name="junk">Its verdict: to be thrown when the bag fills.</param>
+    public int Picked(string name, ItemInfo? info, bool junk = false)
     {
-        int took = Place(name, info);
+        int took = Place(name, info, junk);
         if (took > 0)
             BotChanged?.Invoke();
         return took;
     }
 
-    private int Place(string name, ItemInfo? info)
+    private int Place(string name, ItemInfo? info, bool junk)
     {
         lock (_gate)
         {
@@ -162,10 +196,14 @@ internal sealed class VisionBagMap
                             continue;
                         _cells[i] = true;
                         _bot.Add(i);
+                        if (junk)
+                            _junk.Add(i);
                         if (tall)
                         {
                             _cells[i + Columns] = true;
                             _bot.Add(i + Columns);
+                            if (junk)
+                                _junk.Add(i + Columns);
                         }
                         return tall ? 2 : 1;
                     }
@@ -189,7 +227,9 @@ internal sealed class VisionBagMap
                 {
                     if (_cells[i] is not bool t)
                         return null;
-                    slots.Add(!t ? BotEngine.SlotKind.Empty : _bot.Contains(i) ? BotEngine.SlotKind.Bot : BotEngine.SlotKind.Kept);
+                    slots.Add(!t ? BotEngine.SlotKind.Empty
+                        : !_bot.Contains(i) ? BotEngine.SlotKind.Kept
+                        : _junk.Contains(i) ? BotEngine.SlotKind.Throw : BotEngine.SlotKind.Bot);
                 }
             return [.. slots];
         }
