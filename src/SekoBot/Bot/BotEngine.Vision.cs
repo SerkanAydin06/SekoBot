@@ -314,6 +314,19 @@ internal sealed partial class BotEngine
     /// <summary>The bag emptied by looking at it (GÖRÜNTÜ mode); when it may next be looked at.</summary>
     private VisionBag? _bag;
     private VisionIconBook? _icons;
+    private bool? _roadsKnown;
+    private TimeSpan _roadsLookedAt = TimeSpan.FromDays(-1);
+    /// <summary>The map's roads kept (the seller can be walked to); looked at once a minute.</summary>
+    private bool SellRoadsKnown()
+    {
+        var now = _clock.Elapsed;
+        if (_roadsKnown == null || now - _roadsLookedAt > TimeSpan.FromMinutes(1))
+        {
+            _roadsLookedAt = now;
+            _roadsKnown = Directory.Exists(_terrain.Folder) && Directory.GetFiles(_terrain.Folder, "*.yollar.png").Length > 0;
+        }
+        return _roadsKnown.Value;
+    }
     /// <summary>The items' pictures learnt (kept in a file: known at once next time).</summary>
     private VisionIconBook Icons => _icons ??= new VisionIconBook(Path.Combine(Config.ProfileStore.Directory, "gorunum-esya-resimleri.json"));
     /// <summary>The trip to the seller is for the bag (too little room even after throwing).</summary>
@@ -344,7 +357,15 @@ internal sealed partial class BotEngine
     /// <summary>In a calm moment with few free slots (or the chat saying the bag is full): the bag looked at.</summary>
     private void StartBagIfDue(TimeSpan now, BotProfile profile, double? hp)
     {
-        if (_sellTrip != SellTrip.None || _visionBrain is not { Calm: true } brain || brain.Looking)
+        // Something due (the trip, the bag): the brain gathers no more, so a still moment comes.
+        if (_visionBrain is { } holder)
+        {
+            int freeNow = VisionBagFree;
+            bool bagDue = profile.VisionCleanBag && now >= _bagNext && (freeNow >= 0 && freeNow <= profile.VisionCleanAtFree || _bagFullSeenAt != null);
+            bool tripDue = now >= _sellNext && (_sellNow || PotionTripWhy(now) != null) && SellRoadsKnown();
+            holder.HoldPull = _sellTrip == SellTrip.None && _bag?.Active != true && (bagDue || tripDue);
+        }
+        if (_sellTrip != SellTrip.None || _visionBrain is not { } brain || !(brain.Calm || brain.Waiting) || brain.Looking)
             return;
         int free = VisionBagFree;
         bool few = free >= 0 && free <= profile.VisionCleanAtFree;

@@ -258,9 +258,52 @@ internal sealed partial class VisionBrain
         return true;
     }
 
-    /// <summary>A spot to walk to in the area: not on a bad spot, nor with one on the straight way there.</summary>
+    /// <summary>Where on the little map how many mobs were seen lately (a second apart): the roam goes back to where
+    /// they were many (the user: it killed the many at the start, then stayed where there were few).</summary>
+    private readonly List<(double X, double Y, int Count, TimeSpan At)> _mobsSeen = [];
+    private TimeSpan _mobsNotedAt;
+    private static readonly TimeSpan MobsKept = TimeSpan.FromMinutes(10);
+
+    private void NoteMobs(VisionView view, TimeSpan now)
+    {
+        if (view.Map is not { } fix || now - _mobsNotedAt < TimeSpan.FromSeconds(1))
+            return;
+        _mobsNotedAt = now;
+        _mobsSeen.RemoveAll(m => now - m.At > MobsKept);
+        if (view.Mobs.Count > 0)
+            _mobsSeen.Add((fix.X, fix.Y, view.Mobs.Count, now));
+    }
+
+    /// <summary>The spot of the area where the most mobs were seen lately (not here; null: none known).</summary>
+    private (double X, double Y)? Busiest(MapFix fix, Point home, double r, TimeSpan now)
+    {
+        (double X, double Y)? best = null;
+        double bestScore = 2.5; // at least three mobs seen there
+        foreach (var m in _mobsSeen)
+        {
+            if (Math.Sqrt(Math.Pow(m.X - fix.X, 2) + Math.Pow(m.Y - fix.Y, 2)) < 10)
+                continue; // here (none now): elsewhere
+            if (r > 0 && Math.Sqrt(Math.Pow(m.X - home.X, 2) + Math.Pow(m.Y - home.Y, 2)) > r * 0.9)
+                continue;
+            if (_badSpots.Any(b => SegmentDistance(b, fix.X, fix.Y, m.X, m.Y) < BadReach * 1.5))
+                continue;
+            // The mobs come back where they were killed: seen a few minutes ago counts as much.
+            double score = m.Count * (1 - (now - m.At).TotalMinutes / MobsKept.TotalMinutes * 0.5);
+            if (score > bestScore)
+                (best, bestScore) = ((m.X, m.Y), score);
+        }
+        return best;
+    }
+
+    /// <summary>A spot to walk to in the area: where mobs were many lately, else any — not on a bad spot, nor with
+    /// one on the straight way there.</summary>
     private (double X, double Y) Wander(MapFix fix, Point home, double r)
     {
+        if (Busiest(fix, home, r, _now) is { } busy)
+        {
+            _mobsSeen.RemoveAll(m => Math.Abs(m.X - busy.X) < 1 && Math.Abs(m.Y - busy.Y) < 1); // not chosen again at once
+            return busy;
+        }
         (double X, double Y) pick = (fix.X, fix.Y);
         for (int tries = 0; tries < 20; tries++)
         {
