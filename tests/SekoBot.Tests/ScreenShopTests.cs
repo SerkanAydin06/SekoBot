@@ -73,4 +73,17 @@ public class ScreenShopTests
         var body = ScreenNpcs.Body(seller.Item2, 1000);
         Assert.InRange(body.Y, 445, 470);
     }
+
+    [Fact]
+    public void The_games_esc_menu_is_known_and_no_other_screen_is_taken_for_it()
+    {
+        Assert.True(ScreenGameMenu.Open(ScreenWindowTests.Screen(("esc-menusu.png", 0, 0))));
+        foreach (var other in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Ekran"), "*.png"))
+        {
+            string name = Path.GetFileName(other);
+            if (name == "esc-menusu.png")
+                continue;
+            Assert.False(ScreenGameMenu.Open(ScreenWindowTests.Screen((name, 0, 0))), name);
+        }
+    }
 }

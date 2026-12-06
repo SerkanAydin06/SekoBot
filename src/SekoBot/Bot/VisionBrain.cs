@@ -115,6 +115,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// <summary>A window over the play: its close button clicked again no sooner than this.</summary>
     private TimeSpan _nextPopupClick;
     private bool _dead;
+    /// <summary>Dead now (by the screen), till back up.</summary>
+    public bool Dead => _dead;
     /// <summary>Dead by the HP bar this long with no death window: something else is wrong, the bot stops.</summary>
     internal static readonly TimeSpan DeadWindowMost = TimeSpan.FromMinutes(2);
 
