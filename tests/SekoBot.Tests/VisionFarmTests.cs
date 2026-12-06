@@ -390,4 +390,49 @@ public class VisionFarmTests
         Assert.True(brain.TripFailed);
         Assert.True(Note(late, "okunamadı"));
     }
+
+    [Fact]
+    public void A_trip_stuck_behind_something_goes_round_it_sideways()
+    {
+        var p = Plain(leash: 0);
+        var brain = Started(p);
+        brain.Tick(View(1, map: At(1, 0, 0)));
+        brain.StartTrip([new Point(0, -80)], "satıcıya");
+        // Walking north (forward): learned which way the keys walk.
+        double t = 1.5;
+        for (int y = 0; y >= -8; y -= 2, t += 0.5)
+            brain.Tick(View(t, map: At(t, 0, y), slide: 4));
+        Assert.True(brain.HeadingKnown);
+        // Then held there (a mob, a player in the way): a step back, then sideways.
+        var stuck = new List<BotAction>();
+        for (double end = t + 5; t < end; t += 0.5)
+            stuck.AddRange(brain.Tick(View(t, map: At(t, 0, -8), slide: 4)));
+        Assert.True(Note(stuck, "dolaşılıyor"), string.Join(" / ", stuck.OfType<NoteAction>().Select(n => n.Text)));
+        Assert.Contains(stuck, a => a is KeyHoldAction k && k.Key == p.Keys.MoveBack);
+        stuck.AddRange(brain.Tick(View(t, map: At(t, 0, -8), slide: 4)));
+        t += 0.5;
+        int back = stuck.FindIndex(a => a is KeyHoldAction k && k.Key == p.Keys.MoveBack);
+        var after = stuck.Skip(back + 1).ToList();
+        Assert.True(Down(after, p.Keys.MoveLeft) || Down(after, p.Keys.MoveRight), string.Join(" / ", after));
+        // Past it: on to the goal again (forward).
+        var on = new List<BotAction>();
+        for (double end = t + 3; t < end; t += 0.5)
+            on.AddRange(brain.Tick(View(t, map: At(t, 4, -12), slide: 4)));
+        Assert.True(Down(on, p.Keys.MoveForward));
+        Assert.True(brain.Tripping);
+    }
+
+    [Fact]
+    public void A_trip_stuck_right_by_the_seller_counts_as_arrived()
+    {
+        var p = Plain(leash: 0);
+        var brain = Started(p);
+        brain.Tick(View(1, map: At(1, 0, 0)));
+        brain.StartTrip([new Point(0, -9)], "satıcıya");
+        var all = new List<BotAction>();
+        for (double t = 1.5; t < 8 && !brain.TripDone; t += 0.5)
+            all.AddRange(brain.Tick(View(t, map: At(t, 0, -1), slide: 4)));
+        Assert.True(brain.TripDone);
+        Assert.True(Note(all, "Satıcıya varıldı"));
+    }
 }

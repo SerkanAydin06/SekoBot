@@ -53,8 +53,22 @@ internal static class ScreenInventory
         int w = frame.Width, h = frame.Height;
         if (w < 600 || h < 500)
             return false;
-        double s = Scale(h), b = Block * s;
+        double s = Scale(h);
         int x0 = w - (int)Math.Round(TitleRight * s), y0 = (int)Math.Round(TitleTop * s);
+        // The usual place, else a few pixels round it (the game's windows were seen a pixel off).
+        if (TitleAt(frame, x0, y0, s) >= 0.8)
+            return true;
+        for (int dy = -3; dy <= 3; dy++)
+            for (int dx = -3; dx <= 3; dx++)
+                if ((dx != 0 || dy != 0) && TitleAt(frame, x0 + dx, y0 + dy, s) >= 0.8)
+                    return true;
+        return false;
+    }
+
+    private static double TitleAt(Frame frame, int x0, int y0, double s)
+    {
+        int w = frame.Width, h = frame.Height;
+        double b = Block * s;
         var seen = new double[TitleW * TitleH];
         for (int j = 0; j < TitleH; j++)
             for (int i = 0; i < TitleW; i++)
@@ -72,7 +86,7 @@ internal static class ScreenInventory
                     }
                 seen[j * TitleW + i] = n == 0 ? 0 : sum / n;
             }
-        return Alike(seen, Title) >= 0.8;
+        return Alike(seen, Title);
     }
 
     private static double Alike(double[] a, double[] b)

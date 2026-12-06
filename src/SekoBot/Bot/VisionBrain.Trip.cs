@@ -17,6 +17,11 @@ internal sealed partial class VisionBrain
     private (int X, int Y, TimeSpan At)? _tripMoved;
     /// <summary>Walking on a trip, the little map's place unchanged this long: stuck (backed off a step).</summary>
     internal static readonly TimeSpan TripStuckAfter = TimeSpan.FromSeconds(4);
+    /// <summary>Stuck on a trip: walked sideways this long (after the step back) to go round what is in the way.</summary>
+    internal static readonly TimeSpan TripDetour = TimeSpan.FromMilliseconds(1500);
+    private TimeSpan _detourUntil;
+    private (double X, double Y) _detourWay;
+    private int _detourSide = 1;
     /// <summary>A point counts as reached this near (little map pixels).</summary>
     internal const double TripNear = 6;
     /// <summary>A trip given up after this long, or with the little map not read this long.</summary>
@@ -57,6 +62,7 @@ internal sealed partial class VisionBrain
         _tripSince = TimeSpan.MinValue;
         _tripTo = to;
         _tripMoved = null;
+        _detourUntil = TimeSpan.Zero;
         _returning = false;
         _pull = PullState.Off;
         _lastItem = null;
@@ -114,8 +120,9 @@ internal sealed partial class VisionBrain
                     _tripAt = i;
         }
         // Reached points passed; a later point already nearer than the next one: jumped to.
-        // The last point (the seller, the place the trip began) counts as reached a little further off.
-        while (_tripAt < path.Count && Far(fix, path[_tripAt]) < (_tripAt == path.Count - 1 ? 2 * TripNear : TripNear))
+        // The last point (the seller, the place the trip began) reached as near as the others (~4 m: the user "daha
+        // çok yaklaşmalı npc ye").
+        while (_tripAt < path.Count && Far(fix, path[_tripAt]) < TripNear)
             _tripAt++;
         for (int i = _tripAt + 1; i < Math.Min(path.Count, _tripAt + 6); i++)
             if (Far(fix, path[i]) < Far(fix, path[_tripAt]))
@@ -125,18 +132,43 @@ internal sealed partial class VisionBrain
             EndTrip(actions, p, true, $"🚶 {char.ToUpper(_tripTo[0])}{_tripTo[1..]} varıldı.");
             return true;
         }
+        var goal = path[_tripAt];
+        // Going round something in the way (a mob, a player, a cart…): sideways a moment, then on.
+        if (now < _detourUntil)
+        {
+            TripWalking = true;
+            Enter(BotPhase.Moving, now);
+            SetMoves(MapWay(_detourWay.X, _detourWay.Y, p), actions);
+            _tripMoved = null;
+            return true;
+        }
         if (_tripMoved is not { } moved || Math.Abs(fix.X - moved.X) + Math.Abs(fix.Y - moved.Y) >= 2 || _moves.Count == 0)
             _tripMoved = (fix.X, fix.Y, now);
         else if (now - moved.At >= TripStuckAfter)
         {
-            // Not moving on the little map though walking: a step back, then on again.
-            Release(actions, p);
-            actions.Add(new NoteAction($"👁 Takıldı: {_tripTo} giderken küçük haritada ilerlenmiyor; bir adım geri çekilip yeniden deneniyor."));
-            actions.Add(new KeyHoldAction(p.Keys.MoveBack, 700));
             _tripMoved = null;
+            Release(actions, p);
+            // Stuck right by the end (the seller stands in the way of its own spot): there.
+            if (_tripAt == path.Count - 1 && Far(fix, goal) < 2 * TripNear)
+            {
+                EndTrip(actions, p, true, $"🚶 {char.ToUpper(_tripTo[0])}{_tripTo[1..]} varıldı.");
+                return true;
+            }
+            // Not moving on the little map though walking (something in the way): a step back, then round it sideways,
+            // the other side the next time.
+            double gx = goal.X - fix.X, gy = goal.Y - fix.Y;
+            _detourSide = -_detourSide;
+            if (HeadingKnown && Math.Abs(gx) + Math.Abs(gy) > 0)
+            {
+                _detourWay = (-gy * _detourSide, gx * _detourSide);
+                _detourUntil = now + TimeSpan.FromMilliseconds(700) + TripDetour;
+                actions.Add(new NoteAction($"👁 Takıldı: {_tripTo} giderken önünde bir şey var; geri çekilip {(_detourSide > 0 ? "sağdan" : "soldan")} dolaşılıyor."));
+            }
+            else
+                actions.Add(new NoteAction($"👁 Takıldı: {_tripTo} giderken küçük haritada ilerlenmiyor; bir adım geri çekilip yeniden deneniyor."));
+            actions.Add(new KeyHoldAction(p.Keys.MoveBack, 700));
             return true;
         }
-        var goal = path[_tripAt];
         TripWalking = true;
         Enter(BotPhase.Moving, now);
         WalkMap(goal.X - fix.X, goal.Y - fix.Y, view, now, p, actions, $"{_tripTo} giderken yürüyemiyor");
