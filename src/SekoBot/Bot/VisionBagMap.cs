@@ -86,6 +86,16 @@ internal sealed class VisionBagMap
 
     public int BotCount { get { lock (_gate) return _bot.Count; } }
 
+    /// <summary>A bot's slot whose item is to go (thrown or sold).</summary>
+    public bool IsJunk(int page, int row, int column)
+    {
+        lock (_gate)
+            return _junk.Contains(page * PerPage + row * Columns + column);
+    }
+
+    /// <summary>The bot's slots whose item is to go.</summary>
+    public int JunkCount { get { lock (_gate) return _junk.Count; } }
+
     /// <summary>The bag looked at, the item in a bot's slot judged again by its name read there.</summary>
     public void Judged(int page, int row, int column, bool junk)
     {

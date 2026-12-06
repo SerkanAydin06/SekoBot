@@ -1,0 +1,105 @@
+using SekoBot.Config;
+using SekoBot.Vision;
+
+namespace SekoBot.Bot;
+
+/// <summary>
+/// GÖRÜNTÜ mode: a way walked on the little map (to the seller and back), point by point. Mobs not hitting are let be
+/// (no gathering, no leash back to the farm area meanwhile); one that hits with its bar showing is fought.
+/// </summary>
+internal sealed partial class VisionBrain
+{
+    private List<Point>? _trip;
+    private int _tripAt;
+    private TimeSpan _tripSince, _tripMapSeen;
+    private string _tripTo = "";
+    /// <summary>A point counts as reached this near (little map pixels).</summary>
+    internal const double TripNear = 6;
+    /// <summary>A trip given up after this long, or with the little map not read this long.</summary>
+    internal static readonly TimeSpan TripMost = TimeSpan.FromMinutes(5), TripBlindMost = TimeSpan.FromSeconds(30);
+
+    public bool Tripping => _trip != null;
+    public bool TripDone { get; private set; }
+    public bool TripFailed { get; private set; }
+
+    /// <summary>A way to walk (points on the farm area's little map).</summary>
+    public void StartTrip(IReadOnlyList<Point> path, string to)
+    {
+        TripDone = TripFailed = false;
+        if (path.Count == 0)
+        {
+            TripFailed = true;
+            _trip = null;
+            return;
+        }
+        _trip = [.. path];
+        _tripAt = -1;
+        _tripSince = TimeSpan.MinValue;
+        _tripTo = to;
+        _returning = false;
+        _pull = PullState.Off;
+        _lastItem = null;
+        _goal = null;
+    }
+
+    private void EndTrip(List<BotAction> actions, BotProfile p, bool done, string note)
+    {
+        _trip = null;
+        TripDone = done;
+        TripFailed = !done;
+        Release(actions, p);
+        actions.Add(new NoteAction(note));
+    }
+
+    /// <summary>On a trip: walked on (true: done this tick).</summary>
+    private bool Trip(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool hit)
+    {
+        if (_trip is not { } path)
+            return false;
+        if (_tripSince == TimeSpan.MinValue)
+        {
+            _tripSince = _tripMapSeen = now;
+            actions.Add(new NoteAction($"🚶 {char.ToUpper(_tripTo[0])}{_tripTo[1..]} gidiliyor (kayıtlı yoldan)."));
+        }
+        if (now - _tripSince > TripMost)
+        {
+            EndTrip(actions, p, false, $"🚶 {_tripTo} {TripMost.TotalMinutes:0} dakikada varılamadı; vazgeçildi.");
+            return true;
+        }
+        // A mob hitting, its bar showing: fought first.
+        if (hit && view.State.HasTarget)
+            return false;
+        if (view.Map is not { } fix)
+        {
+            Release(actions, p);
+            if (now - _tripMapSeen > TripBlindMost)
+                EndTrip(actions, p, false, $"🚶 {_tripTo} giderken küçük harita {TripBlindMost.TotalSeconds:0} saniye okunamadı; vazgeçildi.");
+            return true;
+        }
+        _tripMapSeen = now;
+        static double Far(MapFix f, Point q) => Math.Sqrt(Math.Pow(q.X - f.X, 2) + Math.Pow(q.Y - f.Y, 2));
+        // The first look: started from the point nearest (the bot may be part way already).
+        if (_tripAt < 0)
+        {
+            _tripAt = 0;
+            for (int i = 1; i < path.Count; i++)
+                if (Far(fix, path[i]) < Far(fix, path[_tripAt]))
+                    _tripAt = i;
+        }
+        // Reached points passed; a later point already nearer than the next one: jumped to.
+        while (_tripAt < path.Count && Far(fix, path[_tripAt]) < TripNear)
+            _tripAt++;
+        for (int i = _tripAt + 1; i < Math.Min(path.Count, _tripAt + 6); i++)
+            if (Far(fix, path[i]) < Far(fix, path[_tripAt]))
+                _tripAt = i;
+        if (_tripAt >= path.Count)
+        {
+            EndTrip(actions, p, true, $"🚶 {char.ToUpper(_tripTo[0])}{_tripTo[1..]} varıldı.");
+            return true;
+        }
+        var goal = path[_tripAt];
+        Enter(BotPhase.Moving, now);
+        WalkMap(goal.X - fix.X, goal.Y - fix.Y, view, now, p, actions, $"{_tripTo} giderken yürüyemiyor");
+        return true;
+    }
+}

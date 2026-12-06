@@ -312,4 +312,42 @@ public class VisionFarmTests
         brain.Tick(View(60, hp: 1, mobs: [Mob(1100, 300)]));
         Assert.NotEqual(VisionBrain.PullState.Pulling, brain.Pulling);
     }
+
+    [Fact]
+    public void A_trip_walks_the_kept_way_past_the_area_limit_and_ends_there()
+    {
+        var p = Plain(leash: 10); // 10 m: ~15 px; the way goes 60 px out
+        var brain = Started(p);
+        brain.Tick(View(1, map: At(1, 0, 0)));
+        brain.StartTrip([new Point(0, 0), new Point(0, -20), new Point(0, -40), new Point(0, -60)], "satıcıya");
+        Assert.True(brain.Tripping);
+        var all = new List<BotAction>();
+        double t = 1.5;
+        for (int y = 0; y >= -60 && !brain.TripDone; y -= 4, t += 0.4)
+            all.AddRange(brain.Tick(View(t, map: At(t, 0, y), slide: 4)));
+        Assert.True(brain.TripDone);
+        Assert.False(brain.TripFailed);
+        Assert.False(brain.Tripping);
+        Assert.True(Note(all, "Satıcıya gidiliyor"));
+        Assert.True(Note(all, "Satıcıya varıldı"));
+        // Never pulled back to the farm area on the way.
+        Assert.False(Note(all, "Farm alanının dışına"));
+        // Arrived: the keys let go.
+        Assert.True(Up(all, p.Keys.MoveForward));
+    }
+
+    [Fact]
+    public void A_trip_with_the_little_map_unread_too_long_is_given_up()
+    {
+        var p = Plain(leash: 10);
+        var brain = Started(p);
+        brain.Tick(View(1, map: At(1, 0, 0)));
+        brain.StartTrip([new Point(0, -60)], "satıcıya");
+        brain.Tick(View(2, map: At(2, 0, 0)));
+        brain.Tick(View(10));
+        Assert.False(brain.TripFailed);
+        var late = brain.Tick(View(40));
+        Assert.True(brain.TripFailed);
+        Assert.True(Note(late, "okunamadı"));
+    }
 }

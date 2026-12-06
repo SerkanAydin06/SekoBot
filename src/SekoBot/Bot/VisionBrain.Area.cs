@@ -159,7 +159,7 @@ internal sealed partial class VisionBrain
     {
         int h = view.State.Height;
         double r = AreaPx(p, h);
-        if (r <= 0 || view.Map is not { } fix || _home is not Point home)
+        if (r <= 0 || view.Map is not { } fix || _home is not Point home || _trip != null)
         {
             _returning = false;
             return false;

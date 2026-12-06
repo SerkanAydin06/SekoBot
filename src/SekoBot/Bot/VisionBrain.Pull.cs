@@ -75,7 +75,7 @@ internal sealed partial class VisionBrain
     /// </summary>
     private bool GatherThoughHit(VisionView view, TimeSpan now, BotProfile p, double hp, bool hit, bool bar, List<BotAction> actions)
     {
-        if (_pull != PullState.Off || !(bar || hit) || !p.PullGroups || _revived != Revived.No || _returning || now < _noPullUntil
+        if (_pull != PullState.Off || !(bar || hit) || !p.PullGroups || _revived != Revived.No || _returning || _trip != null || now < _noPullUntil
             || hp < PullStartHp)
             return false;
         int h = view.State.Height;
@@ -99,7 +99,7 @@ internal sealed partial class VisionBrain
     /// <summary>The group's state this tick (true: gathering, the mobs not with the character yet gone to).</summary>
     private bool Pull(VisionView view, TimeSpan now, BotProfile p, double hp, bool hit, List<BotAction> actions)
     {
-        if (!p.PullGroups || _revived != Revived.No || _returning || now < _noPullUntil)
+        if (!p.PullGroups || _revived != Revived.No || _returning || _trip != null || now < _noPullUntil)
         {
             _pull = PullState.Off;
             return false;
