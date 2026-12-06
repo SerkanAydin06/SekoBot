@@ -26,7 +26,7 @@ internal sealed partial class VisionBrain
     /// <summary>Mobs this near the character's feet (of the height) are with it (following, fighting).</summary>
     internal const double NearRing = 0.12;
     /// <summary>Only mobs this near (of the height) are gone to for the group; none left: the group is fought.</summary>
-    internal const double PullReach = 0.4;
+    internal const double PullReach = 0.6;
     /// <summary>A mob is hit this long to have it follow.</summary>
     internal static readonly TimeSpan TouchTime = TimeSpan.FromMilliseconds(700);
     /// <summary>Gathering at most this long.</summary>
@@ -59,14 +59,25 @@ internal sealed partial class VisionBrain
         _pullWant = Math.Min(PullFirst, Math.Max(2, profile().PullMaxMobs));
     }
 
-    /// <summary>Mobs gone to for the group: farther than the ring round the character, within reach, not left lately.</summary>
-    private bool MoreToGather(VisionView view, Point me, int h, TimeSpan now)
+    /// <summary>Mobs gone to for the group: farther than the ring round the character (any, before the first is
+    /// touched), within reach, not left lately, in the farm area and not past a spot kept off — the same the walk goes to
+    /// (it counted mobs it never went to: the bot stood gathering nothing till the time was up).</summary>
+    private bool MoreToGather(VisionView view, Point me, int h, TimeSpan now, bool any = false) =>
+        Gatherable(view, me, h, now, profile(), any).Any();
+
+    private IEnumerable<Point> Gatherable(VisionView view, Point me, int h, TimeSpan now, BotProfile p, bool any, bool hit = false)
     {
         _touchedMobs.RemoveAll(t => t.Until <= now);
-        return view.Mobs.Any(m => Distance(m.Body, me) is var d && d > h * NearRing && d <= h * PullReach
-                                  && !_triedMobs.Any(t => Distance(t.Spot, m.Body) <= h * 0.05)
-                                  && !_touchedMobs.Any(t => Distance(t.Spot, m.Body) <= h * 0.05));
+        return view.Mobs.Select(m => m.Body)
+            .Where(b => Distance(b, me) is var d && (any || d > h * NearRing) && d <= h * PullReach
+                        && !_triedMobs.Any(t => Distance(t.Spot, b) <= h * 0.05)
+                        && !_touchedMobs.Any(t => Distance(t.Spot, b) <= h * 0.05)
+                        && (hit || InArea(b, view, p) && !TowardsBad(b, view)));
     }
+
+    /// <summary>A group fought this long before the next is gathered while its last mob is still hit.</summary>
+    internal static readonly TimeSpan RegatherAfter = TimeSpan.FromSeconds(3);
+    private TimeSpan _fightSince;
 
     /// <summary>
     /// A mob hitting already (or one targeted) while more stand near: those hitting are part of the group, and the
@@ -121,7 +132,8 @@ internal sealed partial class VisionBrain
                     StartFight(now, near);
                     return false;
                 }
-                if (view.Mobs.Count == 0)
+                // Only with a mob to go to (else it stood "gathering" nothing).
+                if (!MoreToGather(view, me, h, now, any: true))
                     return false;
                 _pull = PullState.Pulling;
                 _pullSince = now;
@@ -134,12 +146,18 @@ internal sealed partial class VisionBrain
                 string? why = near >= _pullWant ? $"{near} mob toplandı"
                     : hp < PullStopHp ? $"can %{hp * 100:0}'e düştü ({near} mob yanında)"
                     : now - _pullSince >= PullMost ? $"{PullMost.TotalSeconds:0} sn doldu ({near} mob yanında)"
-                    : !more && _touched > 0 ? $"yakında başka mob yok ({near} mob yanında)"
+                    : !more ? $"yakında başka mob yok ({near} mob yanında)"
                     : null;
                 if (why == null)
                 {
                     Enter(BotPhase.Gathering, now);
                     return true;
+                }
+                if (near == 0 && !view.State.HasTarget && !hit)
+                {
+                    // Nothing gathered, nothing hitting: no fight, looked for mobs as ever.
+                    _pull = PullState.Off;
+                    return false;
                 }
                 actions.Add(new NoteAction($"🐺 Toplama bitti: {why}; hepsine birden saldırılıyor."));
                 StartFight(now, near);
@@ -148,6 +166,21 @@ internal sealed partial class VisionBrain
             case PullState.Fighting:
                 _fightLow = Math.Min(_fightLow, hp);
                 _fightMost = Math.Max(_fightMost, near);
+                // The group almost down (one left at most) and more mobs standing round: the next group gathered at
+                // once (it went on with one or two at a time while many stood round: the user "sürekli toplayıp
+                // toplayıp kesmesi lazım").
+                if (near <= 1 && now - _fightSince >= RegatherAfter && hp >= PullStartHp && MoreToGather(view, me, h, now))
+                {
+                    GroupDone(actions, cap);
+                    _pull = PullState.Pulling;
+                    _pullSince = now;
+                    _touched = Math.Max(1, near);
+                    _goal = null;
+                    _nearSince = null;
+                    actions.Add(new NoteAction($"🐺 Grup bitiyor ({near} mob kaldı), yakında başka moblar var: yeniden toplanıyor (hedef {_pullWant} mob)."));
+                    Enter(BotPhase.Gathering, now);
+                    return true;
+                }
                 if (near > 0 || view.State.HasTarget)
                 {
                     _calmSince = null;
@@ -156,14 +189,7 @@ internal sealed partial class VisionBrain
                 _calmSince ??= now;
                 if (now - _calmSince < TimeSpan.FromSeconds(1.5))
                     return false;
-                // The group is done: how many next time by how the HP held.
-                int was = _pullWant;
-                if (_fightLow < 0.35)
-                    _pullWant = Math.Max(2, _pullWant - 1);
-                else if (_fightLow > 0.7 && _fightMost >= _pullWant - 1)
-                    _pullWant = Math.Min(cap, _pullWant + 2);
-                if (_pullWant != was)
-                    actions.Add(new NoteAction($"🐺 Grup kesildi (en düşük can %{_fightLow * 100:0}); bundan sonra {_pullWant} mob toplanacak."));
+                GroupDone(actions, cap);
                 _pull = PullState.Off;
                 return false;
         }
@@ -171,8 +197,21 @@ internal sealed partial class VisionBrain
         return _pull == PullState.Pulling;
     }
 
+    /// <summary>The group is done: how many next time by how the HP held.</summary>
+    private void GroupDone(List<BotAction> actions, int cap)
+    {
+        int was = _pullWant;
+        if (_fightLow < 0.35)
+            _pullWant = Math.Max(2, _pullWant - 1);
+        else if (_fightLow > 0.7 && _fightMost >= _pullWant - 1)
+            _pullWant = Math.Min(cap, _pullWant + 2);
+        if (_pullWant != was)
+            actions.Add(new NoteAction($"🐺 Grup kesildi (en düşük can %{_fightLow * 100:0}); bundan sonra {_pullWant} mob toplanacak."));
+    }
+
     private void StartFight(TimeSpan now, int near)
     {
+        _fightSince = now;
         _touchedMobs.Clear();
         _pull = PullState.Fighting;
         _fightLow = 1;
