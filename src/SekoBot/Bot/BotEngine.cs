@@ -660,6 +660,7 @@ internal sealed partial class BotEngine : IDisposable
         // GÖRÜNTÜ: the farm area (and the bad spots found) written at once.
         if (Profile.ScreenPlay && _areaChecked)
             SaveVisionArea(_clock.Elapsed);
+        StopSellTrip();
         lock (_journal)
             if (_journal.Changed)
                 _journal.Save(JournalPath);

@@ -1,0 +1,301 @@
+using SekoBot.Capture;
+using SekoBot.Config;
+using SekoBot.Vision;
+
+namespace SekoBot.Bot;
+
+/// <summary>
+/// GÖRÜNTÜ mode: selling at the market NPC by looking, the way a person does (never memory). Next to the "Satıcı":
+/// its green name found and read, it is clicked (its shop opens), the inventory opened (I), and on each page only the
+/// slots the bot filled itself and judged to go (<see cref="VisionBagMap"/>; the user's own items never) right-clicked:
+/// the game asks "… eşyasını N Yang karşılığında satmak ister misin?". The question is read: the item judged again by
+/// the name written there (the saved item data, its NPC price): "Evet" only when it is to go, else "Hayır". The slot
+/// looked at again (empty: sold). Then the windows closed. Pure logic over the frames: the engine sends the actions.
+/// </summary>
+internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, Func<string, double?> market,
+    Func<int, int, int, bool> junkSlot, Action<int, int, int, bool> emptied, bool[] pagesLocked, Action<Frame, string>? keep = null)
+{
+    private enum Step { FindNpc, ReadNames, AwaitShop, Inventory, Tab, ReadPage, Pick, AwaitQuestion, ReadQuestion, Verify, Close, CloseCheck }
+
+    public static readonly TimeSpan Most = TimeSpan.FromMinutes(4);
+    private static readonly TimeSpan ShopShows = TimeSpan.FromSeconds(3), WindowShows = TimeSpan.FromMilliseconds(1200),
+        TabShows = TimeSpan.FromMilliseconds(600), QuestionMost = TimeSpan.FromSeconds(2), GoneShows = TimeSpan.FromMilliseconds(900);
+
+    private Step _step;
+    private TimeSpan _started, _waitUntil, _stepSince;
+    private int _page, _row, _column, _npcTries, _opens, _findTries;
+    private readonly Queue<(int Row, int Column)> _cells = new();
+    private Task<List<(string Name, Rectangle Label)>>? _names;
+    private Task<ScreenQuestion.Reading?>? _question;
+    private long _price;
+    private string _soldName = "";
+    private bool _tall;
+    private int _w = 1558, _h = 1000;
+
+    public bool Active { get; private set; }
+    public int Sold { get; private set; }
+    public long Yang { get; private set; }
+    /// <summary>The shop opened this run (false: the NPC wasn't found / didn't open).</summary>
+    public bool ShopOpened { get; private set; }
+
+    public void Start(TimeSpan now)
+    {
+        Active = true;
+        ShopOpened = false;
+        Sold = 0;
+        Yang = 0;
+        _started = now;
+        _page = _npcTries = _opens = _findTries = 0;
+        _cells.Clear();
+        _names = null;
+        _question = null;
+        Go(Step.FindNpc, now, TimeSpan.Zero);
+    }
+
+    /// <summary>Hit, or the bot stopped: the windows closed ("Hayır" first when a question is open).</summary>
+    public List<BotAction> Abort(string why, bool blurredNow = false)
+    {
+        if (!Active)
+            return [];
+        Active = false;
+        log($"💰 Satış yarıda bırakıldı ({why}).");
+        var k = profile().Keys;
+        var close = new List<BotAction>();
+        if (blurredNow && _step is Step.AwaitQuestion or Step.ReadQuestion or Step.Verify)
+            close.Add(new KeyTapAction(k.CloseWindow));
+        close.Add(new KeyTapAction(k.CloseWindow));
+        close.Add(new KeyTapAction(k.CloseWindow));
+        return close;
+    }
+
+    private void Go(Step step, TimeSpan now, TimeSpan wait)
+    {
+        _step = step;
+        _stepSince = now;
+        _waitUntil = now + wait;
+    }
+
+    public List<BotAction> Tick(Frame frame, TimeSpan now)
+    {
+        var actions = new List<BotAction>();
+        if (!Active || now < _waitUntil)
+            return actions;
+        var p = profile();
+        (_w, _h) = (frame.Width, frame.Height);
+        if (now - _started > Most && _step < Step.Close)
+        {
+            log($"💰 Satış {Most.TotalMinutes:0} dakikayı geçti; pencereler kapatılıyor.");
+            Go(Step.Close, now, TimeSpan.Zero);
+        }
+        switch (_step)
+        {
+            case Step.FindNpc:
+                if (ScreenShop.Open(frame))
+                {
+                    ShopOpened = true;
+                    Go(Step.Inventory, now, TimeSpan.Zero);
+                    break;
+                }
+                if (++_findTries > 6)
+                {
+                    log("💰 Satıcı ekranda bulunamadı (yeşil \"Satıcı\" yazısı); satış yapılamadı.");
+                    keep?.Invoke(frame, "satici-bulunamadi");
+                    Active = false;
+                    break;
+                }
+                var labels = ScreenNpcs.Labels(frame);
+                var pieces = labels.Select(l => (Piece: ScreenNpcs.Cut(frame, l), Label: l)).ToList();
+                _names = Task.Run(async () =>
+                {
+                    var read = new List<(string, Rectangle)>();
+                    foreach (var (piece, label) in pieces)
+                        read.Add((await Text.Read(piece), label));
+                    return read;
+                });
+                Go(Step.ReadNames, now, TimeSpan.Zero);
+                break;
+            case Step.ReadNames:
+                if (_names is not { IsCompleted: true } names)
+                {
+                    if (now - _stepSince > TimeSpan.FromSeconds(5))
+                        Go(Step.FindNpc, now, TimeSpan.FromSeconds(1));
+                    break;
+                }
+                _names = null;
+                var seller = names.IsCompletedSuccessfully ? names.Result.FirstOrDefault(n => ScreenNpcs.Seller(n.Name)) : default;
+                if (seller.Name == null)
+                {
+                    Go(Step.FindNpc, now, TimeSpan.FromSeconds(1));
+                    break;
+                }
+                if (++_npcTries > 3)
+                {
+                    log("💰 Satıcıya tıklandı ama dükkânı açılmadı; satış yapılamadı.");
+                    keep?.Invoke(frame, "dukkan-acilmadi");
+                    Active = false;
+                    break;
+                }
+                actions.Add(new ClickAction(ScreenNpcs.Body(seller.Label, _h)));
+                Go(Step.AwaitShop, now, TimeSpan.FromMilliseconds(700));
+                break;
+            case Step.AwaitShop:
+                if (ScreenShop.Open(frame))
+                {
+                    ShopOpened = true;
+                    log("💰 Satıcının dükkânı açıldı; botun topladığı, tutulmayacak eşyalar satılıyor.");
+                    Go(Step.Inventory, now, TimeSpan.FromMilliseconds(300));
+                }
+                else if (now - _stepSince > ShopShows)
+                    Go(Step.FindNpc, now, TimeSpan.Zero);
+                break;
+            case Step.Inventory:
+                if (ScreenInventory.Open(frame))
+                {
+                    _page = FirstPage(0);
+                    Go(Step.Tab, now, TimeSpan.Zero);
+                    break;
+                }
+                if (++_opens > 3)
+                {
+                    log("💰 Envanter açılmadı (I tuşu); satış yapılamadı.");
+                    Go(Step.Close, now, TimeSpan.Zero);
+                    break;
+                }
+                actions.Add(new KeyTapAction(p.Keys.Inventory));
+                Go(Step.Inventory, now, WindowShows);
+                break;
+            case Step.Tab:
+                if (_page >= ScreenInventory.Pages)
+                {
+                    actions.Add(new ClickAction(ScreenInventory.Tab(_w, _h, 0)));
+                    Go(Step.Close, now, TabShows);
+                    break;
+                }
+                actions.Add(new ClickAction(ScreenInventory.Tab(_w, _h, _page)));
+                Go(Step.ReadPage, now, TabShows);
+                break;
+            case Step.ReadPage:
+                _cells.Clear();
+                if (!ScreenInventory.Open(frame) || !ScreenShop.Open(frame))
+                {
+                    log("💰 Dükkân ya da envanter kapandı; satış bitiriliyor.");
+                    Go(Step.Close, now, TimeSpan.Zero);
+                    break;
+                }
+                for (int r = 0; r < ScreenInventory.Rows; r++)
+                    for (int c = 0; c < ScreenInventory.Columns; c++)
+                        if (junkSlot(_page, r, c))
+                            _cells.Enqueue((r, c));
+                Go(Step.Pick, now, TimeSpan.Zero);
+                break;
+            case Step.Pick:
+                while (_cells.Count > 0)
+                {
+                    var (r, c) = _cells.Dequeue();
+                    if (ScreenInventory.Empty(frame, r, c))
+                        continue;
+                    (_row, _column) = (r, c);
+                    actions.Add(new ClickAction(ScreenInventory.Middle(_w, _h, r, c), Right: true));
+                    Go(Step.AwaitQuestion, now, TimeSpan.FromMilliseconds(500));
+                    return actions;
+                }
+                _page = FirstPage(_page + 1);
+                Go(Step.Tab, now, TimeSpan.Zero);
+                break;
+            case Step.AwaitQuestion:
+                if (ScreenBars.Blurred(frame))
+                {
+                    var cut = ScreenQuestion.Cut(frame);
+                    _question = Task.Run(() => ScreenQuestion.Read(cut));
+                    Go(Step.ReadQuestion, now, TimeSpan.Zero);
+                }
+                else if (now - _stepSince > QuestionMost)
+                    Go(Step.Pick, now, TimeSpan.Zero); // no question (an empty part of a tall item…): the next
+                break;
+            case Step.ReadQuestion:
+                if (_question is not { IsCompleted: true } asked)
+                {
+                    if (now - _stepSince > TimeSpan.FromSeconds(4))
+                    {
+                        actions.Add(new KeyTapAction(p.Keys.CloseWindow));
+                        Go(Step.Pick, now, GoneShows);
+                    }
+                    break;
+                }
+                _question = null;
+                var read = asked.IsCompletedSuccessfully ? asked.Result : null;
+                Answer(read, now, p, actions);
+                break;
+            case Step.Verify:
+                if (ScreenBars.Blurred(frame))
+                {
+                    // Still asked (the click missed): answered no, the next.
+                    actions.Add(new KeyTapAction(p.Keys.CloseWindow));
+                    Go(Step.Pick, now, GoneShows);
+                    break;
+                }
+                if (ScreenInventory.Open(frame) && ScreenInventory.Empty(frame, _row, _column))
+                {
+                    Sold++;
+                    Yang += _price;
+                    emptied(_page, _row, _column, _tall);
+                    log($"💰 Satıldı: {_soldName} ({_price:N0} yang).");
+                }
+                else
+                {
+                    keep?.Invoke(frame, "satilamadi");
+                    log($"💰 {_soldName} satılamadı (yerinde duruyor).");
+                }
+                Go(Step.Pick, now, TimeSpan.Zero);
+                break;
+            case Step.Close:
+                if (ScreenInventory.Open(frame))
+                    actions.Add(new KeyTapAction(p.Keys.Inventory));
+                if (ScreenShop.Open(frame))
+                    actions.Add(new ClickAction(ScreenShop.Close(_w, _h)));
+                Go(Step.CloseCheck, now, TabShows);
+                break;
+            case Step.CloseCheck:
+                if (ScreenShop.Open(frame) || ScreenInventory.Open(frame))
+                    actions.Add(new KeyTapAction(p.Keys.CloseWindow));
+                Active = false;
+                log(Sold > 0 ? $"💰 Satış bitti: {Sold} eşya satıldı, {Yang:N0} yang kazanıldı." : "💰 Satış bitti: satılacak eşya yoktu.");
+                break;
+        }
+        return actions;
+    }
+
+    private int FirstPage(int from)
+    {
+        int page = from;
+        while (page < ScreenInventory.Pages && pagesLocked[page])
+            page++;
+        return page;
+    }
+
+    private void Answer(ScreenQuestion.Reading? read, TimeSpan now, BotProfile p, List<BotAction> actions)
+    {
+        var selling = read == null ? null : ScreenQuestion.Selling(read.Text);
+        if (read == null || selling is not var (name, _, price))
+        {
+            log($"💰 Soru okunamadı{(read is { Text.Length: > 0 } ? $" (\"{read.Text}\")" : "")}; \"Hayır\" deniyor.");
+            actions.Add(read?.No is Point no ? new ClickAction(no) : new KeyTapAction(p.Keys.CloseWindow));
+            Go(Step.Pick, now, GoneShows);
+            return;
+        }
+        // Judged again by the name the game wrote: only what is to go is sold (the user's choice kept: "her zaman tut").
+        var verdict = VisionItems.Judge(name, p, market);
+        _soldName = verdict.Info?.Name ?? name;
+        _price = price;
+        _tall = verdict.Info is { } info && SekoBot.Memory.CharacterProgress.TwoSlots(info.Vnum);
+        if (!verdict.Throw || read.Yes is not Point yes)
+        {
+            log($"💰 {_soldName} satılmadı: {(verdict.Throw ? "\"Evet\" düğmesi okunamadı" : verdict.Why)}.");
+            actions.Add(read.No is Point no2 ? new ClickAction(no2) : new KeyTapAction(p.Keys.CloseWindow));
+            Go(Step.Pick, now, GoneShows);
+            return;
+        }
+        actions.Add(new ClickAction(yes));
+        Go(Step.Verify, now, GoneShows);
+    }
+}

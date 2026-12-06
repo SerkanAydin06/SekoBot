@@ -183,7 +183,11 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         _startedAt = now;
     }
 
-    public void Stop() => Phase = BotPhase.Stopped;
+    public void Stop()
+    {
+        Phase = BotPhase.Stopped;
+        _trip = null;
+    }
 
     /// <summary>The direction keys held now.</summary>
     private readonly HashSet<Keys> _moves = [];
@@ -378,6 +382,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
 
         // Just started: C, then I, closed, the buffs: then the farm.
         if (_start != StartStep.Done && StartSteps(view, now, p, actions, hit))
+            return actions;
+        // On the way to the seller (or back): walked on.
+        if (Trip(view, now, p, actions, hit))
             return actions;
         // In a calm moment the character and inventory windows opened and looked at.
         if (Look(view, now, p, actions, hit))

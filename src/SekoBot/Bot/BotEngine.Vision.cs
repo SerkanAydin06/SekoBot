@@ -186,6 +186,7 @@ internal sealed partial class BotEngine
             _mapFix = null;
             return;
         }
+        RecordRoute(disk, frame.Height);
         if (!_areaChecked && BotRunning)
         {
             // The first look: the farm area kept from before known again (its middle and bad spots kept), else a new one here.
@@ -319,10 +320,15 @@ internal sealed partial class BotEngine
     /// <summary>In a calm moment with few free slots (or the chat saying the bag is full): the bag looked at.</summary>
     private void StartBagIfDue(TimeSpan now, BotProfile profile, double? hp)
     {
-        if (!profile.VisionCleanBag || now < _bagNext || _visionBrain is not { Calm: true } brain || brain.Looking)
+        if (_sellTrip != SellTrip.None || _visionBrain is not { Calm: true } brain || brain.Looking)
             return;
         int free = VisionBagFree;
         bool few = free >= 0 && free <= profile.VisionCleanAtFree;
+        // The way to the seller known: the bot's items to go sold there (else thrown, as before).
+        if (StartSellTripIfDue(now, profile, brain, few))
+            return;
+        if (!profile.VisionCleanBag || now < _bagNext)
+            return;
         if (!few && _bagFullSeenAt == null)
             return;
         _bag ??= new VisionBag(() => Profile, _log, SekoBot.Bot.VisionItems.Market(Config.ProfileStore.Directory), KeepWindowShot, _picked, _pagesLocked,
@@ -607,6 +613,15 @@ internal sealed partial class BotEngine
             lock (_botGate)
                 if (_input != null)
                     foreach (var action in bagActions)
+                        _input.Enqueue(action);
+            return;
+        }
+        // At the seller: the selling uses the game (the brain waits); going and coming back the brain walks.
+        if (SellTripTick(frame, now, blurred, bars.Hp) is { } sellActions)
+        {
+            lock (_botGate)
+                if (_input != null)
+                    foreach (var action in sellActions)
                         _input.Enqueue(action);
             return;
         }
