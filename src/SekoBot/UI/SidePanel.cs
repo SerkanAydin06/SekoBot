@@ -42,6 +42,8 @@ internal sealed class SidePanel : Form
     /// <summary>The quick controls under the pages (farm only): the most mobs −/+, throw / sell now, attack on / off.</summary>
     public Action<int>? PullBy { get; set; }
     public Action? CleanNow { get; set; }
+    /// <summary>GÖRÜNTÜ: "Satışa şimdi git" on DURUM.</summary>
+    public Action? SellNow { get; set; }
     public Action? ToggleAttack { get; set; }
     /// <summary>"Alanı kaydet": where the character stands becomes the farm area.</summary>
     public Action? SaveSpot { get; set; }
@@ -961,6 +963,28 @@ internal sealed class SidePanel : Form
         {
             _clicks.Add((new RectangleF(area.X, y, area.Width, BagHeight * s), () => { _page = PageItems; _scroll = 0; PlaceMap(); }));
             y = DrawBag(g, new RectangleF(area.X, y, area.Width, BagHeight * s), bag, bold, small, tiny) + gap;
+        }
+
+        // ── GÖRÜNTÜ: off to the seller now ──
+        if (_now.Vision && SellNow is { } sellNow)
+        {
+            var button = new RectangleF(area.X, y, area.Width, 32 * s);
+            _clicks.Add((button, sellNow));
+            bool over = button.Contains(PointToClient(Cursor.Position));
+            using (var path = Theme.RoundRect(button, 9 * s))
+            {
+                using var fill = new SolidBrush(over ? Theme.SecondaryHover : Theme.Secondary);
+                g.FillPath(fill, path);
+                using var pen = new Pen(Color.FromArgb(over ? 200 : 120, Theme.Gold));
+                g.DrawPath(pen, path);
+            }
+            const string text = "Satışa şimdi git";
+            float isz = 14 * s;
+            var size = TextRenderer.MeasureText(text, bold);
+            float x0 = button.X + (button.Width - isz - 6 * s - size.Width) / 2;
+            Icons.Draw(g, "cart", new RectangleF(x0, button.Y + (button.Height - isz) / 2, isz, isz), Theme.GoldLight);
+            TextRenderer.DrawText(g, text, bold, Rectangle.Round(new RectangleF(x0 + isz + 6 * s, button.Y, size.Width + 4, button.Height)), Theme.GoldLight, flags);
+            y += button.Height + gap;
         }
 
         // ── The slim rows (the connection, the break when off) at the bottom ──

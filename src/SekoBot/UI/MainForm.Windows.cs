@@ -45,6 +45,7 @@ internal sealed partial class MainForm
             WriteLog($"👥 Toplanacak en fazla mob: {_profile.PullMaxMobs} (yan panelden).");
         };
         _sidePanel.CleanNow ??= () => WriteLog(_engine?.CleanNow() ?? "Önce oyunu bağla.");
+        _sidePanel.SellNow ??= () => WriteLog(_engine?.SellTripNow() ?? "💰 Önce oyuna bağlan ve botu başlat.");
         _sidePanel.ToggleAttack ??= ToggleAttack;
         _sidePanel.OpenSettings ??= OpenSettingsTab;
         // GÜNLÜK's "Önemliler": deaths, sales, warnings, levels, channels, the bot starting / stopping, goals, saved areas.

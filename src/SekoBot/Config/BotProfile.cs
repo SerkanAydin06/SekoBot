@@ -226,7 +226,7 @@ internal sealed class BotProfile
     public bool ScreenReading { get; set; }
 
     /// <summary>Farm from the picture alone (being tried): memory isn't used for what the bot does.</summary>
-    public bool ScreenPlay { get; set; }
+    public bool ScreenPlay { get; set; } = true;
 
     // ── GÖRÜNTÜ mode: the bag (its own item settings, decided with the saved item data and market prices) ──
     /// <summary>The bag nearly full: the items not kept thrown away (looked at in the inventory, their names read).</summary>
