@@ -575,7 +575,10 @@ internal sealed partial class BotEngine : IDisposable
                 ResetVisionReads();
                 Vision.Start(_clock.Elapsed);
                 if (!goOn)
+                {
                     lock (_chatGate) _chat = new ChatTally();
+                    VisionExp.Reset();
+                }
             }
             _cleaner.Abort(null, Profile, "");
             _refill.Reset();
@@ -723,7 +726,9 @@ internal sealed partial class BotEngine : IDisposable
         {
             double hours = Math.Max(1.0 / 60, duration.TotalHours);
             var (hp, mp) = VisionPotionsLeft;
-            _lastSummary = $"{(int)duration.TotalMinutes} dk · {eyes.Kills:N0} mob ({eyes.Kills / hours:N0}/sa) · {eyes.Deaths} ölüm · " +
+            var exp = VisionExp;
+            _lastSummary = $"{(int)duration.TotalMinutes} dk · {exp.Gained:N0} EXP" + (exp.PerHour is double perHour ? $" (saatte {perHour:N0})" : "")
+                           + (exp.LevelsGained > 0 ? $" · +{exp.LevelsGained} seviye" : "") + $" · {eyes.Deaths} ölüm · " +
                            $"{VisionItems:N0} eşya toplandı · {VisionYang:N0} yang kazanıldı" +
                            (hp is int h ? $" · kalan iksir HP {h:N0}" + (mp is int m ? $", MP {m:N0}" : "") : "");
             _log("Oturum: " + _lastSummary);

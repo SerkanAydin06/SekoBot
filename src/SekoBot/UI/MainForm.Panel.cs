@@ -512,10 +512,14 @@ internal sealed partial class MainForm
         var e = _engine;
         var stats = e?.Stats;
         double hours = stats?.BotUptime.TotalHours ?? 0;
-        int kills = e?.VisionKills ?? 0, deaths = e?.VisionDeaths ?? 0;
-        _kExp.Caption = "KESİLEN MOB";
+        int deaths = e?.VisionDeaths ?? 0;
+        // The EXP by the character window (C) read once a minute (the kills by the picture were not right).
+        var exp = e?.VisionExp;
+        _kExp.Caption = "KAZANILAN EXP";
         _kExp.Curve = [];
-        _kExp.Show(e != null ? kills.ToString("N0") : "—", sub: hours >= 1 / 60.0 ? $"{kills / hours:N0} / saat" : "");
+        _kExp.Show(exp != null ? exp.Gained.ToString("N0") : "—",
+            sub: exp?.PerHour is double perHour ? $"{perHour:N0} / saat" + (exp.ToLevel is { } left ? $" · seviyeye ~{SekoBot.Bot.VisionExpMeter.Span(left)}" : "")
+                : exp?.Last is { } sheet ? $"seviyeye {sheet.Needed:N0} EXP" : "dakikada bir C'den okunur");
         _kKills.Caption = "ÖLÜM";
         _kKills.Show(e != null ? deaths.ToString("N0") : "—", sub: deaths > 0 ? "yeniden başlandı" : "", valueColor: deaths > 0 ? Theme.Red : null);
         _kYang.Caption = "ÇANTA";
@@ -545,14 +549,15 @@ internal sealed partial class MainForm
     {
         var stats = e?.Stats;
         double hours = stats?.BotUptime.TotalHours ?? 0;
-        int kills = e?.VisionKills ?? 0, deaths = e?.VisionDeaths ?? 0;
+        int deaths = e?.VisionDeaths ?? 0;
         bool full = e?.VisionBagFull == true;
         var (bag, bagSub, bagFull) = BagWords(e);
         var rows = e?.VisionItemRows() ?? [];
         var tiles = new List<StatusSummary.Tile>
         {
             new("ÇANTA", bag, bagSub, bagFull ? Tone.Amber : Tone.Neutral, Icon: "bag"),
-            new("BU OTURUM", e != null ? $"{kills:N0} mob" : "—", e != null ? $"{deaths} ölüm" : "", deaths > 0 ? Tone.Red : Tone.Neutral, Icon: "skull"),
+            new("BU OTURUM", e != null ? $"{e.VisionExp.Gained:N0} EXP" : "—",
+                e == null ? "" : (e.VisionExp.PerHour is double rate ? $"saatte {rate:N0} · " : "") + $"{deaths} ölüm", deaths > 0 ? Tone.Red : Tone.Neutral, Icon: "skull"),
             new("İKSİR", e?.VisionPotionsLeft is (int hpLeft, var mpLeft) ? $"HP {hpLeft:N0}" + (mpLeft is int ml ? $" · MP {ml:N0}" : "") : "—",
                 e?.VisionPotionsLeft.Hp is int left && _profile.BuyPotions && left < _profile.BuyPotionsBelow ? "azaldı: satıcıdan alınacak" : "envanterden sayıldı",
                 e?.VisionPotionsLeft.Hp is int l2 && _profile.BuyPotions && l2 < _profile.BuyPotionsBelow ? Tone.Amber : Tone.Neutral, Icon: "bag"),
@@ -568,8 +573,8 @@ internal sealed partial class MainForm
         string runTime = stats is { } st && (e!.BotRunning || st.BotUptime > TimeSpan.Zero) ? Duration(st.BotUptime) : "";
         var run = e == null ? null : new List<(string, string, Tone)>
         {
-            ("MOB", kills.ToString("N0"), Tone.Neutral),
-            ("SAATTE", hours >= 1 / 60.0 ? (kills / hours).ToString("N0") : "—", Tone.Neutral),
+            ("EXP", e.VisionExp.Gained.ToString("N0"), Tone.Neutral),
+            ("SAATTE", e.VisionExp.PerHour is double expRate ? expRate.ToString("N0") : "—", Tone.Neutral),
             ("ÖLÜM", deaths.ToString("N0"), deaths > 0 ? Tone.Red : Tone.Neutral),
             ("EŞYA", e.VisionItems.ToString("N0"), Tone.Neutral),
         };
@@ -579,7 +584,7 @@ internal sealed partial class MainForm
         return new SidePanel.Summary(now, tone, tiles, runTime, run, "")
         {
             InputMode = InputModeDisplay,
-            Chips = [("MOD", "Görüntü"), ("KESİLEN", e != null ? kills.ToString("N0") : "—"), ("YANG", e != null ? e.VisionYang.ToString("N0") : "—")],
+            Chips = [("MOD", "Görüntü"), ("EXP/SA", e?.VisionExp.PerHour is double chipRate ? chipRate.ToString("N0") : "—"), ("YANG", e != null ? e.VisionYang.ToString("N0") : "—")],
             Alerts = alerts,
             Vision = true,
             // The bag slot by slot as the inventory showed it, with the items picked up since put where the game puts them.

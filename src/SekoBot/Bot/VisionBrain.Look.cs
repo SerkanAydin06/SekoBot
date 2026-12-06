@@ -24,7 +24,45 @@ internal sealed partial class VisionBrain
     public Func<int, bool>? PageLocked { get; init; }
 
     /// <summary>A window of the game opened by the bot itself (not to be closed as an advert).</summary>
-    public bool Looking => _lookSteps.Count > 0 || _lookOpen != null;
+    public bool Looking => LookBusy || _expStep > 0;
+    private bool LookBusy => _lookSteps.Count > 0 || _lookOpen != null;
+
+    // ── The EXP looked at once a minute (the user: "dakikada bir, kısa süreli c tuşu ile expe bak") ──
+
+    /// <summary>The character window opened this often for its EXP (a moment: opened, its picture, closed).</summary>
+    internal static readonly TimeSpan ExpEvery = TimeSpan.FromMinutes(1);
+    /// <summary>Looked at once a minute (the engine reads the picture).</summary>
+    public bool PeekExp { get; init; }
+    private int _expStep;
+    private TimeSpan _expNext, _expAt;
+
+    /// <summary>The EXP's look this tick: C pressed, its picture taken a moment later, C again. Fighting goes on.</summary>
+    private void ExpPeek(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, double hp)
+    {
+        switch (_expStep)
+        {
+            case 0:
+                if (!PeekExp || now < _expNext || _start != StartStep.Done || _trip != null || LookBusy || _returning
+                    || hp < 0.5 || view.Inventory || _dead)
+                    return;
+                actions.Add(new KeyTapAction(p.Keys.Character));
+                (_expStep, _expAt) = (1, now);
+                return;
+            case 1:
+                if (now - _expAt < TimeSpan.FromMilliseconds(900))
+                    return;
+                actions.Add(new ShotAction("karakter-penceresi-exp"));
+                (_expStep, _expAt) = (2, now);
+                return;
+            default:
+                if (now - _expAt < TimeSpan.FromMilliseconds(100))
+                    return;
+                actions.Add(new KeyTapAction(p.Keys.Character));
+                _expStep = 0;
+                _expNext = now + ExpEvery;
+                return;
+        }
+    }
 
     private void ResetLook(TimeSpan now)
     {
@@ -86,8 +124,10 @@ internal sealed partial class VisionBrain
         Calm = !hit && (_start == StartStep.Look || !view.State.HasTarget) && !_attackHeld && _pull != PullState.Pulling && _lastItem == null
                && Phase is BotPhase.Searching or BotPhase.Moving or BotPhase.Turning
                && (_start == StartStep.Look || !MobClose(view));
-        if (!Looking)
+        if (!LookBusy)
         {
+            if (_expStep > 0)
+                return false;
             bool calm = Calm;
             if (!force && (now < _lookNext || !calm))
                 return false;
@@ -164,7 +204,7 @@ internal sealed partial class VisionBrain
     private bool StartSteps(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool hit)
     {
         // The windows looked at: on to the buffs, hit or not (pressed while fighting too).
-        if (_start == StartStep.Look && !Looking && _lookedAt >= _startedAt && now >= _lookedAt)
+        if (_start == StartStep.Look && !LookBusy && _lookedAt >= _startedAt && now >= _lookedAt)
         {
             AfterLook(now);
             if (!hit)
@@ -176,10 +216,10 @@ internal sealed partial class VisionBrain
         // Hit (the HP going down; a mob's bar left selected from before doesn't count): fought first, then on.
         if (hit)
         {
-            if (Looking)
+            if (LookBusy)
                 Look(view, now, p, actions, hit: true); // the windows closed
             _lookNext = now;
-            // Looking at the M map: given up (the engine closes it), fought.
+            // LookBusy at the M map: given up (the engine closes it), fought.
             if (_start == StartStep.Map)
             {
                 _start = StartStep.Buff;
@@ -194,7 +234,7 @@ internal sealed partial class VisionBrain
         }
         if (_start == StartStep.Look)
         {
-            if (!Looking && _lookedAt >= _startedAt)
+            if (!LookBusy && _lookedAt >= _startedAt)
             {
                 // Its windows closing: waited a moment, then the buffs.
                 if (now < _lookedAt)
@@ -205,14 +245,14 @@ internal sealed partial class VisionBrain
             }
             else
             {
-                bool was = Looking;
+                bool was = LookBusy;
                 if (!was)
                     _lookNext = now;
                 Look(view, now, p, actions, hit: false);
-                if (!was && Looking)
+                if (!was && LookBusy)
                     actions.Add(new NoteAction("🚀 Başlangıç: önce karakter penceresine (C) ve envantere (I) bakılıyor" + (LookMapAtStart ? ", sonra M haritasına." : ".")));
                 // Not looked at (not calm: a mob being hit, ...): farmed meanwhile, looked at as soon as it can.
-                return Looking;
+                return LookBusy;
             }
         }
         if (_start == StartStep.Map)

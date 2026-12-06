@@ -8,7 +8,7 @@ namespace SekoBot.Bot;
 internal sealed partial class BotEngine
 {
     private VisionBrain? _visionBrain;
-    private VisionBrain Vision => _visionBrain ??= new VisionBrain(() => Profile) { PageLocked = page => _pagesLocked[page], SkillBook = VisionSkillBook.Load(), LookAtStart = true, LookMapAtStart = true };
+    private VisionBrain Vision => _visionBrain ??= new VisionBrain(() => Profile) { PageLocked = page => _pagesLocked[page], SkillBook = VisionSkillBook.Load(), LookAtStart = true, LookMapAtStart = true, PeekExp = true };
     /// <summary>The inventory's pages found locked (not opened yet: not looked at again).</summary>
     private readonly bool[] _pagesLocked = new bool[ScreenInventory.Pages];
 
@@ -426,6 +426,21 @@ internal sealed partial class BotEngine
 
     /// <summary>The character window last read (null: not yet).</summary>
     private CharacterSheet? _sheet;
+    /// <summary>The EXP earned, by the character window read once a minute.</summary>
+    private readonly VisionExpMeter _exp = new();
+    public VisionExpMeter VisionExp => _exp;
+
+    /// <summary>A character window read: the EXP since the last look counted and written.</summary>
+    private void ExpSeen(CharacterSheet sheet)
+    {
+        if (!BotRunning || _exp.Add(sheet, DateTime.Now) is not { } step)
+            return;
+        if (step.LevelUp)
+            _log($"🎉 Seviye atlandı: {sheet.Level}. seviye! (kazanılan EXP doğru sayılmaya devam ediyor)");
+        string rate = _exp.PerHour is double perHour ? $" · ortalama saatte {perHour:N0} EXP" : "";
+        string eta = _exp.ToLevel is { } left ? $" (bu hızla yaklaşık {VisionExpMeter.Span(left)})" : "";
+        _log($"📈 EXP: son bakıştan beri +{step.Gained:N0} · bu oturumda {_exp.Gained:N0}{rate} · seviye atlamaya {sheet.Needed:N0} EXP{eta}.");
+    }
     public CharacterSheet? VisionCharacter => _sheet;
     /// <summary>Free slots of each inventory page last looked at (-1: not known).</summary>
     private readonly int[] _bagFree = [-1, -1, -1, -1];
@@ -485,6 +500,7 @@ internal sealed partial class BotEngine
                     BagOwnerKnown(name);
                     bool first = _sheet == null || _sheet.Name != sheet.Name || _sheet.Level != sheet.Level;
                     _sheet = sheet;
+                    ExpSeen(sheet);
                     if (first)
                         _log($"📋 Karakter: {sheet.Name} · Seviye {sheet.Level} · EXP {sheet.Exp:N0}" + (sheet.Needed > 0 ? $" · seviye atlamaya {sheet.Needed:N0} EXP" : "") + " (C penceresinden).");
                     return true;
@@ -606,8 +622,6 @@ internal sealed partial class BotEngine
         _bagFullSeenAt = now;
     }
 
-    /// <summary>The kills so far by the picture (written now and then).</summary>
-    private int _visionKillsLogged;
 
     /// <summary>
     /// One look: the bars, mobs and items read off the screen; the state the input checks clicks with (the target
@@ -827,11 +841,6 @@ internal sealed partial class BotEngine
         StartBagIfDue(now, profile, bars.Hp);
         if (Vision.Deaths > deaths)
             Notify("💀 Karakter öldü (görüntü modu); \"Burada yeniden başla\" açılınca basılıp can dolunca farma devam edilecek.");
-        if (Vision.Kills >= _visionKillsLogged + 10)
-        {
-            _visionKillsLogged = Vision.Kills;
-            _log($"👁 Görüntüden oynanıyor: şimdiye kadar {Vision.Kills} mob kesildi.");
-        }
         if (stopReason != null)
         {
             StopBot(stopReason);
