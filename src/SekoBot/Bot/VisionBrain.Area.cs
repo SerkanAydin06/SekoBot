@@ -443,7 +443,12 @@ internal sealed partial class VisionBrain
         bool leafy = _leafySince is { } leaves && now - leaves >= LeafyMost;
         if (!stuck && !leafy)
             return false;
-        MarkBad(fix.X, fix.Y);
+        // Stuck with mobs round the character: they hold it (not a tree); not kept as a bad spot (seen: such spots in
+        // the area's middle, every mob left for them: "yanda 10 tane mob beklerken 1 tane mobu kesmekle uğraşıyor").
+        var feet = Feet(view.State);
+        bool crowded = view.Mobs.Any(m => Distance(m.Body, feet) <= view.State.Height * 0.2);
+        if (leafy || !crowded)
+            MarkBad(fix.X, fix.Y);
         // Back the way it came: from here towards where it was a few looks ago (else towards the area's middle).
         (int X, int Y) back = _trail.Count > 0 ? _trail.Peek() : _home is Point hm ? (hm.X, hm.Y) : (fix.X, fix.Y + 10);
         double bx = back.X - fix.X, by = back.Y - fix.Y;
@@ -464,7 +469,9 @@ internal sealed partial class VisionBrain
         _lastItem = null;
         _mapGoal = null;
         Release(actions, p);
-        actions.Add(new NoteAction(stuck
+        actions.Add(new NoteAction(!leafy && crowded
+            ? "👁 Moblar arasında sıkıştı (küçük haritada yer değişmiyor); biraz geri çıkılıyor (orası takılma noktası sayılmadı)."
+            : stuck
             ? "🌳 Takıldı (küçük haritada yer değişmiyor); o nokta kaydedildi, oradan çıkılıyor ve bir daha girilmemeye çalışılacak."
             : "🌳 Ekran yapraklarla kaplı (ağacın içinde); o nokta kaydedildi, oradan çıkılıyor ve bir daha girilmemeye çalışılacak."));
         return true;
@@ -490,7 +497,10 @@ internal sealed partial class VisionBrain
         // Where the mob stands known: only a bad spot on the way to it (not every one ahead: with a few in the area
         // most mobs were left).
         if (MobOnMap(body, view) is { } mob)
-            return _badSpots.Any(b => SegmentDistance(b, fix.X, fix.Y, mob.X, mob.Y) < BadReach);
+            return _badSpots.Any(b => Math.Sqrt(Math.Pow(b.X - mob.X, 2) + Math.Pow(b.Y - mob.Y, 2)) < BadReach * 0.6);
+        // Not known where it stands: no mob left for a spot (seen: the spots in the area's middle left every mob).
+        if (_mapPerScreen == null)
+            return false;
         var me = Feet(view.State);
         var (mx, my) = ScreenToMap(body.X - me.X, body.Y - me.Y);
         double m = Math.Sqrt(mx * mx + my * my);

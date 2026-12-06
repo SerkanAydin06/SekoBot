@@ -201,10 +201,11 @@ internal sealed partial class BotEngine
             if (_savedArea is { Marks.Count: > 0 } saved && _mapTracker.Recognize(disk, saved.Marks))
             {
                 _areaHome = saved.Home;
-                Vision.UseBadSpots(saved.Bad);
+                // The bad spots kept before aren't used (most were mobs holding the character, not trees: every mob
+                // in the area's middle was left for them); learned again.
                 double metres = Math.Sqrt(Math.Pow(_mapTracker.X - saved.Home.X, 2) + Math.Pow(_mapTracker.Y - saved.Home.Y, 2))
                                 / MinimapTracker.PixelsPerMetre(frame.Height);
-                _log($"🧭 Kayıtlı farm alanı tanındı: merkezine {metres:0} m uzakta; {saved.Bad.Count} girilmeyecek nokta biliniyor.");
+                _log($"🧭 Kayıtlı farm alanı tanındı: merkezine {metres:0} m uzakta; eski takılma noktaları silindi.");
             }
             else
             {
