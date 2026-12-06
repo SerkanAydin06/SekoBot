@@ -722,9 +722,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         var me = Feet(view.State);
         var free = view.Mobs.Select(m => m.Body).Where(b => !_triedMobs.Any(t => Distance(t.Spot, b) <= h * 0.05)).ToList();
         // Gathering: after the first, the mobs not with the character yet (those round it are the ones touched, following).
-        var pick = free.Where(b => (!pulling || _touched == 0 || Distance(b, me) > h * NearRing)
-                                   && (!pulling || !_touchedMobs.Any(t => Distance(t.Spot, b) <= h * 0.05))
-                                   && (hit || InArea(b, view, p) && !TowardsBad(b, view))).ToList();
+        // (The same mobs the group counts on: Gatherable.)
+        var pick = pulling ? Gatherable(view, me, h, now, p, any: _touched == 0, hit).ToList()
+            : free.Where(b => hit || InArea(b, view, p) && !TowardsBad(b, view)).ToList();
         Point? goal = null;
         if (_goal is Point was)
             goal = free.Where(b => Distance(b, was) <= h * 0.08).OrderBy(b => Distance(b, was)).Cast<Point?>().FirstOrDefault();
