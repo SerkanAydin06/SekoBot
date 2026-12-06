@@ -69,9 +69,6 @@ internal sealed partial class BotEngine
     /// (the user: "çantadakileri attıktan sonra bile 10 dan az yeri kalacak ise bu sefer hiç atmayıp direk satıcıya gidecek").</summary>
     internal const int SellBelowFree = 10;
 
-    /// <summary>The free slots once the bot's throw-items are thrown (-1: not known).</summary>
-    private int FreeAfterThrow => _freeNow < 0 ? -1 : _freeNow + _bagMap.JunkCount;
-
     /// <summary>The bag filling and too little room even after throwing, or the potions low: off to the seller (true:
     /// the trip started). Everything the bot picked up is sold there, potions bought if short.</summary>
     private bool StartSellTripIfDue(TimeSpan now, VisionBrain brain, bool few)
@@ -79,15 +76,13 @@ internal sealed partial class BotEngine
         if (_sellTrip != SellTrip.None || now < _sellNext)
             return false;
         string? potionsWhy = _sellNow ? null : PotionTripWhy(now);
-        int after = FreeAfterThrow;
-        bool bagDue = (few || _bagFullSeenAt != null) && _bagMap.BotCount > 0 && after >= 0 && after < SellBelowFree;
-        if (!_sellNow && potionsWhy == null && !bagDue)
+        if (!_sellNow && potionsWhy == null)
             return false;
         // Nothing kept to find the way with: the items thrown as before.
         if (!Directory.Exists(_terrain.Folder) || Directory.GetFiles(_terrain.Folder, "*.yollar.png").Length == 0)
             return false;
-        bool asked = _sellNow;
-        _sellNow = false;
+        bool asked = _sellNow && !_sellForBag, forBag = _sellForBag;
+        _sellNow = _sellForBag = false;
         _sellTrip = SellTrip.Going;
         _sellNext = now + SellAgainAfter;
         _tripWorld = null;
@@ -100,8 +95,9 @@ internal sealed partial class BotEngine
         brain.Pause(release);
         Enqueue(release);
         _log(asked ? "💰 Satıcıya gidiliyor; yer M haritasından bulunuyor."
+             : forBag ? $"💰 Botun topladığı {_bagMap.BotCount} yerlik eşyanın hepsi satılmak üzere satıcıya gidiliyor (yer M haritasından bulunuyor)."
              : potionsWhy != null ? $"🧪 {potionsWhy}; satıcıdan almak için gidiliyor" + (_bagMap.BotCount > 0 ? $" (botun topladığı {_bagMap.BotCount} yerlik eşya da satılacak)." : ".")
-             : $"💰 Çantada {_freeNow} boş yer kaldı; atılacaklar atılsa bile {after} yer kalacak ({SellBelowFree}'dan az): hiçbir şey atılmıyor, botun topladığı {_bagMap.BotCount} yerlik eşyanın hepsi satılmak üzere satıcıya gidiliyor (yer M haritasından bulunuyor).");
+             : "💰 Satıcıya gidiliyor.");
         OpenMap(now);
         return true;
     }
@@ -396,7 +392,7 @@ internal sealed partial class BotEngine
                     return null;
                 }
                 _sell ??= new VisionSell(() => Profile, _log, VisionMarket, _bagMap.IsBot, _bagMap.Emptied, _pagesLocked, KeepWindowShot,
-                    () => VisionPotionNeeds(topUp: true), Potions.PageSeen, Potions.Left, kind => CouldntBuyVision(kind, _clock.Elapsed));
+                    () => VisionPotionNeeds(topUp: true), Potions.PageSeen, Potions.Left, kind => CouldntBuyVision(kind, _clock.Elapsed), Icons);
                 _sell.Start(now);
                 _sellHp = hp;
                 _sellTrip = SellTrip.Selling;

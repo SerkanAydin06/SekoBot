@@ -15,7 +15,7 @@ namespace SekoBot.Bot;
 internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, Func<string, double?> market,
     Func<int, int, int, bool> junkSlot, Action<int, int, int, bool> emptied, bool[] pagesLocked, Action<Frame, string>? keep = null,
     Func<List<(PotionKind Kind, int Size, int Have, int Want)>>? potionNeeds = null, Action<int, Frame>? pageSeen = null,
-    Func<PotionKind, int?>? potionsLeft = null, Action<PotionKind>? couldntBuy = null)
+    Func<PotionKind, int?>? potionsLeft = null, Action<PotionKind>? couldntBuy = null, VisionIconBook? icons = null)
 {
     private enum Step { FindNpc, ReadNames, AwaitShop, Inventory, Tab, ReadPage, Pick, AwaitQuestion, ReadQuestion, Verify, Buy, BuyWait, Close, CloseCheck }
 
@@ -275,6 +275,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                     if (ScreenInventory.Empty(frame, r, c))
                         continue;
                     (_row, _column) = (r, c);
+                    _print = ScreenItemIcon.Print(frame, r, c);
                     actions.Add(new ClickAction(ScreenInventory.Middle(_w, _h, r, c), Right: true));
                     Go(Step.AwaitQuestion, now, TimeSpan.FromMilliseconds(500));
                     return actions;
@@ -424,6 +425,8 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
         return page;
     }
 
+    private float[]? _print;
+
     private void Answer(ScreenQuestion.Reading? read, TimeSpan now, BotProfile p, List<BotAction> actions)
     {
         var selling = read == null ? null : ScreenQuestion.Selling(read.Text);
@@ -441,6 +444,9 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
         _price = price;
         _tall = verdict.Info is { } info && SekoBot.Memory.CharacterProgress.TwoSlots(info.Vnum);
         bool potion = VisionItems.IsPotion(verdict.Info);
+        // Its picture learnt with the name the game wrote (known at once next time).
+        if (verdict.Info is { } known && _print != null)
+            icons?.Learn(known.Name, _print);
         if (potion || read.Yes is not Point yes)
         {
             log($"💰 {_soldName} satılmadı: {(potion ? "iksir, içilecek" : "\"Evet\" düğmesi okunamadı")}.");

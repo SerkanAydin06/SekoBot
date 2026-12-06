@@ -143,6 +143,30 @@ internal static class VisionItems
         }
     }
 
+    /// <summary>
+    /// The verdict for an item known only by its picture (its name without "+N"): the same for every upgrade of it in
+    /// the saved item data, or null (it depends on the upgrade: its name read to know).
+    /// </summary>
+    public static ItemVerdict? JudgeBase(string baseName, BotProfile p, Func<string, double?>? market = null)
+    {
+        string want = Plain(baseName);
+        var all = ByName().Where(kv => kv.Key == want || (kv.Key.StartsWith(want, StringComparison.Ordinal) && kv.Key.Length > want.Length && kv.Key[want.Length] == '+'))
+            .Select(kv => kv.Value).ToList();
+        if (all.Count == 0)
+            return null;
+        ItemVerdict? first = null;
+        foreach (var info in all)
+        {
+            var v = Judge(info.Name, p, market);
+            if (first is { } f && f.Throw != v.Throw)
+                return null;
+            first ??= v;
+        }
+        var one = first!.Value;
+        string why = one.Why.IndexOf(": ", StringComparison.Ordinal) is int k and >= 0 ? one.Why[(k + 2)..] : one.Why;
+        return one with { Why = $"{baseName} (resminden tanındı): {why}" };
+    }
+
     /// <summary>The market's cheapest price of an item on its last day, from the saved price history of this server.</summary>
     public static Func<string, double?> Market(string folder)
     {
