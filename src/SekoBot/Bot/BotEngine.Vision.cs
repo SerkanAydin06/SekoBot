@@ -143,6 +143,8 @@ internal sealed partial class BotEngine
     private readonly float[]?[] _slotIcon = new float[ScreenSkills.Slots][];
     private readonly bool?[] _slotBuffed = new bool?[ScreenSkills.Slots];
     private TimeSpan _buffsLookedAt = TimeSpan.FromDays(-1);
+    /// <summary>The character window's first picture being read (a second one taken after it).</summary>
+    private Task<bool>? _charFirstRead;
     /// <summary>A slot this much as light as its lightest: it can be used (seen: dark ~0.3, lighting up to ~0.75 as it waits).</summary>
     private const double SlotReady = 0.85;
     /// <summary>A slot's picture this alike to a place in the buff row: its buff is on (seen: 0.87 on, under 0.5 off).</summary>
@@ -369,28 +371,37 @@ internal sealed partial class BotEngine
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
-        if (name == "karakter-penceresi")
+        if (name.StartsWith("karakter-penceresi", StringComparison.Ordinal))
         {
+            // "-1": a second picture follows (read only if this one can't be: a damage number over the window…).
+            bool firstOfTwo = name.EndsWith("-1", StringComparison.Ordinal), second = name.EndsWith("-2", StringComparison.Ordinal);
             var pieces = ScreenCharacter.Cut(frame);
-            var hpPieces = ScreenCharacter.CutHp(frame);
             var brain = _visionBrain;
-            _ = Task.Run(async () =>
+            if (!second)
+            {
+                var hpPieces = ScreenCharacter.CutHp(frame);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        if (await ScreenCharacter.ReadHp(hpPieces) is int hpRead)
+                            brain?.CharacterHp(hpRead);
+                    }
+                    catch (Exception) { }
+                });
+            }
+            var before = second ? _charFirstRead : null;
+            var reading = Task.Run(async () =>
             {
                 try
                 {
-                    if (await ScreenCharacter.ReadHp(hpPieces) is int hpRead)
-                        brain?.CharacterHp(hpRead);
-                }
-                catch (Exception) { }
-            });
-            _ = Task.Run(async () =>
-            {
-                try
-                {
+                    if (before != null && await before)
+                        return true;
                     if (await ScreenCharacter.Read(pieces) is not { } sheet)
                     {
-                        _log("📋 Karakter penceresi okunamadı (yeri farklı olabilir).");
-                        return;
+                        if (!firstOfTwo)
+                            _log("📋 Karakter penceresi okunamadı" + (second ? " (iki kez bakıldı)." : " (yeri farklı olabilir)."));
+                        return false;
                     }
                     // The i's read now small, now capital: the name the settings are kept under (or the last read).
                     string name = _sheet is { } old && Config.CharacterSettings.Fold(old.Name) == Config.CharacterSettings.Fold(sheet.Name)
@@ -401,9 +412,16 @@ internal sealed partial class BotEngine
                     _sheet = sheet;
                     if (first)
                         _log($"📋 Karakter: {sheet.Name} · Seviye {sheet.Level} · EXP {sheet.Exp:N0}" + (sheet.Needed > 0 ? $" · seviye atlamaya {sheet.Needed:N0} EXP" : "") + " (C penceresinden).");
+                    return true;
                 }
-                catch (Exception ex) { _log("📋 Karakter penceresi okunamadı: " + ex.Message); }
+                catch (Exception ex)
+                {
+                    if (!firstOfTwo)
+                        _log("📋 Karakter penceresi okunamadı: " + ex.Message);
+                    return false;
+                }
             });
+            _charFirstRead = firstOfTwo ? reading : null;
         }
         else if (name.StartsWith("envanter", StringComparison.Ordinal))
         {
