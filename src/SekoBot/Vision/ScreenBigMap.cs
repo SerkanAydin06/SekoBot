@@ -50,11 +50,69 @@ internal static class ScreenBigMap
                 if (Likeness(frame, a.X + dx, a.Y + dy, s) is var like && like > best)
                     (best, at) = (like, new Point(a.X + dx, a.Y + dy));
         var t = at!.Value;
-        var picture = new Rectangle(t.X + (int)Math.Round(PictureDx * s), t.Y + (int)Math.Round(PictureDy * s),
+        var guess = new Rectangle(t.X + (int)Math.Round(PictureDx * s), t.Y + (int)Math.Round(PictureDy * s),
             (int)Math.Round(PictureW * s), (int)Math.Round(PictureH * s));
+        // The title's words repeat (the letters): it may be taken a few pixels off (seen 8 px). The picture's own
+        // edges (the dark frame round it) put it right.
+        var picture = Edges(frame, guess, (int)Math.Ceiling(20 * s));
         if (picture.Left < 0 || picture.Top < 0 || picture.Right > w || picture.Bottom > h)
             return null;
-        return new Seen(picture, new Point(t.X + (int)Math.Round(CloseDx * s), t.Y + (int)Math.Round(CloseDy * s)), best);
+        return new Seen(picture, new Point(picture.Right - 1, picture.Top - (int)Math.Round(25 * s)), best);
+    }
+
+    /// <summary>Darker than this the frame round the picture; lighter than <see cref="Light"/> the picture (its middle's mean).</summary>
+    private const double Dark = 45, Light = 55;
+
+    /// <summary>The picture's edges looked for round the guess: dark frame on one side, the picture on the other.</summary>
+    internal static Rectangle Edges(Frame frame, Rectangle guess, int reach)
+    {
+        double Column(int x)
+        {
+            if (x < 0 || x >= frame.Width)
+                return 0;
+            int y0 = guess.Top + guess.Height / 5, y1 = guess.Bottom - guess.Height / 5;
+            double sum = 0;
+            for (int y = Math.Max(0, y0); y < Math.Min(frame.Height, y1); y++)
+                sum += Grey(frame, x, y);
+            return sum / Math.Max(1, y1 - y0);
+        }
+        double Row(int y)
+        {
+            if (y < 0 || y >= frame.Height)
+                return 0;
+            int x0 = guess.Left + guess.Width / 6, x1 = guess.Right - guess.Width / 6;
+            double sum = 0;
+            for (int x = Math.Max(0, x0); x < Math.Min(frame.Width, x1); x++)
+                sum += Grey(frame, x, y);
+            return sum / Math.Max(1, x1 - x0);
+        }
+        // The first line of the picture (dark the 4 before it, light the 4 from it); -1: not found.
+        int Start(int from, Func<int, double> line, int step)
+        {
+            int best = -1, bestFar = int.MaxValue;
+            for (int i = from - reach; i <= from + reach; i++)
+            {
+                bool ok = true;
+                for (int k = 1; k <= 4 && ok; k++)
+                    ok = line(i - k * step) < Dark && line(i + (k - 1) * step) >= Light;
+                if (ok && Math.Abs(i - from) < bestFar)
+                    (best, bestFar) = (i, Math.Abs(i - from));
+            }
+            return best;
+        }
+        int left = Start(guess.Left, Column, 1), right = Start(guess.Right - 1, Column, -1);
+        int top = Start(guess.Top, Row, 1), bottom = Start(guess.Bottom - 1, Row, -1);
+        if (left < 0 || right < 0 || right - left < guess.Width * 0.8)
+            (left, right) = (guess.Left, guess.Right - 1);
+        if (top < 0 || bottom < 0 || bottom - top < guess.Height * 0.8)
+            (top, bottom) = (guess.Top, guess.Bottom - 1);
+        return Rectangle.FromLTRB(left, top, right + 1, bottom + 1);
+    }
+
+    private static double Grey(Frame frame, int x, int y)
+    {
+        int k = y * frame.Stride + x * 4;
+        return (frame.Data[k] + frame.Data[k + 1] + frame.Data[k + 2]) / 3.0;
     }
 
     private static double Likeness(Frame frame, int x0, int y0, double s)

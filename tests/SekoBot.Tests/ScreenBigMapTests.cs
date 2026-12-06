@@ -12,9 +12,7 @@ public class ScreenBigMapTests
         var frame = ScreenWindowTests.Screen(("buyuk-harita.png", 1090, 140));
         var seen = ScreenBigMap.Find(frame);
         Assert.NotNull(seen);
-        Assert.InRange(seen!.Picture.Left, 1109, 1113);
-        Assert.InRange(seen.Picture.Top, 188, 192);
-        Assert.InRange(seen.Picture.Width, 260, 266);
+        Assert.Equal(new Rectangle(1111, 190, 263, 352), seen!.Picture);
         Assert.InRange(seen.Close.X, 1368, 1378);
         var arrow = ScreenBigMap.Arrow(frame, seen.Picture);
         Assert.NotNull(arrow);
@@ -24,6 +22,18 @@ public class ScreenBigMapTests
         var kept = ScreenBigMap.ShapeOfFile(Path.Combine(AppContext.BaseDirectory, "Ekran", "c2-yollar.png"));
         Assert.NotNull(kept);
         Assert.True(ScreenBigMap.Alikeness(ScreenBigMap.Shape(frame, seen.Picture), kept!) > ScreenBigMap.SameMap);
+    }
+
+    [Fact]
+    public void The_picture_is_put_right_by_its_edges_when_the_title_is_taken_a_little_off()
+    {
+        // Seen live: the window a pixel up and left, its title taken 8 px off: the map not known.
+        var frame = ScreenWindowTests.Screen(("buyuk-harita-2.png", 0, 0));
+        var seen = ScreenBigMap.Find(frame);
+        Assert.NotNull(seen);
+        Assert.Equal(new Rectangle(1110, 189, 263, 352), seen!.Picture);
+        var kept = ScreenBigMap.ShapeOfFile(Path.Combine(AppContext.BaseDirectory, "Ekran", "c2-yollar.png"));
+        Assert.True(ScreenBigMap.Alikeness(ScreenBigMap.Shape(frame, seen.Picture), kept!) > 0.95);
     }
 
     [Fact]
