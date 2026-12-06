@@ -30,10 +30,11 @@ public class ScreenNumbersTests
     [InlineData("can-sayi.png", 537, 876)]
     [InlineData("can-sayi-118.png", 118, 836)]
     [InlineData("can-sayi-parilti.png", 592, 1196)]
-    [InlineData("can-dirilince.png", 2, 1196)] // back up after "Burada yeniden başla" // a glint over the bar where its full part ends
-    public void The_hp_numbers_are_read(string file, int now, int most)
+    [InlineData("can-dirilince.png", 2, 1196)] // back up after "Burada yeniden başla"
+    [InlineData("can-happy-hour.png", 621, 1196, 0, 850)] // the event's red banner right over the bars // a glint over the bar where its full part ends
+    public void The_hp_numbers_are_read(string file, int now, int most, int x = 40, int y = 950)
     {
-        using var frame = Screen(file, 40, 950);
+        using var frame = Screen(file, x, y);
         var bars = ScreenBars.Read(frame);
         Assert.NotNull(bars.HpArea);
         Assert.Equal((now, most), ScreenNumbers.Read(frame, bars.HpArea!.Value));

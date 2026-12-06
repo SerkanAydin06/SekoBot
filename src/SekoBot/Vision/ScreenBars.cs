@@ -33,7 +33,13 @@ internal static class ScreenBars
             return new(null, null, 0, null, null, null);
         var own = new Rectangle(0, (int)(h * 0.82), (int)(w * 0.40), h - (int)(h * 0.82));
         var top = new Rectangle((int)(w * 0.25), 0, (int)(w * 0.50), (int)(h * 0.20));
-        var hp = Find(frame, own, Kind.Hp);
+        // HP lies right over MP: looked for there first (a red banner over the bars, "HAPPY HOUR", was taken for the
+        // HP bar: full all the time, no potion drunk); MP not found: anywhere in the corner.
+        var mpFirst = Find(frame, own, Kind.Mp);
+        var hp = mpFirst is { Area: var m }
+            ? Find(frame, Rectangle.FromLTRB(Math.Max(own.Left, m.Left - m.Height * 2), Math.Max(own.Top, m.Top - m.Height * 3), own.Right, m.Top), Kind.Hp)
+            : null;
+        hp ??= Find(frame, own, Kind.Hp);
         // MP lies right under HP, as wide (the blue ring of the badge left of them is no part of it).
         var mp = Find(frame, hp is { Area: var a } ? Rectangle.FromLTRB(Math.Max(0, a.Left - 2), a.Bottom, Math.Min(w, a.Right + 2), own.Bottom) : own, Kind.Mp);
         var target = Find(frame, top, Kind.Target);

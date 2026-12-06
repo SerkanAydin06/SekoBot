@@ -78,8 +78,19 @@ internal static class ChatText
         if (engine == null)
             return [];
         using var bitmap = SoftwareBitmap.CreateCopyFromBuffer(piece.Data.AsBuffer(), BitmapPixelFormat.Bgra8, piece.Width, piece.Height, BitmapAlphaMode.Premultiplied);
-        var result = await engine.RecognizeAsync(bitmap);
+        var result = await Recognize(engine, bitmap);
         return result.Lines.Select(l => l.Text.Trim()).Where(t => t.Length > 0).ToList();
+    }
+
+    /// <summary>The reader reads one picture at a time ("RecognizeAsync operation is already running": the name and the
+    /// HP of the character window read together, neither read): every reading waits its turn here.</summary>
+    private static readonly SemaphoreSlim Turn = new(1, 1);
+
+    internal static async Task<Windows.Media.Ocr.OcrResult> Recognize(Windows.Media.Ocr.OcrEngine engine, SoftwareBitmap bitmap)
+    {
+        await Turn.WaitAsync();
+        try { return await engine.RecognizeAsync(bitmap); }
+        finally { Turn.Release(); }
     }
 }
 
