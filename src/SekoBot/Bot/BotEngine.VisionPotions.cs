@@ -105,7 +105,8 @@ internal sealed partial class BotEngine
     {
         var p = Profile;
         var needs = new List<(PotionKind, int, int, int)>();
-        if (!p.BuyPotions || _visionPotions is not { } potions)
+        // Bought whenever short (the user's flow: "pot eksik ise pot alacak"), the setting's limits used.
+        if (_visionPotions is not { } potions)
             return needs;
         foreach (var (kind, _) in PotionSlots(p))
         {
