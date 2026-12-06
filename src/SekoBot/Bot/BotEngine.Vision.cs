@@ -314,6 +314,16 @@ internal sealed partial class BotEngine
     /// <summary>The bag emptied by looking at it (GÖRÜNTÜ mode); when it may next be looked at.</summary>
     private VisionBag? _bag;
     private VisionIconBook? _icons;
+
+    /// <summary>An inventory page looked at (by any look): its potions counted, the slots whose potion ran out and
+    /// hold something else now taken as the bot's (the user: "iksir olan yerlere iksir bitince başka eşyalar geliyor,
+    /// bot hâlâ iksir sanıp senin diye gösteriyor").</summary>
+    private void BagPageSeen(int page, Frame frame)
+    {
+        Potions.PageSeen(page, frame);
+        if (ScreenInventory.Open(frame))
+            _bagMap.PotionsSeen(page, (r, c) => ScreenInventory.Empty(frame, r, c), (r, c) => ScreenPotions.Inventory(frame, r, c).Kind != PotionKind.None);
+    }
     private bool? _roadsKnown;
     private TimeSpan _roadsLookedAt = TimeSpan.FromDays(-1);
     /// <summary>The map's roads kept (the seller can be walked to); looked at once a minute.</summary>
@@ -379,7 +389,7 @@ internal sealed partial class BotEngine
         _bag ??= new VisionBag(() => Profile, _log, SekoBot.Bot.VisionItems.Market(Config.ProfileStore.Directory), KeepWindowShot, _picked, _pagesLocked,
             name => { lock (_chatGate) _thrownNow[name] = _thrownNow.GetValueOrDefault(name) + 1; },
             (page, empty, locked) => { if (locked) _bagMap.Lock(page); else _bagMap.Seen(page, empty); },
-            _bagMap.Emptied, _bagMap.IsBot, _bagMap.Judged, Potions.PageSeen, Icons, BagSellInstead);
+            _bagMap.Emptied, _bagMap.IsBot, _bagMap.Judged, BagPageSeen, Icons, BagSellInstead);
         _bagNext = now + BagEvery;
         _bagHp = hp;
         _bag.Start(now);
@@ -473,7 +483,7 @@ internal sealed partial class BotEngine
             if (page is < 0 or >= 4)
                 return;
             var empty = ScreenInventory.Read(frame);
-            Potions.PageSeen(page, frame);
+            BagPageSeen(page, frame);
             _bagFree[page] = empty == null ? -1 : ScreenInventory.Free(empty);
             if (empty != null)
                 _bagMap.Seen(page, empty);

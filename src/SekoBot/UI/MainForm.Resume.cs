@@ -339,7 +339,8 @@ internal sealed partial class MainForm
         // (the user: "hem yerleştir ile pencereyi doğru konuma yerleştirecek hem de bot arayüzünü minimoda alacak").
         GoMini();
         ArrangeAll();
-        WriteLog("🪟 Oyuna dönüldü: pencereler yerleştirildi, PARDUS küçük moda alındı; kamera bot başlayınca bellekten kontrol edilecek.");
+        WriteLog("🪟 Oyuna dönüldü: pencereler yerleştirildi, PARDUS küçük moda alındı; kamera bot başlayınca " +
+            (_profile.ScreenPlay ? "tuşlarla ayarlanacak." : "bellekten kontrol edilecek."));
         if (!resume.Work)
         {
             string text = $"🟢 {resume.Why ?? "Oyuna yeniden girildi"}: {resume.Character} ile oyuna girildi (bot çalışmıyordu; başlatılmadı).";

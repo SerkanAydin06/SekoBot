@@ -100,7 +100,8 @@ internal sealed partial class MainForm
             _identity.Text = identity;
             Text = "PARDUS" + (Instance.IsFirst ? "" : $" {Instance.Number}") + (name.Length > 0 ? $" — {name}" : "");
         }
-        _calibrationState.Text = _engine?.World != null ? "Her şey bellekten ✓" : "Bellek bekleniyor";
+        _calibrationState.Text = _profile.ScreenPlay ? "GÖRÜNTÜ modu: her şey ekrandan okunuyor, bellek kullanılmıyor"
+            : _engine?.World != null ? "Her şey bellekten ✓" : "Bellek bekleniyor";
         _calibrationState.ForeColor = _engine?.World != null ? Theme.Green : Theme.Muted;
         string events = _engine?.EventsSummary() ?? "Bot çalışınca görünür.";
         // Nothing on now: the last run in its place (how it went and why it stopped), so the box isn't empty.
@@ -142,6 +143,7 @@ internal sealed partial class MainForm
                   SkillKind.Area => "alan",
                   _ => sk.Traits.HasFlag(SkillTraits.Front) ? "önden" : "tek hedef",
               }})"))
+            : _profile.ScreenPlay ? "GÖRÜNTÜ modu: bellek hiç okunmaz; beceriler hızlı slotların resminden tanınır (buff / saldırı)."
             : "Hızlı slotlardaki beceriler oyuna bağlanınca bellekten okunur.";
         _positionState.Text = world != null
             ? $"📍 Konum bellekten ✓  X={world.Player.X:0}, Y={world.Player.Y:0}  (harita {world.MapName}, {world.Mobs.Count} mob, {world.OtherPlayers} oyuncu" +
