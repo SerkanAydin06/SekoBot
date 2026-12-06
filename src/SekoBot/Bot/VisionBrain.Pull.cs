@@ -45,15 +45,21 @@ internal sealed partial class VisionBrain
         if (!profile().PullGroups)
             return;
         int was = _pullWant;
-        _pullWant = Math.Max(2, _pullWant - 2);
+        // Halved, and never as many again this run (seen 2026-12-06: grown back to 9 bears, died again).
+        _pullCeiling = Math.Max(2, was - 2);
+        _pullWant = Math.Max(2, was / 2);
         _pull = PullState.Off;
         _noPullUntil = now + TimeSpan.FromMinutes(2);
         actions.Add(new NoteAction($"🐺 Ölündüğü için mob toplama 2 dakika yapılmayacak; sonra {_pullWant} mob toplanacak (önce {was})."));
     }
 
+    /// <summary>At most this many gathered this run (lowered by each death).</summary>
+    private int _pullCeiling = int.MaxValue;
+
     private void ResetPull()
     {
         _noPullUntil = TimeSpan.Zero;
+        _pullCeiling = int.MaxValue;
         _pull = PullState.Off;
         _calmSince = null;
         _pullWant = Math.Min(PullFirst, Math.Max(2, profile().PullMaxMobs));
@@ -158,10 +164,12 @@ internal sealed partial class VisionBrain
                     return false;
                 // The group is done: how many next time by how the HP held.
                 int was = _pullWant;
-                if (_fightLow < 0.35)
-                    _pullWant = Math.Max(2, _pullWant - 1);
-                else if (_fightLow > 0.7 && _fightMost >= _pullWant - 1)
-                    _pullWant = Math.Min(cap, _pullWant + 2);
+                // Fewer at once when the HP went under half; one more only when it held well (the HP going under a
+                // third with 9 bears killed the character twice: grown slowly).
+                if (_fightLow < 0.5)
+                    _pullWant = Math.Max(2, _pullWant - (_fightLow < 0.35 ? 2 : 1));
+                else if (_fightLow > 0.75 && _fightMost >= _pullWant - 1)
+                    _pullWant = Math.Min(Math.Min(cap, _pullCeiling), _pullWant + 1);
                 if (_pullWant != was)
                     actions.Add(new NoteAction($"🐺 Grup kesildi (en düşük can %{_fightLow * 100:0}); bundan sonra {_pullWant} mob toplanacak."));
                 _pull = PullState.Off;

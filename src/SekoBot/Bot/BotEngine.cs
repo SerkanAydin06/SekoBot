@@ -718,6 +718,17 @@ internal sealed partial class BotEngine : IDisposable
         var duration = DateTime.Now - _sessionStartedAt - _heldTotal;
         if (!_sessionStarted || duration < TimeSpan.FromMinutes(1))
             return;
+        // GÖRÜNTÜ: the picture's numbers (memory's are none: "0 mob" was written after an hour of farming).
+        if (Profile.ScreenPlay && _visionBrain is { } eyes)
+        {
+            double hours = Math.Max(1.0 / 60, duration.TotalHours);
+            var (hp, mp) = VisionPotionsLeft;
+            _lastSummary = $"{(int)duration.TotalMinutes} dk · {eyes.Kills:N0} mob ({eyes.Kills / hours:N0}/sa) · {eyes.Deaths} ölüm · " +
+                           $"{VisionItems:N0} eşya toplandı · {VisionYang:N0} yang kazanıldı" +
+                           (hp is int h ? $" · kalan iksir HP {h:N0}" + (mp is int m ? $", MP {m:N0}" : "") : "");
+            _log("Oturum: " + _lastSummary);
+            return;
+        }
         var world = World is { } now && !IsLoginScreen(now.MapName) ? now : _lastInGame ?? World;
         var report = _session.Report(world, _clock.Elapsed);
         _lastSummary = SessionLog.Summary(duration, report, _brain.Deaths);
