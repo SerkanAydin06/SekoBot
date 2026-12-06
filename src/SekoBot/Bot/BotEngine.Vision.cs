@@ -8,7 +8,7 @@ namespace SekoBot.Bot;
 internal sealed partial class BotEngine
 {
     private VisionBrain? _visionBrain;
-    private VisionBrain Vision => _visionBrain ??= new VisionBrain(() => Profile) { PageLocked = page => _pagesLocked[page], SkillBook = VisionSkillBook.Load() };
+    private VisionBrain Vision => _visionBrain ??= new VisionBrain(() => Profile) { PageLocked = page => _pagesLocked[page], SkillBook = VisionSkillBook.Load(), LookAtStart = true };
     /// <summary>The inventory's pages found locked (not opened yet: not looked at again).</summary>
     private readonly bool[] _pagesLocked = new bool[ScreenInventory.Pages];
 
@@ -531,7 +531,7 @@ internal sealed partial class BotEngine
             List<BotAction> bagActions;
             if (bars.Hp is double bagHp && _bagHp is double was && bagHp < was - 0.02)
             {
-                bagActions = _bag.Abort("karakter vuruldu");
+                bagActions = _bag.Abort("karakter vuruldu", blurred);
                 _bagNext = now + TimeSpan.FromMinutes(1);
             }
             else

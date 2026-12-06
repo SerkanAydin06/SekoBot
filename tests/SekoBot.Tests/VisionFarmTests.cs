@@ -212,6 +212,39 @@ public class VisionFarmTests
     }
 
     [Fact]
+    public void At_the_start_the_windows_are_looked_at_then_the_buff_pressed_then_farmed()
+    {
+        var p = Plain(leash: 0);
+        var book = new VisionSkillBook();
+        var buff = Icon(1);
+        book.Learn(buff, VisionBrain.SkillKind.Buff);
+        var brain = new VisionBrain(() => p) { SkillBook = book, LookAtStart = true };
+        brain.Start(TimeSpan.FromSeconds(-10));
+        ScreenSlot[] off = [new(true, true, false, buff)], on = [new(true, false, true, buff)];
+        var all = new List<BotAction>();
+        all.AddRange(brain.Tick(View(-10, skills: off)));
+        all.AddRange(brain.Tick(View(-5, skills: off)));
+        double t = 0;
+        for (; t < 12 && brain.Starting == VisionBrain.StartStep.Look; t += 0.25)
+            all.AddRange(brain.Tick(View(t, mobs: [Mob(1100, 300)], skills: off)));
+        // C first, then I; nothing walked to meanwhile, the buff not pressed yet.
+        int c = all.FindIndex(a => a is KeyTapAction k && k.Key == p.Keys.Character);
+        int i = all.FindIndex(a => a is KeyTapAction k && k.Key == p.Keys.Inventory);
+        Assert.InRange(c, 0, i - 1);
+        Assert.DoesNotContain(all, a => a is KeyTapAction k && k.Key == p.Keys.Skills[0]);
+        Assert.True(!(Down(all, p.Keys.MoveForward) || Down(all, p.Keys.MoveRight)), string.Join(" / ", all));
+        Assert.Equal(VisionBrain.StartStep.Buff, brain.Starting);
+        // The buff pressed, its picture at the top left: farmed.
+        var buffing = new List<BotAction>();
+        for (double u = t; u < t + 1; u += 0.25)
+            buffing.AddRange(brain.Tick(View(u, mobs: [Mob(1100, 300)], skills: off)));
+        Assert.Contains(buffing, a => a is KeyTapAction k && k.Key == p.Keys.Skills[0]);
+        var farm = brain.Tick(View(t + 1.5, mobs: [Mob(1100, 300)], skills: on));
+        Assert.Equal(VisionBrain.StartStep.Done, brain.Starting);
+        Assert.True(Note(farm, "Başlangıç tamam"));
+    }
+
+    [Fact]
     public void A_mob_hitting_already_others_near_are_gathered_too()
     {
         var p = Plain(leash: 0, pull: true);

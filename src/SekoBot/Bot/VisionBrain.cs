@@ -154,6 +154,11 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// <summary>The camera set at the start: until then nothing else is done (null: still to press).</summary>
     private TimeSpan? _setupUntil;
 
+    /// <summary>The windows looked at and the buffs pressed before farming (the bot; most tests farm at once).</summary>
+    internal bool LookAtStart { get; init; }
+    /// <summary>When the bot was started.</summary>
+    private TimeSpan _startedAt;
+
     public void Start(TimeSpan now)
     {
         Phase = BotPhase.Setup;
@@ -174,6 +179,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         ResetSkills();
         ResetPull();
         ResetLook(now);
+        _start = LookAtStart ? StartStep.Look : StartStep.Done;
+        _startedAt = now;
     }
 
     public void Stop() => Phase = BotPhase.Stopped;
@@ -360,7 +367,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _revived = Revived.No;
             Enter(BotPhase.Searching, now);
         }
-        if (_revived == Revived.No)
+        // At the start the windows are looked at first, the buffs pressed after (the user's order).
+        if (_revived == Revived.No && _start != StartStep.Look)
         {
             if (ScreenSkillsOn(view, p))
                 AutoSkills(view, now, p, actions);
@@ -368,6 +376,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 Skills(now, p, actions);
         }
 
+        // Just started: C, then I, closed, the buffs: then the farm.
+        if (_start != StartStep.Done && StartSteps(view, now, p, actions, hit))
+            return actions;
         // In a calm moment the character and inventory windows opened and looked at.
         if (Look(view, now, p, actions, hit))
             return actions;

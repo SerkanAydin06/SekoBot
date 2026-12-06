@@ -59,15 +59,15 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     }
 
     /// <summary>Hit, or the bot stopped: the game's windows closed (Esc closes the menu and the inventory both).</summary>
-    public List<BotAction> Abort(string why)
+    public List<BotAction> Abort(string why, bool blurredNow = false)
     {
         if (!Active)
             return [];
         Active = false;
         log($"🎒 Çantaya bakma yarıda bırakıldı ({why}); sonra yeniden bakılacak.");
-        // The throw question open (it was left open, the screen blurred, the bot taking the character for dead):
-        // "Hayır" first.
-        if (_step == Step.Confirm)
+        // The throw question open (the screen blurred by it; it was left open, the bot taking the character for dead):
+        // "Hayır" first (only then: else the click would walk the character).
+        if (blurredNow && _step is Step.Confirm or Step.Verify)
             return [new ClickAction(ScreenItemMenu.NoButton(_w, _h)), new KeyTapAction(profile().Keys.CloseWindow)];
         return [new KeyTapAction(profile().Keys.CloseWindow)];
     }
@@ -82,7 +82,9 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     public List<BotAction> Tick(Frame frame, TimeSpan now)
     {
         var actions = new List<BotAction>();
-        if (!Active || now < _waitUntil)
+        if (!Active)
+            return actions;
+        if (now < _waitUntil)
             return actions;
         var p = profile();
         int w = frame.Width, h = frame.Height;
@@ -172,9 +174,20 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                     keep?.Invoke(frame, "yere-at-sorusu");
                 }
                 actions.Add(new KeyTapAction(Keys.Enter));
+                _yesClicked = false;
                 Go(Step.Verify, now, GoneShows);
                 break;
             case Step.Verify:
+                // The question still open (the screen blurred under it; seen: Enter doesn't answer it in this game):
+                // its "Evet" clicked.
+                if (ScreenBars.Blurred(frame) && !_yesClicked)
+                {
+                    _yesClicked = true;
+                    log("🗑 Enter soruyu kapatmadı; \"Evet\" düğmesine tıklanıyor.");
+                    actions.Add(new ClickAction(ScreenItemMenu.YesButton(w, h)));
+                    Go(Step.Verify, now, GoneShows);
+                    break;
+                }
                 bool open = ScreenInventory.Open(frame);
                 if (open && ScreenInventory.Empty(frame, _row, _column))
                 {
@@ -292,4 +305,6 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     }
 
     private int _w = 1558, _h = 1000;
+    /// <summary>"Evet" clicked for the question shown now (Enter didn't answer it).</summary>
+    private bool _yesClicked;
 }

@@ -22,6 +22,10 @@ internal static class ScreenItemMenu
     public static Point NoButton(int width, int height) =>
         new(width / 2 + (int)Math.Round(102 * height / 1000.0), (int)Math.Round(570 * height / 1000.0));
 
+    /// <summary>"Evet" of the throw question (seen at 678, 570 of 1558 × 1000).</summary>
+    public static Point YesButton(int width, int height) =>
+        new(width / 2 - (int)Math.Round(101 * height / 1000.0), (int)Math.Round(570 * height / 1000.0));
+
     public static Point ThrowButton(int width, int height) =>
         new(width - (int)Math.Round(ThrowRight * height / 1000.0), (int)Math.Round(ThrowTop * height / 1000.0));
 
