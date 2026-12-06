@@ -124,13 +124,14 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     {
         _dead = true;
         Deaths++;
-        if (Looking)
+        if (LookBusy)
         {
             // The bot's windows closed (Esc closes them all).
             actions.Add(new KeyTapAction(profile().Keys.CloseWindow));
             _lookSteps.Clear();
             _lookOpen = null;
         }
+        _expStep = 0;
         PullAfterDeath(now, actions);
         _goal = null;
         _barSeen = false;
@@ -256,7 +257,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         // A window the bot opened (it may cover the bars): its look finished first.
         // Dying while a window is looked at: not waited for (the death seen below closes the windows).
         bool emptyNow = view.HpNow is int shown ? shown <= 0 : state.Hp is <= 0.005;
-        if (Looking && !emptyNow)
+        if (LookBusy && !emptyNow)
         {
             // Back up and filling: the potions go on while the windows are looked at.
             if (_revived == Revived.Filling && state.Hp is double fillHp)
@@ -394,6 +395,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         // In a calm moment the character and inventory windows opened and looked at.
         if (Look(view, now, p, actions, hit))
             return actions;
+        // Once a minute the character window a moment, for the EXP (fighting goes on).
+        ExpPeek(view, now, p, actions, hp);
         // Caught in trees (stuck, or the screen covered with leaves): out of there, the spot kept off.
         if (Caught(view, now, p, actions))
             return actions;
@@ -474,8 +477,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         switch (_hpCheck)
         {
             case HpCheck.None:
-                if (hit || Looking)
-                    return Looking;
+                if (hit || LookBusy)
+                    return LookBusy;
                 Volatile.Write(ref _windowHp, -1);
                 _lookSteps.Enqueue(((_, _, _) => { _lookOpen = p.Keys.Character; return [new KeyTapAction(p.Keys.Character)]; }, WindowShows));
                 _lookSteps.Enqueue(((_, _, _) => { _lookOpen = null; return [new ShotAction("karakter-penceresi"), new KeyTapAction(p.Keys.Character)]; }, WindowGoes));

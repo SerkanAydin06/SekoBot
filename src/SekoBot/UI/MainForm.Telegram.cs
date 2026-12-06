@@ -308,6 +308,10 @@ internal sealed partial class MainForm
             double hours = s.BotUptime.TotalHours;
             lines.Add($"{Duration(s.BotUptime)}: {session.Kills:N0} mob, {Short(session.Exp)} EXP (saatte {Short((long)(session.Exp / hours))}), yang {Short(session.Yang)}");
         }
+        // GÖRÜNTÜ: the EXP by the character window read once a minute.
+        if (_profile.ScreenPlay && _engine.VisionExp is { Last: { } sheet } exp)
+            lines.Add($"Sv {sheet.Level} · bu oturumda {Short(exp.Gained)} EXP" + (exp.PerHour is double rate ? $" (saatte {Short((long)rate)})" : "")
+                      + $" · seviyeye {Short(sheet.Needed)} EXP" + (exp.ToLevel is { } left ? $" (~{Duration(left)})" : ""));
         var (hp, mp) = _engine.PotionsLeft();
         lines.Add($"İksir: HP {Count(hp)} · MP {Count(mp)}");
         if (world != null)
