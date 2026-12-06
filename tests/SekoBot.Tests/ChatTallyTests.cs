@@ -90,4 +90,19 @@ public class ChatTallyTests
     {
         Assert.Equal(full, ChatTally.BagFull(line));
     }
+
+    [Fact]
+    public void A_line_read_again_with_a_few_letters_otherwise_is_not_a_second_item()
+    {
+        var chat = new ChatTally();
+        chat.Feed([]);
+        chat.Feed(["18 Yang Kazandın.", "Zincir Kapşon+0 Kazandın."]);
+        // The next read: the same line, "Kapşon" read "Kapşarl" (seen in the game).
+        var items = chat.Feed(["18 Yang Kazandın.", "Zincir Kapşarl+0 Kazandın."]);
+        Assert.Empty(items);
+        Assert.Equal(1, chat.ItemCount);
+        // A second one won: a new line under it, counted.
+        items = chat.Feed(["Zincir Kapşarl+0 Kazandın.", "Zincir Kapşon+0 Kazandın."]);
+        Assert.Single(items);
+    }
 }

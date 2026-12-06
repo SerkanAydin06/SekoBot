@@ -13,6 +13,10 @@ internal sealed partial class VisionBrain
     private int _tripAt;
     private TimeSpan _tripSince, _tripMapSeen;
     private string _tripTo = "";
+    /// <summary>Where the little map last put the character moving on the trip, and when.</summary>
+    private (int X, int Y, TimeSpan At)? _tripMoved;
+    /// <summary>Walking on a trip, the little map's place unchanged this long: stuck (backed off a step).</summary>
+    internal static readonly TimeSpan TripStuckAfter = TimeSpan.FromSeconds(4);
     /// <summary>A point counts as reached this near (little map pixels).</summary>
     internal const double TripNear = 6;
     /// <summary>A trip given up after this long, or with the little map not read this long.</summary>
@@ -52,6 +56,7 @@ internal sealed partial class VisionBrain
         _tripAt = -1;
         _tripSince = TimeSpan.MinValue;
         _tripTo = to;
+        _tripMoved = null;
         _returning = false;
         _pull = PullState.Off;
         _lastItem = null;
@@ -86,9 +91,13 @@ internal sealed partial class VisionBrain
         // A mob hitting, its bar showing: fought first.
         TripWalking = false;
         if (hit && view.State.HasTarget)
+        {
+            _tripMoved = null;
             return false;
+        }
         if (view.Map is not { } fix)
         {
+            _tripMoved = null;
             Release(actions, p);
             if (now - _tripMapSeen > TripBlindMost)
                 EndTrip(actions, p, false, $"🚶 {_tripTo} giderken küçük harita {TripBlindMost.TotalSeconds:0} saniye okunamadı; vazgeçildi.");
@@ -114,6 +123,17 @@ internal sealed partial class VisionBrain
         if (_tripAt >= path.Count)
         {
             EndTrip(actions, p, true, $"🚶 {char.ToUpper(_tripTo[0])}{_tripTo[1..]} varıldı.");
+            return true;
+        }
+        if (_tripMoved is not { } moved || Math.Abs(fix.X - moved.X) + Math.Abs(fix.Y - moved.Y) >= 2 || _moves.Count == 0)
+            _tripMoved = (fix.X, fix.Y, now);
+        else if (now - moved.At >= TripStuckAfter)
+        {
+            // Not moving on the little map though walking: a step back, then on again.
+            Release(actions, p);
+            actions.Add(new NoteAction($"👁 Takıldı: {_tripTo} giderken küçük haritada ilerlenmiyor; bir adım geri çekilip yeniden deneniyor."));
+            actions.Add(new KeyHoldAction(p.Keys.MoveBack, 700));
+            _tripMoved = null;
             return true;
         }
         var goal = path[_tripAt];

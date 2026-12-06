@@ -35,6 +35,11 @@ internal sealed partial class BotEngine
     /// <summary>The M map read this often while open; given up when no place was found from it this long.</summary>
     private static readonly TimeSpan MapReadEvery = TimeSpan.FromMilliseconds(500), MapShows = TimeSpan.FromMilliseconds(2500),
         MapLostMost = TimeSpan.FromSeconds(25);
+    /// <summary>The open M map not seen this long before taken as closed (a pointer or a name over its title for a moment:
+    /// the key pressed then would close the map still open).</summary>
+    private static readonly TimeSpan MapGone = TimeSpan.FromMilliseconds(1500);
+    private TimeSpan? _mapMissSince;
+    private bool _mapMissShot;
     /// <summary>The open M map's window (mobs and items read inside it are none).</summary>
     private Rectangle? _bigMapArea;
 
@@ -78,6 +83,7 @@ internal sealed partial class BotEngine
         _tripFrom = null;
         _tripMap = null;
         _tripCant = null;
+        _mapMissShot = false;
         brain.StopTrip();
         var release = new List<BotAction>();
         brain.Pause(release);
@@ -102,6 +108,7 @@ internal sealed partial class BotEngine
         _mapLookSince = now;
         _mapGoodAt = now;
         _mapOpenTries = 1;
+        _mapMissSince = null;
         _bigFix = null;
         Enqueue([new KeyTapAction(Profile.Keys.Map)]);
     }
@@ -146,7 +153,26 @@ internal sealed partial class BotEngine
                 _mapReadNext = now + MapReadEvery;
                 if (ScreenBigMap.Find(frame) is not { } open)
                 {
+                    // Not seen for a moment: looked at again a few times before taken as closed.
+                    if (_mapMissSince is not { } missed)
+                    {
+                        _mapMissSince = now;
+                        _mapReadNext = now + TimeSpan.FromMilliseconds(250);
+                        if (!_mapMissShot)
+                        {
+                            _mapMissShot = true;
+                            KeepWindowShot(frame, "m-haritasi-kayboldu");
+                        }
+                        return _tripWorld == null;
+                    }
+                    if (now - missed < MapGone)
+                    {
+                        _mapReadNext = now + TimeSpan.FromMilliseconds(250);
+                        return _tripWorld == null;
+                    }
                     // Closed meanwhile (a click, a window of the game): opened again.
+                    _log("🗺 M haritası kapanmış görünüyor; yeniden açılıyor.");
+                    _mapMissSince = null;
                     _bigMapArea = null;
                     _mapLook = MapLook.Opening;
                     _mapLookSince = now;
@@ -157,6 +183,7 @@ internal sealed partial class BotEngine
                     Enqueue(release);
                     return true;
                 }
+                _mapMissSince = null;
                 return ReadBigMap(frame, now, open, brain);
             case MapLook.Closing:
                 if (ScreenBigMap.Find(frame) is not { } still)

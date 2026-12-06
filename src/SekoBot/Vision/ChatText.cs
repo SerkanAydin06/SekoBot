@@ -201,7 +201,7 @@ internal sealed class ChatTally
         {
             bool same = true;
             for (int i = 0; i < k && same; i++)
-                same = Alike(before[n - k + i], now[i]);
+                same = Same(before[n - k + i], now[i]);
             if (same)
                 return k;
         }
@@ -209,13 +209,13 @@ internal sealed class ChatTally
         var best = new int[n + 1, m + 1];
         for (int i = 1; i <= n; i++)
             for (int j = 1; j <= m; j++)
-                best[i, j] = Alike(before[i - 1], now[j - 1]) ? best[i - 1, j - 1] + 1 : Math.Max(best[i - 1, j], best[i, j - 1]);
+                best[i, j] = Same(before[i - 1], now[j - 1]) ? best[i - 1, j - 1] + 1 : Math.Max(best[i - 1, j], best[i, j - 1]);
         if (best[n, m] == 0)
             return 0;
         // Back along the alignment to the last of the new read's lines that is an old one.
         for (int i = n, j = m; i > 0 && j > 0;)
         {
-            if (Alike(before[i - 1], now[j - 1]) && best[i, j] == best[i - 1, j - 1] + 1)
+            if (Same(before[i - 1], now[j - 1]) && best[i, j] == best[i - 1, j - 1] + 1)
                 return j;
             if (best[i - 1, j] >= best[i, j - 1])
                 i--;
@@ -236,6 +236,22 @@ internal sealed class ChatTally
             return false;
         int longest = Math.Max(a.Length, b.Length);
         return longest > 0 && Distance(a, b) <= Math.Max(1, longest / 8);
+    }
+
+    /// <summary>
+    /// The same line of the chat read again (lining up the reads): a few more letters may be read wrong in a line seen
+    /// before (one read "Zincir Kapşon", the next "Zincir Kapşarl"), the numbers still the same.
+    /// </summary>
+    internal static bool Same(string a, string b)
+    {
+        if (Alike(a, b))
+            return true;
+        a = Plain(a);
+        b = Plain(b);
+        if (!a.Where(char.IsDigit).SequenceEqual(b.Where(char.IsDigit)))
+            return false;
+        int longest = Math.Max(a.Length, b.Length);
+        return longest >= 12 && Distance(a, b) <= longest / 5;
     }
 
     private static string Plain(string s) => new(s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());

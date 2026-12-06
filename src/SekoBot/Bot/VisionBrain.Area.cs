@@ -220,6 +220,10 @@ internal sealed partial class VisionBrain
         }
         else
             SetMoves(MapWay(mx, my, p), actions);
+        // On a trip the M map's window lies still on the screen (the ground's slide misread): stuck told by the little
+        // map instead (Trip).
+        if (_trip != null)
+            return;
         if (view.Slide == 0)
             _stillSince ??= now;
         else if (view.Slide > 0)
