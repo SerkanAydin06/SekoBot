@@ -126,13 +126,34 @@ internal sealed partial class VisionBrain
     /// <summary>When a look was last finished (its windows closed).</summary>
     private TimeSpan _lookedAt = TimeSpan.FromDays(-1);
 
-    internal enum StartStep { Look, Buff, Done }
+    internal enum StartStep { Look, Map, Buff, Done }
 
-    /// <summary>The start's steps (the user: "bot başlar başlamaz önce C ile gerekli bilgileri alacak, sonra I ile
-    /// envanteri açıp kontrol edecek, sonra bunları kapatıp varsa buffı basacak, sonra farma başlayacak").</summary>
+    /// <summary>The start's steps (the user: "önce c ile bilgileri alacak sonra envanteri açıp envanter kontrolü yapacak,
+    /// kaç adet potu var onlara da bakacak. sonra m ile haritada nerede olduğuna bakacak farm yerini öğrenmek için.
+    /// Sonra farma başlayacak"; the buffs pressed just before the farm).</summary>
     private StartStep _start = StartStep.Done;
     private TimeSpan _startBuffSince;
     internal StartStep Starting => _start;
+    /// <summary>After C and I the M map looked at (by the engine: <see cref="MapLooked"/> says it is done).</summary>
+    internal bool LookMapAtStart { get; init; }
+    private TimeSpan _startMapSince;
+    /// <summary>The M map step waited for at most this long (the engine gives up sooner).</summary>
+    internal static readonly TimeSpan StartMapMost = TimeSpan.FromSeconds(30);
+
+    /// <summary>The engine is done with the start's M map look (or gave it up): on to the buffs.</summary>
+    public void MapLooked()
+    {
+        if (_start == StartStep.Map)
+            _start = StartStep.Buff;
+    }
+
+    /// <summary>C and I looked at: the M map next (when wanted), else the buffs.</summary>
+    private void AfterLook(TimeSpan now)
+    {
+        _start = LookMapAtStart ? StartStep.Map : StartStep.Buff;
+        _startMapSince = _startBuffSince = now;
+    }
+
     /// <summary>The buffs waited for at the start at most this long (their picture at the top left).</summary>
     internal static readonly TimeSpan StartBuffMost = TimeSpan.FromSeconds(6);
 
@@ -142,8 +163,7 @@ internal sealed partial class VisionBrain
         // The windows looked at: on to the buffs, hit or not (pressed while fighting too).
         if (_start == StartStep.Look && !Looking && _lookedAt >= _startedAt && now >= _lookedAt)
         {
-            _start = StartStep.Buff;
-            _startBuffSince = now;
+            AfterLook(now);
             if (!hit)
             {
                 Release(actions, p);
@@ -156,6 +176,12 @@ internal sealed partial class VisionBrain
             if (Looking)
                 Look(view, now, p, actions, hit: true); // the windows closed
             _lookNext = now;
+            // Looking at the M map: given up (the engine closes it), fought.
+            if (_start == StartStep.Map)
+            {
+                _start = StartStep.Buff;
+                _startBuffSince = now;
+            }
             if (_start == StartStep.Buff && now - _startBuffSince >= StartBuffMost)
             {
                 _start = StartStep.Done;
@@ -170,8 +196,7 @@ internal sealed partial class VisionBrain
                 // Its windows closing: waited a moment, then the buffs.
                 if (now < _lookedAt)
                     return true;
-                _start = StartStep.Buff;
-                _startBuffSince = now;
+                AfterLook(now);
                 Release(actions, p);
                 return true; // the skills known by their picture next tick (not looked at while the windows were)
             }
@@ -182,10 +207,20 @@ internal sealed partial class VisionBrain
                     _lookNext = now;
                 Look(view, now, p, actions, hit: false);
                 if (!was && Looking)
-                    actions.Add(new NoteAction("🚀 Başlangıç: önce karakter penceresine (C) ve envantere (I) bakılıyor."));
+                    actions.Add(new NoteAction("🚀 Başlangıç: önce karakter penceresine (C) ve envantere (I) bakılıyor" + (LookMapAtStart ? ", sonra M haritasına." : ".")));
                 // Not looked at (not calm: a mob being hit, ...): farmed meanwhile, looked at as soon as it can.
                 return Looking;
             }
+        }
+        if (_start == StartStep.Map)
+        {
+            // The engine opens the M map and reads it: the character stands meanwhile.
+            Release(actions, p);
+            Enter(BotPhase.Searching, now);
+            if (now - _startMapSince < StartMapMost)
+                return true;
+            _start = StartStep.Buff;
+            _startBuffSince = now;
         }
         if (_start == StartStep.Buff)
         {
@@ -200,7 +235,7 @@ internal sealed partial class VisionBrain
                 return true;
             }
             _start = StartStep.Done;
-            actions.Add(new NoteAction("🚀 Başlangıç tamam (pencerelere bakıldı" + (waiting ? ", buff simgesi görülemedi" : ", buff'lar açık") + "); farma başlanıyor."));
+            actions.Add(new NoteAction("🚀 Başlangıç tamam (C, I" + (LookMapAtStart ? ", M" : "") + " pencerelerine bakıldı" + (waiting ? ", buff simgesi görülemedi" : ", buff'lar açık") + "); farma başlanıyor."));
         }
         return false;
     }

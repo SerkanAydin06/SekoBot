@@ -65,20 +65,29 @@ internal sealed partial class BotEngine
         return "💰 Sakin bir anda satıcıya gidilecek.";
     }
 
-    /// <summary>The bag filling with items to go: off to the seller (true: the trip started).</summary>
+    /// <summary>Fewer free slots than this left even after the throw-items are thrown: nothing thrown, all sold instead
+    /// (the user: "çantadakileri attıktan sonra bile 10 dan az yeri kalacak ise bu sefer hiç atmayıp direk satıcıya gidecek").</summary>
+    internal const int SellBelowFree = 10;
+
+    /// <summary>The free slots once the bot's throw-items are thrown (-1: not known).</summary>
+    private int FreeAfterThrow => _freeNow < 0 ? -1 : _freeNow + _bagMap.JunkCount;
+
+    /// <summary>The bag filling and too little room even after throwing, or the potions low: off to the seller (true:
+    /// the trip started). Everything the bot picked up is sold there, potions bought if short.</summary>
     private bool StartSellTripIfDue(TimeSpan now, VisionBrain brain, bool few)
     {
         if (_sellTrip != SellTrip.None || now < _sellNext)
             return false;
         string? potionsWhy = _sellNow ? null : PotionTripWhy(now);
-        if (!_sellNow && potionsWhy == null && (_bagMap.JunkCount == 0 || (!few && _bagFullSeenAt == null)))
+        int after = FreeAfterThrow;
+        bool bagDue = (few || _bagFullSeenAt != null) && _bagMap.BotCount > 0 && after >= 0 && after < SellBelowFree;
+        if (!_sellNow && potionsWhy == null && !bagDue)
             return false;
         // Nothing kept to find the way with: the items thrown as before.
         if (!Directory.Exists(_terrain.Folder) || Directory.GetFiles(_terrain.Folder, "*.yollar.png").Length == 0)
             return false;
         bool asked = _sellNow;
         _sellNow = false;
-        _tripTown = false;
         _sellTrip = SellTrip.Going;
         _sellNext = now + SellAgainAfter;
         _tripWorld = null;
@@ -91,8 +100,8 @@ internal sealed partial class BotEngine
         brain.Pause(release);
         Enqueue(release);
         _log(asked ? "💰 Satıcıya gidiliyor; yer M haritasından bulunuyor."
-             : potionsWhy != null ? $"🧪 {potionsWhy}; satıcıdan almak için gidiliyor" + (_bagMap.JunkCount > 0 ? $" (botun topladığı {_bagMap.JunkCount} yerlik eşya da satılacak)." : ".")
-             : $"💰 Çantada {_freeNow} boş yer kaldı; botun topladığı {_bagMap.JunkCount} yerlik tutulmayan eşya satılmak üzere satıcıya gidiliyor (yer M haritasından bulunuyor).");
+             : potionsWhy != null ? $"🧪 {potionsWhy}; satıcıdan almak için gidiliyor" + (_bagMap.BotCount > 0 ? $" (botun topladığı {_bagMap.BotCount} yerlik eşya da satılacak)." : ".")
+             : $"💰 Çantada {_freeNow} boş yer kaldı; atılacaklar atılsa bile {after} yer kalacak ({SellBelowFree}'dan az): hiçbir şey atılmıyor, botun topladığı {_bagMap.BotCount} yerlik eşyanın hepsi satılmak üzere satıcıya gidiliyor (yer M haritasından bulunuyor).");
         OpenMap(now);
         return true;
     }
@@ -238,9 +247,6 @@ internal sealed partial class BotEngine
         _tripMap = map;
         double x = roads.StartX + (arrow.X - seen.Picture.Left) / seen.Picture.Width * roads.Columns * RoadMap.Cell;
         double y = roads.StartY + (arrow.Y - seen.Picture.Top) / seen.Picture.Height * roads.Rows * RoadMap.Cell;
-        // Back up in town: the little map's place put right by this look (the farm area's place known).
-        if (_mapTracker.Away && !RelocateFromTown(map, x, y, frame.Height))
-            return false;
         // The little map unread (its corner under the M map, a moment): the place found next time.
         if (!_mapTracker.Known)
             return false;
@@ -294,7 +300,8 @@ internal sealed partial class BotEngine
         string to;
         if (_sellTrip == SellTrip.Going)
         {
-            _tripFrom ??= here;
+            // Back to the farm area's middle when its place is known (learnt at the start), else where the trip began.
+            _tripFrom ??= FarmPlaceNow() is { } farm && farm.Map == fix.Map ? (farm.X, farm.Y) : here;
             goal = Seller(fix.Map, here);
             to = "satıcıya";
             if (goal == null)
@@ -385,11 +392,10 @@ internal sealed partial class BotEngine
                 {
                     _sellTrip = SellTrip.None;
                     brain.StopTrip();
-                    _log(_tripTown ? "🧭 Şehirden farm alanına dönüldü; farma devam ediliyor." : "💰 Satış gezisi bitti; farma devam ediliyor.");
-                    _tripTown = false;
+                    _log("💰 Satış gezisi bitti; farma devam ediliyor.");
                     return null;
                 }
-                _sell ??= new VisionSell(() => Profile, _log, VisionMarket, _bagMap.IsJunk, _bagMap.Emptied, _pagesLocked, KeepWindowShot,
+                _sell ??= new VisionSell(() => Profile, _log, VisionMarket, _bagMap.IsBot, _bagMap.Emptied, _pagesLocked, KeepWindowShot,
                     () => VisionPotionNeeds(topUp: true), Potions.PageSeen, Potions.Left, kind => CouldntBuyVision(kind, _clock.Elapsed));
                 _sell.Start(now);
                 _sellHp = hp;
@@ -443,15 +449,7 @@ internal sealed partial class BotEngine
             GoBack(now);
             return;
         }
-        if (_tripTown)
-        {
-            // In town the bot can't farm: stopped (the user takes it back).
-            _tripTown = false;
-            _log($"🧭 Şehirden farm alanına dönülemedi ({why}); bot durduruluyor.");
-            _townStop = $"şehirden farm alanına dönülemedi ({why})";
-        }
-        else
-            _log($"💰 Satış gezisi bırakıldı ({why}); bot olduğu yerden devam ediyor. Satış 20 dakika sonra yeniden denenecek.");
+        _log($"💰 Satış gezisi bırakıldı ({why}); bot olduğu yerden devam ediyor. Satış 20 dakika sonra yeniden denenecek.");
         _sellTrip = SellTrip.None;
         brain.StopTrip();
         if (_mapLook is MapLook.Open or MapLook.Opening)
@@ -469,7 +467,6 @@ internal sealed partial class BotEngine
     private List<BotAction> StopSellTrip()
     {
         _sellTrip = SellTrip.None;
-        _tripTown = _townBack = false;
         _mapLook = MapLook.None;
         _bigMapArea = null;
         _sellNow = false;

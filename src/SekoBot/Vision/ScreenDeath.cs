@@ -19,9 +19,6 @@ internal static class ScreenDeath
     /// <summary>Where "Burada yeniden başla" is clicked.</summary>
     public static Point HereButton(int width, int height) => new(width / 2, (int)(height * (UpperTop + UpperBottom) / 2));
 
-    /// <summary>Where "Şehirde yeniden başla" is clicked (it can be at once).</summary>
-    public static Point TownButton(int width, int height) => new(width / 2, (int)(height * (LowerTop + LowerBottom) / 2));
-
     /// <summary>
     /// Whether the game paints the screen red as it does while the character is dead (the empty part of the HP bar
     /// then looks full). Seen: ~45–55 % of the screen clearly red when dead, at most ~7 % when playing.

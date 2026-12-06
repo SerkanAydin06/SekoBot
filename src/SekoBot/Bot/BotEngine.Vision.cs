@@ -8,7 +8,7 @@ namespace SekoBot.Bot;
 internal sealed partial class BotEngine
 {
     private VisionBrain? _visionBrain;
-    private VisionBrain Vision => _visionBrain ??= new VisionBrain(() => Profile) { PageLocked = page => _pagesLocked[page], SkillBook = VisionSkillBook.Load(), LookAtStart = true, TownBackKnown = () => TownBackKnown() };
+    private VisionBrain Vision => _visionBrain ??= new VisionBrain(() => Profile) { PageLocked = page => _pagesLocked[page], SkillBook = VisionSkillBook.Load(), LookAtStart = true, LookMapAtStart = true };
     /// <summary>The inventory's pages found locked (not opened yet: not looked at again).</summary>
     private readonly bool[] _pagesLocked = new bool[ScreenInventory.Pages];
 
@@ -109,7 +109,7 @@ internal sealed partial class BotEngine
                     // the way the bag will be emptied: shown on the side panel.
                     var verdict = SekoBot.Bot.VisionItems.Judge(item, Profile, VisionMarket);
                     int took = _bagMap.Picked(item, info, verdict.Throw);
-                    string room = took > 0 ? (verdict.Throw ? $" → atılacak ({Reason(verdict)})" : $" → kalacak ({Reason(verdict)})") : "";
+                    string room = took > 0 ? (verdict.Throw ? $" → atılacak ({Reason(verdict)})" : $" → satılacak ({Reason(verdict)})") : "";
                     if (_bagMap.Free is int left and >= 0 && took > 0)
                     {
                         _freeNow = left;
@@ -173,7 +173,8 @@ internal sealed partial class BotEngine
         _areaHome = Point.Empty;
         _areaSavedAt = _clock.Elapsed;
         _leafy = false;
-        _locateTried = _locating = _townBack = _tripTown = false;
+        _locating = false;
+        _restUntil = TimeSpan.Zero;
         ResetVisionPotions();
         Array.Clear(_slotMost);
         Array.Clear(_slotIcon);
@@ -224,7 +225,7 @@ internal sealed partial class BotEngine
         else
         {
             _mapFix = null;
-            if (!_mapLostTold && BotRunning && !_mapTracker.Away)
+            if (!_mapLostTold && BotRunning)
             {
                 _mapLostTold = true;
                 _log("🧭 Küçük harita okunamıyor (önünde bir pencere ya da harita değişti); konum bulunana kadar alan sınırı beklemede.");
@@ -312,6 +313,9 @@ internal sealed partial class BotEngine
 
     /// <summary>The bag emptied by looking at it (GÖRÜNTÜ mode); when it may next be looked at.</summary>
     private VisionBag? _bag;
+    /// <summary>After throwing: the bot stands still till then.</summary>
+    private TimeSpan _restUntil;
+    private static readonly TimeSpan RestAfterThrow = TimeSpan.FromSeconds(15);
     private TimeSpan _bagNext = TimeSpan.FromDays(-1), _bagLastRun = TimeSpan.FromDays(-1);
     private double? _bagHp;
     /// <summary>Free slots of the bag by the last look at the inventory (-1: not looked yet), and when.</summary>
@@ -526,7 +530,7 @@ internal sealed partial class BotEngine
     {
         if (_bagFullSeenAt == null)
         {
-            _log("🎒 Çanta doldu (sohbetteki sarı uyarıdan); eşyalara gidilmiyor, sakin bir anda envantere bakılıp botun topladığı tutulmayan eşyalar atılacak.");
+            _log("🎒 Çanta doldu (sohbetteki sarı uyarıdan); eşyalara gidilmiyor, sakin bir yerde botun topladığı atılacak eşyalar atılacak (atınca 10'dan az yer kalacaksa satıcıya gidilecek).");
             if (now - _bagLastRun > TimeSpan.FromMinutes(2))
                 _bagNext = now;
         }
@@ -650,12 +654,26 @@ internal sealed partial class BotEngine
                     (_freeNow, _freeAt) = (after, DateTime.Now);
                 if (_bag.Free > Profile.VisionCleanAtFree || _bag.Thrown > 0)
                     _bagFullSeenAt = null;
+                // Thrown at a calm spot: waited there a while, then the farm (the user: "üstünü boşaltacak ve bi süre bekleyecek").
+                if (_bag.Thrown > 0 && BotRunning)
+                {
+                    _restUntil = now + RestAfterThrow;
+                    _log($"🎒 {_bag.Thrown} eşya atıldı; {RestAfterThrow.TotalSeconds:0} saniye bekleniyor, sonra farma devam edilecek.");
+                }
             }
             lock (_botGate)
                 if (_input != null)
                     foreach (var action in bagActions)
                         _input.Enqueue(action);
             return;
+        }
+        // Resting after throwing: standing still (hit meanwhile: fought at once).
+        if (now < _restUntil)
+        {
+            if (bars.Hp is double restHp && _bagHp is double before && restHp < before - 0.02)
+                _restUntil = TimeSpan.Zero;
+            else
+                return;
         }
         // At the seller: the selling uses the game (the brain waits); going and coming back the brain walks.
         MapAfterTrip(frame, now);
@@ -712,15 +730,9 @@ internal sealed partial class BotEngine
                 _input.Enqueue(action);
             }
         }
-        TownTick(now, Vision);
-        if (_townStop != null)
-        {
-            stopReason ??= _townStop;
-            _townStop = null;
-        }
         StartBagIfDue(now, profile, bars.Hp);
         if (Vision.Deaths > deaths)
-            Notify("💀 Karakter öldü (görüntü modu); yeniden başlanıp can dolunca farma devam edilecek.");
+            Notify("💀 Karakter öldü (görüntü modu); \"Burada yeniden başla\" açılınca basılıp can dolunca farma devam edilecek.");
         if (Vision.Kills >= _visionKillsLogged + 10)
         {
             _visionKillsLogged = Vision.Kills;
