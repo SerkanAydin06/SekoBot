@@ -81,4 +81,13 @@ public class ChatTallyTests
         tally.Feed(["Eski satır", "Bu eşya size ait değil.", "Lv.20 Ali: selam", "18 Yang Kazandın."]);
         Assert.Equal(["Bu eşya size ait değil."], tally.Others);
     }
+
+    [Theory]
+    [InlineData("Envanterin dolu. Eşyayı koyacak yer yok.", true)]
+    [InlineData("Envanterin dolu. Esyayi koyacak yer yok", true)]
+    [InlineData("Düşürülen eşya 1 dakika sonra kaybolacak.", false)]
+    public void The_bag_full_line_is_known_by_its_words(string line, bool full)
+    {
+        Assert.Equal(full, ChatTally.BagFull(line));
+    }
 }

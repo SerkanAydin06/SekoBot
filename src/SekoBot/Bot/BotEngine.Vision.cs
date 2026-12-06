@@ -92,6 +92,8 @@ internal sealed partial class BotEngine
                     others.Clear();
                 foreach (var line in others)
                 {
+                    if (ChatTally.BagFull(line))
+                        BagFullSeen(now);
                     if (ChatTally.NotMine(line))
                         _visionBrain?.NotMine();
                     // The game's other lines written once each (to learn their exact words).
@@ -241,13 +243,44 @@ internal sealed partial class BotEngine
     /// <summary>Which bag slots are taken (by the looks at the inventory and the items picked up since).</summary>
     private readonly VisionBagMap _bagMap = new();
     /// <summary>The bag's slots for the side panel (true: taken; the open pages), null when not all looked at.</summary>
-    public bool[]? VisionBagSlots
+    public SlotKind[]? VisionBagSlots
     {
         get
         {
             LockBagPages();
-            return _bagMap.Taken();
+            return _bagMap.Slots();
         }
+    }
+
+    /// <summary>The slots the bot filled itself, kept per character (veri/gorunum-canta.json): known after PARDUS
+    /// is opened again, so the user's own items are never taken for the bot's.</summary>
+    private static string BagBotFile => Path.Combine(Config.ProfileStore.Directory, "gorunum-canta.json");
+    private string? _bagOwner;
+    private bool _bagSaveHooked;
+
+    /// <summary>The character known (its window read): the bot's slots of it read from the file, kept from now on.</summary>
+    private void BagOwnerKnown(string name)
+    {
+        if (_bagOwner == name)
+            return;
+        _bagOwner = name;
+        var all = SharedFile.Update<Dictionary<string, int[]>>(BagBotFile, _ => { }) ?? [];
+        if (all.TryGetValue(name, out var kept))
+            _bagMap.BotSlots = [.. kept.Union(_bagMap.BotSlots)];
+        SaveBagOwner();
+        if (!_bagSaveHooked)
+        {
+            _bagSaveHooked = true;
+            _bagMap.BotChanged += SaveBagOwner;
+        }
+    }
+
+    private void SaveBagOwner()
+    {
+        if (_bagOwner is not { } name)
+            return;
+        var slots = _bagMap.BotSlots;
+        SharedFile.Update<Dictionary<string, int[]>>(BagBotFile, d => d[name] = slots);
     }
 
     /// <summary>The pages found locked (not opened yet) don't count in the bag's map.</summary>
@@ -283,7 +316,7 @@ internal sealed partial class BotEngine
         _bag ??= new VisionBag(() => Profile, _log, SekoBot.Bot.VisionItems.Market(Config.ProfileStore.Directory), KeepWindowShot, _picked, _pagesLocked,
             name => { lock (_chatGate) _thrownNow[name] = _thrownNow.GetValueOrDefault(name) + 1; },
             (page, empty, locked) => { if (locked) _bagMap.Lock(page); else _bagMap.Seen(page, empty); },
-            _bagMap.Emptied);
+            _bagMap.Emptied, _bagMap.IsBot);
         _bagNext = now + BagEvery;
         _bagHp = hp;
         _bag.Start(now);
@@ -346,6 +379,7 @@ internal sealed partial class BotEngine
                     string name = _sheet is { } old && Config.CharacterSettings.Fold(old.Name) == Config.CharacterSettings.Fold(sheet.Name)
                         ? old.Name : Config.CharacterSettings.Known(sheet.Name);
                     sheet = sheet with { Name = name };
+                    BagOwnerKnown(name);
                     bool first = _sheet == null || _sheet.Name != sheet.Name || _sheet.Level != sheet.Level;
                     _sheet = sheet;
                     if (first)
@@ -446,8 +480,20 @@ internal sealed partial class BotEngine
     public bool VisionBagFull => _bagFullSeenAt != null;
     public string VisionPhaseText => _visionBrain?.Phase.ToTurkish() ?? "Durduruldu";
 
-    /// <summary>The blurred screen told (once till it clears).</summary>
-    private bool _blurTold;
+    /// <summary>The blurred screen last told (written at most once a minute, only while the bot runs).</summary>
+    private TimeSpan _blurToldAt = TimeSpan.FromDays(-1);
+
+    /// <summary>The chat said the bag is full (its yellow line by shape, or its words read): no item gone for.</summary>
+    private void BagFullSeen(TimeSpan now)
+    {
+        if (_bagFullSeenAt == null)
+        {
+            _log("🎒 Çanta doldu (sohbetteki sarı uyarıdan); eşyalara gidilmiyor, sakin bir anda envantere bakılıp botun topladığı tutulmayan eşyalar atılacak.");
+            if (now - _bagLastRun > TimeSpan.FromMinutes(2))
+                _bagNext = now;
+        }
+        _bagFullSeenAt = now;
+    }
 
     /// <summary>The kills so far by the picture (written now and then).</summary>
     private int _visionKillsLogged;
@@ -466,14 +512,12 @@ internal sealed partial class BotEngine
         if (blurred)
         {
             bars = bars with { Hp = null, Mp = null, HpNow = null, HpMost = null };
-            if (!_blurTold)
+            if (BotRunning && now - _blurToldAt >= TimeSpan.FromMinutes(1))
             {
-                _blurTold = true;
+                _blurToldAt = now;
                 _log("🌫 Ekran bulanık (oyunda bir pencere açık: soru, satış ya da Esc menüsü); can ve mana okunmuyor, kapanması bekleniyor.");
             }
         }
-        else
-            _blurTold = false;
         if (now - _playThumbAt >= TimeSpan.FromSeconds(1))
         {
             var thumb = ScreenMotion.Thumb(frame);
@@ -488,14 +532,11 @@ internal sealed partial class BotEngine
             {
                 if (_bagFullSeenAt == null)
                 {
-                    _log("🎒 Çanta doldu (sohbetteki sarı uyarıdan); sakin bir anda envantere bakılıp tutulmayan eşyalar atılacak.");
-                    if (now - _bagLastRun > TimeSpan.FromMinutes(2))
-                        _bagNext = now;
                     _framesKept--; // not counted with the wrong readings
                     if (KeepFrame(frame, "canta-dolu") == null)
                         _framesKept++;
                 }
-                _bagFullSeenAt = now;
+                BagFullSeen(now);
             }
             // Not seen for a good while (the bag emptied by hand): told again when it fills.
             else if (_bagFullSeenAt is TimeSpan seen && now - seen > TimeSpan.FromMinutes(5))
@@ -558,7 +599,7 @@ internal sealed partial class BotEngine
             return;
         }
         var view = new VisionView(state, ScreenMobs.Find(frame, bars.TargetArea), ScreenItems.Find(frame, bars.TargetArea), _playSlide,
-            _bagFullSeenAt != null, ScreenDeath.Read(frame), _popupClose, _mapFix, ReadSkills(frame, now), _leafy,
+            _bagFullSeenAt != null || _freeNow == 0, ScreenDeath.Read(frame), _popupClose, _mapFix, ReadSkills(frame, now), _leafy,
             ScreenInventory.Open(frame), bars.HpNow, bars.HpMost);
         int deaths = Vision.Deaths;
         string? stopReason = null;

@@ -1201,15 +1201,19 @@ internal sealed class SidePanel : Form
         float cell = Math.Min(inner / rows, (gridRoom - pageGap * (pages - 1)) / (pages * cols));
         float gx = card.X + 12 * s, gy = card.Y + (card.Height - cell * rows) / 2;
         Color kept = Blend(Theme.Secondary, Theme.Gold, 0.30f), sell = Theme.Yellow, junk = Theme.Red;
+        Color own = Blend(Theme.Inset, Theme.Muted, 0.45f), bot = Color.FromArgb(80, 170, 255);
         for (int i = 0; i < bag.Slots.Length; i++)
         {
             int page = i / (cols * rows), inPage = i % (cols * rows);
             var r = new RectangleF(gx + page * (cols * cell + pageGap) + inPage % cols * cell, gy + inPage / cols * cell, cell - 1.5f * s, cell - 1.5f * s);
             Color c = bag.Slots[i] switch
             {
+                // GÖRÜNTÜ mode: the user's own items (never touched), plain.
+                SekoBot.Bot.BotEngine.SlotKind.Kept when _now.Vision => own,
                 SekoBot.Bot.BotEngine.SlotKind.Kept => kept,
                 SekoBot.Bot.BotEngine.SlotKind.Sell => sell,
                 SekoBot.Bot.BotEngine.SlotKind.Throw => junk,
+                SekoBot.Bot.BotEngine.SlotKind.Bot => bot,
                 _ => Theme.Inset,
             };
             using var path = Theme.RoundRect(r, Math.Min(2 * s, r.Width / 3));
@@ -1234,8 +1238,18 @@ internal sealed class SidePanel : Form
             TextRenderer.DrawText(g, text, small, Rectangle.Round(new RectangleF(tx + 12 * s, ty, tw - 12 * s, 16 * s)), fore, flags);
             ty += 17 * s;
         }
-        Legend(sell, $"{bag.Sell} satılacak", bag.Sell > 0 ? Theme.Text : Theme.Faint);
-        Legend(junk, $"{bag.Throw} atılacak", bag.Throw > 0 ? Theme.Text : Theme.Faint);
+        if (_now.Vision)
+        {
+            // Only what the bot picked up may be thrown; the user's own items are never touched.
+            int mine = bag.Slots.Count(k => k == SekoBot.Bot.BotEngine.SlotKind.Kept), bots = bag.Slots.Count(k => k == SekoBot.Bot.BotEngine.SlotKind.Bot);
+            Legend(own, $"{mine} senin (dokunulmaz)", Theme.Text);
+            Legend(bot, $"{bots} botun topladığı", bots > 0 ? Theme.Text : Theme.Faint);
+        }
+        else
+        {
+            Legend(sell, $"{bag.Sell} satılacak", bag.Sell > 0 ? Theme.Text : Theme.Faint);
+            Legend(junk, $"{bag.Throw} atılacak", bag.Throw > 0 ? Theme.Text : Theme.Faint);
+        }
         TextRenderer.DrawText(g, bag.LastShop, small, Rectangle.Round(new RectangleF(tx, ty, tw, 16 * s)), Theme.Faint, flags);
         return card.Bottom;
     }

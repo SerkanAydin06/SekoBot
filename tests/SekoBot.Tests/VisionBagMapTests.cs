@@ -72,4 +72,29 @@ public class VisionBagMapTests
         Assert.Equal(2, map.Free);
         Assert.Equal(96, map.Taken()!.Length);
     }
+
+    [Fact]
+    public void Only_the_slots_the_bot_filled_are_its_own()
+    {
+        var map = Looked(10, 48);
+        // The user's items: not the bot's.
+        Assert.False(map.IsBot(0, 0, 0));
+        Assert.Equal(2, map.Picked("Zırh", Armour)); // slot 10 and the one under it
+        Assert.True(map.IsBot(0, 1, 4));
+        Assert.True(map.IsBot(0, 2, 4));
+        // A potion added to the user's stack: no slot of the bot's.
+        Assert.Equal(1, map.Picked("Kırmızı İksir (K)", Potion));
+        Assert.Equal(0, map.Picked("Kırmızı İksir (K)", Potion));
+        Assert.Equal(3, map.BotCount);
+        var slots = map.Slots()!;
+        Assert.Equal(10 + 48, slots.Count(k => k == BotEngine.SlotKind.Kept));
+        Assert.Equal(3, slots.Count(k => k == BotEngine.SlotKind.Bot));
+        // Looked at again with the armour gone: not the bot's any more.
+        var empty = Page(10);
+        empty[1, 4] = empty[2, 4] = true;
+        empty[1, 5] = false;
+        map.Seen(0, empty);
+        Assert.False(map.IsBot(0, 1, 4));
+        Assert.True(map.IsBot(0, 1, 5));
+    }
 }
