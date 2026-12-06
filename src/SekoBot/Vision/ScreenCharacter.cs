@@ -95,7 +95,7 @@ internal static class Text
         if (engine == null)
             return "";
         using var bitmap = SoftwareBitmap.CreateCopyFromBuffer(piece.Data.AsBuffer(), BitmapPixelFormat.Bgra8, piece.Width, piece.Height, BitmapAlphaMode.Premultiplied);
-        var result = await engine.RecognizeAsync(bitmap);
+        var result = await ChatText.Recognize(engine, bitmap);
         return string.Join(" ", result.Lines.Select(l => l.Text.Trim())).Trim();
     }
 }

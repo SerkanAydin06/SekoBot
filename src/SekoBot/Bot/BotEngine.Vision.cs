@@ -291,6 +291,10 @@ internal sealed partial class BotEngine
                         _log("📋 Karakter penceresi okunamadı (yeri farklı olabilir).");
                         return;
                     }
+                    // The i's read now small, now capital: the name the settings are kept under (or the last read).
+                    string name = _sheet is { } old && Config.CharacterSettings.Fold(old.Name) == Config.CharacterSettings.Fold(sheet.Name)
+                        ? old.Name : Config.CharacterSettings.Known(sheet.Name);
+                    sheet = sheet with { Name = name };
                     bool first = _sheet == null || _sheet.Name != sheet.Name || _sheet.Level != sheet.Level;
                     _sheet = sheet;
                     if (first)

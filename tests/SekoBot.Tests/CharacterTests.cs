@@ -63,6 +63,27 @@ public class CharacterTests
         }
     }
 
+    [Fact]
+    public void A_name_read_with_other_i_s_is_the_same_character()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "sekobot-char-" + Guid.NewGuid().ToString("N"));
+        string old = CharacterSettings.Folder;
+        CharacterSettings.Folder = folder;
+        try
+        {
+            Assert.Equal("HaVİTİ", CharacterSettings.Known("HaVİTİ")); // nothing saved yet
+            CharacterSettings.Save("HaViTi", new BotProfile());
+            Assert.Equal("HaViTi", CharacterSettings.Known("HaVİTİ"));
+            Assert.Equal("HaViTi", CharacterSettings.Known("HAVITI"));
+            Assert.Equal("Haviti2", CharacterSettings.Known("Haviti2"));
+        }
+        finally
+        {
+            CharacterSettings.Folder = old;
+            try { Directory.Delete(folder, true); } catch { }
+        }
+    }
+
     private static GameState Fight(double ms, int attackers, double hp, string map)
     {
         var center = new Point(960, 540);

@@ -650,6 +650,33 @@ internal static class CharacterSettings
 
     public static bool Exists(string character) => File.Exists(PathOf(character));
 
+    /// <summary>A name with the i's all alike and small ("HaVİTİ", "HaViTi", "HAVITI" → "haviti").</summary>
+    internal static string Fold(string name) =>
+        new([.. name.Select(c => c switch { 'İ' or 'I' or 'ı' or 'i' => 'i', _ => char.ToLowerInvariant(c) })]);
+
+    /// <summary>
+    /// The name a character's settings are kept under, for a name read off the screen (the text reader reads the i's
+    /// now small, now capital: "HaViTi" and "HaVİTİ" made two characters): an existing one alike but for the i's
+    /// (the last saved of them), else the name as read.
+    /// </summary>
+    internal static string Known(string read)
+    {
+        try
+        {
+            if (!Directory.Exists(Folder))
+                return read;
+            string want = Fold(read);
+            var alike = new DirectoryInfo(Folder).GetFiles("*.json")
+                .Where(f => Fold(Path.GetFileNameWithoutExtension(f.Name)) == want)
+                .OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
+            return alike != null ? Path.GetFileNameWithoutExtension(alike.Name) : read;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return read;
+        }
+    }
+
     /// <summary>
     /// What a newly seen character starts without: where it farms and what it has learned (how many mobs it takes on
     /// each map, its fights, its skills' timing, its empire, whom it follows). Everything else — how it fights, its
