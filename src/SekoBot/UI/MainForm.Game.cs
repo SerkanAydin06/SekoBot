@@ -130,7 +130,8 @@ internal sealed partial class MainForm
                       (f.LastPullMs > 0 ? $" · son çekiş {f.LastPullMs / 1000.0:0.00} sn" : "");
             }
         }
-        return new MiniInfo(_engine?.CharacterName ?? "", _status.Text, _status.ForeColor, state?.Hp, state?.Mp,
+        var sheet = Vision ? _engine?.VisionCharacter : null;
+        return new MiniInfo((Vision ? sheet?.Name : _engine?.CharacterName) ?? "", _status.Text, _status.ForeColor, state?.Hp, state?.Mp,
             _statExpRate.Text, _statMobs.Text, work switch
             {
                 MarketMode => _engine?.ScanningMarket == true,
@@ -139,12 +140,13 @@ internal sealed partial class MainForm
             }, game,
             _engine is { } e && Win32.IsWindow(e.Window.Handle) ? e.Window.Handle : 0, hpPotions, mpPotions, Attack: _profile.Attack, Market: market,
             Exp10: Exp10(), Exp10Average: _exp10Average, Elapsed: ElapsedNow(), Events: Vision ? null : EventCardNow(),
-            Items: _engine?.SessionItems.Rows().Select(r => (r.Name, r.Picked, r.Thrown, r.Sold)).ToList(),
-            Level: Vision ? 0 : _engine?.World?.Level ?? 0,
+            Items: Vision ? _engine?.VisionItemRows() : _engine?.SessionItems.Rows().Select(r => (r.Name, r.Picked, r.Thrown, r.Sold)).ToList(),
+            Level: Vision ? sheet?.Level ?? 0 : _engine?.World?.Level ?? 0,
             Place: !Vision && _engine?.World is { Server.Length: > 0 } w ? w.Server + (w.Channel > 0 ? $" K{w.Channel}" : "") : "",
-            ExpPercent: _engine?.World is { Progress: { } p } && p.Exp + p.NeedExp > 0 && !BotEngine.IsLoginScreen(_engine.World.MapName) ? 100.0 * p.Exp / (p.Exp + p.NeedExp) : null,
+            ExpPercent: sheet is { } cs ? (cs.Exp + cs.Needed > 0 ? 100.0 * cs.Exp / (cs.Exp + cs.Needed) : null)
+                : Vision ? null : _engine?.World is { Progress: { } p } && p.Exp + p.NeedExp > 0 && !BotEngine.IsLoginScreen(_engine.World.MapName) ? 100.0 * p.Exp / (p.Exp + p.NeedExp) : null,
             ToLevel: _engine?.Stats.Session?.ToLevel is TimeSpan toLevel ? "~" + Duration(toLevel) : "",
-            ExpLeft: _engine?.World is { Progress: { NeedExp: > 0 } left } ? Short(left.NeedExp) : "",
+            ExpLeft: sheet is { Needed: > 0 } c2 ? Short(c2.Needed) : !Vision && _engine?.World is { Progress: { NeedExp: > 0 } left } ? Short(left.NeedExp) : "",
             WorkChips: chips, Board: work == MarketMode ? MarketBoardNow() : null);
     }
 

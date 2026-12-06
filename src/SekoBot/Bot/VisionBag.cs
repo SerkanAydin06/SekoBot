@@ -14,7 +14,7 @@ namespace SekoBot.Bot;
 /// closed (Esc) and it is tried again later. Pure logic over the frames: the engine sends the actions.
 /// </summary>
 internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Func<string, double?> market, Action<Frame, string>? keep = null,
-    VisionPicked? picked = null, bool[]? pagesLocked = null)
+    VisionPicked? picked = null, bool[]? pagesLocked = null, Action<string>? thrown = null)
 {
     private enum Step { Open, Tab, ReadPage, Pick, AwaitMenu, AwaitName, Confirm, Verify, Close, CloseCheck }
 
@@ -174,6 +174,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                     _thrown++;
                     _throwFails = 0;
                     picked?.Thrown(_verdict.Info?.Name ?? _readName);
+                    thrown?.Invoke(_verdict.Info?.Name ?? _readName);
                     log($"🗑 Atıldı: {_verdict.Why}.");
                 }
                 else

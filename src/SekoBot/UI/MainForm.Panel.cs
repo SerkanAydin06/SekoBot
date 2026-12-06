@@ -10,10 +10,11 @@ internal sealed partial class MainForm
     private void ShowTop()
     {
         var world = _engine?.World;
-        string name = _engine?.CharacterName ?? "";
+        // GÖRÜNTÜ: the name and level read off the character window (C), never from the game's memory.
+        string name = (Vision ? _engine?.VisionCharacter?.Name : _engine?.CharacterName) ?? "";
         string initials = new(name.Where(char.IsLetterOrDigit).Take(2).ToArray());
         _avatar.Initials = initials.Length > 0 ? initials.ToUpperInvariant() : "?";
-        _avatar.Level = world?.Level ?? 0;
+        _avatar.Level = (Vision ? _engine?.VisionCharacter?.Level : world?.Level) ?? 0;
         string title = _engine == null ? "Oyun bağlı değil" : name.Length > 0 ? name : "Karakter okunuyor…";
         if (_heroName.Text != title)
             _heroName.Text = title;
@@ -367,14 +368,16 @@ internal sealed partial class MainForm
         double hours = stats?.BotUptime.TotalHours ?? 0;
         bool onLogin = world != null && BotEngine.IsLoginScreen(world.MapName);
         bool inGame = world != null && world.MapName.Length > 0 && !onLogin && !world.MapName.StartsWith('_');
+        // GÖRÜNTÜ: the game's memory not read, so whether it is in the game not known from there (it said "Oyun yükleniyor").
+        bool visionFarm = Vision && MiniMode() is not (MarketMode or FishingMode);
 
         // What it does now.
         (string now, Tone tone) = e == null ? ("Oyun bağlı değil", Tone.Neutral)
             : _rest == RestStage.Resting ? ($"☕ Çıkış molası: {Math.Max(1, (int)Math.Ceiling((_restUntil - DateTime.Now).TotalMinutes))} dk sonra yeniden girilecek", Tone.Amber)
             : _rest is RestStage.Quieting or RestStage.LoggingOut ? ("☕ Çıkış molasına hazırlanıyor", Tone.Amber)
             : WaitingToGoOn ? (WaitingText(), Tone.Amber)
-            : onLogin ? ("Oyun giriş ekranında", Tone.Amber)
-            : !inGame ? ("Oyun yükleniyor", Tone.Amber)
+            : !visionFarm && onLogin ? ("Oyun giriş ekranında", Tone.Amber)
+            : !visionFarm && !inGame ? ("Oyun yükleniyor", Tone.Amber)
             : e.BotRunning ? (e.ActivityText, Tone.Green)
             : e.Fishing ? ("🎣 Balık tutuluyor", Tone.Blue)
             : e.ScanningMarket ? (e.MarketRound switch
@@ -516,8 +519,8 @@ internal sealed partial class MainForm
         _kKills.Caption = "ÖLÜM";
         _kKills.Show(e != null ? deaths.ToString("N0") : "—", sub: deaths > 0 ? "burada yeniden başlandı" : "", valueColor: deaths > 0 ? Theme.Red : null);
         _kYang.Caption = "ÇANTA";
-        _kYang.Show(e == null ? "—" : e.VisionBagFull ? "Dolu" : "Yer var", sub: e?.VisionBagFull == true ? "eşyaya gidilmiyor" : "sohbetten",
-            subColor: Theme.Muted, valueColor: e?.VisionBagFull == true ? Theme.Yellow : null);
+        var (bag, bagSub, bagFull) = BagWords(e);
+        _kYang.Show(bag, sub: bagSub, subColor: Theme.Muted, valueColor: bagFull ? Theme.Yellow : null);
         var state = e?.State;
         _kPotion.Caption = "CAN · MANA";
         _kPotion.ShowLines(
@@ -528,7 +531,7 @@ internal sealed partial class MainForm
         long yang = e?.VisionYang ?? 0;
         int items = e?.VisionItems ?? 0;
         _kLevel.Caption = "YANG";
-        _kLevel.Show(e != null ? yang.ToString("N0") : "—", sub: e != null ? $"{items:N0} eşya toplandı (sohbetten)" : "", bar: null);
+        _kLevel.Show(e != null ? yang.ToString("N0") : "—", sub: e != null ? $"{items:N0} eşya toplandı" : "", bar: null);
         _hpMeter.Detail = state?.Hp is double hpShare ? $"%{hpShare * 100:0}" : "";
         _targetMeter.Caption = "Hedef";
     }
@@ -539,11 +542,14 @@ internal sealed partial class MainForm
         double hours = stats?.BotUptime.TotalHours ?? 0;
         int kills = e?.VisionKills ?? 0, deaths = e?.VisionDeaths ?? 0;
         bool full = e?.VisionBagFull == true;
+        var (bag, bagSub, bagFull) = BagWords(e);
+        var rows = e?.VisionItemRows() ?? [];
         var tiles = new List<StatusSummary.Tile>
         {
-            new("ÇANTA", e == null ? "—" : full ? "Dolu" : "Yer var", full ? "eşyalara gidilmiyor" : "sohbet uyarısına göre", full ? Tone.Amber : Tone.Neutral, Icon: "bag"),
+            new("ÇANTA", bag, bagSub, bagFull ? Tone.Amber : Tone.Neutral, Icon: "bag"),
             new("BU OTURUM", e != null ? $"{kills:N0} mob" : "—", e != null ? $"{deaths} ölüm" : "", deaths > 0 ? Tone.Red : Tone.Neutral, Icon: "skull"),
-            new("TOPLANAN", e != null ? $"{e.VisionYang:N0} yang" : "—", e != null ? TopItems(e) : "", Tone.Neutral, Icon: "bag"),
+            new("TOPLANAN", e != null ? $"{e.VisionYang:N0} yang" : "—",
+                e == null ? "" : rows.Count == 0 ? "henüz eşya yok" : $"{rows.Sum(r => r.Picked):N0} eşya · {rows.Count} çeşit (Eşyalar sayfası)", Tone.Neutral, Icon: "bag"),
         };
         if (_link is { } link)
         {
@@ -571,11 +577,20 @@ internal sealed partial class MainForm
         };
     }
 
-    /// <summary>The items picked up most this session, in a few words ("Hilal Kılıç+0 ×3 · Mavi İksir ×2").</summary>
-    private static string TopItems(BotEngine e)
+    /// <summary>
+    /// The bag as the inventory showed it ("12 boş yer", when looked at); "Dolu" when the chat said so after that.
+    /// </summary>
+    private static (string Value, string Sub, bool Full) BagWords(BotEngine? e)
     {
-        var top = e.VisionTopItems(2);
-        return top.Count == 0 ? "henüz eşya yok" : string.Join(" · ", top.Select(t => $"{t.Name} ×{t.Count}"));
+        if (e == null)
+            return ("—", "", false);
+        int free = e.VisionBagFree;
+        string when = e.VisionBagSeenAt is DateTime at ? "envanterden · " + Ago(DateTime.Now - at) : "";
+        if (e.VisionBagFull)
+            return ("Dolu", "eşyalara gidilmiyor", true);
+        if (free < 0)
+            return ("—", "envantere henüz bakılmadı", false);
+        return (free == 0 ? "Dolu" : $"{free} boş yer", when, free <= 4);
     }
 
     /// <summary>"12 dk önce", "1 sa 5 dk önce", "az önce".</summary>
