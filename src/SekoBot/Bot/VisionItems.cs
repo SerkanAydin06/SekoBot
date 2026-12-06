@@ -61,7 +61,8 @@ internal static class VisionItems
         string plus = UpgradeOf(want);
         ItemInfo? best = null;
         int bestDistance = int.MaxValue;
-        int most = want.Length <= 6 ? 1 : 2;
+        // Long names may have a few more read wrong ("Zincir Kapşarl" for "Zincir Kapşon").
+        int most = want.Length <= 6 ? 1 : want.Length < 12 ? 2 : 3;
         foreach (var (name, info) in byName)
         {
             if (Math.Abs(name.Length - want.Length) > most || UpgradeOf(name) != plus)
