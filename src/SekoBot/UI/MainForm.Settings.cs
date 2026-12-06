@@ -258,24 +258,24 @@ internal sealed partial class MainForm
     private void BuildVisionBagPage(Panel page)
     {
         Section(page, "ÇANTA DOLUNCA", 0);
-        Check(page, "Tutulmayanları at", L, 24, ColW, () => _profile.VisionCleanBag, v => _profile.VisionCleanBag = v);
+        Check(page, "Atılacakları at", L, 24, ColW, () => _profile.VisionCleanBag, v => _profile.VisionCleanBag = v);
         Check(page, "Deneme: atmadan sadece log'a yaz", R, 24, 300, () => _profile.VisionThrowDryRun, v => _profile.VisionThrowDryRun = v);
         NumberRow(page, "Atmaya başla: boş yer en az", L, 58, 0, 40, () => _profile.VisionCleanAtFree, 0, 1,
             v => _profile.VisionCleanAtFree = (int)v);
-        Section(page, "NE TUTULSUN", 106);
-        Check(page, "Malzeme ve taşları tut", L, 130, ColW, () => _profile.VisionKeepMaterials, v => _profile.VisionKeepMaterials = v);
+        Section(page, "NE SATILSIN (gerisi atılır)", 106);
+        Check(page, "Malzeme ve taşları sat", L, 130, ColW, () => _profile.VisionKeepMaterials, v => _profile.VisionKeepMaterials = v);
         NumberRow(page, "Silah/zırh: bu değerden ucuzu at", R, 130, 0, 100_000_000, () => _profile.VisionKeepMinValue, 0, 1000,
             v => _profile.VisionKeepMinValue = (int)v);
-        TextRow(page, "Her zaman tut", L, 164, () => _profile.VisionKeepNames, v => _profile.VisionKeepNames = v, 300);
+        TextRow(page, "Her zaman sat", L, 164, () => _profile.VisionKeepNames, v => _profile.VisionKeepNames = v, 300);
         TextRow(page, "Her zaman at", R, 164, () => _profile.VisionThrowNames, v => _profile.VisionThrowNames = v, 300);
-        Hint(page, "Sadece botun kendi topladığı eşyalar atılır (kapatıp açınca da hatırlar); senin koyduğun eşyalara dokunulmaz. " +
-            "Bot envanteri (I) açıp boş yerleri sayar; azalınca eşyalara tıklayıp adını okur, kayıtlı eşya bilgisine ve pazar fiyatlarına " +
-            "göre karar verir. İksirler, görev eşyaları, sandıklar asla atılmaz. Değer: dükkan fiyatı ya da pazardaki en ucuzu (yüksek olan). " +
+        Hint(page, "Botun topladığı her eşya ya atılır ya satılır (kapatıp açınca da hatırlar); senin koyduğun eşyalara dokunulmaz. " +
+            "Çanta azalınca sakin bir yerde atılacaklar atılır, 15 sn beklenip farma dönülür. Atınca bile 10'dan az yer kalacaksa hiç atılmaz: " +
+            "satıcıya gidilip botun topladığı her şey satılır. İksirler, görev eşyaları, sandıklar asla atılmaz. Değer: dükkan fiyatı ya da pazardaki en ucuzu (yüksek olan). " +
             "Listelere virgülle ad yaz (adın bir parçası yeter). Envanterin 3. ve 4. sayfası açılmamışsa onlara bakılmaz.", 212);
         Section(page, "SATICIYA SATIŞ", 290);
         Hint(page, "Çanta dolarken bot M haritasını açıp okuna bakarak nerede olduğunu bulur; kayıtlı yollardan ve satıcının " +
-            "kayıtlı yerinden yolu hesaplayıp harita açıkken satıcıya yürür (yan paneldeki \"Satışa şimdi git\" ile hemen de gider). Sadece kendi topladığı ve tutulmayan eşyaları " +
-            "satar (her eşyanın adını satış sorusunda okuyup yeniden karar verir), sonra başladığı yere döner. Harita ya da satıcı " +
+            "kayıtlı yerinden yolu hesaplayıp harita açıkken satıcıya yürür (yan paneldeki \"Satışa şimdi git\" ile hemen de gider). Sadece kendi topladığı eşyaları " +
+            "satar (iksirler hariç), iksir azsa satıcıdan alır, sonra farm alanına döner. Harita ya da satıcı " +
             "tanınmazsa eşyalar eskisi gibi atılır.", 314);
     }
 

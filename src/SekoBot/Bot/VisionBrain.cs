@@ -120,33 +120,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// <summary>Dead by the HP bar this long with no death window: something else is wrong, the bot stops.</summary>
     internal static readonly TimeSpan DeadWindowMost = TimeSpan.FromMinutes(2);
 
-    /// <summary>When the character died lately (a second death soon after: back up in town, not here).</summary>
-    private readonly List<TimeSpan> _deathTimes = [];
-    /// <summary>A second death within this long: "Şehirde yeniden başla" (back up here among the same mobs it died
-    /// again at once: seen 2026-12-06, five deaths in a minute by the same bears).</summary>
-    internal static readonly TimeSpan DeathsClose = TimeSpan.FromMinutes(5);
-    /// <summary>Whether the way back to the farm area from the town is known (its place on the M map kept).</summary>
-    public Func<bool>? TownBackKnown { get; init; }
-    /// <summary>This death: back up in town.</summary>
-    private bool _toTown;
-    /// <summary>"Şehirde yeniden başla" clicked (set till the engine takes it: the walk back to the farm area).</summary>
-    public bool WentToTown { get; private set; }
-    public bool TakeWentToTown()
-    {
-        bool was = WentToTown;
-        WentToTown = false;
-        return was;
-    }
-
     private void Died(TimeSpan now, List<BotAction> actions, string note)
     {
         _dead = true;
         Deaths++;
-        _deathTimes.RemoveAll(t => now - t > DeathsClose);
-        _toTown = _deathTimes.Count > 0 && TownBackKnown?.Invoke() == true;
-        _deathTimes.Add(now);
-        if (_toTown)
-            note += $" {DeathsClose.TotalMinutes:0} dakikada ikinci kez ölündü: burada yeniden başlanırsa aynı moblar yine öldürür; şehirde yeniden başlanacak, sonra farm alanına yürünecek.";
         if (Looking)
         {
             // The bot's windows closed (Esc closes them all).
@@ -238,14 +215,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             Release(actions, p);
             if (!_dead)
                 Died(now, actions, "💀 Karakter öldü (ekranda ölüm penceresi); \"Burada yeniden başla\" basılabilir olunca basılacak.");
-            // In town: its button can be clicked as soon as the window shows.
-            if (_toTown && now >= _nextRevive)
-            {
-                actions.Add(new ClickAction(ScreenDeath.TownButton(state.Width, state.Height)));
-                _nextRevive = now + TimeSpan.FromSeconds(3);
-                WentToTown = true;
-            }
-            else if (view.Death == DeathWindow.Ready && now >= _nextRevive)
+            if (view.Death == DeathWindow.Ready && now >= _nextRevive)
             {
                 actions.Add(new ClickAction(ScreenDeath.HereButton(state.Width, state.Height)));
                 _nextRevive = now + TimeSpan.FromSeconds(3);
@@ -288,17 +258,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             // Back up and filling: the potions go on while the windows are looked at.
             if (_revived == Revived.Filling && state.Hp is double fillHp)
                 Potions(state, fillHp, p, actions, filling: fillHp < FullHp || _windowLow);
-            // Hit meanwhile (the HP going down): the windows closed, fought back below (seen 2026-12-06: the inventory
-            // looked at while three bears killed the character).
-            bool struck = state.Hp is double lookHp && _lastHp is double before && lookHp < before - 0.02;
-            if (state.Hp is double nowHp)
-                _lastHp = nowHp;
-            if (struck)
-            {
-                _hitAt = now;
-                Look(view, now, p, actions, hit: true);
-            }
-            else if (Look(view, now, p, actions, hit: false))
+            if (Look(view, now, p, actions, hit: false))
                 return actions;
         }
         // No HP bar on screen (a window over it, loading): nothing is done.
@@ -343,9 +303,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _hitAt = Never;
             _toldHit = false;
             Enter(BotPhase.Recovering, now);
-            actions.Add(new NoteAction(_toTown ? "💀 Şehirde yeniden başlandı; can iksiriyle can dolduruluyor, sonra farm alanına yürünecek."
-                                               : "💀 Burada yeniden başlandı; can iksiriyle can dolduruluyor."));
-            _toTown = false;
+            actions.Add(new NoteAction("💀 Burada yeniden başlandı; can iksiriyle can dolduruluyor."));
         }
         // Hit: the HP went down since the last look.
         if (_lastHp is double was && hp < was - 0.02)
@@ -356,21 +314,16 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         Potions(state, hp, p, actions, filling: _revived == Revived.Filling && (hp < FullHp || _windowLow));
         if (_revived == Revived.Filling)
         {
-            if (hit)
+            if (now - _recoverSince < RecoverMost)
             {
-                // Hit while the HP fills: standing still it died again at once (seen 2026-12-06): the mob hitting is
-                // fought back, the potions going on (below: the fight as ever).
-                if (!_toldHit)
-                {
-                    _toldHit = true;
-                    actions.Add(new NoteAction("💀 Can dolarken vuruluyor; vuran moba karşılık veriliyor, iksir içilmeye devam ediliyor."));
-                }
-            }
-            else if (now - _recoverSince < RecoverMost)
-            {
-                // Not attacking till the HP is full (the user: "canı dolmadan saldırmasın").
+                // Not attacking till the HP is full (the user: "canı dolmadan saldırmasın"); hit meanwhile: the potions go on.
                 Release(actions, p);
                 Enter(BotPhase.Recovering, now);
+                if (hit && !_toldHit)
+                {
+                    _toldHit = true;
+                    actions.Add(new NoteAction("💀 Can dolarken vuruluyor; saldırılmıyor, iksir içilmeye devam ediliyor."));
+                }
                 if (hp < FullHp)
                 {
                     // Waiting: the character window and the inventory looked at once (the user: "beklerken c ve i açıp baksın").
@@ -394,7 +347,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                     actions.Add(new NoteAction($"💀 Can {RecoverMost.TotalSeconds:0} saniyede dolmadı (%{hp * 100:0}); farma yine de devam ediliyor."));
                 _windowLow = false;
             }
-            if (!hit && _revived == Revived.Filling)
+            if (_revived == Revived.Filling)
                 Rebuff(view, now, hp, p, actions);
         }
         if (_revived == Revived.Buffing && !hit)
@@ -421,7 +374,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             Enter(BotPhase.Searching, now);
         }
         // At the start the windows are looked at first, the buffs pressed after (the user's order).
-        if (_revived == Revived.No && _start != StartStep.Look)
+        if (_revived == Revived.No && _start is not (StartStep.Look or StartStep.Map))
         {
             if (ScreenSkillsOn(view, p))
                 AutoSkills(view, now, p, actions);

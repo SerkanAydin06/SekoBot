@@ -110,31 +110,36 @@ internal static class VisionItems
     public static int Worth(ItemInfo info, Func<string, double?>? market) =>
         (int)Math.Max(info.Sell, market?.Invoke(info.Name) ?? 0);
 
+    /// <summary>A potion (HP / MP…): picked up by the bot it is drunk, not sold.</summary>
+    public static bool IsPotion(ItemInfo? info) => info?.SubType.Contains("POTION") == true;
+
+    /// <summary>What the bot does with an item it picked up: thrown, or sold at the seller (nothing it picks is kept:
+    /// the user: "bundan sonra alınacak herşey ya atılacak ya satılacaktır").</summary>
     public static ItemVerdict Judge(string read, BotProfile p, Func<string, double?>? market = null)
     {
         string plain = Plain(read);
         var info = Find(read);
         string name = info?.Name ?? read;
         if (Names(p.VisionKeepNames).Any(plain.Contains))
-            return new(false, $"{name}: \"her zaman tut\" listesinde", info);
+            return new(false, $"{name}: \"atma\" listesinde, satılacak", info);
         if (Names(p.VisionThrowNames).Any(plain.Contains))
             return new(true, $"{name}: \"her zaman at\" listesinde", info);
         if (info == null)
-            return new(false, $"{read}: kayıtlı eşya bilgisinde bulunamadı, tutuluyor", null);
+            return new(false, $"{read}: kayıtlı eşya bilgisinde bulunamadı, atılmıyor (satılacak)", null);
         int worth = Worth(info, market);
         switch (info.Type)
         {
             case "ITEM_WEAPON" or "ITEM_ARMOR":
                 return worth >= p.VisionKeepMinValue
-                    ? new(false, $"{name}: değeri {worth:N0} yang (en az {p.VisionKeepMinValue:N0}), tutuluyor", info)
-                    : new(true, $"{name}: değeri {worth:N0} yang (en az {p.VisionKeepMinValue:N0} isteniyor)", info);
+                    ? new(false, $"{name}: değeri {worth:N0} yang (en az {p.VisionKeepMinValue:N0}), satılacak", info)
+                    : new(true, $"{name}: değeri {worth:N0} yang (satmak için en az {p.VisionKeepMinValue:N0} isteniyor)", info);
             case "ITEM_MATERIAL" or "ITEM_METIN":
                 if (p.VisionKeepMaterials || worth >= p.VisionKeepMinValue)
-                    return new(false, $"{name}: malzeme, tutuluyor", info);
+                    return new(false, $"{name}: malzeme, satılacak", info);
                 return new(true, $"{name}: malzeme, değeri {worth:N0} yang", info);
             default:
-                // Potions, quest items, boxes, costumes…: never thrown by the bot.
-                return new(false, $"{name}: {(info.SubType.Contains("POTION") ? "iksir" : "silah / zırh / malzeme değil")}, tutuluyor", info);
+                // Quest items, boxes, costumes…: never thrown, sold; potions drunk.
+                return new(false, IsPotion(info) ? $"{name}: iksir, içilecek" : $"{name}: silah / zırh / malzeme değil, satılacak", info);
         }
     }
 

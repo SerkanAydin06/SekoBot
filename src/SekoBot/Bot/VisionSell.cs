@@ -7,9 +7,9 @@ namespace SekoBot.Bot;
 /// <summary>
 /// GÖRÜNTÜ mode: selling at the market NPC by looking, the way a person does (never memory). Next to the "Satıcı":
 /// its green name found and read, it is clicked (its shop opens), the inventory opened (I), and on each page only the
-/// slots the bot filled itself and judged to go (<see cref="VisionBagMap"/>; the user's own items never) right-clicked:
+/// slots the bot filled itself (everything it picked up) (<see cref="VisionBagMap"/>; the user's own items never) right-clicked:
 /// the game asks "… eşyasını N Yang karşılığında satmak ister misin?". The question is read: the item judged again by
-/// the name written there (the saved item data, its NPC price): "Evet" only when it is to go, else "Hayır". The slot
+/// the name written there: "Evet" (a potion: "Hayır", it is drunk). The slot
 /// looked at again (empty: sold). Then the windows closed. Pure logic over the frames: the engine sends the actions.
 /// </summary>
 internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, Func<string, double?> market,
@@ -434,14 +434,16 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
             Go(Step.Pick, now, GoneShows);
             return;
         }
-        // Judged again by the name the game wrote: only what is to go is sold (the user's choice kept: "her zaman tut").
+        // Only the bot's own slots are right-clicked: everything it picked up is sold (the user: "satılacak ya da
+        // atılacak itemlerin hepsini satacak"), its potions kept (drunk).
         var verdict = VisionItems.Judge(name, p, market);
         _soldName = verdict.Info?.Name ?? name;
         _price = price;
         _tall = verdict.Info is { } info && SekoBot.Memory.CharacterProgress.TwoSlots(info.Vnum);
-        if (!verdict.Throw || read.Yes is not Point yes)
+        bool potion = VisionItems.IsPotion(verdict.Info);
+        if (potion || read.Yes is not Point yes)
         {
-            log($"💰 {_soldName} satılmadı: {(verdict.Throw ? "\"Evet\" düğmesi okunamadı" : verdict.Why)}.");
+            log($"💰 {_soldName} satılmadı: {(potion ? "iksir, içilecek" : "\"Evet\" düğmesi okunamadı")}.");
             actions.Add(read.No is Point no2 ? new ClickAction(no2) : new KeyTapAction(p.Keys.CloseWindow));
             Go(Step.Pick, now, GoneShows);
             return;
