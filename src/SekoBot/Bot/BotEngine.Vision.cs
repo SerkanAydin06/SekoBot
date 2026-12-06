@@ -16,6 +16,23 @@ internal sealed partial class BotEngine
     private GroundThumb? _playThumb;
     private TimeSpan _playThumbAt = TimeSpan.FromDays(-1);
     private double? _playSlide;
+    private int _censusKept;
+
+    private static string? SaveCensus(Frame frame)
+    {
+        try
+        {
+            string folder = Path.Combine(Config.ProfileStore.Directory, "sayim");
+            Directory.CreateDirectory(folder);
+            string name = $"{DateTime.Now:yyyyMMdd-HHmmss}.png";
+            Recording.RecordingFormat.SavePng(frame, Path.Combine(folder, name));
+            return name;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
     /// <summary>Where on the little map the character was at the last ground picture.</summary>
     private (int X, int Y)? _thumbPlace;
 
@@ -785,7 +802,16 @@ internal sealed partial class BotEngine
                 if (action is NoteAction note)
                 {
                     if (_notes.ShouldWrite(note.Text, now))
-                        _log(note.Text);
+                    {
+                        // The mob count kept with its screen a few times (to look at what the bot saw).
+                        if (note.Text.StartsWith("🔎") && _censusKept < 15 && SaveCensus(frame) is string file)
+                        {
+                            _censusKept++;
+                            _log(note.Text + $" (ekran: {file})");
+                        }
+                        else
+                            _log(note.Text);
+                    }
                     continue;
                 }
                 if (action is ShotAction shot)
