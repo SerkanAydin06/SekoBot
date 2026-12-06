@@ -153,25 +153,77 @@ public class VisionFarmTests
     }
 
     [Fact]
-    public void An_unknown_skill_is_tried_once_and_learned_as_an_attack_then_used_only_while_hitting()
+    public void An_unknown_skill_is_tried_in_a_crowd_learned_as_an_attack_then_used_only_in_crowds()
     {
         var p = Plain(leash: 0);
         var brain = Started(p);
-        // F2 has a skill, not on at the top left: pressed once, calm, to see what it is.
-        var tried = brain.Tick(View(1, skills: Slots((false, false, null), (true, true, false))));
+        // F2 has a skill, not on at the top left: not pressed with no one round (an area skill would be wasted).
+        Assert.DoesNotContain(brain.Tick(View(1, skills: Slots((false, false, null), (true, true, false)))), a => a is KeyTapAction);
+        // Hitting three round the character: pressed to see what it is.
+        var ready = Slots((false, false, null), (true, true, false));
+        ScreenMob[] three = [Mob(800, 540), Mob(760, 560), Mob(820, 500)];
+        brain.Tick(View(2, target: 0.9, mobs: three, skills: ready));
+        var tried = brain.Tick(View(2.5, target: 0.85, mobs: three, skills: ready));
         Assert.Contains(tried, a => a is KeyTapAction { Key: var k } && k == p.Keys.Skills[1]);
         // Its slot went dark, no buff at the top left: an attack skill.
-        brain.Tick(View(2, skills: Slots((false, false, null), (true, false, false))));
-        var learned = brain.Tick(View(4, skills: Slots((false, false, null), (true, true, false))));
+        brain.Tick(View(3, target: 0.8, mobs: three, skills: Slots((false, false, null), (true, false, false))));
+        var learned = brain.Tick(View(5.5, target: 0.7, mobs: three, skills: ready));
         Assert.Equal(VisionBrain.SkillKind.Attack, brain.KindOf(1));
-        Assert.True(Note(learned, "saldırı skili"));
-        // Not pressed with no fight.
-        Assert.DoesNotContain(brain.Tick(View(6, skills: Slots((false, false, null), (true, true, false)))), a => a is KeyTapAction);
-        // Hitting a mob (its bar showing, next to it): pressed.
-        var ready = Slots((false, false, null), (true, true, false));
-        brain.Tick(View(7, target: 0.9, mobs: [Mob(800, 540)], skills: ready));
-        var fight = brain.Tick(View(7.5, target: 0.8, mobs: [Mob(800, 540)], skills: ready));
-        Assert.Contains(fight, a => a is KeyTapAction { Key: var k } && k == p.Keys.Skills[1]);
+        Assert.True(Note(learned, "saldırı/alan skili"));
+        // One mob only: not pressed.
+        var one = new List<BotAction>();
+        for (double t = 10; t < 14; t += 0.5)
+            one.AddRange(brain.Tick(View(t, target: 0.9 - (t - 10) / 20, mobs: [Mob(800, 540)], skills: ready)));
+        Assert.DoesNotContain(one, a => a is KeyTapAction { Key: var k } && k == p.Keys.Skills[1]);
+        // Three again: pressed.
+        var crowd = new List<BotAction>();
+        for (double t = 14; t < 16; t += 0.5)
+            crowd.AddRange(brain.Tick(View(t, target: 0.5, mobs: three, skills: ready)));
+        Assert.Contains(crowd, a => a is KeyTapAction { Key: var k } && k == p.Keys.Skills[1]);
+    }
+
+    private static float[] Icon(int seed)
+    {
+        var r = new Random(seed);
+        return Enumerable.Range(0, 196).Select(_ => (float)r.Next(256)).ToArray();
+    }
+
+    [Fact]
+    public void A_skill_learned_once_is_known_again_by_its_picture()
+    {
+        var book = new VisionSkillBook();
+        var buff = Icon(1);
+        var area = Icon(2);
+        book.Learn(buff, VisionBrain.SkillKind.Buff);
+        book.Learn(area, VisionBrain.SkillKind.Attack);
+        var p = Plain(leash: 0);
+        var brain = new VisionBrain(() => p) { SkillBook = book };
+        brain.Start(TimeSpan.FromSeconds(-10));
+        ScreenSlot[] slots = [new(true, true, null, buff), new(true, true, null, area)];
+        var seen = new List<BotAction>();
+        foreach (var t in new[] { -10.0, -5, 1 })
+            seen.AddRange(brain.Tick(View(t, skills: slots)));
+        Assert.Equal(VisionBrain.SkillKind.Buff, brain.KindOf(0));
+        Assert.Equal(VisionBrain.SkillKind.Attack, brain.KindOf(1));
+        Assert.True(Note(seen, "resminden tanındı"));
+        // Another skill put in F2: not known any more.
+        brain.Tick(View(2, skills: [new(true, true, null, buff), new(true, true, null, Icon(3))]));
+        Assert.Equal(VisionBrain.SkillKind.Unknown, brain.KindOf(1));
+    }
+
+    [Fact]
+    public void A_mob_hitting_already_others_near_are_gathered_too()
+    {
+        var p = Plain(leash: 0, pull: true);
+        var brain = Started(p);
+        // One mob hitting (its bar showing) next to the character, two more a little away: they are gathered too.
+        var hit = brain.Tick(View(1, target: 0.9, mobs: [Mob(800, 540), Mob(1100, 300), Mob(500, 750)]));
+        Assert.True(Note(hit, "zaten vuruyor"));
+        Assert.Equal(VisionBrain.PullState.Pulling, brain.Pulling);
+        // The HP low: no gathering started.
+        var low = Started(p);
+        low.Tick(View(1, hp: 0.5, target: 0.9, mobs: [Mob(800, 540), Mob(1100, 300), Mob(500, 750)]));
+        Assert.NotEqual(VisionBrain.PullState.Pulling, low.Pulling);
     }
 
     [Fact]

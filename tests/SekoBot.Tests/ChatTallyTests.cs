@@ -61,4 +61,24 @@ public class ChatTallyTests
     {
         Assert.Equal((0L, name, count), ChatTally.Parse(line));
     }
+
+    [Theory]
+    [InlineData("Bu eşya size ait değil.", true)]
+    [InlineData("Bu esya sana ait degil", true)]
+    [InlineData("Başkasının eşyasını alamazsın.", true)]
+    [InlineData("18 Yang Kazandın.", false)]
+    [InlineData("Envanterde yeterli yer yok.", false)]
+    public void Someone_elses_item_is_known_by_the_games_words(string line, bool notMine)
+    {
+        Assert.Equal(notMine, ChatTally.NotMine(line));
+    }
+
+    [Fact]
+    public void The_games_other_new_lines_are_kept_apart()
+    {
+        var tally = new ChatTally();
+        tally.Feed(["Eski satır"]);
+        tally.Feed(["Eski satır", "Bu eşya size ait değil.", "Lv.20 Ali: selam", "18 Yang Kazandın."]);
+        Assert.Equal(["Bu eşya size ait değil."], tally.Others);
+    }
 }

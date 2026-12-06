@@ -304,6 +304,19 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void Someone_elses_item_the_chat_warns_of_is_left_at_once()
+    {
+        var brain = Started();
+        brain.Tick(View(1, items: [Item(779, 556)]));
+        brain.Tick(View(1.5, items: [Item(779, 556)]));
+        // The chat: not the character's item: left with the next look, not pressed again.
+        brain.NotMine();
+        var left = brain.Tick(View(1.6, items: [Item(779, 556)]));
+        Assert.Contains(left, a => a is NoteAction n && n.Text.Contains("Başkasının eşyası"));
+        Assert.Equal(0, Pickups(Run(brain, 2, 4, t => View(t, items: [Item(779, 556)]))));
+    }
+
+    [Fact]
     public void An_item_is_walked_to_with_the_keys_and_taken_with_the_pickup_key()
     {
         var brain = Started();

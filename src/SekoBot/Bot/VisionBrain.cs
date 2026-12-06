@@ -14,8 +14,8 @@ internal sealed record VisionView(GameState State, IReadOnlyList<ScreenMob> Mobs
 internal sealed record MapFix(int X, int Y, TimeSpan At, Point Home = default);
 
 /// <summary>A skill slot (F1–F5) by the picture: a skill in it, it can be used now (its picture not dark), its buff
-/// shows at the top left (null: not known).</summary>
-internal readonly record struct ScreenSlot(bool Filled, bool Ready, bool? Buffed);
+/// shows at the top left (null: not known), its picture when last seen ready (null: not yet).</summary>
+internal readonly record struct ScreenSlot(bool Filled, bool Ready, bool? Buffed, float[]? Icon = null);
 
 /// <summary>
 /// Farming from the picture alone (no memory): the user's test of playing only by what is on screen.
@@ -384,7 +384,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _abandoned = null;
         bool bar = state.HasTarget && _abandoned == null;
         // Gathering a group: the bar is of the mob touched last (not followed, not a kill when it goes).
-        bool pulling = _pull == PullState.Pulling;
+        bool pulling = _pull == PullState.Pulling || GatherThoughHit(view, now, p, hp, hit, bar, actions);
         // Walking to an item: finished first (it turned to the mobs and back each half second, zigzagging, never
         // reaching it: the user "yere eşya düşünce çok değişik davranıyor"), unless the HP falls under the potion limit.
         if (_lastItem != null && !pulling && p.PickUpDrops && hp >= p.PotionHpBelow && Loot(view, now, p, actions))
@@ -614,6 +614,14 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _stillSince = null;
         }
         var it = item.Value;
+        // The chat said the item tried is someone else's: left at once.
+        if (_notMine && _itemTries > 0)
+        {
+            _notMine = false;
+            LeaveItem(it, now, actions, "👁 Başkasının eşyası (sohbette sarı uyarı çıktı); bırakıldı.");
+            return true;
+        }
+        _notMine = false;
         _lastItem = it.Spot;
         Enter(BotPhase.Looting, now);
         var at = Lies(it, h);
@@ -656,7 +664,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             {
                 LeaveItem(it, now, actions, it.Owned
                     ? "👁 Sahipli eşya alınamadı (başkasının); sahiplik kalkınca tekrar denenecek."
-                    : "👁 Eşya yanında olunduğu hâlde alınamadı (çanta dolu olabilir); bir süre bırakıldı.");
+                    : "👁 Eşya yanında olunduğu hâlde alınamadı (başkasının olabilir ya da çanta dolu); bir süre bırakıldı.");
                 return true;
             }
             actions.Add(new KeyTapAction(p.Keys.Pickup));
@@ -667,6 +675,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         }
         return true;
     }
+
+    /// <summary>The chat said an item tried isn't the character's (taken at the next look at the items).</summary>
+    private volatile bool _notMine;
+    internal void NotMine() => _notMine = true;
 
     private void LeaveItem(ScreenItem it, TimeSpan now, List<BotAction> actions, string note)
     {

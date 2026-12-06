@@ -132,17 +132,45 @@ internal sealed class ChatTally
         return what.Length >= 2 ? (0, what, count) : null;
     }
 
+    /// <summary>The game's other new lines of the last read (not yang or an item won; not a player's).</summary>
+    public List<string> Others { get; } = [];
+
+    /// <summary>
+    /// The game saying the item tried isn't the character's (someone else's drop; the user: "başkasının itemini almaya
+    /// çalışınca sohbette çıkıyor sarı yazı"). Its exact words aren't known yet: the usual ones looked for.
+    /// </summary>
+    internal static bool NotMine(string line)
+    {
+        string t = Folded(line);
+        return t.Contains("ait degil") || t.Contains("senin degil") || t.Contains("sizin degil") || t.Contains("sahibi")
+               || t.Contains("baskasina ait") || t.Contains("baskasinin") || t.Contains("alamazsin") || t.Contains("alamazsiniz");
+    }
+
+    /// <summary>Lower case, the Turkish letters as plain ones (the reader may read either).</summary>
+    private static string Folded(string s)
+    {
+        var b = new System.Text.StringBuilder(s.Length);
+        foreach (char c in s.ToLower(new System.Globalization.CultureInfo("tr-TR")))
+            b.Append(c switch { 'ı' or 'i' or 'î' => 'i', 'ğ' => 'g', 'ş' => 's', 'ç' => 'c', 'ö' => 'o', 'ü' => 'u', _ => c });
+        return b.ToString();
+    }
+
     /// <summary>The chat as read now: what its new lines won (yang added, items counted), the item lines.</summary>
     public List<(string Item, int Count)> Feed(IReadOnlyList<string> lines)
     {
         int from = _primed ? FirstNew(_shown, lines) : lines.Count;
         _primed = true;
         _shown = [.. lines];
+        Others.Clear();
         var items = new List<(string, int)>();
         for (int i = from; i < lines.Count; i++)
         {
             if (Parse(lines[i]) is not var (yang, item, count))
+            {
+                if (!lines[i].Contains(':') && lines[i].Length >= 6)
+                    Others.Add(lines[i]);
                 continue;
+            }
             Yang += yang;
             if (item != null)
             {

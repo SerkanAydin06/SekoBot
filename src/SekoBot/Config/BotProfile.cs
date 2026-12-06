@@ -239,6 +239,8 @@ internal sealed class BotProfile
     public int VisionKeepMinValue { get; set; } = 5000;
     /// <summary>Throwing starts with this many free slots left (all 4 pages).</summary>
     public int VisionCleanAtFree { get; set; } = 4;
+    /// <summary>GÖRÜNTÜ mode: the attack/area skills are used only with at least this many mobs round the character.</summary>
+    public int VisionAreaSkillMobs { get; set; } = 3;
     /// <summary>Always kept / always thrown (names, comma between; a part of the name is enough).</summary>
     public string VisionKeepNames { get; set; } = "";
     public string VisionThrowNames { get; set; } = "";
@@ -632,7 +634,7 @@ internal static class CharacterSettings
         nameof(BotProfile.LootThrow), nameof(BotProfile.DropRangeMetres), nameof(BotProfile.EventLoot), nameof(BotProfile.LootVersion),
         nameof(BotProfile.LootOwnClass), nameof(BotProfile.LootRewards),
         nameof(BotProfile.VisionCleanBag), nameof(BotProfile.VisionThrowDryRun), nameof(BotProfile.VisionKeepMaterials),
-        nameof(BotProfile.VisionKeepMinValue), nameof(BotProfile.VisionCleanAtFree), nameof(BotProfile.VisionKeepNames), nameof(BotProfile.VisionThrowNames),
+        nameof(BotProfile.VisionKeepMinValue), nameof(BotProfile.VisionCleanAtFree), nameof(BotProfile.VisionAreaSkillMobs), nameof(BotProfile.VisionKeepNames), nameof(BotProfile.VisionThrowNames),
         nameof(BotProfile.SkillGapLearnedMs), nameof(BotProfile.MobFights), nameof(BotProfile.AutoArea), nameof(BotProfile.Attack), nameof(BotProfile.FollowName),
         // The page (farm / market / fishing) and the keys go with the character too (the user: SekoBots may come up
         // on other games after a restart — the market character must stay on the market page).
