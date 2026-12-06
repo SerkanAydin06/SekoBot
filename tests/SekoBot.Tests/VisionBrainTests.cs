@@ -215,16 +215,48 @@ public class VisionBrainTests
     }
 
     [Fact]
-    public void Hit_while_the_hp_fills_it_does_not_attack_and_drinks_on()
+    public void Hit_while_the_hp_fills_it_fights_back_and_drinks_on()
     {
         var brain = Started();
         brain.Tick(View(1, death: DeathWindow.Ready));
         Assert.False(Down(brain.Tick(View(2, hp: 0.6, mobs: [Mob(800, 540)])), Profile.Keys.Attack));
-        // The HP goes down: hit; no attack (the user: "canı dolmadan saldırmasın"), the potions on.
-        var hit = Run(brain, 2.5, 9, t => View(t, hp: 0.6 - (t - 2) * 0.03, mobs: [Mob(800, 540)]));
-        Assert.False(Down(hit, Profile.Keys.Attack));
+        // The HP goes down: hit; standing still it died again at once (2026-12-06): the mob hitting fought, the potions on.
+        var hit = Run(brain, 2.5, 9, t => View(t, hp: 0.6 - Math.Floor(t - 2) * 0.05, target: 0.8, mobs: [Mob(800, 540)]));
+        Assert.True(Down(hit, Profile.Keys.Attack));
         Assert.True(hit.Count(a => a is KeyTapAction { Key: var k } && k == Profile.Keys.HpPotion) >= 4);
-        Assert.Equal(BotPhase.Recovering, brain.Phase);
+        Assert.Contains(hit, a => a is NoteAction n && n.Text.Contains("karşılık veriliyor"));
+    }
+
+    [Fact]
+    public void Dying_twice_soon_it_starts_again_in_town_when_the_way_back_is_known()
+    {
+        var brain = new VisionBrain(() => Profile) { TownBackKnown = () => true };
+        brain.Start(TimeSpan.FromSeconds(-10));
+        brain.Tick(View(-10));
+        brain.Tick(View(-5));
+        // The first death: here.
+        Assert.Contains(brain.Tick(View(1, death: DeathWindow.Ready)), a => a is ClickAction c && c.Client == ScreenDeath.HereButton(W, H));
+        Assert.False(brain.TakeWentToTown());
+        Run(brain, 2, 10, t => View(t, hp: 0.5));
+        // Dead again two minutes later: in town (its button can be clicked while the other still waits).
+        var again = Run(brain, 120, 125, t => View(t, hp: 0, death: DeathWindow.Waiting));
+        Assert.Contains(again, a => a is ClickAction c && c.Client == ScreenDeath.TownButton(W, H));
+        Assert.DoesNotContain(again, a => a is ClickAction c && c.Client == ScreenDeath.HereButton(W, H));
+        Assert.True(brain.TakeWentToTown());
+        Assert.False(brain.TakeWentToTown());
+        var up = brain.Tick(View(126, hp: 0.3));
+        Assert.Contains(up, a => a is NoteAction n && n.Text.Contains("Şehirde yeniden başlandı"));
+    }
+
+    [Fact]
+    public void Dying_twice_without_the_way_back_known_it_starts_again_here()
+    {
+        var brain = Started();
+        brain.Tick(View(1, death: DeathWindow.Ready));
+        Run(brain, 2, 10, t => View(t, hp: 0.5));
+        var again = Run(brain, 120, 125, t => View(t, hp: 0, death: DeathWindow.Ready));
+        Assert.Contains(again, a => a is ClickAction c && c.Client == ScreenDeath.HereButton(W, H));
+        Assert.DoesNotContain(again, a => a is ClickAction c && c.Client == ScreenDeath.TownButton(W, H));
     }
 
     [Fact]
