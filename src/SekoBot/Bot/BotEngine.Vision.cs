@@ -87,6 +87,9 @@ internal sealed partial class BotEngine
                     items = _chat.Feed(done.Result);
                     others = [.. _chat.Others];
                 }
+                // The bag looked at: the item menus' names lie over the chat (not the game's lines).
+                if (_bag?.Active == true || _visionBrain?.Looking == true)
+                    others.Clear();
                 foreach (var line in others)
                 {
                     if (ChatTally.NotMine(line))
@@ -443,6 +446,9 @@ internal sealed partial class BotEngine
     public bool VisionBagFull => _bagFullSeenAt != null;
     public string VisionPhaseText => _visionBrain?.Phase.ToTurkish() ?? "Durduruldu";
 
+    /// <summary>The blurred screen told (once till it clears).</summary>
+    private bool _blurTold;
+
     /// <summary>The kills so far by the picture (written now and then).</summary>
     private int _visionKillsLogged;
 
@@ -453,6 +459,21 @@ internal sealed partial class BotEngine
     private void VisionTick(Frame frame, TimeSpan now, BotProfile profile)
     {
         var bars = ScreenBars.Read(frame);
+        // A window of the game over the play blurs the screen (the throw question, a shop, the Esc menu): the bars read
+        // then are wrong (an empty bar: taken for dead; a lower one: for being hit): not read till it's gone (the user:
+        // "esc menüsü açılınca can mana kısmı bulanıklaşıyor o yüzden karıştırıyor").
+        bool blurred = ScreenBars.Blurred(frame);
+        if (blurred)
+        {
+            bars = bars with { Hp = null, Mp = null, HpNow = null, HpMost = null };
+            if (!_blurTold)
+            {
+                _blurTold = true;
+                _log("🌫 Ekran bulanık (oyunda bir pencere açık: soru, satış ya da Esc menüsü); can ve mana okunmuyor, kapanması bekleniyor.");
+            }
+        }
+        else
+            _blurTold = false;
         if (now - _playThumbAt >= TimeSpan.FromSeconds(1))
         {
             var thumb = ScreenMotion.Thumb(frame);

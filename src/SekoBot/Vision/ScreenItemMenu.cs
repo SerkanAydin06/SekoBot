@@ -17,6 +17,11 @@ internal static class ScreenItemMenu
 
     public static bool Open(Frame frame) => Look.Alike(frame, frame.Width - (int)Math.Round(RowRight * frame.Height / 1000.0), RowTop, RowW, RowH, Block, Row) >= 0.8;
 
+    /// <summary>"Hayır" of the throw question ("Bu nesneyi gerçekten düşürmek istiyor musun?"; seen at 881, 570 of 1558 × 1000:
+    /// the question stands in the middle).</summary>
+    public static Point NoButton(int width, int height) =>
+        new(width / 2 + (int)Math.Round(102 * height / 1000.0), (int)Math.Round(570 * height / 1000.0));
+
     public static Point ThrowButton(int width, int height) =>
         new(width - (int)Math.Round(ThrowRight * height / 1000.0), (int)Math.Round(ThrowTop * height / 1000.0));
 

@@ -134,4 +134,13 @@ public class ScreenWindowTests
         Assert.DoesNotContain(actions, a => a is SekoBot.Bot.KeyTapAction { Key: Keys.Enter });
         Assert.Contains(logs, l => l.Contains("Çantaya bakıldı"));
     }
+
+    [Theory]
+    // The throw question open: the screen blurred, the bars' corner too (taken for dead before).
+    [InlineData("bulanik-kose.png", true)]
+    [InlineData("keskin-kose.png", false)]
+    public void A_screen_blurred_by_a_window_is_known(string file, bool blurred)
+    {
+        Assert.Equal(blurred, ScreenBars.Blurred(Screen((file, 0, 940))));
+    }
 }
