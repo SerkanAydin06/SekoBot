@@ -534,7 +534,7 @@ internal sealed class SidePanel : Form
         int versionWidth = TextRenderer.MeasureText(g, version, small, Size.Empty, right).Width;
         var versionBounds = new RectangleF(Width - pad - versionWidth, y, versionWidth, 24 * s);
         var nameBounds = new RectangleF(tx, y, Math.Max(0, versionBounds.Left - tx - 6 * s), versionBounds.Height);
-        TextRenderer.DrawText(g, _info.Name.Length > 0 ? _info.Name : "Oyun bağlı değil", title, Rectangle.Round(nameBounds), Theme.Text, left);
+        TextRenderer.DrawText(g, _info.Name.Length > 0 ? _info.Name : _info.GameWindow != 0 ? "Karakter okunuyor…" : "Oyun bağlı değil", title, Rectangle.Round(nameBounds), Theme.Text, left);
         TextRenderer.DrawText(g, version, small, Rectangle.Round(versionBounds), Theme.Muted, right);
         string sub = string.Join("  ·  ", new[] { _info.Level > 0 ? $"Sv {_info.Level}" : "", _info.Place, _info.Elapsed }.Where(t => t.Length > 0));
         var inputMode = _now.InputMode;
