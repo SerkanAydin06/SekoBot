@@ -186,7 +186,6 @@ internal sealed partial class BotEngine
             _mapFix = null;
             return;
         }
-        RecordRoute(disk, frame.Height);
         if (!_areaChecked && BotRunning)
         {
             // The first look: the farm area kept from before known again (its middle and bad spots kept), else a new one here.
@@ -325,7 +324,7 @@ internal sealed partial class BotEngine
         int free = VisionBagFree;
         bool few = free >= 0 && free <= profile.VisionCleanAtFree;
         // The way to the seller known: the bot's items to go sold there (else thrown, as before).
-        if (StartSellTripIfDue(now, profile, brain, few))
+        if (StartSellTripIfDue(now, brain, few))
             return;
         if (!profile.VisionCleanBag || now < _bagNext)
             return;
