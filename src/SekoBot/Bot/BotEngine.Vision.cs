@@ -8,7 +8,7 @@ namespace SekoBot.Bot;
 internal sealed partial class BotEngine
 {
     private VisionBrain? _visionBrain;
-    private VisionBrain Vision => _visionBrain ??= new VisionBrain(() => Profile) { PageLocked = page => _pagesLocked[page], SkillBook = VisionSkillBook.Load(), LookAtStart = true };
+    private VisionBrain Vision => _visionBrain ??= new VisionBrain(() => Profile) { PageLocked = page => _pagesLocked[page], SkillBook = VisionSkillBook.Load(), LookAtStart = true, TownBackKnown = () => TownBackKnown() };
     /// <summary>The inventory's pages found locked (not opened yet: not looked at again).</summary>
     private readonly bool[] _pagesLocked = new bool[ScreenInventory.Pages];
 
@@ -173,6 +173,7 @@ internal sealed partial class BotEngine
         _areaHome = Point.Empty;
         _areaSavedAt = _clock.Elapsed;
         _leafy = false;
+        _locateTried = _locating = _townBack = _tripTown = false;
         Array.Clear(_slotMost);
         Array.Clear(_slotIcon);
         Array.Clear(_slotBuffed);
@@ -222,7 +223,7 @@ internal sealed partial class BotEngine
         else
         {
             _mapFix = null;
-            if (!_mapLostTold && BotRunning)
+            if (!_mapLostTold && BotRunning && !_mapTracker.Away)
             {
                 _mapLostTold = true;
                 _log("🧭 Küçük harita okunamıyor (önünde bir pencere ya da harita değişti); konum bulunana kadar alan sınırı beklemede.");
@@ -656,6 +657,8 @@ internal sealed partial class BotEngine
         }
         // At the seller: the selling uses the game (the brain waits); going and coming back the brain walks.
         MapAfterTrip(frame, now);
+        if (LocateTick(frame, now, Vision))
+            return;
         if (SellTripTick(frame, now, blurred, bars.Hp) is { } sellActions)
         {
             lock (_botGate)
@@ -702,9 +705,15 @@ internal sealed partial class BotEngine
                 _input.Enqueue(action);
             }
         }
+        TownTick(now, Vision);
+        if (_townStop != null)
+        {
+            stopReason ??= _townStop;
+            _townStop = null;
+        }
         StartBagIfDue(now, profile, bars.Hp);
         if (Vision.Deaths > deaths)
-            Notify("💀 Karakter öldü (görüntü modu); \"Burada yeniden başla\" açılınca basılıp can dolunca farma devam edilecek.");
+            Notify("💀 Karakter öldü (görüntü modu); yeniden başlanıp can dolunca farma devam edilecek.");
         if (Vision.Kills >= _visionKillsLogged + 10)
         {
             _visionKillsLogged = Vision.Kills;

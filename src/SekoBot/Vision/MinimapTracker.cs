@@ -70,11 +70,37 @@ internal sealed class MinimapTracker
         _misses = 0;
         X = Y = 0;
         Known = false;
+        Away = false;
+    }
+
+    /// <summary>Taken somewhere else at once (back up in town): the place not known, nothing walked counted and no mark
+    /// kept (they would be of the wrong place) till <see cref="Relocate"/> says where it is.</summary>
+    public bool Away { get; private set; }
+
+    public void Teleported()
+    {
+        Away = true;
+        Known = false;
+        _misses = 0;
+    }
+
+    /// <summary>The place found otherwise (the M map): from here on as ever, the marks kept.</summary>
+    public void Relocate(int x, int y)
+    {
+        (X, Y) = (x, y);
+        Away = false;
+        Known = true;
+        _misses = 0;
     }
 
     /// <summary>One look at the little map: the place moved on by how its ground slid.</summary>
     public void Feed(ScreenMinimap.Disk disk)
     {
+        if (Away)
+        {
+            _last = disk;
+            return;
+        }
         if (_last == null || _marks.Count == 0)
         {
             Reset();
