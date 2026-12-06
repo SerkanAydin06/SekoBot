@@ -79,7 +79,7 @@ internal sealed partial class VisionBrain
     {
         Calm = !hit && !view.State.HasTarget && !_attackHeld && _pull != PullState.Pulling && _lastItem == null
                && Phase is BotPhase.Searching or BotPhase.Moving or BotPhase.Turning
-               && !MobClose(view);
+               && (_start == StartStep.Look || !MobClose(view));
         if (!Looking)
         {
             bool calm = Calm;
@@ -108,13 +108,82 @@ internal sealed partial class VisionBrain
         if (_lookSteps.Count == 0)
         {
             _lookNext = now + LookEvery;
+            _lookedAt = now;
             return false;
         }
         var (act, wait) = _lookSteps.Dequeue();
         actions.AddRange(act(view, view.State.Width, view.State.Height));
         _lookWait = now + wait;
         if (_lookSteps.Count == 0 && _lookOpen == null)
+        {
             _lookNext = now + LookEvery;
+            _lookedAt = now + wait;
+        }
         return true;
+    }
+
+    /// <summary>When a look was last finished (its windows closed).</summary>
+    private TimeSpan _lookedAt = TimeSpan.FromDays(-1);
+
+    internal enum StartStep { Look, Buff, Done }
+
+    /// <summary>The start's steps (the user: "bot başlar başlamaz önce C ile gerekli bilgileri alacak, sonra I ile
+    /// envanteri açıp kontrol edecek, sonra bunları kapatıp varsa buffı basacak, sonra farma başlayacak").</summary>
+    private StartStep _start = StartStep.Done;
+    private TimeSpan _startBuffSince;
+    internal StartStep Starting => _start;
+    /// <summary>The buffs waited for at the start at most this long (their picture at the top left).</summary>
+    internal static readonly TimeSpan StartBuffMost = TimeSpan.FromSeconds(6);
+
+    /// <summary>The start's steps this tick (true: busy with them). A mob hitting: fought first, then on.</summary>
+    private bool StartSteps(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool hit)
+    {
+        if (hit || view.State.HasTarget)
+        {
+            if (Looking)
+                Look(view, now, p, actions, hit: true); // the windows closed
+            _lookNext = now;
+            return false;
+        }
+        if (_start == StartStep.Look)
+        {
+            if (!Looking && _lookedAt >= _startedAt)
+            {
+                // Its windows closing: waited a moment, then the buffs.
+                if (now < _lookedAt)
+                    return true;
+                _start = StartStep.Buff;
+                _startBuffSince = now;
+                Release(actions, p);
+                return true; // the skills known by their picture next tick (not looked at while the windows were)
+            }
+            else
+            {
+                bool was = Looking;
+                if (!was)
+                    _lookNext = now;
+                Look(view, now, p, actions, hit: false);
+                if (!was && Looking)
+                    actions.Add(new NoteAction("🚀 Başlangıç: önce karakter penceresine (C) ve envantere (I) bakılıyor."));
+                // Not looked at (not calm: a mob being hit, ...): farmed meanwhile, looked at as soon as it can.
+                return Looking;
+            }
+        }
+        if (_start == StartStep.Buff)
+        {
+            Release(actions, p);
+            var slots = view.Skills;
+            bool waiting = ScreenSkillsOn(view, p) && slots != null
+                           && Enumerable.Range(0, Math.Min(slots.Count, _kinds.Length))
+                               .Any(i => slots[i].Filled && _kinds[i] == SkillKind.Buff && slots[i].Buffed != true);
+            if (waiting && now - _startBuffSince < StartBuffMost)
+            {
+                Enter(BotPhase.Searching, now);
+                return true;
+            }
+            _start = StartStep.Done;
+            actions.Add(new NoteAction("🚀 Başlangıç tamam (pencerelere bakıldı" + (waiting ? ", buff simgesi görülemedi" : ", buff'lar açık") + "); farma başlanıyor."));
+        }
+        return false;
     }
 }
