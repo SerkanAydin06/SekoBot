@@ -15,7 +15,7 @@ internal sealed record CharacterSheet(string Name, int Level, long Exp, long Nee
 /// </summary>
 internal static class ScreenCharacter
 {
-    private static readonly Rectangle NameBox = new(368, 303, 95, 19), NumbersBox = new(345, 363, 240, 22);
+    private static readonly Rectangle NameBox = new(368, 303, 95, 19), NumbersBox = new(345, 363, 240, 22), HpBox = new(545, 423, 42, 17);
     private const int Scale = 3;
 
     /// <summary>The name's piece (read with the text reader on another thread) and the numbers (read here by their shapes).</summary>
@@ -29,6 +29,22 @@ internal static class ScreenCharacter
             return null;
         string name = (await Text.Read(cut.Name)).Replace(" ", "");
         return name.Length < 2 ? null : new CharacterSheet(name, (int)n[0], n[1], n[2]);
+    }
+
+    /// <summary>The HP the character has now, in the window's "HP" box ("1,196"; the same number as over the HP bar),
+    /// read with the text reader (bigger than the other numbers: their shapes don't fit). Null: not read.</summary>
+    public static (Piece Big, Piece Small) CutHp(Frame frame) => (Text.Cut(frame, HpBox, 4), Text.Cut(frame, HpBox, 2));
+
+    public static async Task<int?> ReadHp((Piece Big, Piece Small) cut)
+    {
+        foreach (var piece in new[] { cut.Big, cut.Small })
+        {
+            string text = (await Text.Read(piece)).Trim();
+            // Only digits and the thousands' comma: "ır196" (a misread) not taken.
+            if (text.Length > 0 && text.All(c => char.IsDigit(c) || c is ',' or '.') && Number(text) is long n and < 10_000_000)
+                return (int)n;
+        }
+        return null;
     }
 
     /// <summary>"22,779" / "22.779" / "9" → the number (the reader may take O for 0, l for 1).</summary>
