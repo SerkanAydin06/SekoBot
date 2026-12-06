@@ -37,6 +37,36 @@ internal sealed partial class BotEngine
             return [.. _chat.Items.OrderByDescending(i => i.Value).Take(most).Select(i => (i.Key, i.Value))];
     }
 
+    /// <summary>Items thrown from the bag this session (by the name read in its menu).</summary>
+    private readonly Dictionary<string, int> _thrownNow = new(StringComparer.CurrentCultureIgnoreCase);
+
+    /// <summary>
+    /// The items of this session as the memory mode lists them: each item (the name as the saved item data writes it,
+    /// when found: the chat's reading may miss a letter), how many picked up, how many thrown.
+    /// </summary>
+    public List<(string Name, int Picked, int Thrown, int Sold)> VisionItemRows()
+    {
+        var rows = new Dictionary<string, (int Picked, int Thrown)>(StringComparer.CurrentCultureIgnoreCase);
+        static string Clean(string read) => SekoBot.Bot.VisionItems.Find(read)?.Name ?? read;
+        lock (_chatGate)
+        {
+            foreach (var (item, count) in _chat.Items)
+            {
+                string name = Clean(item);
+                var r = rows.GetValueOrDefault(name);
+                rows[name] = (r.Picked + count, r.Thrown);
+            }
+            foreach (var (item, count) in _thrownNow)
+            {
+                string name = Clean(item);
+                var r = rows.GetValueOrDefault(name);
+                rows[name] = (r.Picked, r.Thrown + count);
+            }
+        }
+        return [.. rows.Select(r => (r.Key, r.Value.Picked, r.Value.Thrown, 0))
+            .OrderByDescending(r => r.Item2).ThenByDescending(r => r.Item3).ThenBy(r => r.Key, StringComparer.CurrentCulture)];
+    }
+
     /// <summary>
     /// The chat read now and then (once a second, the reading on another thread): the yang won and the items picked
     /// up ("… Kazandın."), counted; each item told.
@@ -186,7 +216,9 @@ internal sealed partial class BotEngine
     private VisionBag? _bag;
     private TimeSpan _bagNext = TimeSpan.FromDays(-1), _bagLastRun = TimeSpan.FromDays(-1);
     private double? _bagHp;
-    private int _bagFreeAfterRun = -1;
+    /// <summary>Free slots of the bag by the last look at the inventory (-1: not looked yet), and when.</summary>
+    private int _freeNow = -1;
+    private DateTime? _freeAt;
     /// <summary>Looked at again this long after a look (sooner when the chat says the bag is full).</summary>
     private static readonly TimeSpan BagEvery = TimeSpan.FromMinutes(10);
 
@@ -199,7 +231,8 @@ internal sealed partial class BotEngine
         bool few = free >= 0 && free <= profile.VisionCleanAtFree;
         if (!few && _bagFullSeenAt == null)
             return;
-        _bag ??= new VisionBag(() => Profile, _log, SekoBot.Bot.VisionItems.Market(Config.ProfileStore.Directory), KeepWindowShot, _picked, _pagesLocked);
+        _bag ??= new VisionBag(() => Profile, _log, SekoBot.Bot.VisionItems.Market(Config.ProfileStore.Directory), KeepWindowShot, _picked, _pagesLocked,
+            name => { lock (_chatGate) _thrownNow[name] = _thrownNow.GetValueOrDefault(name) + 1; });
         _bagNext = now + BagEvery;
         _bagHp = hp;
         _bag.Start(now);
@@ -218,7 +251,9 @@ internal sealed partial class BotEngine
     public CharacterSheet? VisionCharacter => _sheet;
     /// <summary>Free slots of each inventory page last looked at (-1: not known).</summary>
     private readonly int[] _bagFree = [-1, -1, -1, -1];
-    public int VisionBagFree => _bagFree.All(f => f >= 0) ? _bagFree.Sum() : _bagFreeAfterRun;
+    public int VisionBagFree => _freeNow;
+    /// <summary>When the inventory was last looked at (its free slots counted).</summary>
+    public DateTime? VisionBagSeenAt => _freeAt;
 
     private void KeepWindowShot(Frame frame, string name)
     {
@@ -269,8 +304,12 @@ internal sealed partial class BotEngine
             if (empty == null)
                 _log($"🎒 Envanter sayfa {page + 1} okunamadı (pencere açık görünmüyor).");
             // The last page looked at (the locked ones after it aren't): how many free in all.
-            else if (Enumerable.Range(page + 1, ScreenInventory.Pages - page - 1).All(k => _pagesLocked[k]) && VisionBagFree is int free and >= 0)
+            else if (Enumerable.Range(page + 1, ScreenInventory.Pages - page - 1).All(k => _pagesLocked[k]) && _bagFree.All(f => f >= 0))
+            {
+                int free = _bagFree.Sum();
+                (_freeNow, _freeAt) = (free, DateTime.Now);
                 _log($"🎒 Envanter: {free} boş yer ({string.Join(" + ", _bagFree.Where((_, k) => !_pagesLocked[k]))}).");
+            }
         }
     }
 
@@ -415,7 +454,7 @@ internal sealed partial class BotEngine
             {
                 _bagLastRun = now;
                 if (_bag.Free >= 0)
-                    _bagFreeAfterRun = _bag.Free;
+                    (_freeNow, _freeAt) = (_bag.Free, DateTime.Now);
                 if (_bag.Free > Profile.VisionCleanAtFree || _bag.Thrown > 0)
                     _bagFullSeenAt = null;
             }

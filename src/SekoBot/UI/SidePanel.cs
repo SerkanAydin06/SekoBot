@@ -143,7 +143,7 @@ internal sealed class SidePanel : Form
     private static readonly string[] AllPages = ["Durum", "Eşyalar", "Günlük", "Harita"];
     private static readonly string[] AllPageIcons = ["grid", "bag", "list", "map"];
     /// <summary>The pages shown (by number): GÖRÜNTÜ has only Durum and Günlük.</summary>
-    private int[] PageIds => _now.Vision ? [PageStatus, PageLog] : [PageStatus, PageItems, PageLog, PageMap];
+    private int[] PageIds => _now.Vision ? [PageStatus, PageItems, PageLog] : [PageStatus, PageItems, PageLog, PageMap];
     private string[] Pages => [.. PageIds.Select(i => AllPages[i])];
     private string[] PageIcons => [.. PageIds.Select(i => AllPageIcons[i])];
     /// <summary>Hit areas: the page tabs 0–3, the buttons 10–13.</summary>
@@ -606,7 +606,7 @@ internal sealed class SidePanel : Form
             }
         }
         // GÖRÜNTÜ: no EXP (memory's) — what the mode is in its place.
-        else if (_now.Vision)
+        else if (_now.Vision && _info.ExpPercent == null)
         {
             float full = Width - 2 * pad;
             TextRenderer.DrawText(g, "GÖRÜNTÜ MODU", tiny, Rectangle.Round(new RectangleF(pad, y, full, 14 * s)), Theme.GoldLight, left);
@@ -640,7 +640,7 @@ internal sealed class SidePanel : Form
             using (var tick = new Pen(Color.FromArgb(70, Theme.Background), Math.Max(1, s)))
                 for (int i = 1; i < 10; i++)
                     g.DrawLine(tick, track.X + track.Width * i / 10, track.Y + 1, track.X + track.Width * i / 10, track.Bottom - 1);
-            string eta = _info.ToLevel.Length > 0 ? $"Sv {_info.Level + 1}'e {_info.ToLevel}" : _info.ExpPercent != null ? "Seviyeye kalan süre ölçülüyor…" : "";
+            string eta = _info.ToLevel.Length > 0 ? $"Sv {_info.Level + 1}'e {_info.ToLevel}" : _now.Vision ? "C penceresinden okundu" : _info.ExpPercent != null ? "Seviyeye kalan süre ölçülüyor…" : "";
             TextRenderer.DrawText(g, eta, small, Rectangle.Round(new RectangleF(pad, y + 27 * s, full, 16 * s)), _info.ToLevel.Length > 0 ? Theme.Text : Theme.Faint, left);
             if (_info.ExpLeft.Length > 0)
                 TextRenderer.DrawText(g, $"kalan {_info.ExpLeft} EXP", small, Rectangle.Round(new RectangleF(pad, y + 27 * s, full, 16 * s)), Theme.Muted, right);
