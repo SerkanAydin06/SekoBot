@@ -252,7 +252,7 @@ public class VisionFarmTests
         brain.Start(TimeSpan.FromSeconds(-10));
         var all = new List<BotAction>();
         // A mob's bar showing from before, mobs near, the HP full (nothing hitting).
-        for (double t = -10; t < 4; t += 0.25)
+        for (double t = -10; t < 5; t += 0.25)
             all.AddRange(brain.Tick(View(t, target: 0.9, mobs: [Mob(800, 540), Mob(1100, 300), Mob(500, 750)])));
         Assert.Contains(all, a => a is KeyTapAction k && k.Key == p.Keys.Character);
         // Gathered only once the start is done.

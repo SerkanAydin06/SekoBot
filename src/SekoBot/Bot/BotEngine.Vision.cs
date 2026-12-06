@@ -16,6 +16,8 @@ internal sealed partial class BotEngine
     private GroundThumb? _playThumb;
     private TimeSpan _playThumbAt = TimeSpan.FromDays(-1);
     private double? _playSlide;
+    /// <summary>Where on the little map the character was at the last ground picture.</summary>
+    private (int X, int Y)? _thumbPlace;
 
     /// <summary>The bag-full warning in the chat: last looked for, last seen (null: not seen lately).</summary>
     private TimeSpan _chatLookedAt = TimeSpan.FromDays(-1);
@@ -636,6 +638,16 @@ internal sealed partial class BotEngine
             bool fresh = now - _playThumbAt <= TimeSpan.FromSeconds(2);
             _playSlide = fresh && _playThumb != null && thumb != null ? ScreenMotion.Slide(_playThumb, thumb) : null;
             (_playThumb, _playThumbAt) = (thumb, now);
+            // How far a mob on screen is on the little map: the ground's slide on screen against the little map's move
+            // over the same second (to tell which mobs stand inside the farm area).
+            (int X, int Y)? place = _mapFix is { } fix ? (fix.X, fix.Y) : null;
+            if (_playSlide is double slid && slid >= 40 && slid <= 160 && _thumbPlace is { } was && place is { } is_)
+            {
+                double moved = Math.Sqrt(Math.Pow(is_.X - was.X, 2) + Math.Pow(is_.Y - was.Y, 2));
+                if (moved >= 1.5 && _visionBrain?.ScreenScaleSample(moved / slid, frame.Height) is string learned)
+                    _log(learned);
+            }
+            _thumbPlace = place;
         }
         if (now - _chatLookedAt >= TimeSpan.FromSeconds(2))
         {

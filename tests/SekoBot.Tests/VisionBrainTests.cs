@@ -441,4 +441,18 @@ public class VisionBrainTests
             presses += brain.Tick(View(t)).Count(a => a is KeyTapAction { Key: var k } && k == p.Keys.Skills[0]);
         Assert.Equal(2, presses); // -5 (when the camera was set), 25, 55 s
     }
+
+    [Fact]
+    public void The_screens_scale_is_learned_from_a_few_samples_that_agree()
+    {
+        var brain = new VisionBrain(() => new Config.BotProfile());
+        // 0.04 little-map pixels per screen pixel at 1000 px high: the screen ~26 m high. A mistaken one (0.5) is left.
+        Assert.Null(brain.ScreenScaleSample(0.5, 1000));
+        string? note = null;
+        foreach (double k in new[] { 0.04, 0.041, 0.039, 0.02, 0.04 })
+            note ??= brain.ScreenScaleSample(k, 1000);
+        Assert.NotNull(note);
+        Assert.Contains("26 m", note);
+        Assert.Equal(0.04, brain.MapPerScreen!.Value, 3);
+    }
 }

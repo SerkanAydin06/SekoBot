@@ -47,6 +47,9 @@ internal sealed partial class VisionBrain
         Step((_, _, _) => { _lookOpen = null; return [new ShotAction("karakter-penceresi-2"), new KeyTapAction(k.Character)]; }, WindowGoes);
         // The inventory opened (unless it already is: the key opens and closes it).
         Step((v, _, _) => { _lookOpen = k.Inventory; return v.Inventory ? [] : [new KeyTapAction(k.Inventory)]; }, WindowShows);
+        // The first page's tab clicked first: the game opens the page last shown (seen: page II read as page I, its
+        // 45 free places and no potions taken for the first page's; a potion trip started with potions in the bag).
+        Step((_, w, h) => [new ClickAction(Vision.ScreenInventory.Tab(w, h, 0))], Short);
         Step((_, _, _) => [new ShotAction("envanter")], TimeSpan.Zero);
         for (int page = 1; page < Vision.ScreenInventory.Pages; page++)
         {

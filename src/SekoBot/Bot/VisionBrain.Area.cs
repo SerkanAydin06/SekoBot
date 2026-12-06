@@ -145,15 +145,56 @@ internal sealed partial class VisionBrain
         double r = AreaPx(p, view.State.Height);
         if (r <= 0 || view.Map is not { } fix || _home is not Point home || !HeadingKnown)
             return true;
+        // Where the mob stands on the little map known (the screen's scale learned): only mobs well inside the area
+        // (the user: "alan içinde olan mobları boş bırakmayacak", "sınır dışındaki moblara yaklaşmaması lazım").
+        if (MobOnMap(body, view) is { } mob)
+            return Math.Sqrt(Math.Pow(mob.X - home.X, 2) + Math.Pow(mob.Y - home.Y, 2)) <= r * MobAreaShare;
         double ox = fix.X - home.X, oy = fix.Y - home.Y, d = Math.Sqrt(ox * ox + oy * oy);
-        // Kept to the middle (the user: "alanın tam merkezi sürekli olması gereken yer olmalı, dışına doğru çok
-        // fazla yaklaşmamalı"): past half the limit only mobs back towards the middle (or across) are gone to.
+        // Not known yet: past half the limit only mobs back towards the middle (or across) are gone to.
         if (d < r * CoreShare)
             return true;
         var me = Feet(view.State);
         var (mx, my) = ScreenToMap(body.X - me.X, body.Y - me.Y);
         double m = Math.Sqrt(mx * mx + my * my);
         return m < 1 || mx * ox + my * oy <= 0;
+    }
+
+    /// <summary>Mobs gone to only this far from the area's middle (of its limit): none at its edge.</summary>
+    internal const double MobAreaShare = 0.85;
+
+    /// <summary>Little map pixels per screen pixel (learned: the ground's slide against the little map's move); null:
+    /// not yet.</summary>
+    private double? _mapPerScreen;
+    private readonly List<double> _scaleSamples = [];
+    internal double? MapPerScreen => _mapPerScreen;
+
+    /// <summary>A second's ground slide against the little map's move: the scale from a few that agree (the middle
+    /// one). A note when first known.</summary>
+    public string? ScreenScaleSample(double sample, int height)
+    {
+        // Seen mistaken (a window, a mob passing over the ground): far off what a screen can be (2–60 m high).
+        double perMetre = MinimapTracker.PixelsPerMetre(height);
+        double metresHigh = sample * height / perMetre;
+        if (metresHigh is < 2 or > 60)
+            return null;
+        _scaleSamples.Add(sample);
+        while (_scaleSamples.Count > 21)
+            _scaleSamples.RemoveAt(0);
+        if (_scaleSamples.Count < 5)
+            return null;
+        bool first = _mapPerScreen == null;
+        _mapPerScreen = _scaleSamples.Order().ElementAt(_scaleSamples.Count / 2);
+        return first ? $"📏 Ekranın ölçüsü öğrenildi (ekranın yüksekliği ≈ {_mapPerScreen * height / perMetre:0} m): moblardan sadece farm alanının içindekilere gidilecek." : null;
+    }
+
+    /// <summary>Where a mob on screen stands on the little map (null: the scale or the place not known).</summary>
+    private (double X, double Y)? MobOnMap(Point body, VisionView view)
+    {
+        if (_mapPerScreen is not double k || view.Map is not { } fix || !HeadingKnown)
+            return null;
+        var me = Feet(view.State);
+        var (mx, my) = ScreenToMap(body.X - me.X, body.Y - me.Y);
+        return (fix.X + mx * k, fix.Y + my * k);
     }
 
     /// <summary>
@@ -446,6 +487,10 @@ internal sealed partial class VisionBrain
     {
         if (_badSpots.Count == 0 || view.Map is not { } fix || !HeadingKnown)
             return false;
+        // Where the mob stands known: only a bad spot on the way to it (not every one ahead: with a few in the area
+        // most mobs were left).
+        if (MobOnMap(body, view) is { } mob)
+            return _badSpots.Any(b => SegmentDistance(b, fix.X, fix.Y, mob.X, mob.Y) < BadReach);
         var me = Feet(view.State);
         var (mx, my) = ScreenToMap(body.X - me.X, body.Y - me.Y);
         double m = Math.Sqrt(mx * mx + my * my);
