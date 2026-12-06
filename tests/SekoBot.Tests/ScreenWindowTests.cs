@@ -48,6 +48,9 @@ public class ScreenWindowTests
         Assert.Equal(3, ScreenInventory.Free(ScreenInventory.Read(second)!));
         using var locked = Screen(("envanter-kilitli.png", 1150, 150));
         Assert.Equal(0, ScreenInventory.Free(ScreenInventory.Read(locked)!));
+        Assert.True(ScreenInventory.PageLocked(locked));
+        Assert.False(ScreenInventory.PageLocked(second));
+        Assert.False(ScreenInventory.PageLocked(full));
     }
 
     [Fact]

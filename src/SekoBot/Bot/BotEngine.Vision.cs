@@ -8,7 +8,9 @@ namespace SekoBot.Bot;
 internal sealed partial class BotEngine
 {
     private VisionBrain? _visionBrain;
-    private VisionBrain Vision => _visionBrain ??= new VisionBrain(() => Profile);
+    private VisionBrain Vision => _visionBrain ??= new VisionBrain(() => Profile) { PageLocked = page => _pagesLocked[page] };
+    /// <summary>The inventory's pages found locked (not opened yet: not looked at again).</summary>
+    private readonly bool[] _pagesLocked = new bool[ScreenInventory.Pages];
 
     /// <summary>The ground a second ago, and how far it slid since (the last measure; null: not known).</summary>
     private GroundThumb? _playThumb;
@@ -50,7 +52,10 @@ internal sealed partial class BotEngine
                 lock (_chatGate)
                     items = _chat.Feed(done.Result);
                 foreach (var (item, count) in items)
+                {
                     _log($"🎒 Toplandı: {item} (bu oturumda {count} tane).");
+                    _picked.Add(item); // remembered for good: only what the bot picked may be thrown
+                }
             }
         }
         if (_chatReading != null || now - _chatReadAt < TimeSpan.FromSeconds(1) || !BotRunning || !ChatText.Available)
@@ -174,6 +179,9 @@ internal sealed partial class BotEngine
     /// <summary>Pictures of the game's windows kept this run (a few: to learn their layout).</summary>
     private int _windowShotsKept;
 
+    /// <summary>The items the bot picked up itself (kept in a file).</summary>
+    private readonly VisionPicked _picked = new();
+
     /// <summary>The bag emptied by looking at it (GÖRÜNTÜ mode); when it may next be looked at.</summary>
     private VisionBag? _bag;
     private TimeSpan _bagNext = TimeSpan.FromDays(-1), _bagLastRun = TimeSpan.FromDays(-1);
@@ -191,7 +199,7 @@ internal sealed partial class BotEngine
         bool few = free >= 0 && free <= profile.VisionCleanAtFree;
         if (!few && _bagFullSeenAt == null)
             return;
-        _bag ??= new VisionBag(() => Profile, _log, SekoBot.Bot.VisionItems.Market(Config.ProfileStore.Directory), KeepWindowShot);
+        _bag ??= new VisionBag(() => Profile, _log, SekoBot.Bot.VisionItems.Market(Config.ProfileStore.Directory), KeepWindowShot, _picked, _pagesLocked);
         _bagNext = now + BagEvery;
         _bagHp = hp;
         _bag.Start(now);
@@ -252,10 +260,17 @@ internal sealed partial class BotEngine
                 return;
             var empty = ScreenInventory.Read(frame);
             _bagFree[page] = empty == null ? -1 : ScreenInventory.Free(empty);
+            if (empty != null && ScreenInventory.PageLocked(frame) && !_pagesLocked[page])
+            {
+                _pagesLocked[page] = true;
+                _bagFree[page] = 0;
+                _log($"🎒 Envanterin {page + 1}. sayfası açılmamış (kilitli); ona bir daha bakılmayacak.");
+            }
             if (empty == null)
                 _log($"🎒 Envanter sayfa {page + 1} okunamadı (pencere açık görünmüyor).");
-            else if (page == 3 && VisionBagFree is int free and >= 0)
-                _log($"🎒 Envanter: {free} boş yer ({string.Join(" + ", _bagFree)}; 4 sayfa).");
+            // The last page looked at (the locked ones after it aren't): how many free in all.
+            else if (Enumerable.Range(page + 1, ScreenInventory.Pages - page - 1).All(k => _pagesLocked[k]) && VisionBagFree is int free and >= 0)
+                _log($"🎒 Envanter: {free} boş yer ({string.Join(" + ", _bagFree.Where((_, k) => !_pagesLocked[k]))}).");
         }
     }
 

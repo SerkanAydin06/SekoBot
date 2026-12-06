@@ -199,6 +199,19 @@ internal static class ScreenInventory
         return aa > 0 && bb > 0 && ab / Math.Sqrt(aa * bb) >= 0.9;
     }
 
+    /// <summary>A page not opened yet (its slots grey, locked: the 3rd and 4th need an upgrade).</summary>
+    public static bool PageLocked(Frame frame)
+    {
+        if (!Open(frame))
+            return false;
+        int locked = 0;
+        for (int r = 0; r < Rows; r++)
+            for (int k = 0; k < Columns; k++)
+                if (Locked(frame, r, k))
+                    locked++;
+        return locked >= Rows * Columns * 3 / 4;
+    }
+
     /// <summary>The page shown: which slots are empty (row, column) — null when the window isn't open.</summary>
     public static bool[,]? Read(Frame frame)
     {

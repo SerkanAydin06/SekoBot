@@ -48,8 +48,8 @@ internal sealed partial class MainForm : Form
     private int _settingsTab = NotifyTab;
     /// <summary>The settings pages in the left menu: the farm's own, and the ones of the Ayarlar page (the user: "farm
     /// sekmesinde sadece farm ile ilgili şeyler olsun").</summary>
-    private static readonly int[] FarmTabs = [0, 1, 2, 3, 4], GeneralTabs = [NotifyTab, 7, 5, 10, SystemTab];
-    private const int NotifyTab = 6, SystemTab = 8, MarketTab = 9;
+    private static readonly int[] FarmTabs = [0, 1, 2, 3, 4, VisionAreaTab, VisionBagTab], GeneralTabs = [NotifyTab, 7, 5, 10, SystemTab];
+    private const int NotifyTab = 6, SystemTab = 8, MarketTab = 9, VisionAreaTab = 11, VisionBagTab = 12;
     private Label _railCaption = null!;
     private TextBox _search = null!;
     private readonly NavButton[] _modeButtons;
@@ -107,6 +107,8 @@ internal sealed partial class MainForm : Form
         "Oturum raporları, bilgisayar bilgileri, ayar klasörü, güncelleme ve teknik araçlar.",
         "Pazardaki bütün dükkanları açıp fiyatları toplama, aranan ürünleri bulma (hiçbir şey satın alınmaz).",
         "Oyun penceresinin yeri ve boyutu; bilgisayar açılınca PARDUS'un kendiliğinden başlaması.",
+        "Görüntü modu: farm alanının sınırı (küçük haritadan) ve mob toplama.",
+        "Görüntü modu: çanta dolunca botun topladığı eşyalardan hangilerinin atılacağı.",
     ];
     private readonly RichTextBox _log;
     private readonly System.Windows.Forms.Timer _scanTimer, _previewTimer, _statsTimer, _updateTimer;
@@ -230,7 +232,7 @@ internal sealed partial class MainForm : Form
         side.Controls.Add(_search);
         (string Name, string Icon)[] tabNames = [("Saldırı", "sword"), ("Hedef", "target"), ("Eşya", "bag"), ("İksir · Beceri", "flask"), ("Alan", "pin"),
                              ("Güvenlik · Mola", "shield"), ("Bildirim", "bell"), ("Tuşlar", "key"), ("Sistem", "cog"), ("Pazar", "cart"),
-                             ("Pencere · Açılış", "layers")];
+                             ("Pencere · Açılış", "layers"), ("Alan", "pin"), ("Çanta", "bag")];
         _tabButtons = new NavButton[tabNames.Length];
         _tabPages = new Panel[tabNames.Length];
         _events = new Label { Visible = false };
@@ -362,6 +364,8 @@ internal sealed partial class MainForm : Form
         BuildKeysPage(_tabPages[7]);
         BuildAdvancedPage(_tabPages[8]);
         BuildWindowPage(_tabPages[10]);
+        BuildVisionAreaPage(_tabPages[VisionAreaTab]);
+        BuildVisionBagPage(_tabPages[VisionBagTab]);
 
         // The mobs the bot sees in memory, listed in the log.
         _scanMobs = Theme.Button(_tabPages[8], "🔍  Mobları göster", new Rectangle(450, 100, 180, 30), Theme.Secondary, Theme.SecondaryHover);

@@ -20,6 +20,9 @@ internal sealed partial class VisionBrain
     private Keys? _lookOpen;
     private TimeSpan _lookNext, _lookWait;
 
+    /// <summary>Whether an inventory page is known to be locked (not opened yet).</summary>
+    public Func<int, bool>? PageLocked { get; init; }
+
     /// <summary>A window of the game opened by the bot itself (not to be closed as an advert).</summary>
     public bool Looking => _lookSteps.Count > 0 || _lookOpen != null;
 
@@ -46,6 +49,9 @@ internal sealed partial class VisionBrain
         for (int page = 1; page < Vision.ScreenInventory.Pages; page++)
         {
             int pg = page;
+            // A page found locked (the 3rd and 4th need an upgrade): not looked at.
+            if (PageLocked?.Invoke(pg) == true)
+                continue;
             Step((_, w, h) => [new ClickAction(Vision.ScreenInventory.Tab(w, h, pg))], Short);
             Step((_, _, _) => [new ShotAction("envanter-" + (pg + 1))], TimeSpan.Zero);
         }

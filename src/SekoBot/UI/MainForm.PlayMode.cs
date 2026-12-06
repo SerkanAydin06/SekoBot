@@ -24,7 +24,10 @@ internal sealed partial class MainForm
     /// <summary>The settings pages that need memory (not shown in GÖRÜNTÜ): Saldırı, Hedef, Eşya, Alan, Güvenlik · Mola, Pazar.</summary>
     private static readonly int[] MemoryOnlyTabs = [0, 1, 2, 4, 5, 9];
 
-    private bool TabUsed(int tab) => !Vision || Array.IndexOf(MemoryOnlyTabs, tab) < 0;
+    /// <summary>GÖRÜNTÜ mode's own pages (its Alan and Çanta): not shown in BELLEK.</summary>
+    private static readonly int[] VisionOnlyTabs = [VisionAreaTab, VisionBagTab];
+
+    private bool TabUsed(int tab) => Vision ? Array.IndexOf(MemoryOnlyTabs, tab) < 0 : Array.IndexOf(VisionOnlyTabs, tab) < 0;
 
     // ── The switch in the card at the top ──
 
@@ -73,10 +76,6 @@ internal sealed partial class MainForm
         _modeButtons[MarketMode].Visible = _modeButtons[FishingMode].Visible = !screen;
         _modeButtons[SettingsMode].Left = screen ? _modeButtons[FarmMode].Right + 2 : _modeButtons[FishingMode].Right + 2;
         _modeButtons[FarmMode].Parent!.Width = _modeButtons[SettingsMode].Right + 4;
-        // The farm area and groups on the İksir page only in GÖRÜNTÜ (in BELLEK they are on their own pages).
-        _visionFarm.Visible = screen;
-        _visionFarm.Height = screen ? VisionFarmHeight : 0;
-        StackHints(_tabPages[3]);
         if (screen && _mode is MarketMode or FishingMode && !_inSettings)
             SetMode(FarmMode);
         else

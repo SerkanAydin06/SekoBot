@@ -13,7 +13,8 @@ namespace SekoBot.Bot;
 /// An item already looked at is known again by its slot's picture (not clicked again). Hit meanwhile: the windows
 /// closed (Esc) and it is tried again later. Pure logic over the frames: the engine sends the actions.
 /// </summary>
-internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Func<string, double?> market, Action<Frame, string>? keep = null)
+internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Func<string, double?> market, Action<Frame, string>? keep = null,
+    VisionPicked? picked = null, bool[]? pagesLocked = null)
 {
     private enum Step { Open, Tab, ReadPage, Pick, AwaitMenu, AwaitName, Confirm, Verify, Close, CloseCheck }
 
@@ -41,7 +42,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
 
     public bool Active { get; private set; }
     /// <summary>Free slots of the 4 pages after the last look (-1: not known).</summary>
-    public int Free => _free.All(f => f >= 0) ? _free.Sum() : -1;
+    public int Free => _free.Where((_, k) => pagesLocked?[k] != true).All(f => f >= 0) ? _free.Where(f => f > 0).Sum() : -1;
     public int Thrown => _thrown;
 
     public void Start(TimeSpan now)
@@ -115,6 +116,13 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                 }
                 _free[_page] = ScreenInventory.Free(empty);
                 _cells.Clear();
+                if (pagesLocked != null && ScreenInventory.PageLocked(frame))
+                {
+                    pagesLocked[_page] = true;
+                    _free[_page] = 0;
+                    Go(Step.Pick, now, TimeSpan.Zero); // nothing in it: the next page
+                    break;
+                }
                 for (int r = 0; r < ScreenInventory.Rows; r++)
                     for (int c = 0; c < ScreenInventory.Columns; c++)
                         if (!empty[r, c] && !ScreenInventory.Locked(frame, r, c))
@@ -165,6 +173,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                 {
                     _thrown++;
                     _throwFails = 0;
+                    picked?.Thrown(_verdict.Info?.Name ?? _readName);
                     log($"🗑 Atıldı: {_verdict.Why}.");
                 }
                 else
@@ -225,7 +234,10 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
             return;
         }
         // This page done: the next one, or closed.
-        if (++_page < ScreenInventory.Pages)
+        // Pages found locked (not opened yet) are not looked at.
+        do _page++;
+        while (_page < ScreenInventory.Pages && pagesLocked?[_page] == true);
+        if (_page < ScreenInventory.Pages)
             Go(Step.Tab, now, TimeSpan.Zero);
         else
         {
@@ -236,10 +248,21 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
 
     private bool CanThrow(BotProfile p) => !p.VisionThrowDryRun && !_throwingOff;
 
+    private string _readName = "";
+
     private void Judged(string read, TimeSpan now, BotProfile p, List<BotAction> actions)
     {
         _looked++;
+        _readName = read;
         _verdict = VisionItems.Judge(read, p, market);
+        // Only what the bot picked up itself is thrown (the user's own items never): not kept as known, as the bot may
+        // pick one of these later.
+        if (_verdict.Throw && picked != null && picked.Count(read) <= 0)
+        {
+            _verdict = _verdict with { Throw = false, Why = $"{_verdict.Info?.Name ?? read}: bot toplamadı, dokunulmuyor" };
+            Go(Step.Pick, now, TimeSpan.Zero);
+            return;
+        }
         if (_picture != null && !_known.Any(k => ScreenInventory.Same(k.Picture, _picture)))
             _known.Add((_picture, _verdict));
         if (!_verdict.Throw)
