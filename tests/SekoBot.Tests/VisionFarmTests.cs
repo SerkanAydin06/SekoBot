@@ -346,7 +346,7 @@ public class VisionFarmTests
         brain.Tick(View(2, hp: 0, mobs: [Mob(800, 540)]));
         var dead = brain.Tick(View(4.5, hp: 0, mobs: [Mob(800, 540)]));
         Assert.True(Note(dead, "mob toplama 2 dakika yapılmayacak"));
-        Assert.Equal(2, brain.PullWant);
+        Assert.Equal(VisionBrain.PullFirst - 2, brain.PullWant);
         // Back up: no gathering for a while.
         brain.Tick(View(30, hp: 1, mobs: [Mob(1100, 300)]));
         brain.Tick(View(60, hp: 1, mobs: [Mob(1100, 300)]));

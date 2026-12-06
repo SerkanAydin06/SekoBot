@@ -26,7 +26,7 @@ internal sealed partial class VisionBrain
     /// <summary>Mobs this near the character's feet (of the height) are with it (following, fighting).</summary>
     internal const double NearRing = 0.12;
     /// <summary>Only mobs this near (of the height) are gone to for the group; none left: the group is fought.</summary>
-    internal const double PullReach = 0.6;
+    internal const double PullReach = 1.0; // every mob on screen (the user: "çevrede ne kadar mob görürse hemen toplayıp kesecek")
     /// <summary>A mob is hit this long to have it follow.</summary>
     internal static readonly TimeSpan TouchTime = TimeSpan.FromMilliseconds(700);
     /// <summary>Gathering at most this long.</summary>
@@ -34,7 +34,7 @@ internal sealed partial class VisionBrain
     /// <summary>The HP this low while gathering: fought at once.</summary>
     internal const double PullStopHp = 0.6;
     /// <summary>How many to gather at first.</summary>
-    internal const int PullFirst = 3;
+    internal const int PullFirst = 5;
 
     /// <summary>No gathering till then (after dying, after a mob too strong).</summary>
     private TimeSpan _noPullUntil;
@@ -76,7 +76,7 @@ internal sealed partial class VisionBrain
     }
 
     /// <summary>A group fought this long before the next is gathered while its last mob is still hit.</summary>
-    internal static readonly TimeSpan RegatherAfter = TimeSpan.FromSeconds(3);
+    internal static readonly TimeSpan RegatherAfter = TimeSpan.FromSeconds(2);
     private TimeSpan _fightSince;
 
     /// <summary>
@@ -169,7 +169,9 @@ internal sealed partial class VisionBrain
                 // The group almost down (one left at most) and more mobs standing round: the next group gathered at
                 // once (it went on with one or two at a time while many stood round: the user "sürekli toplayıp
                 // toplayıp kesmesi lazım").
-                if (near <= 1 && now - _fightSince >= RegatherAfter && hp >= PullStartHp && MoreToGather(view, me, h, now))
+                // Half the group down already: the next ones gathered meanwhile (the user: "3 mob kesiyor diyelim, biraz
+                // yanında bir grup daha var, hemen onları da alacak").
+                if (near <= Math.Max(1, _pullWant / 2) && now - _fightSince >= RegatherAfter && hp >= PullStartHp && MoreToGather(view, me, h, now))
                 {
                     GroupDone(actions, cap);
                     _pull = PullState.Pulling;
@@ -177,7 +179,7 @@ internal sealed partial class VisionBrain
                     _touched = Math.Max(1, near);
                     _goal = null;
                     _nearSince = null;
-                    actions.Add(new NoteAction($"🐺 Grup bitiyor ({near} mob kaldı), yakında başka moblar var: yeniden toplanıyor (hedef {_pullWant} mob)."));
+                    actions.Add(new NoteAction($"🐺 Grupta {near} mob kaldı, ekranda başka moblar var: onlar da toplanıyor (hedef {_pullWant} mob)."));
                     Enter(BotPhase.Gathering, now);
                     return true;
                 }
