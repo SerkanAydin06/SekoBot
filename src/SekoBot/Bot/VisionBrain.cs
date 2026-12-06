@@ -7,7 +7,7 @@ namespace SekoBot.Bot;
 /// and how far the ground slid in the last second (null: not known); whether the chat said the bag is full lately.</summary>
 internal sealed record VisionView(GameState State, IReadOnlyList<ScreenMob> Mobs, IReadOnlyList<ScreenItem> Items, double? Slide,
     bool BagFull = false, DeathWindow Death = DeathWindow.None, Point? Popup = null, MapFix? Map = null,
-    IReadOnlyList<ScreenSlot>? Skills = null, bool Leafy = false, bool Inventory = false);
+    IReadOnlyList<ScreenSlot>? Skills = null, bool Leafy = false, bool Inventory = false, int? HpNow = null, int? HpMost = null);
 
 /// <summary>Where the character is by the little map (its pixels; x east, y south), when that was read, and the farm
 /// area's middle (where the bot first started there; kept in a file).</summary>
@@ -84,8 +84,19 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
 
     /// <summary>Back up after dying: the HP bar this full, or this long, before farming on.</summary>
     internal const double FullHp = 0.95;
-    /// <summary>Back up the HP doesn't fill by itself: HP potions until full (seen: ~10 s), waited for at most this.</summary>
-    internal static readonly TimeSpan RecoverMost = TimeSpan.FromSeconds(20);
+    /// <summary>Back up the HP doesn't fill by itself (seen: 2/1196 after "Burada yeniden başla"): HP potions until
+    /// full, not attacking meanwhile; waited for at most this.</summary>
+    internal static readonly TimeSpan RecoverMost = TimeSpan.FromSeconds(60);
+    /// <summary>The HP the character window (C) showed, set by the engine when it read it (-1: not read yet).</summary>
+    private int _windowHp = -1;
+    public void CharacterHp(int hp) => Volatile.Write(ref _windowHp, hp);
+    /// <summary>Back up: C and I looked at once while the HP fills; the HP checked on C when the bar says full.</summary>
+    private bool _reviveLooked, _windowLow;
+    private enum HpCheck { None, Asked, Done }
+    private HpCheck _hpCheck;
+    private TimeSpan _hpCheckAt;
+    /// <summary>The most HP last read over the bar (the C window shows only what it has).</summary>
+    private int? _hpMost;
     /// <summary>Between two buff skills after coming back up (each cast has its moment).</summary>
     internal static readonly TimeSpan BuffGap = TimeSpan.FromMilliseconds(1500);
     /// <summary>The buff skills still to press after coming back up (their slots), and when the next one is.</summary>
@@ -111,6 +122,13 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     {
         _dead = true;
         Deaths++;
+        if (Looking)
+        {
+            // The bot's windows closed (Esc closes them all).
+            actions.Add(new KeyTapAction(profile().Keys.CloseWindow));
+            _lookSteps.Clear();
+            _lookOpen = null;
+        }
         PullAfterDeath(now, actions);
         _goal = null;
         _barSeen = false;
@@ -220,8 +238,16 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         _leftItems.RemoveAll(t => t.Until <= now);
 
         // A window the bot opened (it may cover the bars): its look finished first.
-        if (Looking && Look(view, now, p, actions, hit: false))
-            return actions;
+        // Dying while a window is looked at: not waited for (the death seen below closes the windows).
+        bool emptyNow = view.HpNow is int shown ? shown <= 0 : state.Hp is <= 0.005;
+        if (Looking && !emptyNow)
+        {
+            // Back up and filling: the potions go on while the windows are looked at.
+            if (_revived == Revived.Filling && state.Hp is double fillHp)
+                Potions(state, fillHp, p, actions, filling: fillHp < FullHp || _windowLow);
+            if (Look(view, now, p, actions, hit: false))
+                return actions;
+        }
         // No HP bar on screen (a window over it, loading): nothing is done.
         if (state.Hp is not double hp)
         {
@@ -235,7 +261,11 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
 
         // Dead: the HP bar empty a moment (not one frame of a hit). The game shows its death window only once
         // "Burada yeniden başla" can be clicked (seen: ~15 s after dying): waited for, nothing else done.
-        if (hp <= 0.005)
+        if (view.HpMost is int most)
+            _hpMost = most;
+        // Dead: the number over the bar 0 (2/1196 is alive: what "Burada yeniden başla" gives, it was taken for dead
+        // and no potion drunk); not read: the bar empty.
+        if (view.HpNow is int points ? points <= 0 : hp <= 0.005)
         {
             _emptySince ??= now;
             if (now - _emptySince >= DeadAfter)
@@ -255,6 +285,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _dead = false;
             _recoverSince = now;
             _revived = Revived.Filling;
+            (_reviveLooked, _windowLow, _hpCheck) = (false, false, HpCheck.None);
             _lastHp = null;
             _hitAt = Never;
             _toldHit = false;
@@ -267,25 +298,43 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         _lastHp = hp;
         bool hit = now - _hitAt < HitLately;
 
-        Potions(state, hp, p, actions, filling: _revived == Revived.Filling);
+        Potions(state, hp, p, actions, filling: _revived == Revived.Filling && (hp < FullHp || _windowLow));
         if (_revived == Revived.Filling)
         {
-            if (hp < FullHp && now - _recoverSince < RecoverMost)
+            if (now - _recoverSince < RecoverMost)
             {
-                if (!hit)
-                {
-                    Release(actions, p);
-                    Enter(BotPhase.Recovering, now);
-                    return actions;
-                }
-                // Hit while filling: the mob fought back (the potions go on).
-                if (!_toldHit)
+                // Not attacking till the HP is full (the user: "canı dolmadan saldırmasın"); hit meanwhile: the potions go on.
+                Release(actions, p);
+                Enter(BotPhase.Recovering, now);
+                if (hit && !_toldHit)
                 {
                     _toldHit = true;
-                    actions.Add(new NoteAction("💀 Can dolarken vuruluyor; iksir içilirken saldırana karşılık veriliyor."));
+                    actions.Add(new NoteAction("💀 Can dolarken vuruluyor; saldırılmıyor, iksir içilmeye devam ediliyor."));
                 }
+                if (hp < FullHp)
+                {
+                    // Waiting: the character window and the inventory looked at once (the user: "beklerken c ve i açıp baksın").
+                    if (!_reviveLooked && !hit)
+                    {
+                        _reviveLooked = true;
+                        Look(view, now, p, actions, hit, force: true);
+                    }
+                    return actions;
+                }
+                // C said lower than the bar: asked again a few seconds later.
+                if (_windowLow && _hpCheck == HpCheck.Done && now - _hpCheckAt > TimeSpan.FromSeconds(4))
+                    _hpCheck = HpCheck.None;
+                // The bar full: the HP checked on the character window too (the bar may be misread).
+                if (CheckHp(view, now, p, actions, hit))
+                    return actions;
             }
             else
+            {
+                if (hp < FullHp || _windowLow)
+                    actions.Add(new NoteAction($"💀 Can {RecoverMost.TotalSeconds:0} saniyede dolmadı (%{hp * 100:0}); farma yine de devam ediliyor."));
+                _windowLow = false;
+            }
+            if (_revived == Revived.Filling)
                 Rebuff(view, now, hp, p, actions);
         }
         if (_revived == Revived.Buffing && !hit)
@@ -368,6 +417,55 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         return actions;
     }
 
+    /// <summary>
+    /// The bar says full: the character window opened, its HP read (the engine sends it), compared with the most HP
+    /// over the bar. Lower: potions on, asked again a moment later. True while waiting for it.
+    /// </summary>
+    private bool CheckHp(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool hit)
+    {
+        if (_hpMost is not int most || most <= 0)
+            return false; // nothing to compare with: the bar believed
+        switch (_hpCheck)
+        {
+            case HpCheck.None:
+                if (hit || Looking)
+                    return Looking;
+                Volatile.Write(ref _windowHp, -1);
+                _lookSteps.Enqueue(((_, _, _) => { _lookOpen = p.Keys.Character; return [new KeyTapAction(p.Keys.Character)]; }, WindowShows));
+                _lookSteps.Enqueue(((_, _, _) => { _lookOpen = null; return [new ShotAction("karakter-penceresi"), new KeyTapAction(p.Keys.Character)]; }, WindowGoes));
+                _lookWait = now;
+                _hpCheck = HpCheck.Asked;
+                _hpCheckAt = now;
+                Look(view, now, p, actions, hit, force: true);
+                return true;
+            case HpCheck.Asked:
+                int seen = Volatile.Read(ref _windowHp);
+                if (seen < 0)
+                {
+                    if (now - _hpCheckAt < TimeSpan.FromSeconds(6))
+                        return true;
+                    _hpCheck = HpCheck.Done; // not read: the bar believed
+                    _windowLow = false;
+                    actions.Add(new NoteAction("💀 C penceresindeki can okunamadı; can barına güveniliyor."));
+                    return false;
+                }
+                _hpCheck = HpCheck.Done;
+                _hpCheckAt = now;
+                if (seen < most * FullHp)
+                {
+                    if (!_windowLow)
+                        actions.Add(new NoteAction($"💀 Can barı dolu görünüyor ama C penceresinde can {seen:N0}/{most:N0}; iksir içilmeye devam ediliyor."));
+                    _windowLow = true;
+                    return true;
+                }
+                _windowLow = false;
+                actions.Add(new NoteAction($"💀 Can C penceresinde de dolu ({seen:N0}/{most:N0})."));
+                return false;
+            default:
+                return _windowLow;
+        }
+    }
+
     /// <summary>Back up with the HP full: the buffs (gone with the death) all pressed again before farming on.</summary>
     private void Rebuff(VisionView view, TimeSpan now, double hp, BotProfile p, List<BotAction> actions)
     {
@@ -389,7 +487,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     private void Potions(GameState state, double hp, BotProfile p, List<BotAction> actions, bool filling = false)
     {
         var gap = TimeSpan.FromMilliseconds(Math.Max(500, p.PotionCooldownMs));
-        if ((hp < p.PotionHpBelow || filling && hp < FullHp) && state.Time - _hpPotionAt >= gap)
+        if ((hp < p.PotionHpBelow || filling) && state.Time - _hpPotionAt >= gap)
         {
             actions.Add(new KeyTapAction(p.Keys.HpPotion));
             _hpPotionAt = state.Time;

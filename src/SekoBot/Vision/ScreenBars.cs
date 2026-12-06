@@ -4,7 +4,9 @@ namespace SekoBot.Vision;
 
 /// <summary>What the bars on screen show (0..1); null: the bar wasn't found.</summary>
 /// <param name="Target">The selected mob's HP; 0 when no mob is selected (its bar isn't shown).</param>
-internal readonly record struct BarReading(double? Hp, double? Mp, double Target, Rectangle? HpArea, Rectangle? MpArea, Rectangle? TargetArea);
+/// <param name="HpNow">The HP written over the bar ("2/1196": 2), when read; <paramref name="HpMost"/> the most.</param>
+internal readonly record struct BarReading(double? Hp, double? Mp, double Target, Rectangle? HpArea, Rectangle? MpArea, Rectangle? TargetArea,
+    int? HpNow = null, int? HpMost = null);
 
 /// <summary>
 /// Reads the character's HP and MP and the selected mob's HP from the picture alone (no memory): the game's bars are
@@ -37,15 +39,19 @@ internal static class ScreenBars
         var target = Find(frame, top, Kind.Target);
         // The numbers written over the bar, where read: exact ("537/876"; dead "0/836" though the bar looks full).
         // Else dead by the screen painted red (the bar's empty part red too): its HP is none.
+        int? hpNow = null, hpMost = null;
         if (hp is { } bar)
         {
             bool tinted = ScreenDeath.Tinted(frame);
             if (ScreenNumbers.Read(frame, bar.Area, tinted) is var (now, most))
+            {
                 hp = bar with { Fill = (double)now / most };
+                (hpNow, hpMost) = (now, most);
+            }
             else if (tinted)
                 hp = bar with { Fill = 0 };
         }
-        return new(hp?.Fill, mp?.Fill, target?.Fill ?? 0, hp?.Area, mp?.Area, target?.Area);
+        return new(hp?.Fill, mp?.Fill, target?.Fill ?? 0, hp?.Area, mp?.Area, target?.Area, hpNow, hpMost);
     }
 
     /// <summary>1: the bar's full colour; 2: its other colours (being filled, empty); 0: neither (text, frame, ground).</summary>

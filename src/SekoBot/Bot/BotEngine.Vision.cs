@@ -271,6 +271,17 @@ internal sealed partial class BotEngine
         if (name == "karakter-penceresi")
         {
             var pieces = ScreenCharacter.Cut(frame);
+            var hpPieces = ScreenCharacter.CutHp(frame);
+            var brain = _visionBrain;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    if (await ScreenCharacter.ReadHp(hpPieces) is int hpRead)
+                        brain?.CharacterHp(hpRead);
+                }
+                catch (Exception) { }
+            });
             _ = Task.Run(async () =>
             {
                 try
@@ -466,7 +477,7 @@ internal sealed partial class BotEngine
         }
         var view = new VisionView(state, ScreenMobs.Find(frame, bars.TargetArea), ScreenItems.Find(frame, bars.TargetArea), _playSlide,
             _bagFullSeenAt != null, ScreenDeath.Read(frame), _popupClose, _mapFix, ReadSkills(frame, now), _leafy,
-            ScreenInventory.Open(frame));
+            ScreenInventory.Open(frame), bars.HpNow, bars.HpMost);
         int deaths = Vision.Deaths;
         string? stopReason = null;
         lock (_botGate)

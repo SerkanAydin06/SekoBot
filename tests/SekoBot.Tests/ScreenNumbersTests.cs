@@ -29,7 +29,8 @@ public class ScreenNumbersTests
     [Theory]
     [InlineData("can-sayi.png", 537, 876)]
     [InlineData("can-sayi-118.png", 118, 836)]
-    [InlineData("can-sayi-parilti.png", 592, 1196)] // a glint over the bar where its full part ends
+    [InlineData("can-sayi-parilti.png", 592, 1196)]
+    [InlineData("can-dirilince.png", 2, 1196)] // back up after "Burada yeniden başla" // a glint over the bar where its full part ends
     public void The_hp_numbers_are_read(string file, int now, int most)
     {
         using var frame = Screen(file, 40, 950);

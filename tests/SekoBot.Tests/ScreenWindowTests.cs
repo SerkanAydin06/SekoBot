@@ -10,7 +10,7 @@ public class ScreenWindowTests
 {
     private const int W = 1558, H = 1000;
 
-    private static Frame Screen(params (string File, int X, int Y)[] pieces)
+    internal static Frame Screen(params (string File, int X, int Y)[] pieces)
     {
         using var bmp = new Bitmap(W, H, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(bmp))
@@ -94,6 +94,18 @@ public class ScreenWindowTests
         Assert.Equal(10, ten!.Level);
         Assert.Equal(1543, ten.Exp);
         Assert.Equal(74687, ten.Needed);
+    }
+
+    [Theory]
+    [InlineData("karakter-can-121321.png", 309)]
+    [InlineData("karakter-can-120402.png", 1196)]
+    [InlineData("karakter-penceresi.png", 1156)]
+    public async Task The_hp_on_the_character_window_is_read(string file, int hp)
+    {
+        if (ChatText.Engine?.RecognizerLanguage.LanguageTag.StartsWith("tr", StringComparison.OrdinalIgnoreCase) != true)
+            return;
+        using var frame = Screen((file, 285, 250));
+        Assert.Equal(hp, await ScreenCharacter.ReadHp(ScreenCharacter.CutHp(frame)));
     }
 
     [Fact]

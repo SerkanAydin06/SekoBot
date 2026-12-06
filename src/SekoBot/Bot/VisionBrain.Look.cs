@@ -74,7 +74,8 @@ internal sealed partial class VisionBrain
     /// <summary>Something else uses the game a while (the bag being emptied): the keys let go.</summary>
     public void Pause(List<BotAction> actions) => Release(actions, profile());
 
-    private bool Look(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool hit)
+    /// <param name="force">Looked at now, calm or not (back up after dying, waiting for the HP).</param>
+    private bool Look(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool hit, bool force = false)
     {
         Calm = !hit && !view.State.HasTarget && !_attackHeld && _pull != PullState.Pulling && _lastItem == null
                && Phase is BotPhase.Searching or BotPhase.Moving or BotPhase.Turning
@@ -82,7 +83,7 @@ internal sealed partial class VisionBrain
         if (!Looking)
         {
             bool calm = Calm;
-            if (now < _lookNext || !calm)
+            if (!force && (now < _lookNext || !calm))
                 return false;
             Release(actions, p);
             PlanLook(p);
@@ -90,7 +91,7 @@ internal sealed partial class VisionBrain
         }
         Release(actions, p);
         // Hit meanwhile: the window closed, looked at again later.
-        if (hit)
+        if (hit && !force)
         {
             if (_lookOpen is Keys open)
             {
