@@ -65,6 +65,10 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
             return [];
         Active = false;
         log($"🎒 Çantaya bakma yarıda bırakıldı ({why}); sonra yeniden bakılacak.");
+        // The throw question open (it was left open, the screen blurred, the bot taking the character for dead):
+        // "Hayır" first.
+        if (_step == Step.Confirm)
+            return [new ClickAction(ScreenItemMenu.NoButton(_w, _h)), new KeyTapAction(profile().Keys.CloseWindow)];
         return [new KeyTapAction(profile().Keys.CloseWindow)];
     }
 

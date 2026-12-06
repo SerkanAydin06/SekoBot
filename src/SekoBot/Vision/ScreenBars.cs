@@ -165,4 +165,37 @@ internal static class ScreenBars
     }
 
     private static int Weight(List<(int Y, int Left, int Right)> band) => band.Sum(r => r.Right - r.Left + 1);
+
+    /// <summary>
+    /// The screen blurred and darkened by a window of the game (the throw question, a shop, the Esc menu): the bars'
+    /// corner then reads as an empty or low bar (taken for being hit, even for dead). Its writing and edges are sharp
+    /// on a clear screen (seen: ~47 of change between neighbouring pixels), all but gone under the blur (~2).
+    /// </summary>
+    public static bool Blurred(Frame frame)
+    {
+        int w = frame.Width, h = frame.Height;
+        if (w < 200 || h < 150)
+            return false;
+        int x1 = (int)(w * 0.24), y0 = (int)(h * 0.955), y1 = h - 1;
+        var d = frame.Data;
+        double sum = 0;
+        int n = 0;
+        for (int y = y0; y < y1; y++)
+        {
+            int row = y * frame.Stride;
+            for (int x = 0; x < x1 - 1; x++)
+            {
+                int i = row + x * 4;
+                int g = d[i] + d[i + 1] + d[i + 2];
+                int right = d[i + 4] + d[i + 5] + d[i + 6];
+                int below = d[i + frame.Stride] + d[i + frame.Stride + 1] + d[i + frame.Stride + 2];
+                sum += Math.Abs(g - right) + Math.Abs(g - below);
+                n++;
+            }
+        }
+        return n > 0 && sum / n / 3 < BlurSharp;
+    }
+
+    /// <summary>Under this much change between neighbouring pixels the bars' corner is blurred.</summary>
+    internal const double BlurSharp = 10;
 }
