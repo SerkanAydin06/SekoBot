@@ -50,4 +50,23 @@ public class VisionItemsTests
         Assert.True(VisionItems.Judge("Hilal Kılıç+3", P(thrown: "Hilal Kılıç")).Throw);
         Assert.False(VisionItems.Judge("Ağıt Plaka Zırh+0", P(), name => name.StartsWith("Ağıt") ? 20000 : null).Throw);
     }
+
+    [Fact]
+    public void The_items_the_bot_picked_are_kept_in_a_file_and_taken_off_when_thrown()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"toplanan-{Guid.NewGuid():N}.json");
+        try
+        {
+            var picked = new VisionPicked(path);
+            picked.Add("Hilal Kılıç+0");
+            picked.Add("Hilal Kilic+0"); // read a little otherwise: the same item
+            // PARDUS closed and opened again: still known.
+            var again = new VisionPicked(path);
+            Assert.Equal(2, again.Count("Hilal Kılıç+0"));
+            Assert.Equal(0, again.Count("Ağıt Plaka Zırh+0"));
+            again.Thrown("Hilal Kılıç+0");
+            Assert.Equal(1, new VisionPicked(path).Count("Hilal Kılıç+0"));
+        }
+        finally { File.Delete(path); }
+    }
 }
