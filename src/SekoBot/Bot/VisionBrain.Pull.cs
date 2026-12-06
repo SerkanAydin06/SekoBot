@@ -12,6 +12,10 @@ internal sealed partial class VisionBrain
     internal enum PullState { Off, Pulling, Fighting }
 
     private PullState _pull;
+    /// <summary>Set by the engine when a trip or the bag is due: no new group gathered (what hits is fought).</summary>
+    public bool HoldPull { get; set; }
+    /// <summary>Holding (<see cref="HoldPull"/>): nothing hitting, standing — the engine may start what it waits for.</summary>
+    public bool Waiting { get; private set; }
     private TimeSpan _pullSince;
     private TimeSpan? _calmSince;
     private int _touched, _fightMost;
@@ -89,7 +93,7 @@ internal sealed partial class VisionBrain
     private bool GatherThoughHit(VisionView view, TimeSpan now, BotProfile p, double hp, bool hit, bool bar, List<BotAction> actions)
     {
         // Not before the start's steps are done (the windows, the buffs): what hits only fought back.
-        if (_pull != PullState.Off || !(bar || hit) || !p.PullGroups || _revived != Revived.No || _returning || _trip != null || now < _noPullUntil
+        if (_pull != PullState.Off || HoldPull || !(bar || hit) || !p.PullGroups || _revived != Revived.No || _returning || _trip != null || now < _noPullUntil
             || hp < PullStartHp || _start != StartStep.Done)
             return false;
         int h = view.State.Height;
@@ -135,7 +139,7 @@ internal sealed partial class VisionBrain
                     return false;
                 }
                 // Only with a mob to go to (else it stood "gathering" nothing).
-                if (!MoreToGather(view, me, h, now, any: true))
+                if (HoldPull || !MoreToGather(view, me, h, now, any: true))
                     return false;
                 _pull = PullState.Pulling;
                 _pullSince = now;
@@ -173,7 +177,7 @@ internal sealed partial class VisionBrain
                 // toplayıp kesmesi lazım").
                 // Half the group down already: the next ones gathered meanwhile (the user: "3 mob kesiyor diyelim, biraz
                 // yanında bir grup daha var, hemen onları da alacak").
-                if (near <= Math.Max(1, _pullWant / 2) && now - _fightSince >= RegatherAfter && hp >= RegatherHp && MoreToGather(view, me, h, now))
+                if (near <= Math.Max(1, _pullWant / 2) && now - _fightSince >= RegatherAfter && !HoldPull && hp >= RegatherHp && MoreToGather(view, me, h, now))
                 {
                     GroupDone(actions, cap);
                     _pull = PullState.Pulling;

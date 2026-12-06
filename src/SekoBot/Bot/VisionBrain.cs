@@ -208,7 +208,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         if (Phase == BotPhase.Stopped)
             return actions;
         _now = now;
+        Waiting = false;
         Learn(view);
+        NoteMobs(view, now);
         if (view.Death != DeathWindow.None)
         {
             _emptySince = now; // dead a while longer: the stop after minutes counted from the window
@@ -428,12 +430,30 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         if (!bar && (!hit || afterKill) && !pulling && p.PickUpDrops && Loot(view, now, p, actions))
             return actions;
         pulling = Pull(view, now, p, hp, hit, actions);
+        // A trip or the bag due: no more mobs gone to, only what hits fought; standing still the engine starts it
+        // (with mobs gathered all the time it never was calm: the potions ran out, no trip).
+        if (HoldPull && !bar && !hit && !pulling)
+        {
+            _goal = null;
+            Release(actions, p);
+            Enter(BotPhase.Searching, now);
+            Waiting = _lastItem == null;
+            return actions;
+        }
         // To the nearest mob, hit next to it (also with a target's bar showing: the attack key only next to a mob).
         if (Approach(view, now, p, actions, bar, pulling, hit))
             return actions;
         _goal = null;
-        // A bar and no mob in sight: waited for (given up after a while); nothing at all: to a mob on the little map,
-        // or round the farm area (without it: looked round).
+        // A bar and no mob to go to, its HP not going down a moment: given up at once (it stood still 10 s waiting:
+        // the user "bazen hiç bir şey yapmadan bekliyor").
+        if (bar && !hit && now - _targetLowAt >= BarNoMobMost)
+        {
+            _abandoned = view.State.TargetHp ?? 0;
+            _abandonedAt = now;
+            _barSeen = false;
+            bar = false;
+        }
+        // Nothing at all: to where mobs were many, or round the farm area (without the little map: looked round).
         if (!bar && MapRoam(view, now, p, actions))
             return actions;
         Release(actions, p);
@@ -548,6 +568,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// A target's bar shows: whether its HP goes down. Not for <see cref="GiveUpTarget"/>: given up (true: done this
     /// tick). The walking to it and hitting it are <see cref="Approach"/>'s (the attack key only next to a mob).
     /// </summary>
+    /// <summary>A bar with no mob to go to is given up this soon.</summary>
+    internal static readonly TimeSpan BarNoMobMost = TimeSpan.FromSeconds(2.5);
+
     private bool Target(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
     {
         double target = view.State.TargetHp ?? 0;
