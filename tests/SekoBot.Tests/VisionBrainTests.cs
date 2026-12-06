@@ -331,6 +331,36 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void Walking_to_an_item_it_is_finished_though_a_mob_hits()
+    {
+        var brain = Started();
+        Assert.True(Down(brain.Tick(View(1, items: [Item(1000, 505)])), Profile.Keys.MoveRight));
+        // A mob selected and hitting (the HP a little down): the item still walked to, no attack, no turning.
+        var on = Run(brain, 1.5, 3, t => View(t, hp: 1 - (t - 1) * 0.05, target: 0.8, mobs: [Mob(640, 505)], items: [Item(960, 505)]));
+        Assert.Equal(BotPhase.Looting, brain.Phase);
+        Assert.False(Down(on, Profile.Keys.Attack));
+        Assert.False(Down(on, Profile.Keys.MoveLeft));
+        Assert.DoesNotContain(on, a => a is KeyUpAction { Key: var k } && k == Profile.Keys.MoveRight);
+        // The HP under the potion limit: the item left for now, the mob fought.
+        Run(brain, 3, 4, t => View(t, hp: Profile.PotionHpBelow - 0.1, target: 0.8, mobs: [Mob(800, 520)], items: [Item(960, 505)]));
+        Assert.NotEqual(BotPhase.Looting, brain.Phase);
+    }
+
+    [Fact]
+    public void With_a_mob_hitting_items_wait_till_the_mobs_are_done()
+    {
+        var brain = Started();
+        // Hit (the HP going down), no bar: the item not started; the mob next to it gone for.
+        brain.Tick(View(1, hp: 0.95, mobs: [Mob(640, 505)]));
+        var fight = Run(brain, 1.5, 3, t => View(t, hp: 0.95 - (t - 1) * 0.05, mobs: [Mob(640, 505)], items: [Item(1000, 505)]));
+        Assert.NotEqual(BotPhase.Looting, brain.Phase);
+        Assert.False(Down(fight, Profile.Keys.MoveRight));
+        // Calm again (not hit for a while): the item gone for.
+        var calm = Run(brain, 3, 9, t => View(t, hp: 0.9, items: [Item(1000, 505)]));
+        Assert.True(Down(calm, Profile.Keys.MoveRight));
+    }
+
+    [Fact]
     public void An_item_a_little_off_is_walked_to_with_steady_keys()
     {
         var brain = Started();

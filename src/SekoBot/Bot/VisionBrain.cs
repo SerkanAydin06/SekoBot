@@ -385,6 +385,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         bool bar = state.HasTarget && _abandoned == null;
         // Gathering a group: the bar is of the mob touched last (not followed, not a kill when it goes).
         bool pulling = _pull == PullState.Pulling;
+        // Walking to an item: finished first (it turned to the mobs and back each half second, zigzagging, never
+        // reaching it: the user "yere eşya düşünce çok değişik davranıyor"), unless the HP falls under the potion limit.
+        if (_lastItem != null && !pulling && p.PickUpDrops && hp >= p.PotionHpBelow && Loot(view, now, p, actions))
+            return actions;
         if (bar)
         {
             if (!pulling && Target(view, now, p, actions))
@@ -399,8 +403,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         }
         else if (!pulling && GoalGone(view, now))
             Killed(now, p, actions); // hit with no bar, its name gone
-        // Looting (an item being walked to): finished, not left for a bar a moment (only for a mob hitting).
-        if ((!bar || _lastItem != null && !hit) && !pulling && p.PickUpDrops && Loot(view, now, p, actions))
+        // Items only once the mobs are done: none targeted, none hitting (the pickup key after a kill still pressed).
+        bool afterKill = Phase == BotPhase.Looting && _lastItem == null && _pickupTaps < 3;
+        if (!bar && (!hit || afterKill) && !pulling && p.PickUpDrops && Loot(view, now, p, actions))
             return actions;
         pulling = Pull(view, now, p, hp, hit, actions);
         // To the nearest mob, hit next to it (also with a target's bar showing: the attack key only next to a mob).
