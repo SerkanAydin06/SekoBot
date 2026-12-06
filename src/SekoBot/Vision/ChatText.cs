@@ -146,6 +146,13 @@ internal sealed class ChatTally
                || t.Contains("baskasina ait") || t.Contains("baskasinin") || t.Contains("alamazsin") || t.Contains("alamazsiniz");
     }
 
+    /// <summary>The game saying the bag is full ("Envanterin dolu. Eşyayı koyacak yer yok.").</summary>
+    internal static bool BagFull(string line)
+    {
+        string t = Folded(line);
+        return t.Contains("envanterin dolu") || t.Contains("koyacak yer yok") || t.Contains("envanter dolu");
+    }
+
     /// <summary>Lower case, the Turkish letters as plain ones (the reader may read either).</summary>
     private static string Folded(string s)
     {

@@ -6,7 +6,9 @@ namespace SekoBot.Bot;
 internal sealed partial class BotEngine
 {
     /// <summary>A bag slot as the panel colours it.</summary>
-    public enum SlotKind : byte { Empty, Kept, Sell, Throw }
+    /// <summary>A bag slot on the side panel: empty, kept, to be sold, to be thrown; GÖRÜNTÜ mode: picked by the bot
+    /// (<see cref="Kept"/> there: the user's own).</summary>
+    public enum SlotKind : byte { Empty, Kept, Sell, Throw, Bot }
 
     /// <summary>
     /// The bag slot by slot (from the first bag slot to the last usable one): kept, to be sold at a market NPC, to be thrown

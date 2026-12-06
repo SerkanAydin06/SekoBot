@@ -19,6 +19,12 @@ internal sealed class VisionBagMap
     private readonly bool[] _locked = new bool[Pages];
     /// <summary>Stacking items picked up this session (by name): the next ones join their stack.</summary>
     private readonly HashSet<string> _stacks = new(StringComparer.CurrentCultureIgnoreCase);
+    /// <summary>The slots the bot put an item in itself (picked up): only these may be thrown or sold; the user's own
+    /// items (and a stack the bot only added to) are never touched (the user: "benim aldığım itemlere kesinlikle
+    /// dokunmayacak, sadece kendi topladığı itemler için").</summary>
+    private readonly HashSet<int> _bot = [];
+    /// <summary>The bot's slots changed (to be kept in the file).</summary>
+    public event Action? BotChanged;
     private readonly object _gate = new();
 
     /// <summary>A page looked at: its slots as seen (true: empty).</summary>
@@ -26,11 +32,45 @@ internal sealed class VisionBagMap
     {
         if (page is < 0 or >= Pages)
             return;
+        bool changed = false;
         lock (_gate)
             for (int r = 0; r < Rows; r++)
                 for (int c = 0; c < Columns; c++)
-                    _cells[page * PerPage + r * Columns + c] = !empty[r, c];
+                {
+                    int i = page * PerPage + r * Columns + c;
+                    _cells[i] = !empty[r, c];
+                    // Emptied meanwhile (thrown, sold, moved by the user): not the bot's any more.
+                    if (empty[r, c] && _bot.Remove(i))
+                        changed = true;
+                }
+        if (changed)
+            BotChanged?.Invoke();
     }
+
+    /// <summary>Whether the bot put the item in this slot (or the one over it, for a tall one).</summary>
+    public bool IsBot(int page, int row, int column)
+    {
+        lock (_gate)
+            return _bot.Contains(page * PerPage + row * Columns + column);
+    }
+
+    /// <summary>The bot's slots (for the file) / set from the file.</summary>
+    public int[] BotSlots
+    {
+        get { lock (_gate) return [.. _bot.Order()]; }
+        set
+        {
+            lock (_gate)
+            {
+                _bot.Clear();
+                foreach (int i in value)
+                    if (i >= 0 && i < _cells.Length)
+                        _bot.Add(i);
+            }
+        }
+    }
+
+    public int BotCount { get { lock (_gate) return _bot.Count; } }
 
     /// <summary>A page that isn't opened yet (locked): no slot of it counts.</summary>
     public void Lock(int page)
@@ -47,10 +87,16 @@ internal sealed class VisionBagMap
             return;
         lock (_gate)
         {
-            _cells[page * PerPage + row * Columns + column] = false;
+            int i = page * PerPage + row * Columns + column;
+            _cells[i] = false;
+            _bot.Remove(i);
             if (tall && row + 1 < Rows)
-                _cells[page * PerPage + (row + 1) * Columns + column] = false;
+            {
+                _cells[i + Columns] = false;
+                _bot.Remove(i + Columns);
+            }
         }
+        BotChanged?.Invoke();
     }
 
     /// <summary>Free slots of the open pages (-1: one of them not looked at yet).</summary>
@@ -87,6 +133,14 @@ internal sealed class VisionBagMap
     /// </summary>
     public int Picked(string name, ItemInfo? info)
     {
+        int took = Place(name, info);
+        if (took > 0)
+            BotChanged?.Invoke();
+        return took;
+    }
+
+    private int Place(string name, ItemInfo? info)
+    {
         lock (_gate)
         {
             if (info != null && Stacks(info) && !_stacks.Add(info.Name))
@@ -107,12 +161,37 @@ internal sealed class VisionBagMap
                         if (tall && (r + 1 >= Rows || _cells[i + Columns] != false))
                             continue;
                         _cells[i] = true;
+                        _bot.Add(i);
                         if (tall)
+                        {
                             _cells[i + Columns] = true;
+                            _bot.Add(i + Columns);
+                        }
                         return tall ? 2 : 1;
                     }
             }
             return 0;
+        }
+    }
+
+    /// <summary>The open pages' slots for the side panel (page by page, row by row): empty, the user's, the bot's;
+    /// null when not all looked at.</summary>
+    public BotEngine.SlotKind[]? Slots()
+    {
+        lock (_gate)
+        {
+            var open = Enumerable.Range(0, Pages).Where(p => !_locked[p]).ToList();
+            if (open.Count == 0)
+                return null;
+            var slots = new List<BotEngine.SlotKind>(open.Count * PerPage);
+            foreach (int p in open)
+                for (int i = p * PerPage; i < (p + 1) * PerPage; i++)
+                {
+                    if (_cells[i] is not bool t)
+                        return null;
+                    slots.Add(!t ? BotEngine.SlotKind.Empty : _bot.Contains(i) ? BotEngine.SlotKind.Bot : BotEngine.SlotKind.Kept);
+                }
+            return [.. slots];
         }
     }
 

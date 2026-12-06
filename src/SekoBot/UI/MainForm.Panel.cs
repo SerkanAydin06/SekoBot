@@ -575,8 +575,8 @@ internal sealed partial class MainForm
             Alerts = alerts,
             Vision = true,
             // The bag slot by slot as the inventory showed it, with the items picked up since put where the game puts them.
-            BagView = e?.VisionBagSlots is { } taken && e.VisionBagFree >= 0
-                ? new SidePanel.Bag([.. taken.Select(t => t ? BotEngine.SlotKind.Kept : BotEngine.SlotKind.Empty)], e.VisionBagFree, 0, 0, "")
+            BagView = e?.VisionBagSlots is { } slots && e.VisionBagFree >= 0
+                ? new SidePanel.Bag(slots, e.VisionBagFree, 0, 0, "")
                 : null,
         };
     }
