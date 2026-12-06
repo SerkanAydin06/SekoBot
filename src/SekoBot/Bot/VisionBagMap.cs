@@ -31,6 +31,33 @@ internal sealed class VisionBagMap
     public event Action? BotChanged;
     private readonly object _gate = new();
 
+    /// <summary>The slots a potion was in at the last look.</summary>
+    private readonly bool[] _potionAt = new bool[Pages * PerPage];
+
+    /// <summary>A page looked at: a slot that held a potion and holds something else now (the stack ran out, an item
+    /// picked up went there) is the bot's.</summary>
+    public void PotionsSeen(int page, Func<int, int, bool> empty, Func<int, int, bool> potion)
+    {
+        if (page is < 0 or >= Pages)
+            return;
+        bool changed = false;
+        lock (_gate)
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Columns; c++)
+                {
+                    int i = page * PerPage + r * Columns + c;
+                    bool isEmpty = empty(r, c), isPotion = !isEmpty && potion(r, c);
+                    if (_potionAt[i] && !isEmpty && !isPotion && _bot.Add(i))
+                    {
+                        _cells[i] = true;
+                        changed = true;
+                    }
+                    _potionAt[i] = isPotion;
+                }
+        if (changed)
+            BotChanged?.Invoke();
+    }
+
     /// <summary>A slot found taken that was empty at the last look counts as the bot's (it only picks up meanwhile).</summary>
     public bool NoteNew { get; set; } = true;
 
