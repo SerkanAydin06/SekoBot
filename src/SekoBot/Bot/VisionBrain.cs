@@ -982,7 +982,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// character, how many it may go to (to see why it fights few while many stand by).</summary>
     private void Census(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
     {
-        if (now - _censusAt < TimeSpan.FromSeconds(20) || _start != StartStep.Done || _trip != null || view.Mobs.Count == 0)
+        if (now - _censusAt < TimeSpan.FromSeconds(20) || _start != StartStep.Done || _trip != null)
             return;
         _censusAt = now;
         int h = view.State.Height;
