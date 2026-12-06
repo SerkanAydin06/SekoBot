@@ -1241,9 +1241,11 @@ internal sealed class SidePanel : Form
         if (_now.Vision)
         {
             // Only what the bot picked up may be thrown; the user's own items are never touched.
-            int mine = bag.Slots.Count(k => k == SekoBot.Bot.BotEngine.SlotKind.Kept), bots = bag.Slots.Count(k => k == SekoBot.Bot.BotEngine.SlotKind.Bot);
-            Legend(own, $"{mine} senin (dokunulmaz)", Theme.Text);
-            Legend(bot, $"{bots} botun topladığı", bots > 0 ? Theme.Text : Theme.Faint);
+            int mine = bag.Slots.Count(k => k == SekoBot.Bot.BotEngine.SlotKind.Kept), bots = bag.Slots.Count(k => k == SekoBot.Bot.BotEngine.SlotKind.Bot),
+                throws = bag.Slots.Count(k => k == SekoBot.Bot.BotEngine.SlotKind.Throw);
+            Legend(own, $"{mine} senin", Theme.Text);
+            Legend(bot, $"{bots} bot · kalacak", bots > 0 ? Theme.Text : Theme.Faint);
+            Legend(junk, $"{throws} bot · atılacak", throws > 0 ? Theme.Text : Theme.Faint);
         }
         else
         {

@@ -97,4 +97,22 @@ public class VisionBagMapTests
         Assert.False(map.IsBot(0, 1, 4));
         Assert.True(map.IsBot(0, 1, 5));
     }
+
+    [Fact]
+    public void A_picked_item_judged_junk_shows_as_to_be_thrown_and_is_kept_so()
+    {
+        var map = Looked(10, 48);
+        map.Picked("Yüzük", Ring, junk: true);
+        map.Picked("Zırh", Armour);
+        var slots = map.Slots()!;
+        Assert.Equal(1, slots.Count(k => k == BotEngine.SlotKind.Throw));
+        Assert.Equal(2, slots.Count(k => k == BotEngine.SlotKind.Bot));
+        // Through the file and back.
+        var again = Looked(13, 48);
+        again.BotSlots = map.BotSlots;
+        Assert.Equal(1, again.Slots()!.Count(k => k == BotEngine.SlotKind.Throw));
+        // Judged again in the bag (kept after all).
+        again.Judged(0, 1, 4, junk: false);
+        Assert.Equal(0, again.Slots()!.Count(k => k == BotEngine.SlotKind.Throw));
+    }
 }
