@@ -36,6 +36,20 @@ public class ScreenBigMapTests
         Assert.True(ScreenBigMap.Alikeness(ScreenBigMap.Shape(frame, seen.Picture), kept!) > 0.95);
     }
 
+    [Theory]
+    [InlineData("buyuk-harita-3.png")]
+    [InlineData("buyuk-harita-4.png")]
+    public void The_open_M_map_is_found_while_walking(string file)
+    {
+        // Seen live: the map open (nothing over it) but not found; the key pressed again closed it.
+        var frame = ScreenWindowTests.Screen((file, 0, 0));
+        var best = ScreenBigMap.BestTitle(frame, 20);
+        var seen = ScreenBigMap.Find(frame);
+        Assert.True(seen != null, $"title {best.Like:0.000} at {best.X},{best.Y}");
+        Assert.InRange(seen!.Picture.Left, 1108, 1113);
+        Assert.InRange(seen.Picture.Top, 187, 192);
+    }
+
     [Fact]
     public void Other_screens_are_not_the_M_map()
     {

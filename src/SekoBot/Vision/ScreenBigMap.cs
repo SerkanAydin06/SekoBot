@@ -35,21 +35,17 @@ internal static class ScreenBigMap
         int x0 = (int)Math.Round(TitleLeft * s), y0 = (int)Math.Round(TitleTop * s), reach = (int)Math.Ceiling(Reach * s);
         double best = Alike;
         Point? at = null;
-        for (int dy = -reach; dy <= reach; dy += 2)
-            for (int dx = -reach; dx <= reach; dx += 2)
+        // Every pixel tried: the words are sharp, a pixel off they are hardly alike (seen: the window a pixel up and
+        // left, every second place looked at, the open map not found and closed by the key pressed again).
+        for (int dy = -reach; dy <= reach; dy++)
+            for (int dx = -reach; dx <= reach; dx++)
             {
                 double like = Likeness(frame, x0 + dx, y0 + dy, s);
                 if (like > best)
                     (best, at) = (like, new Point(x0 + dx, y0 + dy));
             }
-        if (at is not { } a)
+        if (at is not { } t)
             return null;
-        // The best place made sure pixel by pixel round the step-2 one.
-        for (int dy = -1; dy <= 1; dy++)
-            for (int dx = -1; dx <= 1; dx++)
-                if (Likeness(frame, a.X + dx, a.Y + dy, s) is var like && like > best)
-                    (best, at) = (like, new Point(a.X + dx, a.Y + dy));
-        var t = at!.Value;
         var guess = new Rectangle(t.X + (int)Math.Round(PictureDx * s), t.Y + (int)Math.Round(PictureDy * s),
             (int)Math.Round(PictureW * s), (int)Math.Round(PictureH * s));
         // The title's words repeat (the letters): it may be taken a few pixels off (seen 8 px). The picture's own
@@ -58,6 +54,19 @@ internal static class ScreenBigMap
         if (picture.Left < 0 || picture.Top < 0 || picture.Right > w || picture.Bottom > h)
             return null;
         return new Seen(picture, new Point(picture.Right - 1, picture.Top - (int)Math.Round(25 * s)), best);
+    }
+
+    /// <summary>The title's best likeness round its usual place, and where (to look into a miss).</summary>
+    internal static (double Like, int X, int Y) BestTitle(Frame frame, int reach)
+    {
+        double s = frame.Height / 1000.0;
+        int x0 = (int)Math.Round(TitleLeft * s), y0 = (int)Math.Round(TitleTop * s);
+        (double, int, int) best = (0, 0, 0);
+        for (int dy = -reach; dy <= reach; dy++)
+            for (int dx = -reach; dx <= reach; dx++)
+                if (Likeness(frame, x0 + dx, y0 + dy, s) is var like && like > best.Item1)
+                    best = (like, x0 + dx, y0 + dy);
+        return best;
     }
 
     /// <summary>Darker than this the frame round the picture; lighter than <see cref="Light"/> the picture (its middle's mean).</summary>
