@@ -174,6 +174,7 @@ internal sealed partial class BotEngine
         _areaSavedAt = _clock.Elapsed;
         _leafy = false;
         _locateTried = _locating = _townBack = _tripTown = false;
+        ResetVisionPotions();
         Array.Clear(_slotMost);
         Array.Clear(_slotIcon);
         Array.Clear(_slotBuffed);
@@ -336,7 +337,7 @@ internal sealed partial class BotEngine
         _bag ??= new VisionBag(() => Profile, _log, SekoBot.Bot.VisionItems.Market(Config.ProfileStore.Directory), KeepWindowShot, _picked, _pagesLocked,
             name => { lock (_chatGate) _thrownNow[name] = _thrownNow.GetValueOrDefault(name) + 1; },
             (page, empty, locked) => { if (locked) _bagMap.Lock(page); else _bagMap.Seen(page, empty); },
-            _bagMap.Emptied, _bagMap.IsBot, _bagMap.Judged);
+            _bagMap.Emptied, _bagMap.IsBot, _bagMap.Judged, Potions.PageSeen);
         _bagNext = now + BagEvery;
         _bagHp = hp;
         _bag.Start(now);
@@ -430,6 +431,7 @@ internal sealed partial class BotEngine
             if (page is < 0 or >= 4)
                 return;
             var empty = ScreenInventory.Read(frame);
+            Potions.PageSeen(page, frame);
             _bagFree[page] = empty == null ? -1 : ScreenInventory.Free(empty);
             if (empty != null)
                 _bagMap.Seen(page, empty);
@@ -659,6 +661,9 @@ internal sealed partial class BotEngine
         MapAfterTrip(frame, now);
         if (LocateTick(frame, now, Vision))
             return;
+        // A potion key's slot empty: filled from the bag (the brain waits a moment).
+        if (BotRunning && PotionSlotTick(frame, now, Vision, blurred))
+            return;
         if (SellTripTick(frame, now, blurred, bars.Hp) is { } sellActions)
         {
             lock (_botGate)
@@ -702,6 +707,8 @@ internal sealed partial class BotEngine
                     KeepWindowShot(frame, shot.Name);
                     continue;
                 }
+                if (action is KeyTapAction tap)
+                    PotionKeyPressed(tap.Key, profile);
                 _input.Enqueue(action);
             }
         }

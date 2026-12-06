@@ -73,6 +73,13 @@ internal static class ScreenShop
 
     public static bool Open(Frame frame) => Likeness(frame) >= Alike;
 
+    /// <summary>How far the window is from its usual place (pixels of the screen).</summary>
+    public static (int Dx, int Dy) Offset(Frame frame)
+    {
+        var (_, dx, dy) = Best(frame);
+        return (dx, dy);
+    }
+
     /// <summary>The shop's close button (its X; seen at 701, 137), moved with the window as found.</summary>
     public static Point Close(Frame frame)
     {

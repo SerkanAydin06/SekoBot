@@ -13,9 +13,20 @@ namespace SekoBot.Bot;
 /// looked at again (empty: sold). Then the windows closed. Pure logic over the frames: the engine sends the actions.
 /// </summary>
 internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, Func<string, double?> market,
-    Func<int, int, int, bool> junkSlot, Action<int, int, int, bool> emptied, bool[] pagesLocked, Action<Frame, string>? keep = null)
+    Func<int, int, int, bool> junkSlot, Action<int, int, int, bool> emptied, bool[] pagesLocked, Action<Frame, string>? keep = null,
+    Func<List<(PotionKind Kind, int Size, int Have, int Want)>>? potionNeeds = null, Action<int, Frame>? pageSeen = null,
+    Func<PotionKind, int?>? potionsLeft = null, Action<PotionKind>? couldntBuy = null)
 {
-    private enum Step { FindNpc, ReadNames, AwaitShop, Inventory, Tab, ReadPage, Pick, AwaitQuestion, ReadQuestion, Verify, Close, CloseCheck }
+    private enum Step { FindNpc, ReadNames, AwaitShop, Inventory, Tab, ReadPage, Pick, AwaitQuestion, ReadQuestion, Verify, Buy, BuyWait, Close, CloseCheck }
+
+    /// <summary>The potion packs still to buy (right-clicked one by one), how many of each kind there were before.</summary>
+    private readonly Queue<(PotionKind Kind, Point At, int Count)> _buys = new();
+    private readonly Dictionary<PotionKind, int> _before = [];
+    /// <summary>The potions looked at for buying (once a visit); the pages counted again after buying.</summary>
+    private bool _buyLooked, _recount;
+    /// <summary>The most packs bought of one kind a visit.</summary>
+    private const int MostPacks = 10;
+    private static readonly TimeSpan BuyShows = TimeSpan.FromMilliseconds(700);
 
     public static readonly TimeSpan Most = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan ShopShows = TimeSpan.FromSeconds(3), WindowShows = TimeSpan.FromMilliseconds(1200),
@@ -51,6 +62,9 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
         _started = now;
         _page = _npcTries = _opens = _findTries = _closeTries = 0;
         _failed = false;
+        _buyLooked = _recount = false;
+        _buys.Clear();
+        _before.Clear();
         _cells.Clear();
         _names = null;
         _question = null;
@@ -186,6 +200,17 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
             case Step.Tab:
                 if (_page >= ScreenInventory.Pages)
                 {
+                    // Sold: the potions running low bought (once), then every page counted again.
+                    if (_recount)
+                    {
+                        _recount = false;
+                        TellBought();
+                    }
+                    else if (!_buyLooked && !_failed && PlanBuys(frame))
+                    {
+                        Go(Step.Buy, now, TimeSpan.Zero);
+                        break;
+                    }
                     actions.Add(new ClickAction(ScreenInventory.Tab(_w, _h, 0)));
                     Go(Step.Close, now, TabShows);
                     break;
@@ -201,11 +226,47 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                     Go(Step.Close, now, TimeSpan.Zero);
                     break;
                 }
+                pageSeen?.Invoke(_page, frame);
+                if (_recount)
+                {
+                    _page = FirstPage(_page + 1);
+                    Go(Step.Tab, now, TimeSpan.Zero);
+                    break;
+                }
                 for (int r = 0; r < ScreenInventory.Rows; r++)
                     for (int c = 0; c < ScreenInventory.Columns; c++)
                         if (junkSlot(_page, r, c))
                             _cells.Enqueue((r, c));
                 Go(Step.Pick, now, TimeSpan.Zero);
+                break;
+            case Step.Buy:
+                if (_buys.Count == 0 || !ScreenShop.Open(frame))
+                {
+                    if (_buys.Count > 0)
+                        log("🧪 Dükkân kapandı; iksir alımı yarıda kaldı.");
+                    _buys.Clear();
+                    // Every page counted again: what was bought.
+                    _recount = true;
+                    _page = FirstPage(0);
+                    Go(Step.Tab, now, TimeSpan.Zero);
+                    break;
+                }
+                var buy = _buys.Dequeue();
+                actions.Add(new ClickAction(buy.At, Right: true));
+                Go(Step.BuyWait, now, BuyShows);
+                break;
+            case Step.BuyWait:
+                if (ScreenBars.Blurred(frame))
+                {
+                    // A question instead of the pack bought at once: not answered, no more bought.
+                    keep?.Invoke(frame, "iksir-alma-sorusu");
+                    log("🧪 İksir alırken oyun bir soru sordu; \"Hayır\" denip alım durduruldu.");
+                    actions.Add(new KeyTapAction(p.Keys.CloseWindow));
+                    _buys.Clear();
+                    Go(Step.Buy, now, GoneShows);
+                    break;
+                }
+                Go(Step.Buy, now, TimeSpan.Zero);
                 break;
             case Step.Pick:
                 while (_cells.Count > 0)
@@ -296,6 +357,64 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
         }
         return actions;
     }
+
+    /// <summary>The packs to buy for the potions running low (the shop and the inventory open): true when there are.</summary>
+    private bool PlanBuys(Frame frame)
+    {
+        _buyLooked = true;
+        if (potionNeeds?.Invoke() is not { Count: > 0 } needs || !ScreenShop.Open(frame))
+            return false;
+        var packs = ScreenPotions.Shop(frame);
+        foreach (var (kind, size, have, want) in needs)
+        {
+            var sold = packs.Where(k => k.Kind == kind && k.Size == size && k.Count is > 0).OrderByDescending(k => k.Count).ToList();
+            string name = $"{(kind == PotionKind.Hp ? "Kırmızı" : "Mavi")} İksir ({BotEngine.PotionSizes[Math.Clamp(size, 0, 2)]})";
+            if (sold.Count == 0)
+            {
+                log($"🧪 {name} bu dükkânda görülemedi; alınamadı.");
+                couldntBuy?.Invoke(kind);
+                continue;
+            }
+            int left = want - have, packsOf = 0;
+            while (left > 0 && packsOf < MostPacks)
+            {
+                // The biggest pack not overshooting much (200 / 20 / 5).
+                var pack = sold.FirstOrDefault(k => k.Count!.Value <= left + k.Count.Value / 2);
+                if (pack.Count is not int n)
+                    break;
+                _buys.Enqueue((kind, pack.Middle, n));
+                left -= n;
+                packsOf++;
+            }
+            if (packsOf > 0)
+            {
+                _before[kind] = have;
+                log($"🧪 {name} alınıyor: {have} var, {want} olacak ({packsOf} paket).");
+            }
+        }
+        return _buys.Count > 0;
+    }
+
+    /// <summary>After buying, the pages counted again: what was bought told (none: couldn't).</summary>
+    private void TellBought()
+    {
+        foreach (var (kind, before) in _before)
+        {
+            string name = VisionPotionsName(kind);
+            if (potionsLeft?.Invoke(kind) is not int now)
+                log($"🧪 {name} alındı (kaç tane olduğu okunamadı).");
+            else if (now > before)
+                log($"🧪 {now - before} {name} alındı; şimdi {now} tane.");
+            else
+            {
+                log($"🧪 {name} alınamadı (yang yetmiyor ya da çanta dolu olabilir); 1 saat sadece bunun için satıcıya gidilmeyecek.");
+                couldntBuy?.Invoke(kind);
+            }
+        }
+        _before.Clear();
+    }
+
+    private static string VisionPotionsName(PotionKind kind) => kind == PotionKind.Hp ? "can (HP) iksiri" : "mana (MP) iksiri";
 
     private int FirstPage(int from)
     {

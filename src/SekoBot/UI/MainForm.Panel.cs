@@ -517,16 +517,21 @@ internal sealed partial class MainForm
         _kExp.Curve = [];
         _kExp.Show(e != null ? kills.ToString("N0") : "—", sub: hours >= 1 / 60.0 ? $"{kills / hours:N0} / saat" : "");
         _kKills.Caption = "ÖLÜM";
-        _kKills.Show(e != null ? deaths.ToString("N0") : "—", sub: deaths > 0 ? "burada yeniden başlandı" : "", valueColor: deaths > 0 ? Theme.Red : null);
+        _kKills.Show(e != null ? deaths.ToString("N0") : "—", sub: deaths > 0 ? "yeniden başlandı" : "", valueColor: deaths > 0 ? Theme.Red : null);
         _kYang.Caption = "ÇANTA";
         var (bag, bagSub, bagFull) = BagWords(e);
         _kYang.Show(bag, sub: bagSub, subColor: Theme.Muted, valueColor: bagFull ? Theme.Yellow : null);
         var state = e?.State;
         _kPotion.Caption = "CAN · MANA";
+        // The potions left (counted on the inventory's pages) in the corner; amber when it is time to buy.
+        var (hpLeft, mpLeft) = e?.VisionPotionsLeft ?? (null, null);
+        bool potLow = _profile.BuyPotions && (hpLeft < _profile.BuyPotionsBelow || mpLeft < _profile.BuyPotionsBelow);
         _kPotion.ShowLines(
             [("HP", state?.Hp is double hp ? $"%{hp * 100:0}" : "—", Theme.Text),
              ("MP", state?.Mp is double mp ? $"%{mp * 100:0}" : "—", Theme.Text)],
-            bar: state?.Hp);
+            bar: state?.Hp,
+            corner: hpLeft is int hl ? $"iksir {hl:N0}" + (mpLeft is int ml ? $" / {ml:N0}" : "") : "",
+            cornerColor: potLow ? Theme.Yellow : Theme.Faint);
         _kPotion.BarColor = Color.FromArgb(255, 79, 96);
         long yang = e?.VisionYang ?? 0;
         int items = e?.VisionItems ?? 0;
@@ -548,6 +553,9 @@ internal sealed partial class MainForm
         {
             new("ÇANTA", bag, bagSub, bagFull ? Tone.Amber : Tone.Neutral, Icon: "bag"),
             new("BU OTURUM", e != null ? $"{kills:N0} mob" : "—", e != null ? $"{deaths} ölüm" : "", deaths > 0 ? Tone.Red : Tone.Neutral, Icon: "skull"),
+            new("İKSİR", e?.VisionPotionsLeft is (int hpLeft, var mpLeft) ? $"HP {hpLeft:N0}" + (mpLeft is int ml ? $" · MP {ml:N0}" : "") : "—",
+                e?.VisionPotionsLeft.Hp is int left && _profile.BuyPotions && left < _profile.BuyPotionsBelow ? "azaldı: satıcıdan alınacak" : "envanterden sayıldı",
+                e?.VisionPotionsLeft.Hp is int l2 && _profile.BuyPotions && l2 < _profile.BuyPotionsBelow ? Tone.Amber : Tone.Neutral, Icon: "bag"),
             new("TOPLANAN", e != null ? $"{e.VisionYang:N0} yang" : "—",
                 e == null ? "" : rows.Count == 0 ? "henüz eşya yok" : $"{rows.Sum(r => r.Picked):N0} eşya · {rows.Count} çeşit (Eşyalar sayfası)", Tone.Neutral, Icon: "bag"),
         };
@@ -567,7 +575,7 @@ internal sealed partial class MainForm
         };
         var alerts = new List<(string, Tone, int)>();
         if (full)
-            alerts.Add(("Çanta dolu: görüntü modunda satış / atma yok", Tone.Amber, -1));
+            alerts.Add(("Çanta dolu: sakin bir anda botun topladığı eşyalar satılacak / atılacak", Tone.Amber, -1));
         return new SidePanel.Summary(now, tone, tiles, runTime, run, "")
         {
             InputMode = InputModeDisplay,

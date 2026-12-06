@@ -15,7 +15,8 @@ namespace SekoBot.Bot;
 /// </summary>
 internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Func<string, double?> market, Action<Frame, string>? keep = null,
     VisionPicked? picked = null, bool[]? pagesLocked = null, Action<string>? thrown = null,
-    Action<int, bool[,], bool>? seen = null, Action<int, int, int, bool>? emptied = null, Func<int, int, int, bool>? botSlot = null, Action<int, int, int, bool>? judged = null)
+    Action<int, bool[,], bool>? seen = null, Action<int, int, int, bool>? emptied = null, Func<int, int, int, bool>? botSlot = null, Action<int, int, int, bool>? judged = null,
+    Action<int, Frame>? pageSeen = null)
 {
     private enum Step { Open, Tab, ReadPage, Pick, AwaitMenu, AwaitName, Confirm, Verify, Close, CloseCheck }
 
@@ -122,6 +123,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                     break;
                 }
                 _free[_page] = ScreenInventory.Free(empty);
+                pageSeen?.Invoke(_page, frame);
                 _cells.Clear();
                 bool pageLocked = pagesLocked != null && ScreenInventory.PageLocked(frame);
                 seen?.Invoke(_page, empty, pageLocked);

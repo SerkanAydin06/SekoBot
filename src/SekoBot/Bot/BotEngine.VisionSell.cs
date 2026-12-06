@@ -70,7 +70,8 @@ internal sealed partial class BotEngine
     {
         if (_sellTrip != SellTrip.None || now < _sellNext)
             return false;
-        if (!_sellNow && (_bagMap.JunkCount == 0 || (!few && _bagFullSeenAt == null)))
+        string? potionsWhy = _sellNow ? null : PotionTripWhy(now);
+        if (!_sellNow && potionsWhy == null && (_bagMap.JunkCount == 0 || (!few && _bagFullSeenAt == null)))
             return false;
         // Nothing kept to find the way with: the items thrown as before.
         if (!Directory.Exists(_terrain.Folder) || Directory.GetFiles(_terrain.Folder, "*.yollar.png").Length == 0)
@@ -90,7 +91,8 @@ internal sealed partial class BotEngine
         brain.Pause(release);
         Enqueue(release);
         _log(asked ? "💰 Satıcıya gidiliyor; yer M haritasından bulunuyor."
-                   : $"💰 Çantada {_freeNow} boş yer kaldı; botun topladığı {_bagMap.JunkCount} yerlik tutulmayan eşya satılmak üzere satıcıya gidiliyor (yer M haritasından bulunuyor).");
+             : potionsWhy != null ? $"🧪 {potionsWhy}; satıcıdan almak için gidiliyor" + (_bagMap.JunkCount > 0 ? $" (botun topladığı {_bagMap.JunkCount} yerlik eşya da satılacak)." : ".")
+             : $"💰 Çantada {_freeNow} boş yer kaldı; botun topladığı {_bagMap.JunkCount} yerlik tutulmayan eşya satılmak üzere satıcıya gidiliyor (yer M haritasından bulunuyor).");
         OpenMap(now);
         return true;
     }
@@ -387,7 +389,8 @@ internal sealed partial class BotEngine
                     _tripTown = false;
                     return null;
                 }
-                _sell ??= new VisionSell(() => Profile, _log, VisionMarket, _bagMap.IsJunk, _bagMap.Emptied, _pagesLocked, KeepWindowShot);
+                _sell ??= new VisionSell(() => Profile, _log, VisionMarket, _bagMap.IsJunk, _bagMap.Emptied, _pagesLocked, KeepWindowShot,
+                    () => VisionPotionNeeds(topUp: true), Potions.PageSeen, Potions.Left, kind => CouldntBuyVision(kind, _clock.Elapsed));
                 _sell.Start(now);
                 _sellHp = hp;
                 _sellTrip = SellTrip.Selling;

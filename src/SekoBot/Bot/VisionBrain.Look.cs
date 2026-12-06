@@ -96,11 +96,9 @@ internal sealed partial class VisionBrain
         // Hit meanwhile: the window closed, looked at again later.
         if (hit && !force)
         {
-            if (_lookOpen is Keys open)
-            {
-                actions.Add(new KeyTapAction(p.Keys.CloseWindow));
+            // Closed by its own key (Esc with nothing open opened the game's Esc menu: seen 2026-12-06).
+            if (_lookOpen is Keys open && (open != p.Keys.Inventory || view.Inventory))
                 actions.Add(new KeyTapAction(open));
-            }
             _lookSteps.Clear();
             _lookOpen = null;
             _lookNext = now + TimeSpan.FromMinutes(1);
