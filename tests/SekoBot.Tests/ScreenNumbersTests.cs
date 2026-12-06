@@ -31,7 +31,8 @@ public class ScreenNumbersTests
     [InlineData("can-sayi-118.png", 118, 836)]
     [InlineData("can-sayi-parilti.png", 592, 1196)]
     [InlineData("can-dirilince.png", 2, 1196)] // back up after "Burada yeniden başla"
-    [InlineData("can-happy-hour.png", 621, 1196, 0, 850)] // the event's red banner right over the bars // a glint over the bar where its full part ends
+    [InlineData("can-happy-hour.png", 621, 1196, 0, 850)] // the event's red banner right over the bars
+    [InlineData("can-kalkinca.png", 358, 1196, 0, 850)] // back up, the banner over it and MP found a few rows short // a glint over the bar where its full part ends
     public void The_hp_numbers_are_read(string file, int now, int most, int x = 40, int y = 950)
     {
         using var frame = Screen(file, x, y);

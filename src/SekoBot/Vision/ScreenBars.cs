@@ -24,7 +24,9 @@ internal readonly record struct BarReading(double? Hp, double? Mp, double Target
 /// </summary>
 internal static class ScreenBars
 {
-    private enum Kind { Hp, Mp, Target }
+    /// <summary><see cref="Kind.MpOnly"/>: MP's own colours only (not the HP bar's maroon / orange / teal), to find
+    /// where the bars are.</summary>
+    private enum Kind { Hp, Mp, Target, MpOnly }
 
     public static BarReading Read(Frame frame)
     {
@@ -35,11 +37,12 @@ internal static class ScreenBars
         var top = new Rectangle((int)(w * 0.25), 0, (int)(w * 0.50), (int)(h * 0.20));
         // HP lies right over MP: looked for there first (a red banner over the bars, "HAPPY HOUR", was taken for the
         // HP bar: full all the time, no potion drunk); MP not found: anywhere in the corner.
-        var mpFirst = Find(frame, own, Kind.Mp);
+        var mpFirst = Find(frame, own, Kind.MpOnly);
+        // (Over MP by its own height and a bit: MP found a few rows short once, HP only half in the strip, the banner taken.)
+        int over = Math.Max(h / 25, 3 * (mpFirst?.Area.Height ?? 0));
         var hp = mpFirst is { Area: var m }
-            ? Find(frame, Rectangle.FromLTRB(Math.Max(own.Left, m.Left - m.Height * 2), Math.Max(own.Top, m.Top - m.Height * 3), own.Right, m.Top), Kind.Hp)
-            : null;
-        hp ??= Find(frame, own, Kind.Hp);
+            ? Find(frame, Rectangle.FromLTRB(Math.Max(own.Left, m.Left - h / 50), Math.Max(own.Top, m.Top - over), own.Right, Math.Min(own.Bottom, m.Top + 2)), Kind.Hp)
+            : Find(frame, own, Kind.Hp);
         // MP lies right under HP, as wide (the blue ring of the badge left of them is no part of it).
         var mp = Find(frame, hp is { Area: var a } ? Rectangle.FromLTRB(Math.Max(0, a.Left - 2), a.Bottom, Math.Min(w, a.Right + 2), own.Bottom) : own, Kind.Mp);
         var target = Find(frame, top, Kind.Target);
@@ -67,6 +70,9 @@ internal static class ScreenBars
         Kind.Mp => b >= 90 && r * 100 <= b * 15 && g * 100 >= b * 30 && g * 100 <= b * 90 ? 1
             : r is >= 8 and <= 40 && b <= 75 && b >= r + 15 && g >= r && g < b || Maroon(r, g, b) || Orange(r, g, b)
               || r is >= 40 and <= 140 && g >= 150 && b >= 160 ? 2 : 0, // the last: its numbers (light blue)
+        Kind.MpOnly => b >= 90 && r * 100 <= b * 15 && g * 100 >= b * 30 && g * 100 <= b * 90 ? 1
+            : r is >= 8 and <= 40 && b <= 75 && b >= r + 15 && g >= r && g < b
+              || r is >= 40 and <= 140 && g >= 150 && b >= 160 ? 2 : 0,
         _ => Red(r, g, b) ? 1 : Maroon(r, g, b) || Orange(r, g, b) ? 2 : 0,
     };
 
