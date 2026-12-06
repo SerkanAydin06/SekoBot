@@ -57,20 +57,26 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
         Go(Step.FindNpc, now, TimeSpan.Zero);
     }
 
-    /// <summary>Hit, or the bot stopped: the windows closed ("Hayır" first when a question is open).</summary>
-    public List<BotAction> Abort(string why, bool blurredNow = false)
+    /// <summary>
+    /// Hit, or the bot stopped. Hit: "Hayır" (Esc) to a question open, then the windows closed by their own buttons
+    /// (ticked on). Stopped: one Esc at most. Never Esc blindly: one too many opened the game's Esc menu.
+    /// </summary>
+    public List<BotAction> Abort(string why, bool blurredNow = false, bool stopping = false)
     {
-        if (!Active)
+        if (!Active || !stopping && _step is Step.Close or Step.CloseCheck)
             return [];
-        Active = false;
         log($"💰 Satış yarıda bırakıldı ({why}).");
         var k = profile().Keys;
-        var close = new List<BotAction>();
-        if (blurredNow && _step is Step.AwaitQuestion or Step.ReadQuestion or Step.Verify)
-            close.Add(new KeyTapAction(k.CloseWindow));
-        close.Add(new KeyTapAction(k.CloseWindow));
-        close.Add(new KeyTapAction(k.CloseWindow));
-        return close;
+        bool asked = blurredNow && _step is Step.AwaitQuestion or Step.ReadQuestion or Step.Verify;
+        if (stopping)
+        {
+            Active = false;
+            return blurredNow ? [new KeyTapAction(k.CloseWindow)] : [];
+        }
+        _failed = true;
+        _step = Step.Close;
+        _waitUntil = TimeSpan.Zero;
+        return asked ? [new KeyTapAction(k.CloseWindow)] : [];
     }
 
     private void Go(Step step, TimeSpan now, TimeSpan wait)
@@ -262,18 +268,23 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                 Go(Step.Pick, now, TimeSpan.Zero);
                 break;
             case Step.Close:
-                if (ScreenInventory.Open(frame))
-                    actions.Add(new KeyTapAction(p.Keys.Inventory));
-                if (ScreenShop.Open(frame))
+                // The shop first, by its X (the inventory it opened may close with it); a question still open: "Hayır".
+                if (ScreenBars.Blurred(frame) && !ScreenShop.Open(frame) && !ScreenInventory.Open(frame))
+                    actions.Add(new KeyTapAction(p.Keys.CloseWindow));
+                else if (ScreenShop.Open(frame))
                     actions.Add(new ClickAction(ScreenShop.Close(frame)));
-                Go(Step.CloseCheck, now, TabShows);
+                Go(Step.CloseCheck, now, GoneShows);
                 break;
             case Step.CloseCheck:
-                // Every window closed before going on (left open, the inventory lay over the M map on the way back).
-                if ((ScreenShop.Open(frame) || ScreenInventory.Open(frame)) && ++_closeTries <= 3)
+                // Every window closed before going on (left open, the inventory lay over the M map on the way back),
+                // each by its own button, looked at again after each (never Esc: one too many opens the Esc menu).
+                if (++_closeTries <= 4 && (ScreenShop.Open(frame) || ScreenInventory.Open(frame)))
                 {
-                    actions.Add(new KeyTapAction(p.Keys.CloseWindow));
-                    Go(Step.CloseCheck, now, TabShows);
+                    if (ScreenShop.Open(frame))
+                        actions.Add(new ClickAction(ScreenShop.Close(frame)));
+                    else
+                        actions.Add(new KeyTapAction(p.Keys.Inventory));
+                    Go(Step.CloseCheck, now, GoneShows);
                     break;
                 }
                 Active = false;

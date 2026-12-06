@@ -537,6 +537,8 @@ internal sealed partial class BotEngine
     /// One look: the bars, mobs and items read off the screen; the state the input checks clicks with (the target
     /// bar) is the screen's; the vision brain decides.
     /// </summary>
+    private TimeSpan _menuClosedAt = TimeSpan.FromDays(-1), _menuToldAt = TimeSpan.FromDays(-1);
+
     private void VisionTick(Frame frame, TimeSpan now, BotProfile profile)
     {
         var bars = ScreenBars.Read(frame);
@@ -552,6 +554,25 @@ internal sealed partial class BotEngine
                 _blurToldAt = now;
                 _log("🌫 Ekran bulanık (oyunda bir pencere açık: soru, satış ya da Esc menüsü); can ve mana okunmuyor, kapanması bekleniyor.");
             }
+        }
+        // The game's Esc menu open (a stray Esc): closed with Esc before anything else (behind it nothing is seen
+        // right: the M map not found, the menu taken for the death window and its buttons clicked).
+        if (blurred && BotRunning && ScreenGameMenu.Open(frame))
+        {
+            if (now - _menuClosedAt >= TimeSpan.FromMilliseconds(1500))
+            {
+                _menuClosedAt = now;
+                if (now - _menuToldAt >= TimeSpan.FromMinutes(1))
+                {
+                    _menuToldAt = now;
+                    _log("🪟 Oyunun Esc menüsü açık; Esc ile kapatılıyor.");
+                }
+                var release = new List<BotAction>();
+                _visionBrain?.Pause(release);
+                release.Add(new KeyTapAction(profile.Keys.CloseWindow));
+                Enqueue(release);
+            }
+            return;
         }
         if (now - _playThumbAt >= TimeSpan.FromSeconds(1))
         {

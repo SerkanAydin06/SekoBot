@@ -387,15 +387,12 @@ internal sealed partial class BotEngine
                 _sellTrip = SellTrip.Selling;
                 return [];
             case SellTrip.Selling:
-                List<BotAction> actions;
-                if (hp is double hpNow && _sellHp is double was && hpNow < was - 0.02)
-                    actions = _sell!.Abort("karakter vuruldu", blurred);
-                else
-                {
-                    if (hp is double seen)
-                        _sellHp = seen;
-                    actions = _sell!.Tick(frame, now);
-                }
+                // Hit: the selling broken off, its windows still closed by their buttons (ticked on).
+                var actions = hp is double hpNow && _sellHp is double was && hpNow < was - 0.02
+                    ? _sell!.Abort("karakter vuruldu", blurred) : [];
+                if (hp is double seen)
+                    _sellHp = seen;
+                actions.AddRange(_sell!.Tick(frame, now));
                 if (!_sell.Active)
                 {
                     if (_sell.Sold > 0)
@@ -458,6 +455,6 @@ internal sealed partial class BotEngine
         _mapLook = MapLook.None;
         _bigMapArea = null;
         _sellNow = false;
-        return _sell?.Abort("bot durdu") ?? [];
+        return _sell?.Abort("bot durdu", stopping: true) ?? [];
     }
 }
