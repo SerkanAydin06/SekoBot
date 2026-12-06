@@ -247,8 +247,11 @@ internal sealed partial class MainForm
         Check(page, "Mobları toplayıp birden kes", L, 96, ColW, () => _profile.PullGroups, v => _profile.PullGroups = v);
         NumberRow(page, "Toplanacak en fazla mob", R, 96, 3, 30, () => _profile.PullMaxMobs, 0, 1,
             v => _profile.PullMaxMobs = (int)v);
+        NumberRow(page, "Alan skili: etrafta en az mob", L, 130, 1, 15, () => _profile.VisionAreaSkillMobs, 0, 1,
+            v => _profile.VisionAreaSkillMobs = (int)v);
         Hint(page, "Alan, botun başladığı yer merkez alınarak kaydedilir; sonraki açılışlarda küçük haritadan tanınır. Ağaçta takılınan " +
-            "noktalar da kaydedilir, oralara girilmez. 0 = sınır yok. Toplanan mob sayısı 3'ten başlar, can iyi giderse artar.", 140);
+            "noktalar da kaydedilir, oralara girilmez. 0 = sınır yok. Toplanan mob sayısı 3'ten başlar, can iyi giderse 2'şer artar. " +
+            "Skiller resminden tanınır: buff sol üstte simgesi gidince, saldırı/alan skili etrafta bu kadar mob varken basılır.", 164);
     }
 
     /// <summary>GÖRÜNTÜ mode's Çanta page: what is thrown when the bag fills (the saved item data and market prices; never memory).</summary>

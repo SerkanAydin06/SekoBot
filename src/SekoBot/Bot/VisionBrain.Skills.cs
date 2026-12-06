@@ -6,7 +6,9 @@ namespace SekoBot.Bot;
 /// The skills by the skill bar on screen (Becerileri otomatik kullan on): an empty slot isn't pressed, a dark one
 /// (waiting) isn't either. What each skill is, is learned from the screen: its picture at the top left (where the buffs
 /// that are on show): a buff, pressed again when its picture there is gone. Pressed and its slot went dark with no
-/// picture there: an attack skill, used while hitting mobs (in a gathered group: on all of them).
+/// picture there: an attack skill, used only while hitting a crowd (at least "Alan skili: etrafta en az mob" round the
+/// character; the user: "alan skilini etrafı kalabalıkken vurması lazım"). What a skill is, is kept by its picture
+/// (<see cref="VisionSkillBook"/>): known again on the next start, not pressed to find out.
 /// </summary>
 internal sealed partial class VisionBrain
 {
@@ -24,6 +26,18 @@ internal sealed partial class VisionBrain
     /// <summary>The same skill pressed again no sooner than this (its slot goes dark a moment after).</summary>
     internal static readonly TimeSpan PressGap = TimeSpan.FromMilliseconds(1500);
 
+    /// <summary>The skills known by their picture (null: none kept, as in the tests).</summary>
+    internal VisionSkillBook? SkillBook { get; init; }
+    /// <summary>Each slot's picture its kind goes with (another skill put in the slot: learned again).</summary>
+    private float[]?[] _kindIcon = new float[BotProfile.SkillSlots][];
+    /// <summary>Since when a slot's skill isn't known (pressed to learn it while calm only after a while: an area
+    /// skill wasted with no one round).</summary>
+    private TimeSpan?[] _unknownSince = new TimeSpan?[BotProfile.SkillSlots];
+    /// <summary>A skill not known this long is pressed while calm to learn it (else only in a crowd).</summary>
+    internal static readonly TimeSpan CalmProbeAfter = TimeSpan.FromMinutes(2);
+    /// <summary>Mobs this near the character's feet (of the height) count for the crowd the attack skills wait for.</summary>
+    internal const double CrowdRing = 0.15;
+
     internal SkillKind KindOf(int slot) => slot < _kinds.Length ? _kinds[slot] : SkillKind.Unknown;
 
     private void ResetSkills()
@@ -34,11 +48,25 @@ internal sealed partial class VisionBrain
         _restUntil = new TimeSpan[n];
         _fails = new int[n];
         _probeTries = new int[n];
+        _kindIcon = new float[n][];
+        _unknownSince = new TimeSpan?[n];
         _probe = -1;
     }
 
     /// <summary>The skills go by the skill bar on screen (read, and the setting on).</summary>
     private static bool ScreenSkillsOn(VisionView view, BotProfile p) => p.AutoSkills && view.Skills is { Count: > 0 };
+
+    private static string KindWord(SkillKind kind) => kind == SkillKind.Buff ? "buff" : "saldırı/alan skili";
+
+    /// <summary>Learned what a skill is: kept by its picture.</summary>
+    private void Learned(int i, ScreenSlot s, SkillKind kind)
+    {
+        _kinds[i] = kind;
+        _kindIcon[i] = s.Icon;
+        _unknownSince[i] = null;
+        if (s.Icon != null)
+            SkillBook?.Learn(s.Icon, kind);
+    }
 
     private void AutoSkills(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
     {
@@ -51,12 +79,31 @@ internal sealed partial class VisionBrain
             if (!s.Filled)
             {
                 _kinds[i] = SkillKind.Unknown;
+                _kindIcon[i] = null;
+                _unknownSince[i] = null;
                 _probeTries[i] = 0;
                 continue;
             }
+            // Another skill put in the slot (its picture changed): what it is, learned again.
+            if (s.Icon != null && _kindIcon[i] is { } was && VisionSkillBook.Like(s.Icon, was) < VisionSkillBook.Alike)
+            {
+                _kinds[i] = SkillKind.Unknown;
+                _kindIcon[i] = null;
+                _probeTries[i] = 0;
+            }
+            if (_kinds[i] == SkillKind.Unknown && s.Icon != null && SkillBook?.Find(s.Icon) is { } known)
+            {
+                _kinds[i] = known;
+                _kindIcon[i] = s.Icon;
+                _unknownSince[i] = null;
+                actions.Add(new NoteAction($"🧠 {keys[i]} resminden tanındı: {KindWord(known)}" +
+                    (known == SkillKind.Buff ? " (sol üstte simgesi gidince yeniden basılacak)." : $" (etrafta en az {p.VisionAreaSkillMobs} mob varken kullanılacak).")));
+            }
+            if (_kinds[i] == SkillKind.Unknown)
+                _unknownSince[i] ??= now;
             if (s.Buffed == true && _kinds[i] != SkillKind.Buff)
             {
-                _kinds[i] = SkillKind.Buff;
+                Learned(i, s, SkillKind.Buff);
                 actions.Add(new NoteAction($"✨ {keys[i]} bir buff (simgesi sol üstteki aktif buff'larda); simgesi gidince yeniden basılacak."));
             }
             // Pressed and its slot went dark: it was used.
@@ -81,13 +128,13 @@ internal sealed partial class VisionBrain
             {
                 if (_probeDark)
                 {
-                    _kinds[i] = SkillKind.Attack;
-                    actions.Add(new NoteAction($"⚔ {keys[i]} bir saldırı skili (basınca sol üstte buff çıkmadı); moblara vururken kullanılacak."));
+                    Learned(i, slots[i], SkillKind.Attack);
+                    actions.Add(new NoteAction($"⚔ {keys[i]} bir saldırı/alan skili (basınca sol üstte buff çıkmadı); etrafta en az {p.VisionAreaSkillMobs} mob varken kullanılacak."));
                 }
                 else if (++_probeTries[i] >= 3)
                 {
-                    _kinds[i] = SkillKind.Attack;
-                    actions.Add(new NoteAction($"⚔ {keys[i]} basınca bir şey değişmedi (hedef isteyen bir skill olabilir); moblara vururken denenecek."));
+                    Learned(i, slots[i], SkillKind.Attack);
+                    actions.Add(new NoteAction($"⚔ {keys[i]} basınca bir şey değişmedi (hedef isteyen bir skill olabilir); etrafta en az {p.VisionAreaSkillMobs} mob varken denenecek."));
                 }
             }
             return;
@@ -95,6 +142,10 @@ internal sealed partial class VisionBrain
         bool fighting = _attackHeld && view.State.HasTarget && _pull != PullState.Pulling;
         bool calm = !_attackHeld && !view.State.HasTarget && Phase is BotPhase.Searching or BotPhase.Moving or BotPhase.Turning;
         bool mana = view.State.Mp is not double mp || mp >= 0.1;
+        // A crowd round the character: the mobs by their names near its feet (the one targeted at least).
+        var me = Feet(view.State);
+        int round = view.Mobs.Count(m => Distance(m.Body, me) <= view.State.Height * CrowdRing);
+        bool crowd = fighting && Math.Max(round, view.State.HasTarget ? 1 : 0) >= Math.Max(1, p.VisionAreaSkillMobs);
         for (int i = 0; i < n; i++)
         {
             var s = slots[i];
@@ -103,8 +154,9 @@ internal sealed partial class VisionBrain
             bool press = _kinds[i] switch
             {
                 SkillKind.Buff => s.Buffed == false,
-                SkillKind.Attack => fighting && mana,
-                _ => calm,
+                SkillKind.Attack => crowd && mana,
+                // Not known yet: pressed to learn it in a crowd (an area skill isn't wasted), or calm after a while.
+                _ => crowd || calm && _unknownSince[i] is { } since && now - since >= CalmProbeAfter,
             };
             if (!press)
                 continue;

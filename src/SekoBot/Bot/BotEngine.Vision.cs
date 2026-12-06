@@ -8,7 +8,7 @@ namespace SekoBot.Bot;
 internal sealed partial class BotEngine
 {
     private VisionBrain? _visionBrain;
-    private VisionBrain Vision => _visionBrain ??= new VisionBrain(() => Profile) { PageLocked = page => _pagesLocked[page] };
+    private VisionBrain Vision => _visionBrain ??= new VisionBrain(() => Profile) { PageLocked = page => _pagesLocked[page], SkillBook = VisionSkillBook.Load() };
     /// <summary>The inventory's pages found locked (not opened yet: not looked at again).</summary>
     private readonly bool[] _pagesLocked = new bool[ScreenInventory.Pages];
 
@@ -26,6 +26,8 @@ internal sealed partial class BotEngine
     private ChatTally _chat = new();
     private Task<List<string>>? _chatReading;
     private TimeSpan _chatReadAt = TimeSpan.FromDays(-1);
+    /// <summary>The game's chat lines already written to the log (each once).</summary>
+    private readonly HashSet<string> _chatOthersTold = new(StringComparer.CurrentCultureIgnoreCase);
 
     /// <summary>The yang won and the items picked up this session, by the chat.</summary>
     public long VisionYang { get { lock (_chatGate) return _chat.Yang; } }
@@ -79,11 +81,35 @@ internal sealed partial class BotEngine
             if (done.IsCompletedSuccessfully)
             {
                 List<(string Item, int Count)> items;
+                List<string> others;
                 lock (_chatGate)
+                {
                     items = _chat.Feed(done.Result);
+                    others = [.. _chat.Others];
+                }
+                foreach (var line in others)
+                {
+                    if (ChatTally.NotMine(line))
+                        _visionBrain?.NotMine();
+                    // The game's other lines written once each (to learn their exact words).
+                    if (_chatOthersTold.Count < 200 && _chatOthersTold.Add(line))
+                        _log($"💬 Oyun mesajı: {line}");
+                }
                 foreach (var (item, count) in items)
                 {
-                    _log($"🎒 Toplandı: {item} (bu oturumda {count} tane).");
+                    // Where the game put it: the free slots known without looking (a tall item takes two).
+                    var info = SekoBot.Bot.VisionItems.Find(item);
+                    LockBagPages();
+                    int took = _bagMap.Picked(item, info);
+                    string room = "";
+                    if (_bagMap.Free is int left and >= 0 && took > 0)
+                    {
+                        _freeNow = left;
+                        room = $"; çantada {left} boş yer kaldı ({took} yer tuttu)";
+                    }
+                    else if (took == 0 && info != null && VisionBagMap.Stacks(info))
+                        room = "; yığınına eklendi";
+                    _log($"🎒 Toplandı: {item} (bu oturumda {count} tane){room}.");
                     _picked.Add(item); // remembered for good: only what the bot picked may be thrown
                 }
             }
@@ -209,6 +235,26 @@ internal sealed partial class BotEngine
     /// <summary>Pictures of the game's windows kept this run (a few: to learn their layout).</summary>
     private int _windowShotsKept;
 
+    /// <summary>Which bag slots are taken (by the looks at the inventory and the items picked up since).</summary>
+    private readonly VisionBagMap _bagMap = new();
+    /// <summary>The bag's slots for the side panel (true: taken; the open pages), null when not all looked at.</summary>
+    public bool[]? VisionBagSlots
+    {
+        get
+        {
+            LockBagPages();
+            return _bagMap.Taken();
+        }
+    }
+
+    /// <summary>The pages found locked (not opened yet) don't count in the bag's map.</summary>
+    private void LockBagPages()
+    {
+        for (int k = 0; k < ScreenInventory.Pages; k++)
+            if (_pagesLocked[k])
+                _bagMap.Lock(k);
+    }
+
     /// <summary>The items the bot picked up itself (kept in a file).</summary>
     private readonly VisionPicked _picked = new();
 
@@ -232,7 +278,9 @@ internal sealed partial class BotEngine
         if (!few && _bagFullSeenAt == null)
             return;
         _bag ??= new VisionBag(() => Profile, _log, SekoBot.Bot.VisionItems.Market(Config.ProfileStore.Directory), KeepWindowShot, _picked, _pagesLocked,
-            name => { lock (_chatGate) _thrownNow[name] = _thrownNow.GetValueOrDefault(name) + 1; });
+            name => { lock (_chatGate) _thrownNow[name] = _thrownNow.GetValueOrDefault(name) + 1; },
+            (page, empty, locked) => { if (locked) _bagMap.Lock(page); else _bagMap.Seen(page, empty); },
+            _bagMap.Emptied);
         _bagNext = now + BagEvery;
         _bagHp = hp;
         _bag.Start(now);
@@ -310,10 +358,13 @@ internal sealed partial class BotEngine
                 return;
             var empty = ScreenInventory.Read(frame);
             _bagFree[page] = empty == null ? -1 : ScreenInventory.Free(empty);
+            if (empty != null)
+                _bagMap.Seen(page, empty);
             if (empty != null && ScreenInventory.PageLocked(frame) && !_pagesLocked[page])
             {
                 _pagesLocked[page] = true;
                 _bagFree[page] = 0;
+                _bagMap.Lock(page);
                 _log($"🎒 Envanterin {page + 1}. sayfası açılmamış (kilitli); ona bir daha bakılmayacak.");
             }
             if (empty == null)
@@ -321,6 +372,9 @@ internal sealed partial class BotEngine
             // The last page looked at (the locked ones after it aren't): how many free in all.
             else if (Enumerable.Range(page + 1, ScreenInventory.Pages - page - 1).All(k => _pagesLocked[k]) && _bagFree.All(f => f >= 0))
             {
+                for (int k = 0; k < ScreenInventory.Pages; k++)
+                    if (_pagesLocked[k])
+                        _bagMap.Lock(k);
                 int free = _bagFree.Sum();
                 (_freeNow, _freeAt) = (free, DateTime.Now);
                 _log($"🎒 Envanter: {free} boş yer ({string.Join(" + ", _bagFree.Where((_, k) => !_pagesLocked[k]))}).");
@@ -372,7 +426,7 @@ internal sealed partial class BotEngine
                 _slotIcon[i] = s.Icon;
             if (look && _slotIcon[i] is { } icon)
                 _slotBuffed[i] = ScreenSkills.InBuffRow(frame, icon) >= BuffAlike;
-            read.Add(new ScreenSlot(true, ready, _slotBuffed[i]));
+            read.Add(new ScreenSlot(true, ready, _slotBuffed[i], _slotIcon[i]));
         }
         return read;
     }
@@ -468,8 +522,11 @@ internal sealed partial class BotEngine
             if (!_bag.Active)
             {
                 _bagLastRun = now;
-                if (_bag.Free >= 0)
-                    (_freeNow, _freeAt) = (_bag.Free, DateTime.Now);
+                // The slots as the pages were read, the thrown ones emptied since.
+                LockBagPages();
+                int after = _bagMap.Free >= 0 ? _bagMap.Free : _bag.Free;
+                if (after >= 0)
+                    (_freeNow, _freeAt) = (after, DateTime.Now);
                 if (_bag.Free > Profile.VisionCleanAtFree || _bag.Thrown > 0)
                     _bagFullSeenAt = null;
             }

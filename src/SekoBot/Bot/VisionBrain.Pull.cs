@@ -5,7 +5,7 @@ namespace SekoBot.Bot;
 /// <summary>
 /// Groups (Grupları topla on): the mobs are touched one by one (walked to, hit a moment) so they follow the character;
 /// once enough are round it (or none left near, or the HP drops), all are hit together with the attack skills. How
-/// many is learned: a fight the HP stayed high in, one more next time; one it dropped low in, one fewer.
+/// many is learned: a fight the HP stayed high in, two more next time; one it dropped low in, one fewer.
 /// </summary>
 internal sealed partial class VisionBrain
 {
@@ -59,6 +59,43 @@ internal sealed partial class VisionBrain
         _pullWant = Math.Min(PullFirst, Math.Max(2, profile().PullMaxMobs));
     }
 
+    /// <summary>Mobs gone to for the group: farther than the ring round the character, within reach, not left lately.</summary>
+    private bool MoreToGather(VisionView view, Point me, int h, TimeSpan now)
+    {
+        _touchedMobs.RemoveAll(t => t.Until <= now);
+        return view.Mobs.Any(m => Distance(m.Body, me) is var d && d > h * NearRing && d <= h * PullReach
+                                  && !_triedMobs.Any(t => Distance(t.Spot, m.Body) <= h * 0.05)
+                                  && !_touchedMobs.Any(t => Distance(t.Spot, m.Body) <= h * 0.05));
+    }
+
+    /// <summary>
+    /// A mob hitting already (or one targeted) while more stand near: those hitting are part of the group, and the
+    /// others are gathered too before all are hit (the user: "yanında moblar olduğu hâlde hâlâ toplu kesmiyor").
+    /// Not with the HP low, nor when enough are round the character already. True: gathering started now.
+    /// </summary>
+    private bool GatherThoughHit(VisionView view, TimeSpan now, BotProfile p, double hp, bool hit, bool bar, List<BotAction> actions)
+    {
+        if (_pull != PullState.Off || !(bar || hit) || !p.PullGroups || _revived != Revived.No || _returning || now < _noPullUntil
+            || hp < PullStartHp)
+            return false;
+        int h = view.State.Height;
+        var me = Feet(view.State);
+        int near = view.Mobs.Count(m => Distance(m.Body, me) <= h * NearRing);
+        _pullWant = Math.Clamp(_pullWant, 2, Math.Max(2, p.PullMaxMobs));
+        if (near >= _pullWant || !MoreToGather(view, me, h, now))
+            return false;
+        _pull = PullState.Pulling;
+        _pullSince = now;
+        _touched = Math.Max(1, near);
+        _goal = null;
+        _nearSince = null;
+        actions.Add(new NoteAction($"🐺 {Math.Max(1, near)} mob zaten vuruyor, yakında başkaları da var: onlar da toplanıyor (hedef {_pullWant} mob)."));
+        return true;
+    }
+
+    /// <summary>Gathering is started (while hit) only with the HP at least this high.</summary>
+    internal const double PullStartHp = 0.75;
+
     /// <summary>The group's state this tick (true: gathering, the mobs not with the character yet gone to).</summary>
     private bool Pull(VisionView view, TimeSpan now, BotProfile p, double hp, bool hit, List<BotAction> actions)
     {
@@ -90,10 +127,7 @@ internal sealed partial class VisionBrain
                 break;
             case PullState.Pulling:
             {
-                _touchedMobs.RemoveAll(t => t.Until <= now);
-                bool more = view.Mobs.Any(m => Distance(m.Body, me) is var d && d > h * NearRing && d <= h * PullReach
-                                               && !_triedMobs.Any(t => Distance(t.Spot, m.Body) <= h * 0.05)
-                                               && !_touchedMobs.Any(t => Distance(t.Spot, m.Body) <= h * 0.05));
+                bool more = MoreToGather(view, me, h, now);
                 string? why = near >= _pullWant ? $"{near} mob toplandı"
                     : hp < PullStopHp ? $"can %{hp * 100:0}'e düştü ({near} mob yanında)"
                     : now - _pullSince >= PullMost ? $"{PullMost.TotalSeconds:0} sn doldu ({near} mob yanında)"
@@ -124,7 +158,7 @@ internal sealed partial class VisionBrain
                 if (_fightLow < 0.35)
                     _pullWant = Math.Max(2, _pullWant - 1);
                 else if (_fightLow > 0.7 && _fightMost >= _pullWant - 1)
-                    _pullWant = Math.Min(cap, _pullWant + 1);
+                    _pullWant = Math.Min(cap, _pullWant + 2);
                 if (_pullWant != was)
                     actions.Add(new NoteAction($"🐺 Grup kesildi (en düşük can %{_fightLow * 100:0}); bundan sonra {_pullWant} mob toplanacak."));
                 _pull = PullState.Off;

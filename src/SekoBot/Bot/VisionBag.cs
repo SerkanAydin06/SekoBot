@@ -14,7 +14,8 @@ namespace SekoBot.Bot;
 /// closed (Esc) and it is tried again later. Pure logic over the frames: the engine sends the actions.
 /// </summary>
 internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Func<string, double?> market, Action<Frame, string>? keep = null,
-    VisionPicked? picked = null, bool[]? pagesLocked = null, Action<string>? thrown = null)
+    VisionPicked? picked = null, bool[]? pagesLocked = null, Action<string>? thrown = null,
+    Action<int, bool[,], bool>? seen = null, Action<int, int, int, bool>? emptied = null)
 {
     private enum Step { Open, Tab, ReadPage, Pick, AwaitMenu, AwaitName, Confirm, Verify, Close, CloseCheck }
 
@@ -116,9 +117,11 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                 }
                 _free[_page] = ScreenInventory.Free(empty);
                 _cells.Clear();
-                if (pagesLocked != null && ScreenInventory.PageLocked(frame))
+                bool pageLocked = pagesLocked != null && ScreenInventory.PageLocked(frame);
+                seen?.Invoke(_page, empty, pageLocked);
+                if (pageLocked)
                 {
-                    pagesLocked[_page] = true;
+                    pagesLocked![_page] = true;
                     _free[_page] = 0;
                     Go(Step.Pick, now, TimeSpan.Zero); // nothing in it: the next page
                     break;
@@ -175,6 +178,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                     _throwFails = 0;
                     picked?.Thrown(_verdict.Info?.Name ?? _readName);
                     thrown?.Invoke(_verdict.Info?.Name ?? _readName);
+                    emptied?.Invoke(_page, _row, _column, _verdict.Info is { } info && SekoBot.Memory.CharacterProgress.TwoSlots(info.Vnum));
                     log($"🗑 Atıldı: {_verdict.Why}.");
                 }
                 else
