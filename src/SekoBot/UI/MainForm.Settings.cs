@@ -332,11 +332,14 @@ internal sealed partial class MainForm
         NumberRow(page, "Önemli sayılan değer (yang)", R, 232, 0, 100_000_000, () => _profile.VisionImportantValue, 0, 1000,
             v => _profile.VisionImportantValue = (int)v);
         Check(page, "Atılacak eşyaları yerden hiç alma", L, 266, ColW, () => _profile.VisionSkipThrown, v => _profile.VisionSkipThrown = v);
+        Check(page, "Eşyaları farm alanının dışında at", R, 266, ColW, () => _profile.VisionThrowOutside, v => _profile.VisionThrowOutside = v);
         Hint(page, "Bot yerdeki eşyaların adını okur. Alınınca atılacak olanları (listede \"At\" seçtiklerin, sınırdan ucuz silah / zırh) " +
             "yerde bırakır, boşuna toplayıp sonra atmaz; listede \"Tut\" ya da \"Sat\" seçtiklerini fiyatına bakmadan alır. Yang, iksir ve adı " +
             "okunamayan eşyalar yine alınır. Önemli eşyalar (listede \"Tut\" / \"Sat\" seçtiklerin ve değeri önemli sayılan değerin üstündekiler): " +
             "bot onları ekranın neresinde olursa olsun, mob keserken bile (can iksir sınırının üstündeyse) gidip alır, sonra dövüşe döner; " +
-            "daha uzun dener. 0 yazarsan sadece listede seçtiklerin önemli sayılır. Logda 🔤 ve ⭐ ile görünür.", 290);
+            "daha uzun dener. 0 yazarsan sadece listede seçtiklerin önemli sayılır. Logda 🔤 ve ⭐ ile görünür. Alanın dışında atma açıksa " +
+            "bot çantayı boşaltmadan önce alan sınırının 12 m ötesine yürür, eşyaları orada atar ve o noktadaki eşyaları bir daha almaz; " +
+            "sonra alana döner.", 290);
         Hint(page, "Botun topladığı her eşya satılır, atılır ya da tutulur; senin koyduğun eşyalara dokunulmaz, iksirler hiç atılmaz. Karar sırası: " +
             "1) Eşya listesinde Tut / Sat / At seçtiysen o. 2) Silah ve zırh: değeri (dükkan fiyatı ya da pazardaki en ucuzu, hangisi yüksekse) " +
             "sınırın altındaysa atılır, değilse satılır. 3) Malzemeler (Ayı Safrası, deri, çiçek gibi yükseltme malzemeleri) ve ruh taşları: " +

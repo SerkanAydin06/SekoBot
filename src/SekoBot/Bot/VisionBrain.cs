@@ -206,6 +206,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
 
     public List<BotAction> Tick(VisionView view)
     {
+        view = LeaveDumped(view);
         var p = profile();
         var state = view.State;
         var now = state.Time;
@@ -460,6 +461,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         if (HoldPull && !bar && !hit && !pulling)
         {
             _goal = null;
+            // The bag due: out of the farm area first (what is thrown there isn't picked up again).
+            if (GoOutside && WalkOut(view, now, p, actions))
+                return actions;
             Release(actions, p);
             Enter(BotPhase.Searching, now);
             Waiting = _lastItem == null;

@@ -208,7 +208,8 @@ internal sealed partial class VisionBrain
     {
         int h = view.State.Height;
         double r = AreaPx(p, h);
-        if (r <= 0 || view.Map is not { } fix || _home is not Point home || _trip != null)
+        // Going out to empty the bag (and while out there): not walked back.
+        if (r <= 0 || view.Map is not { } fix || _home is not Point home || _trip != null || GoOutside)
         {
             _returning = false;
             return false;
