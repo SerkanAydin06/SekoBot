@@ -42,7 +42,15 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     private float[]? _print;
     private bool _throwing;
     private readonly int[] _free = [-1, -1, -1, -1];
-    private int _byPicture, _byName, _byMemory, _toSell, _thrown, _throwFails, _questionsKept;
+    private int _byPicture, _byName, _byMemory, _toSell, _thrown, _throwFails, _questionsKept, _clicks;
+
+    /// <summary>Items clicked for their names at most in one look only because their picture for the side panel isn't
+    /// kept yet (each costs a few seconds; the rest at the next look).</summary>
+    private const int PictureReadsMost = 12;
+
+    /// <summary>Known by its picture, but its picture for the side panel not kept yet: its name read once more (the
+    /// picture is kept only with a name read off its menu, read twice the same).</summary>
+    private bool NeedsPicture(string name) => icons != null && _clicks < PictureReadsMost && icons.Picture(name) == null;
 
     /// <summary>What each slot held at the last look (its picture, verdict, name): the same picture there next time is
     /// not clicked again (the user: "bot hâlâ tüm itemlere bakıp duruyor").</summary>
@@ -79,7 +87,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
         _throwAt = 0;
         _name = null;
         _throwing = SellInstead = false;
-        _byPicture = _byName = _byMemory = _toSell = _thrown = 0;
+        _byPicture = _byName = _byMemory = _toSell = _thrown = _clicks = 0;
         Array.Fill(_free, -1);
     }
 
@@ -164,6 +172,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                 if (Known(_print, now))
                     break;
                 MenuBeforeClick(frame);
+                _clicks++;
                 actions.Add(new ClickAction(ScreenInventory.Middle(w, h, _row, _column)));
                 Go(Step.AwaitMenu, now, MenuShows);
                 break;
@@ -312,14 +321,15 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     private bool Known(float[] print, TimeSpan now)
     {
         // The same picture in the same slot as at the last look: judged as then.
-        if (_remembered.TryGetValue((_page, _row, _column), out var was) && ScreenItemIcon.Apart(was.Print, print) <= ScreenItemIcon.Alike)
+        if (_remembered.TryGetValue((_page, _row, _column), out var was) && ScreenItemIcon.Apart(was.Print, print) <= ScreenItemIcon.Alike
+            && !NeedsPicture(was.Name))
         {
             _byMemory++;
             Judged(was.Verdict, was.Name, was.Tall, print);
             Go(Step.Look, now, TimeSpan.Zero);
             return true;
         }
-        if (icons?.Find(print) is not { } name || VisionItems.JudgeBase(name, profile(), market) is not { } verdict)
+        if (icons?.Find(print) is not { } name || VisionItems.JudgeBase(name, profile(), market) is not { } verdict || NeedsPicture(name))
             return false;
         _byPicture++;
         var info = VisionItems.Find(name + "+0") ?? VisionItems.Find(name);
