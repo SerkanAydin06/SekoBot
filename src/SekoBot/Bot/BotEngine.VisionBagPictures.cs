@@ -34,23 +34,24 @@ internal sealed partial class BotEngine
     /// The open pages' slots' items for the side panel (as <see cref="VisionBagSlots"/>): name, how many, the seller's
     /// price for one and whether that price is sure (seen at the seller) or the saved item data's guess.
     /// </summary>
-    public (string? Name, int Count, long? Price, bool Sure)[] VisionBagItems() =>
+    public (string? Name, int Count, long? Price, bool Sure, bool Tall)[] VisionBagItems() =>
         [.. _bagMap.Items().Select(s => s.Name is { } n && VisionPriceBook.ShopPrice(n) is var (price, sure)
-            ? (s.Name, s.Count, (long?)price, sure) : (s.Name, s.Count, null, false))];
+            ? (s.Name, s.Count, (long?)price, sure, s.Tall) : (s.Name, s.Count, null, false, s.Tall))];
 
     /// <summary>A page shown: its slots' pictures kept (not with the shop open: the game greys the items then).</summary>
     private void KeepSlotPictures(int page, Frame frame)
     {
         if (page is < 0 or >= ScreenInventory.Pages || !ScreenInventory.Open(frame) || ScreenShop.Open(frame))
             return;
-        int size = (int)Math.Round(58 * frame.Height / 1000.0), pad = Math.Max(1, size / 20);
+        // The whole slot (a tall item's two halves join without a seam).
+        int size = (int)Math.Round(58 * frame.Height / 1000.0);
         for (int r = 0; r < ScreenInventory.Rows; r++)
             for (int c = 0; c < ScreenInventory.Columns; c++)
             {
                 var corner = ScreenInventory.Corner(frame.Width, frame.Height, r, c);
                 // The old picture is left to the collector (the panel may be drawing it now).
                 _slotPictures[page * PerBagPage + r * ScreenInventory.Columns + c] = ScreenInventory.Empty(frame, r, c) ? null
-                    : Cut(frame, new Rectangle(corner.X + pad, corner.Y + pad, size - 2 * pad, size - 2 * pad));
+                    : Cut(frame, new Rectangle(corner.X, corner.Y, size, size));
             }
     }
 
@@ -64,12 +65,15 @@ internal sealed partial class BotEngine
             return;
         try
         {
-            // A slot's square on top; a tall item's lower slot the same square at the picture's bottom (the gap between
-            // the two slots left out).
-            int w = picture.Width;
-            _slotPictures[slot] = picture.Clone(new Rectangle(0, 0, w, Math.Min(picture.Height, w)), picture.PixelFormat);
-            if (tall && slot + ScreenInventory.Columns < _slotPictures.Length && picture.Height >= 2 * w)
-                _slotPictures[slot + ScreenInventory.Columns] = picture.Clone(new Rectangle(0, picture.Height - w, w, w), picture.PixelFormat);
+            // A tall item's picture is two slots high: its upper half in its slot, the lower in the one under it.
+            int w = picture.Width, h = picture.Height;
+            if (tall && h >= 2 * w * 9 / 10 && slot + ScreenInventory.Columns < _slotPictures.Length)
+            {
+                _slotPictures[slot] = picture.Clone(new Rectangle(0, 0, w, h / 2), picture.PixelFormat);
+                _slotPictures[slot + ScreenInventory.Columns] = picture.Clone(new Rectangle(0, h / 2, w, h - h / 2), picture.PixelFormat);
+            }
+            else
+                _slotPictures[slot] = picture.Clone(new Rectangle(0, 0, w, Math.Min(h, w)), picture.PixelFormat);
         }
         catch (Exception e) when (e is ArgumentException or OutOfMemoryException) { }
     }

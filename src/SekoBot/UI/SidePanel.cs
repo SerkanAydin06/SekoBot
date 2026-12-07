@@ -43,7 +43,7 @@ internal sealed class SidePanel : Form
         public Image?[]? Pictures { get; init; }
         /// <summary>GÖRÜNTÜ: each slot's item (name, how many, the seller's price for one, sure or a guess): shown when
         /// the pointer is over it.</summary>
-        public (string? Name, int Count, long? Price, bool Sure)[]? Items { get; init; }
+        public (string? Name, int Count, long? Price, bool Sure, bool Tall)[]? Items { get; init; }
     }
 
     /// <summary>The quick controls under the pages (farm only): the most mobs −/+, throw / sell now, attack on / off.</summary>
@@ -532,7 +532,7 @@ internal sealed class SidePanel : Form
         if (_bagTip is not { } tip || _now.BagView is not { Items: { } items } || tip.Slot >= items.Length)
             return;
         float s = S;
-        var (name, count, price, sure) = items[tip.Slot];
+        var (name, count, price, sure, _) = items[tip.Slot];
         var lines = new List<(string Text, Color Color)>
         {
             (name ?? "Bilinmiyor (bot bu eşyanın resmini henüz öğrenmedi)", name != null ? Theme.Text : Theme.Muted),
@@ -1402,21 +1402,60 @@ internal sealed class SidePanel : Form
         g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
         try
         {
+            var lower = new HashSet<int>();
             for (int i = 0; i < bag.Slots.Length; i++)
             {
                 int page = i / (cols * rows), inPage = i % (cols * rows);
-                var r = new RectangleF(gx + page * (cols * cell + pageGap) + inPage % cols * cell, y + inPage / cols * cell, cell - 1.5f * s, cell - 1.5f * s);
+                // The slots touching, as the game draws them (each picture is its whole slot, frame and all: a tall
+                // item's two halves join).
+                var r = new RectangleF(gx + page * (cols * cell + pageGap) + inPage % cols * cell, y + inPage / cols * cell, cell, cell);
                 var kind = bag.Slots[i];
+                if (lower.Contains(i))
+                    continue; // drawn with the tall item over it
+                // A tall item: one picture over its two slots (its two halves joined, no gap between).
+                if (bag.Items is { } its && i < its.Length && its[i].Tall && inPage / cols + 1 < rows && i + cols < bag.Slots.Length)
+                {
+                    lower.Add(i + cols);
+                    var whole = new RectangleF(r.X, r.Y, r.Width, 2 * cell);
+                    _bagCells.Add((whole, i));
+                    using var tallPath = new System.Drawing.Drawing2D.GraphicsPath();
+                    tallPath.AddRectangle(RectangleF.Inflate(whole, -0.8f * s, -0.8f * s));
+                    using (var back = new SolidBrush(Theme.Inset))
+                        g.FillPath(back, tallPath);
+                    var upper = bag.Pictures![i];
+                    var under = i + cols < bag.Pictures.Length ? bag.Pictures[i + cols] : null;
+                    try
+                    {
+                        if (upper != null)
+                            g.DrawImage(upper, new RectangleF(whole.X, whole.Y, whole.Width, whole.Height / 2));
+                        if (under != null)
+                            g.DrawImage(under, new RectangleF(whole.X, whole.Y + whole.Height / 2, whole.Width, whole.Height / 2));
+                    }
+                    catch (Exception e) when (e is ArgumentException or InvalidOperationException) { }
+                    if (upper == null && under == null)
+                        using (var fill = new SolidBrush(kind == K.Kept ? own : kind == K.Throw ? junk : bot))
+                            g.FillPath(fill, tallPath);
+                    if (_bagTip is { } tallTip && tallTip.Slot == i)
+                        using (var lit = new Pen(Theme.GoldLight, 1.6f * s))
+                            g.DrawPath(lit, tallPath);
+                    else if (kind == K.Bot || kind == K.Throw)
+                        using (var edge = new Pen(kind == K.Throw ? junk : bot, 1.6f * s))
+                            g.DrawPath(edge, tallPath);
+                    continue;
+                }
                 if (kind != K.Empty)
                     _bagCells.Add((r, i));
-                using var path = Theme.RoundRect(r, Math.Min(2 * s, r.Width / 3));
-                if (_bagTip is { } tip && tip.Slot == i)
-                    using (var lit = new Pen(Theme.GoldLight, 1.6f * s))
-                        g.DrawPath(lit, path);
+                using var path = new System.Drawing.Drawing2D.GraphicsPath();
+                path.AddRectangle(RectangleF.Inflate(r, -0.8f * s, -0.8f * s));
                 using (var back = new SolidBrush(Theme.Inset))
-                    g.FillPath(back, path);
+                    g.FillRectangle(back, r);
                 if (kind == K.Empty)
+                {
+                    // Only the empty slots get their thin frame (over a picture it would cut a tall item in two).
+                    using (var seam = new Pen(Theme.Background, 1f))
+                        g.DrawRectangle(seam, r.X, r.Y, r.Width, r.Height);
                     continue;
+                }
                 if (i < bag.Pictures!.Length && bag.Pictures[i] is { } pic)
                 {
                     try { g.DrawImage(pic, r); }
@@ -1425,7 +1464,11 @@ internal sealed class SidePanel : Form
                 else
                     using (var fill = new SolidBrush(kind == K.Kept ? own : kind == K.Throw ? junk : bot))
                         g.FillPath(fill, path);
-                if (kind == K.Bot || kind == K.Throw)
+                // The one under the pointer lit; else the bot's framed.
+                if (_bagTip is { } tip && tip.Slot == i)
+                    using (var lit = new Pen(Theme.GoldLight, 1.6f * s))
+                        g.DrawPath(lit, path);
+                else if (kind == K.Bot || kind == K.Throw)
                     using (var edge = new Pen(kind == K.Throw ? junk : bot, 1.6f * s))
                         g.DrawPath(edge, path);
             }

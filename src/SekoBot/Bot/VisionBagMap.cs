@@ -23,6 +23,30 @@ internal sealed class VisionBagMap
     /// </summary>
     private readonly string?[] _names = new string?[Pages * PerPage];
     private readonly int[] _counts = new int[Pages * PerPage];
+    /// <summary>The slots a tall item starts in (it fills the one under it too).</summary>
+    private readonly HashSet<int> _tallTop = [];
+
+    /// <summary>Whether an item by this name fills two slots (its name with or without "+N"), looked up once.</summary>
+    private static bool TallName(string name)
+    {
+        lock (TallNames)
+        {
+            if (TallNames.TryGetValue(name, out bool tall))
+                return tall;
+            var info = VisionItems.Find(name) ?? (name.Contains('+') ? null : VisionItems.Find(name + "+0"));
+            return TallNames[name] = info != null && CharacterProgress.TwoSlots(info.Vnum);
+        }
+    }
+
+    private static readonly Dictionary<string, bool> TallNames = [];
+
+    private void Forget(int i)
+    {
+        (_names[i], _counts[i]) = (null, 0);
+        _tallTop.Remove(i);
+        if (i >= Columns && _tallTop.Remove(i - Columns))
+            (_names[i - Columns], _counts[i - Columns]) = (null, 0);
+    }
     /// <summary>The slots the bot put an item in itself (picked up): only these may be thrown or sold; the user's own
     /// items (and a stack the bot only added to) are never touched (the user: "benim aldığım itemlere kesinlikle
     /// dokunmayacak, sadece kendi topladığı itemler için").</summary>
@@ -44,6 +68,7 @@ internal sealed class VisionBagMap
             Array.Clear(_potionAt);
             Array.Clear(_names);
             Array.Clear(_counts);
+            _tallTop.Clear();
         }
     }
 
@@ -99,7 +124,7 @@ internal sealed class VisionBagMap
                         changed = true;
                     _cells[i] = !empty[r, c];
                     if (empty[r, c])
-                        (_names[i], _counts[i]) = (null, 0);
+                        Forget(i);
                     // Emptied meanwhile (thrown, sold, moved by the user): not the bot's any more.
                     if (empty[r, c] && _bot.Remove(i))
                     {
@@ -187,13 +212,13 @@ internal sealed class VisionBagMap
         {
             int i = page * PerPage + row * Columns + column;
             _cells[i] = false;
-            (_names[i], _counts[i]) = (null, 0);
+            Forget(i);
             _bot.Remove(i);
             _junk.Remove(i);
             if (tall && row + 1 < Rows)
             {
                 _cells[i + Columns] = false;
-                (_names[i + Columns], _counts[i + Columns]) = (null, 0);
+                Forget(i + Columns);
                 _bot.Remove(i + Columns);
                 _junk.Remove(i + Columns);
             }
@@ -293,6 +318,7 @@ internal sealed class VisionBagMap
                         {
                             _cells[i + Columns] = true;
                             (_names[i + Columns], _counts[i + Columns]) = (named, 1);
+                            _tallTop.Add(i);
                             _bot.Add(i + Columns);
                             if (junk)
                                 _junk.Add(i + Columns);
@@ -318,19 +344,31 @@ internal sealed class VisionBagMap
         lock (_gate)
         {
             int i = page * PerPage + row * Columns + column;
+            // The lower half of a tall item over it: that item (its picture there would be taken for another).
+            if (row > 0 && _tallTop.Contains(i - Columns))
+                return;
             if (name != null && !(_names[i] is { } had && Key(VisionIconBook.Base(had)) == Key(name)))
                 _names[i] = name;
             if (count is int n)
                 _counts[i] = n;
+            var known = _names[i];
+            if (known != null && row + 1 < Rows && _cells[i + Columns] == true && TallName(known))
+            {
+                _tallTop.Add(i);
+                (_names[i + Columns], _counts[i + Columns]) = (known, 1);
+            }
+            else
+                _tallTop.Remove(i);
         }
     }
 
     /// <summary>The open pages' slots' items (as <see cref="Slots"/>): name (null: not known) and how many.</summary>
-    public (string? Name, int Count)[] Items()
+    public (string? Name, int Count, bool Tall)[] Items()
     {
         lock (_gate)
             return [.. Enumerable.Range(0, Pages).Where(p => !_locked[p])
-                .SelectMany(p => Enumerable.Range(p * PerPage, PerPage)).Select(i => (_cells[i] == true ? _names[i] : null, _counts[i]))];
+                .SelectMany(p => Enumerable.Range(p * PerPage, PerPage))
+                .Select(i => (_cells[i] == true ? _names[i] : null, _counts[i], _cells[i] == true && _tallTop.Contains(i)))];
     }
 
     /// <summary>The open pages' slots for the side panel (page by page, row by row): empty, the user's, the bot's;
