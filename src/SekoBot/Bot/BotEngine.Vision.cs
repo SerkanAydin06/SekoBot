@@ -130,7 +130,10 @@ internal sealed partial class BotEngine
                     int took = _bagMap.Picked(item, info, verdict.Throw, count);
                     if (took > 0)
                         ShowPicked(_bagMap.LastSlot, info?.Name ?? item, took == 2);
-                    string room = took > 0 ? (verdict.Throw ? $" → atılacak ({Reason(verdict)})" : $" → satılacak ({Reason(verdict)})") : "";
+                    // To be left in the bag: its slot is the user's from now on (never thrown or sold).
+                    if (took > 0 && verdict.Stay)
+                        _bagMap.Release(_bagMap.LastSlot, took == 2);
+                    string room = took > 0 ? (verdict.Stay ? $" → çantada kalacak ({Reason(verdict)})" : verdict.Throw ? $" → atılacak ({Reason(verdict)})" : $" → satılacak ({Reason(verdict)})") : "";
                     if (_bagMap.Free is int left and >= 0 && took > 0)
                     {
                         _freeNow = left;
@@ -420,7 +423,7 @@ internal sealed partial class BotEngine
         _bag ??= new VisionBag(() => Profile, _log, SekoBot.Bot.VisionItems.Market(Config.ProfileStore.Directory), KeepWindowShot, _picked, _pagesLocked,
             name => { lock (_chatGate) _thrownNow[name] = _thrownNow.GetValueOrDefault(name) + 1; },
             (page, empty, locked) => { if (locked) _bagMap.Lock(page); else _bagMap.Seen(page, empty); },
-            _bagMap.Emptied, _bagMap.IsBot, _bagMap.Judged, BagPageSeen, Icons, BagSellInstead);
+            _bagMap.Emptied, _bagMap.IsBot, _bagMap.Judged, BagPageSeen, Icons, BagSellInstead, _bagMap.Release);
         _bagNext = now + BagEvery;
         _bagHp = hp;
         _bag.Start(now);

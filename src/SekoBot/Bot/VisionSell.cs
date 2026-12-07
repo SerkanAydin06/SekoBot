@@ -15,7 +15,8 @@ namespace SekoBot.Bot;
 internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, Func<string, double?> market,
     Func<int, int, int, bool> junkSlot, Action<int, int, int, bool> emptied, bool[] pagesLocked, Action<Frame, string>? keep = null,
     Func<List<(PotionKind Kind, int Size, int Have, int Want)>>? potionNeeds = null, Action<int, Frame>? pageSeen = null,
-    Func<PotionKind, int?>? potionsLeft = null, Action<PotionKind>? couldntBuy = null, VisionIconBook? icons = null)
+    Func<PotionKind, int?>? potionsLeft = null, Action<PotionKind>? couldntBuy = null, VisionIconBook? icons = null,
+    Action<int, int, int, bool>? release = null)
 {
     private enum Step { FindNpc, ReadNames, AwaitShop, Inventory, Tab, ReadPage, Pick, AwaitQuestion, ReadQuestion, Verify, Buy, BuyWait, Recount, Close, CloseCheck }
 
@@ -494,6 +495,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
     }
 
     private float[]? _print;
+    private static string Why(ItemVerdict v) => v.Why.IndexOf(": ", StringComparison.Ordinal) is int k and >= 0 ? v.Why[(k + 2)..] : v.Why;
     private readonly InventoryPageCheck _pageCheck = new();
 
     private void Answer(ScreenQuestion.Reading? read, TimeSpan now, BotProfile p, List<BotAction> actions)
@@ -518,6 +520,15 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
         // Its picture learnt with the name the game wrote (known at once next time).
         if (verdict.Info is { } known && _print != null)
             icons?.Learn(known.Name, _print);
+        // To be left in the bag (an event item…): not sold, its slot the user's from now on.
+        if (verdict.Stay)
+        {
+            log($"💰 {_soldName} satılmadı: {Why(verdict)}.");
+            release?.Invoke(_page, _row, _column, _tall);
+            actions.Add(read.No is Point no3 ? new ClickAction(no3) : new KeyTapAction(p.Keys.CloseWindow));
+            Go(Step.Pick, now, GoneShows);
+            return;
+        }
         if (potion || read.Yes is not Point yes)
         {
             log($"💰 {_soldName} satılmadı: {(potion ? "iksir, içilecek" : "\"Evet\" düğmesi okunamadı")}.");

@@ -195,6 +195,32 @@ internal sealed class VisionBagMap
         BotChanged?.Invoke();
     }
 
+    /// <summary>An item to be left in the bag: its slot (and the one under a tall item) no longer the bot's — never
+    /// thrown, sold or looked at again, as the user's own.</summary>
+    public void Release(int page, int row, int column, bool tall)
+    {
+        if (page is < 0 or >= Pages || row is < 0 or >= Rows || column is < 0 or >= Columns)
+            return;
+        Release(page * PerPage + row * Columns + column, tall);
+    }
+
+    public void Release(int slot, bool tall)
+    {
+        if (slot < 0 || slot >= _cells.Length)
+            return;
+        lock (_gate)
+        {
+            _bot.Remove(slot);
+            _junk.Remove(slot);
+            if (tall && slot % PerPage / Columns + 1 < Rows)
+            {
+                _bot.Remove(slot + Columns);
+                _junk.Remove(slot + Columns);
+            }
+        }
+        BotChanged?.Invoke();
+    }
+
     /// <summary>A page that isn't opened yet (locked): no slot of it counts.</summary>
     public void Lock(int page)
     {
