@@ -27,6 +27,10 @@ internal static class ScreenPotions
     private static bool Blue(byte b, byte g, byte r) => b >= 120 && b * 10 >= 16 * r && b * 10 >= 12 * g;
     /// <summary>The light blue of the numbers (and of the "+" of weapons and armour).</summary>
     private static bool Lit(byte b, byte g, byte r) => b >= 150 && g >= 150 && g * 100 >= 85 * b && r >= 110 && r * 10 <= 9 * b;
+    /// <summary>The numbers dimmer: on a new item's slot the game's shimmer darkens them (read so when not read lit).</summary>
+    private static bool LitDim(byte b, byte g, byte r) => b >= 135 && g >= 125 && g * 100 >= 80 * b && r >= 95 && r * 10 <= 9 * b;
+    /// <summary>The shimmer itself: a greyer light (green about as much as red), left out first.</summary>
+    private static bool Grey(byte g, byte r) => g * 100 < 120 * r;
 
     /// <summary>A quick slot's box (0: key 1).</summary>
     public static Rectangle QuickBox(int width, int height, int slot)
@@ -216,6 +220,15 @@ internal static class ScreenPotions
     /// </summary>
     private static (int? Count, bool Plus) Number(Frame frame, Rectangle at, (char Digit, string[] Rows)[] font, double s)
     {
+        // Lit, else dimmer without the shimmer's grey, else dimmer with it.
+        (int? Count, bool Plus) read = (null, false);
+        for (int pass = 0; pass < 3 && read is { Count: null, Plus: false }; pass++)
+            read = Number(frame, at, font, s, pass);
+        return read;
+    }
+
+    private static (int? Count, bool Plus) Number(Frame frame, Rectangle at, (char Digit, string[] Rows)[] font, double s, int pass)
+    {
         int x0 = Math.Max(0, at.X), y0 = Math.Max(0, at.Y), x1 = Math.Min(frame.Width, at.Right), y1 = Math.Min(frame.Height, at.Bottom);
         int w = x1 - x0, h = y1 - y0;
         if (w <= 0 || h <= 0)
@@ -226,21 +239,36 @@ internal static class ScreenPotions
             for (int x = 0; x < w; x++)
             {
                 int i = (y0 + y) * frame.Stride + (x0 + x) * 4;
-                lit[y, x] = Lit(d[i], d[i + 1], d[i + 2]);
+                byte b = d[i], g = d[i + 1], r = d[i + 2];
+                lit[y, x] = pass == 0 ? Lit(b, g, r) : LitDim(b, g, r) && (pass == 2 || !Grey(g, r));
             }
         int rows = font[0].Rows.Length, tall = Math.Max(rows - 1, (int)Math.Round(rows * s));
-        // The band of rows the number fills (the lowest run of lit rows this tall).
-        int bottom = -1;
-        for (int y = h - 1; y >= 0 && bottom < 0; y--)
-            for (int x = 0; x < w; x++)
-                if (lit[y, x])
-                {
-                    bottom = y;
-                    break;
-                }
-        if (bottom < 0)
-            return (1, false);
-        int top = Math.Max(0, bottom - tall + 1);
+        // The band of rows the number fills: from the lowest lit row up, the first read for sure (a new item's
+        // shimmer lights pixels under the number: the bands over them tried then).
+        (int? Count, bool Plus)? first = null;
+        for (int y = h - 1; y >= 0; y--)
+        {
+            if (!AnyRow(lit, y, w))
+                continue;
+            var read = Band(lit, w, Math.Max(0, y - tall + 1), y, font, s, rows);
+            if (read is not { Count: null, Plus: false })
+                return read;
+            first ??= read;
+        }
+        return first ?? (1, false);
+    }
+
+    private static bool AnyRow(bool[,] lit, int y, int w)
+    {
+        for (int x = 0; x < w; x++)
+            if (lit[y, x])
+                return true;
+        return false;
+    }
+
+    /// <summary>The number read in a band of rows (null count: a digit not known for sure).</summary>
+    private static (int? Count, bool Plus) Band(bool[,] lit, int w, int top, int bottom, (char Digit, string[] Rows)[] font, double s, int rows)
+    {
         // Columns with something lit in the band: groups of them are the digits.
         string digits = "";
         bool plus = false, unsure = false;

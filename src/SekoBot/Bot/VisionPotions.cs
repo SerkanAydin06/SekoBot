@@ -26,10 +26,12 @@ internal sealed class VisionPotions(Func<BotProfile> profile, Action<string> log
     /// <summary>A page looked at (the inventory open, that page shown): its potions counted.</summary>
     public void PageSeen(int page, Frame frame)
     {
-        if (page is < 0 or >= ScreenInventory.Pages || !ScreenInventory.Open(frame))
+        // With the shop open the game greys the bag's potions (not counted then: none would be seen).
+        if (page is < 0 or >= ScreenInventory.Pages || !ScreenInventory.Open(frame) || ScreenShop.Open(frame))
             return;
         var (hp, mp) = ScreenPotions.InventoryPage(frame);
-        (_hp[page], _mp[page], _counted[page]) = (hp, mp, true);
+        // A number not read (a new stack's shimmer over it): the page's last count kept till a look reads it.
+        (_hp[page], _mp[page], _counted[page]) = (hp ?? _hp[page], mp ?? _mp[page], true);
         // The pages are looked at from the first: counted from there on.
         if (page == FirstPage(0))
             _hpDrunk = _mpDrunk = 0;

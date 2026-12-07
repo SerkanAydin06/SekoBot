@@ -17,7 +17,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
     Func<List<(PotionKind Kind, int Size, int Have, int Want)>>? potionNeeds = null, Action<int, Frame>? pageSeen = null,
     Func<PotionKind, int?>? potionsLeft = null, Action<PotionKind>? couldntBuy = null, VisionIconBook? icons = null)
 {
-    private enum Step { FindNpc, ReadNames, AwaitShop, Inventory, Tab, ReadPage, Pick, AwaitQuestion, ReadQuestion, Verify, Buy, BuyWait, Close, CloseCheck }
+    private enum Step { FindNpc, ReadNames, AwaitShop, Inventory, Tab, ReadPage, Pick, AwaitQuestion, ReadQuestion, Verify, Buy, BuyWait, Recount, Close, CloseCheck }
 
     /// <summary>The potion packs still to buy (right-clicked one by one), how many of each kind there were before.</summary>
     private readonly Queue<(PotionKind Kind, Point At, int Count)> _buys = new();
@@ -204,6 +204,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                     if (_recount)
                     {
                         _recount = false;
+                        _closeTries = 0;
                         TellBought();
                     }
                     else if (!_buyLooked && !_failed && PlanBuys(frame))
@@ -220,7 +221,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                 break;
             case Step.ReadPage:
                 _cells.Clear();
-                if (!ScreenInventory.Open(frame) || !ScreenShop.Open(frame))
+                if (!ScreenInventory.Open(frame) || (!_recount && !ScreenShop.Open(frame)))
                 {
                     log("💰 Dükkân ya da envanter kapandı; satış bitiriliyor.");
                     Go(Step.Close, now, TimeSpan.Zero);
@@ -245,15 +246,42 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                     if (_buys.Count > 0)
                         log("🧪 Dükkân kapandı; iksir alımı yarıda kaldı.");
                     _buys.Clear();
-                    // Every page counted again: what was bought.
+                    // Every page counted again: what was bought. The shop closed first: with it open the game greys
+                    // the bag's potions (their colour gone, none would be counted).
                     _recount = true;
-                    _page = FirstPage(0);
-                    Go(Step.Tab, now, TimeSpan.Zero);
+                    _closeTries = _opens = 0;
+                    if (ScreenShop.Open(frame))
+                        actions.Add(new ClickAction(ScreenShop.Close(frame)));
+                    Go(Step.Recount, now, GoneShows);
                     break;
                 }
                 var buy = _buys.Dequeue();
                 actions.Add(new ClickAction(buy.At, Right: true));
                 Go(Step.BuyWait, now, BuyShows);
+                break;
+            case Step.Recount:
+                if (ScreenShop.Open(frame) && ++_closeTries <= 3)
+                {
+                    actions.Add(new ClickAction(ScreenShop.Close(frame)));
+                    Go(Step.Recount, now, GoneShows);
+                    break;
+                }
+                if (!ScreenInventory.Open(frame))
+                {
+                    // The inventory closed with the shop: opened again.
+                    if (++_opens > 3)
+                    {
+                        _recount = false;
+                        _before.Clear();
+                        Go(Step.Close, now, TimeSpan.Zero);
+                        break;
+                    }
+                    actions.Add(new KeyTapAction(p.Keys.Inventory));
+                    Go(Step.Recount, now, WindowShows);
+                    break;
+                }
+                _page = FirstPage(0);
+                Go(Step.Tab, now, TimeSpan.Zero);
                 break;
             case Step.BuyWait:
                 if (ScreenBars.Blurred(frame))

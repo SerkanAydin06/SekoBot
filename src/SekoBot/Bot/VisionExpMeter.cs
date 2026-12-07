@@ -8,8 +8,24 @@ namespace SekoBot.Bot;
 /// for it, plus the new level's EXP so far. A misread (the level's whole EXP changing within a level, a jump of
 /// several levels, the EXP going down) is not counted: the next look is compared with that one.
 /// </summary>
-internal sealed class VisionExpMeter
+internal sealed class VisionExpMeter(Func<string, VisionExpMeter.Kept?>? load = null, Action<VisionExpMeter.Kept>? keep = null)
 {
+    /// <summary>The count kept on disk (PARDUS restarted for an update goes on with it, not from 0).</summary>
+    internal sealed class Kept
+    {
+        public string Name { get; set; } = "";
+        public int Level { get; set; }
+        public long Exp { get; set; }
+        public long Needed { get; set; }
+        public DateTime FirstAt { get; set; }
+        public DateTime LastAt { get; set; }
+        public long Gained { get; set; }
+        public int Levels { get; set; }
+    }
+
+    /// <summary>A kept count this fresh is gone on with (an update's restart takes a minute or two).</summary>
+    internal static readonly TimeSpan GoOnWithin = TimeSpan.FromMinutes(20);
+
     private readonly object _gate = new();
     private CharacterSheet? _last;
     private DateTime _firstAt, _lastAt;
@@ -35,9 +51,14 @@ internal sealed class VisionExpMeter
         {
             if (sheet.Level <= 0 || sheet.Exp < 0 || sheet.Needed < 0)
                 return null;
+            if (_last == null && load?.Invoke(sheet.Name) is { } kept && at - kept.LastAt is var gap
+                && gap >= TimeSpan.Zero && gap <= GoOnWithin && kept.Level > 0)
+                (_last, _firstAt, _lastAt, _gained, _levels) =
+                    (new CharacterSheet(kept.Name, kept.Level, kept.Exp, kept.Needed), kept.FirstAt, kept.LastAt, kept.Gained, kept.Levels);
             if (_last is not { } was || Config.CharacterSettings.Fold(sheet.Name) != Config.CharacterSettings.Fold(was.Name))
             {
                 (_last, _firstAt, _lastAt, _gained, _levels) = (sheet, at, at, 0, 0);
+                Keep();
                 return null;
             }
             long gain;
@@ -70,8 +91,15 @@ internal sealed class VisionExpMeter
             }
             _gained += gain;
             (_last, _lastAt) = (sheet, at);
+            Keep();
             return new Step(gain, up);
         }
+    }
+
+    private void Keep()
+    {
+        if (keep != null && _last is { } s)
+            keep(new Kept { Name = s.Name, Level = s.Level, Exp = s.Exp, Needed = s.Needed, FirstAt = _firstAt, LastAt = _lastAt, Gained = _gained, Levels = _levels });
     }
 
     /// <summary>EXP earned since the first look.</summary>
