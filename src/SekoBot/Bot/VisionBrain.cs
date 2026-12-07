@@ -640,8 +640,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _pickupTaps = 3; // no pickup taps in a fight: straight to the item
         // No item's name near: no pickup taps (it stood still pressing the key after every kill: the user "boş
         // dururken çok sık eşya topluyor yazıyor").
-        if (Phase == BotPhase.Looting && _lastItem == null && _pickupTaps < 3
-            && !view.Items.Any(i => Distance(Lies(i, h), Stands(view.State)) <= h * ItemReach))
+        // Nor when one near is to be left lying (or its name still being read): the key would take it too (the user:
+        // "atacağı itemleri hiç almasın").
+        var around = view.Items.Where(i => Distance(Lies(i, h), Stands(view.State)) <= h * ItemReach).ToList();
+        if (Phase == BotPhase.Looting && _lastItem == null && _pickupTaps < 3 && (around.Count == 0 || around.Any(i => i.Skip || i.Reading)))
             _pickupTaps = 3;
         if (Phase == BotPhase.Looting && _lastItem == null && _pickupTaps < 3)
         {
@@ -669,7 +671,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         var me = Stands(view.State);
         // The important ones wherever on the screen, the others only near; the important first.
         var near = view.Items
-            .Where(i => (i.Important || !importantOnly && Distance(Lies(i, h), me) <= h * ItemReach)
+            .Where(i => !i.Skip && !i.Reading && (i.Important || !importantOnly && Distance(Lies(i, h), me) <= h * ItemReach)
                         && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04) && !TowardsBad(Lies(i, h), view))
             .OrderByDescending(i => i.Important)
             .ToList();
