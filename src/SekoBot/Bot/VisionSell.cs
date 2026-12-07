@@ -30,7 +30,8 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
 
     public static readonly TimeSpan Most = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan ShopShows = TimeSpan.FromSeconds(3), WindowShows = TimeSpan.FromMilliseconds(1200),
-        TabShows = TimeSpan.FromMilliseconds(600), QuestionMost = TimeSpan.FromSeconds(2), GoneShows = TimeSpan.FromMilliseconds(900);
+        TabShows = TimeSpan.FromMilliseconds(600), QuestionMost = TimeSpan.FromSeconds(2), GoneShows = TimeSpan.FromMilliseconds(900),
+        SoldMost = TimeSpan.FromSeconds(3);
 
     private Step _step;
     private TimeSpan _started, _waitUntil, _stepSince;
@@ -301,7 +302,11 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                 {
                     var (r, c) = _cells.Dequeue();
                     if (ScreenInventory.Empty(frame, r, c))
+                    {
+                        // Gone already (sold late, told not sold): not shown in the side panel any more.
+                        emptied(_page, r, c, false);
                         continue;
+                    }
                     (_row, _column) = (r, c);
                     _print = ScreenItemIcon.Print(frame, r, c);
                     icons?.Glimpse(_print, frame, r, c);
@@ -350,6 +355,13 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                     Yang += VisionPriceBook.AfterTax(_price); // the seller keeps its cut
                     emptied(_page, _row, _column, _tall);
                     log($"💰 Satıldı: {_soldName} ({_price:N0} yang; vergiden sonra eline {VisionPriceBook.AfterTax(_price):N0} yang).");
+                }
+                else if (now - _stepSince < SoldMost)
+                {
+                    // The game empties the slot late at times (seen: "satılamadı" told, the yang come in the chat and
+                    // the slot empty a moment later; the side panel kept showing those items): looked at again.
+                    _waitUntil = now + TimeSpan.FromMilliseconds(300);
+                    break;
                 }
                 else
                 {
