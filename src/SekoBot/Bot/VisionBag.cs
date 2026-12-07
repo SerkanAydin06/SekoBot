@@ -154,6 +154,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
             {
                 // Known by its picture now, else clicked for its name.
                 _print = ScreenItemIcon.Print(frame, _row, _column);
+                icons?.Glimpse(_print, frame, _row, _column);
                 if (Known(_print, now))
                     break;
                 actions.Add(new ClickAction(ScreenInventory.Middle(w, h, _row, _column)));

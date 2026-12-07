@@ -63,12 +63,75 @@ internal sealed class VisionIconBook(string path)
         }
     }
 
+    // ---- The pictures themselves (the side panel shows a picked-up item at once, as the game draws it) ----
+    private (float[] Print, Bitmap Picture)? _glimpse;
+    private readonly Dictionary<string, Bitmap?> _pictures = [];
+    private string PictureFolder => Path.Combine(Path.GetDirectoryName(path)!, "gorunum-esya-gorselleri");
+    private string PictureFile(string key) => Path.Combine(PictureFolder, VisionItems.Plain(key) + ".png");
+
+    /// <summary>
+    /// A slot's print just taken: its picture cut with it (two slots high: a tall item's lower half too), kept with the
+    /// name if <see cref="Learn"/> is told it for this print.
+    /// </summary>
+    public void Glimpse(float[] print, Capture.Frame frame, int row, int column)
+    {
+        int size = (int)Math.Round(58 * frame.Height / 1000.0), pad = Math.Max(1, size / 20);
+        var corner = ScreenInventory.Corner(frame.Width, frame.Height, row, column);
+        int high = row + 1 < ScreenInventory.Rows ? 2 * size : size;
+        if (BotEngine.Cut(frame, new Rectangle(corner.X + pad, corner.Y + pad, size - 2 * pad, high - 2 * pad)) is { } picture)
+            lock (_gate)
+                _glimpse = (print, picture);
+    }
+
+    /// <summary>An item's picture as kept (null: none yet). Shared: not to be disposed.</summary>
+    public Bitmap? Picture(string name)
+    {
+        string key = Base(name);
+        lock (_gate)
+        {
+            if (_pictures.TryGetValue(key, out var known))
+                return known;
+            Bitmap? read = null;
+            try
+            {
+                if (File.Exists(PictureFile(key)))
+                    using (var file = new Bitmap(PictureFile(key)))
+                        read = new Bitmap(file);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+            return _pictures[key] = read;
+        }
+    }
+
+    /// <summary>The glimpse of this print kept as the item's picture (one slot high unless the item is tall).</summary>
+    private void KeepPicture(string key, string name, float[] print)
+    {
+        if (_glimpse is not { } g || !ReferenceEquals(g.Print, print))
+            return;
+        _glimpse = null;
+        if (_pictures.TryGetValue(key, out var had) && had != null || File.Exists(PictureFile(key)))
+            return;
+        bool tall = (VisionItems.Find(name) ?? VisionItems.Find(key + "+0")) is { } info && SekoBot.Memory.CharacterProgress.TwoSlots(info.Vnum);
+        var picture = g.Picture;
+        if (!tall && picture.Height > picture.Width * 3 / 2)
+            picture = picture.Clone(new Rectangle(0, 0, picture.Width, picture.Width), picture.PixelFormat); // the slot square
+        _pictures[key] = picture;
+        try
+        {
+            Directory.CreateDirectory(PictureFolder);
+            picture.Save(PictureFile(key), System.Drawing.Imaging.ImageFormat.Png);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException) { }
+    }
+
     /// <summary>An item's name read with its slot's picture: kept (true: new).</summary>
     public bool Learn(string name, float[] print)
     {
         string key = Base(name);
         if (key.Length < 3)
             return false;
+        lock (_gate)
+            KeepPicture(key, name, print);
         lock (_gate)
         {
             var all = Entries();

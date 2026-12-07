@@ -224,6 +224,9 @@ internal sealed class VisionBagMap
     /// stack, or the bag not known; 1 or 2).
     /// </summary>
     /// <param name="junk">Its verdict: to be thrown when the bag fills.</param>
+    /// <summary>The slot the last item picked up went to (-1: none, a stack, or not known).</summary>
+    public int LastSlot { get; private set; } = -1;
+
     public int Picked(string name, ItemInfo? info, bool junk = false)
     {
         int took = Place(name, info, junk);
@@ -236,6 +239,7 @@ internal sealed class VisionBagMap
     {
         lock (_gate)
         {
+            LastSlot = -1;
             if (info != null && Stacks(info) && !_stacks.Add(info.Name))
                 return 0;
             bool tall = info != null && CharacterProgress.TwoSlots(info.Vnum);
@@ -254,6 +258,7 @@ internal sealed class VisionBagMap
                         if (tall && (r + 1 >= Rows || _cells[i + Columns] != false))
                             continue;
                         _cells[i] = true;
+                        LastSlot = i;
                         _bot.Add(i);
                         if (junk)
                             _junk.Add(i);
