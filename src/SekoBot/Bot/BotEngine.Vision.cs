@@ -723,6 +723,9 @@ internal sealed partial class BotEngine
                 _log("🌫 Ekran bulanık (oyunda bir pencere açık: soru, satış ya da Esc menüsü); can ve mana okunmuyor, kapanması bekleniyor.");
             }
         }
+        // Before the farm: every window left open closed first.
+        if (BotRunning && ClearTick(frame, now, profile, blurred))
+            return;
         // The game's Esc menu open (a stray Esc): closed with Esc before anything else (behind it nothing is seen
         // right: the M map not found, the menu taken for the death window and its buttons clicked).
         if (blurred && BotRunning && ScreenGameMenu.Open(frame))
