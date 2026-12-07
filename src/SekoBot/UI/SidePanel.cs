@@ -37,7 +37,11 @@ internal sealed class SidePanel : Form
     }
 
     /// <summary>The bag for the panel: each slot's colour, free places, to sell / to throw, the last market visit.</summary>
-    internal sealed record Bag(SekoBot.Bot.BotEngine.SlotKind[] Slots, int Free, int Sell, int Throw, string LastShop);
+    internal sealed record Bag(SekoBot.Bot.BotEngine.SlotKind[] Slots, int Free, int Sell, int Throw, string LastShop)
+    {
+        /// <summary>GÖRÜNTÜ: each slot's picture as the inventory showed it (null: none kept; then coloured squares).</summary>
+        public Image?[]? Pictures { get; init; }
+    }
 
     /// <summary>The quick controls under the pages (farm only): the most mobs −/+, throw / sell now, attack on / off.</summary>
     public Action<int>? PullBy { get; set; }
@@ -374,7 +378,7 @@ internal sealed class SidePanel : Form
         return _now.Alerts.Take(2).Count() * 34
             + (_now.Run is { Count: > 0 } ? (Spark ? 136 : 108) : 0)
             + (_info.Market == null && _info.Events is { } events ? EventHeight(events) + 8 : 0)
-            + (_now.BagView != null ? BagHeight + 8 : 0)
+            + (_now.BagView is { } bagView ? BagHeightOf(bagView) + 8 : 0)
             + tileRows * 80 + Math.Max(0, tileRows - 1) * 8
             + slim.Count * 38;
     }
@@ -962,7 +966,7 @@ internal sealed class SidePanel : Form
         if (_now.BagView is { } bag)
         {
             _clicks.Add((new RectangleF(area.X, y, area.Width, BagHeight * s), () => { _page = PageItems; _scroll = 0; PlaceMap(); }));
-            y = DrawBag(g, new RectangleF(area.X, y, area.Width, BagHeight * s), bag, bold, small, tiny) + gap;
+            y = DrawBag(g, new RectangleF(area.X, y, area.Width, BagHeightOf(bag) * s), bag, bold, small, tiny) + gap;
         }
 
         // ── GÖRÜNTÜ: off to the seller now ──
@@ -1185,6 +1189,9 @@ internal sealed class SidePanel : Form
 
     /// <summary>The bag card's height (logical pixels).</summary>
     private const float BagHeight = 132;
+    /// <summary>With the slots' pictures: taller, the items big enough to tell apart.</summary>
+    private const float BagPicturesHeight = 268;
+    private static float BagHeightOf(Bag bag) => bag.Pictures != null ? BagPicturesHeight : BagHeight;
 
     /// <summary>The last hour's EXP, 5 minutes a bar (the newest on the right, gold; the others dimmer).</summary>
     private void DrawSpark(Graphics g, RectangleF r, Font tiny)
@@ -1212,6 +1219,8 @@ internal sealed class SidePanel : Form
     /// </summary>
     private float DrawBag(Graphics g, RectangleF card, Bag bag, Font bold, Font small, Font tiny)
     {
+        if (bag.Pictures != null)
+            return DrawBagPictures(g, card, bag, small, tiny);
         float s = S;
         var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
         Card(g, card);
@@ -1277,6 +1286,67 @@ internal sealed class SidePanel : Form
             Legend(junk, $"{bag.Throw} atılacak", bag.Throw > 0 ? Theme.Text : Theme.Faint);
         }
         TextRenderer.DrawText(g, bag.LastShop, small, Rectangle.Round(new RectangleF(tx, ty, tw, 16 * s)), Theme.Faint, flags);
+        return card.Bottom;
+    }
+
+    /// <summary>
+    /// GÖRÜNTÜ: the bag with its real items (the slots' pictures from the last look at the inventory), the whole card
+    /// wide; the bot's own framed (blue: to sell, red: to throw), a slot filled since the look a plain square.
+    /// </summary>
+    private float DrawBagPictures(Graphics g, RectangleF card, Bag bag, Font small, Font tiny)
+    {
+        float s = S;
+        var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
+        Card(g, card);
+        if (bag.Free <= 2)
+            using (var mark = new SolidBrush(Tones.Of(bag.Free <= 0 ? Tone.Red : Tone.Amber)))
+                g.FillRectangle(mark, card.X + 1, card.Y + 10 * s, 3 * s, card.Height - 20 * s);
+        const int cols = SekoBot.Vision.ScreenInventory.Columns, rows = SekoBot.Vision.ScreenInventory.Rows;
+        var K = new { Kept = SekoBot.Bot.BotEngine.SlotKind.Kept, Bot = SekoBot.Bot.BotEngine.SlotKind.Bot, Throw = SekoBot.Bot.BotEngine.SlotKind.Throw, Empty = SekoBot.Bot.BotEngine.SlotKind.Empty };
+        Color own = Blend(Theme.Inset, Theme.Muted, 0.45f), bot = Color.FromArgb(80, 170, 255), junk = Theme.Red;
+        // The numbers on one line over the grid.
+        float x = card.X + 12 * s, y = card.Y + 8 * s, w = card.Width - 24 * s;
+        Icons.Draw(g, "bag", new RectangleF(x, y + 2 * s, 13 * s, 13 * s), Theme.GoldLight, 1.6f);
+        int bots = bag.Slots.Count(k => k == K.Bot), throws = bag.Slots.Count(k => k == K.Throw);
+        string line = $"{bag.Free} boş / {bag.Slots.Length}  ·  bot: {bots} satılacak, {throws} atılacak";
+        TextRenderer.DrawText(g, line, small, Rectangle.Round(new RectangleF(x + 18 * s, y, w - 18 * s, 17 * s)),
+            bag.Free <= 0 ? Theme.Red : bag.Free <= 2 ? Theme.Yellow : Theme.Text, flags);
+        y += 24 * s;
+        int pages = Math.Max(1, (bag.Slots.Length + cols * rows - 1) / (cols * rows));
+        float pageGap = 6 * s;
+        float cell = Math.Min((card.Bottom - 8 * s - y) / rows, (w - pageGap * (pages - 1)) / (pages * cols));
+        float gx = x + (w - (pages * cols * cell + (pages - 1) * pageGap)) / 2;
+        var mode = g.InterpolationMode;
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        try
+        {
+            for (int i = 0; i < bag.Slots.Length; i++)
+            {
+                int page = i / (cols * rows), inPage = i % (cols * rows);
+                var r = new RectangleF(gx + page * (cols * cell + pageGap) + inPage % cols * cell, y + inPage / cols * cell, cell - 1.5f * s, cell - 1.5f * s);
+                var kind = bag.Slots[i];
+                using var path = Theme.RoundRect(r, Math.Min(2 * s, r.Width / 3));
+                using (var back = new SolidBrush(Theme.Inset))
+                    g.FillPath(back, path);
+                if (kind == K.Empty)
+                    continue;
+                if (i < bag.Pictures!.Length && bag.Pictures[i] is { } pic)
+                {
+                    try { g.DrawImage(pic, r); }
+                    catch (Exception e) when (e is ArgumentException or InvalidOperationException) { }
+                }
+                else
+                    using (var fill = new SolidBrush(kind == K.Kept ? own : kind == K.Throw ? junk : bot))
+                        g.FillPath(fill, path);
+                if (kind == K.Bot || kind == K.Throw)
+                    using (var edge = new Pen(kind == K.Throw ? junk : bot, 1.6f * s))
+                        g.DrawPath(edge, path);
+            }
+        }
+        finally
+        {
+            g.InterpolationMode = mode;
+        }
         return card.Bottom;
     }
 
