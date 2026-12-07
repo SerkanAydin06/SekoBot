@@ -63,7 +63,7 @@ internal sealed partial class BotEngine
     private readonly List<GroundSeen> _groundSeen = [];
     private List<GroundSeen> _groundAsked = [];
     private int _groundSkipped;
-    private static readonly TimeSpan GroundLost = TimeSpan.FromSeconds(1), GroundReadAgain = TimeSpan.FromSeconds(8),
+    private static readonly TimeSpan GroundLost = TimeSpan.FromSeconds(1), GroundKept = TimeSpan.FromSeconds(6), GroundReadAgain = TimeSpan.FromSeconds(8),
         GroundImportantEvery = TimeSpan.FromSeconds(0.7), GroundEveryNew = TimeSpan.FromSeconds(0.4);
     /// <summary>A new item's name waited for this long before it is gone for unread.</summary>
     internal static readonly TimeSpan GroundWait = TimeSpan.FromSeconds(2.5);
@@ -85,6 +85,9 @@ internal sealed partial class BotEngine
                 {
                     var seen = _groundAsked[i];
                     var (item, skip) = TellGround(done.Result[i], now, profile);
+                    // Read again and not read this time (half hidden, a mob over it): what was read before kept.
+                    if (item == null && seen.Name is { Length: > 0 })
+                        continue;
                     seen.Name = item?.Info != null ? item.Value.Name : "";
                     seen.Why = item is { Info: not null } known && profile.VisionGrabImportant
                         ? SekoBot.Bot.VisionItems.Important(known.Name, profile, VisionMarket, known.Sure) : null;
@@ -108,7 +111,8 @@ internal sealed partial class BotEngine
         foreach (var seen in _groundSeen.OrderByDescending(s => s.Seen))
         {
             int best = -1;
-            double bestApart = h * 0.1;
+            // Lost a moment (a mob over it, the character walking fast): looked for further.
+            double bestApart = h * (now - seen.Seen < TimeSpan.FromMilliseconds(300) ? 0.1 : 0.3);
             var middle = Middle(seen.Label);
             for (int j = 0; j < items.Count; j++)
             {
@@ -126,7 +130,9 @@ internal sealed partial class BotEngine
             seen.Label = items[best].Label;
             seen.Seen = now;
         }
-        _groundSeen.RemoveAll(s => now - s.Seen > GroundLost);
+        // A name read kept a few seconds while its box isn't seen (seen: a junk item lost a moment, read again, not read
+        // that time: picked up as unread); the others dropped at once.
+        _groundSeen.RemoveAll(s => now - s.Seen > (s.Name is { Length: > 0 } ? GroundKept : GroundLost));
         // The new boxes followed from now on (their names read next).
         if (reading)
             for (int j = 0; j < items.Count; j++)
