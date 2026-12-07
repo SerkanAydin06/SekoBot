@@ -735,8 +735,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 : "👁 Eşya kısa sürede alınamadı; bırakıldı, devam ediliyor.");
             return true;
         }
-        // Close enough for the pickup key (seen: it takes from ~25 px; at first tried from further, then closer).
-        double reach = _itemTries < 2 ? PickReach : PickReachClose;
+        // Close enough for the pickup key (seen: it takes from ~25 px; at first tried from further, then closer). One to be
+        // left lying right by it: from right over it at once (the key takes the nearest: seen taking the junk instead).
+        bool junkBy = view.Items.Any(i => i.Skip && Distance(Lies(i, h), at) <= h * 0.06);
+        double reach = _itemTries < 2 && !junkBy ? PickReach : PickReachClose;
         if (d > h * reach)
         {
             // Walked straight at it (the keys kept a moment: no shaking), let go once inside the reach.
