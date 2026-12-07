@@ -61,10 +61,12 @@ internal sealed partial class BotEngine
     /// </summary>
     private void ShowPicked(int slot, string name, bool tall)
     {
-        if (slot < 0 || slot >= _slotPictures.Length || Icons.Picture(name) is not { } picture)
+        if (slot < 0 || slot >= _slotPictures.Length || Icons.Picture(name) is not { } kept)
             return;
         try
         {
+            // The kept picture is of another one of it (its "+0" written in the corner): this one's own "+N" written over.
+            using var picture = Relabel(kept, Plus(name));
             // A tall item's picture is two slots high: its upper half in its slot, the lower in the one under it.
             int w = picture.Width, h = picture.Height;
             if (tall && h >= 2 * w * 9 / 10 && slot + ScreenInventory.Columns < _slotPictures.Length)
@@ -76,6 +78,66 @@ internal sealed partial class BotEngine
                 _slotPictures[slot] = picture.Clone(new Rectangle(0, 0, w, Math.Min(h, w)), picture.PixelFormat);
         }
         catch (Exception e) when (e is ArgumentException or OutOfMemoryException) { }
+    }
+
+    /// <summary>The "+N" at the end of an item's name ("" without one).</summary>
+    internal static string Plus(string name)
+    {
+        int i = name.LastIndexOf('+');
+        return i > 0 && i + 1 < name.Length && name[(i + 1)..].All(char.IsDigit) ? name[i..] : "";
+    }
+
+    /// <summary>
+    /// A kept picture with its bottom right corner (where the game writes the "+N" or the count) covered and
+    /// <paramref name="plus"/> written there instead, as the game writes it (light, a dark edge). A new picture.
+    /// </summary>
+    internal static Bitmap Relabel(Bitmap picture, string plus)
+    {
+        var copy = new Bitmap(picture.Width, picture.Height, PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(copy);
+        g.DrawImage(picture, 0, 0, picture.Width, picture.Height);
+        int w = picture.Width, h = picture.Height;
+        // The corner's writing (light blue-white, a dark edge): only its pixels painted over with the slot's dark colour,
+        // the item's own picture there left as it is.
+        var corner = new Rectangle(w * 35 / 100, h - w * 46 / 100, w - w * 35 / 100 - w * 3 / 100, w * 43 / 100);
+        int dr = 0, dg = 0, db = 0, dn = 0;
+        for (int y = corner.Top; y < corner.Bottom; y++)
+            for (int x = corner.Left; x < corner.Right; x++)
+            {
+                var p = copy.GetPixel(x, y);
+                if (p.R + p.G + p.B < 90)
+                    (dr, dg, db, dn) = (dr + p.R, dg + p.G, db + p.B, dn + 1);
+            }
+        var dark = dn > 0 ? Color.FromArgb(dr / dn, dg / dn, db / dn) : Color.FromArgb(20, 20, 22);
+        var writing = new List<Point>();
+        for (int y = corner.Top; y < corner.Bottom; y++)
+            for (int x = corner.Left; x < corner.Right; x++)
+            {
+                var p = copy.GetPixel(x, y);
+                if (p.B >= 120 && p.G >= 120 && p.B >= p.R + 20)
+                    writing.Add(new Point(x, y));
+            }
+        // The writing and a pixel round it (its soft edge).
+        var cover = new HashSet<Point>();
+        foreach (var pt in writing)
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                    if (corner.Contains(pt.X + dx, pt.Y + dy))
+                        cover.Add(new Point(pt.X + dx, pt.Y + dy));
+        foreach (var pt in cover)
+            copy.SetPixel(pt.X, pt.Y, dark);
+        if (plus.Length == 0)
+            return copy;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        using var font = new Font("Segoe UI", Math.Max(7f, w * 0.27f), FontStyle.Bold, GraphicsUnit.Pixel);
+        var format = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Far };
+        var box = new RectangleF(0, 0, w - w * 0.07f, h - w * 0.04f);
+        using (var edge = new SolidBrush(Color.FromArgb(10, 10, 10)))
+            foreach (var (dx, dy) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1) })
+                g.DrawString(plus, font, edge, box with { X = box.X + dx, Y = box.Y + dy }, format);
+        using (var text = new SolidBrush(Color.FromArgb(175, 232, 250)))
+            g.DrawString(plus, font, text, box, format);
+        return copy;
     }
 
     /// <summary>
