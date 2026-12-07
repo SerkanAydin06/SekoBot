@@ -45,4 +45,22 @@ public class VisionExpMeterTests
         Assert.Null(m.Add(new CharacterSheet("HaViTi", 71, 1_000, 2_000_000), T0.AddMinutes(2)));
         Assert.Equal(0, m.Gained);
     }
+    [Fact]
+    public void A_restart_for_an_update_goes_on_with_the_kept_count()
+    {
+        VisionExpMeter.Kept? file = null;
+        var t = new DateTime(2026, 12, 7, 12, 0, 0);
+        var before = new VisionExpMeter(_ => file, k => file = k);
+        before.Add(new CharacterSheet("HaViTi", 19, 100_000, 740_000), t);
+        before.Add(new CharacterSheet("HaViTi", 19, 106_000, 734_000), t.AddMinutes(1));
+        // PARDUS restarted: a new meter, the window read again 2 minutes later.
+        var after = new VisionExpMeter(_ => file, k => file = k);
+        var step = after.Add(new CharacterSheet("HaViTi", 19, 110_000, 730_000), t.AddMinutes(3));
+        Assert.Equal(4_000, step?.Gained);
+        Assert.Equal(10_000, after.Gained);
+        // An hour later: a new session.
+        var later = new VisionExpMeter(_ => file, k => file = k);
+        Assert.Null(later.Add(new CharacterSheet("HaViTi", 19, 150_000, 690_000), t.AddHours(1)));
+        Assert.Equal(0, later.Gained);
+    }
 }

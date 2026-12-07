@@ -303,7 +303,10 @@ internal sealed partial class MainForm
                       (s.Session?.ToLevel is TimeSpan t ? $" (seviyeye ~{Duration(t)})" : ""));
         if (world?.Stats is { } stats)
             lines.Add($"Can %{stats.HpFraction * 100:0} · MP %{stats.MpFraction * 100:0}");
-        if (s.Session is { } session && s.BotUptime.TotalMinutes >= 1)
+        // GÖRÜNTÜ: the mobs / EXP / yang of the memory not there (it would say 0): the screen's own counts below.
+        if (_profile.ScreenPlay && s.BotUptime.TotalMinutes >= 1)
+            lines.Add($"{Duration(s.BotUptime)}: {_engine.VisionKills:N0} mob, yang {Short(_engine.VisionYang)}, {_engine.VisionItems:N0} eşya");
+        else if (s.Session is { } session && s.BotUptime.TotalMinutes >= 1)
         {
             double hours = s.BotUptime.TotalHours;
             lines.Add($"{Duration(s.BotUptime)}: {session.Kills:N0} mob, {Short(session.Exp)} EXP (saatte {Short((long)(session.Exp / hours))}), yang {Short(session.Yang)}");
@@ -312,7 +315,7 @@ internal sealed partial class MainForm
         if (_profile.ScreenPlay && _engine.VisionExp is { Last: { } sheet } exp)
             lines.Add($"Sv {sheet.Level} · bu oturumda {Short(exp.Gained)} EXP" + (exp.PerHour is double rate ? $" (saatte {Short((long)rate)})" : "")
                       + $" · seviyeye {Short(sheet.Needed)} EXP" + (exp.ToLevel is { } left ? $" (~{Duration(left)})" : ""));
-        var (hp, mp) = _engine.PotionsLeft();
+        var (hp, mp) = _profile.ScreenPlay ? _engine.VisionPotionsLeft : _engine.PotionsLeft();
         lines.Add($"İksir: HP {Count(hp)} · MP {Count(mp)}");
         if (world != null)
             lines.Add($"Harita {world.MapName}, yakında {world.OtherPlayers} oyuncu");

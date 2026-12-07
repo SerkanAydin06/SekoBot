@@ -431,7 +431,20 @@ internal sealed partial class BotEngine
     private CharacterSheet? _sheet;
     private readonly NameVote _nameVote = new();
     /// <summary>The EXP earned, by the character window read once a minute.</summary>
-    private readonly VisionExpMeter _exp = new();
+    private readonly VisionExpMeter _exp = new(KeptExp, KeepExp);
+
+    private static string ExpFile => Path.Combine(Config.ProfileStore.Directory, "gorunum-exp.json");
+
+    /// <summary>A character's EXP count as kept before a restart (null: none).</summary>
+    private static VisionExpMeter.Kept? KeptExp(string name)
+    {
+        var all = SharedFile.Update<Dictionary<string, VisionExpMeter.Kept>>(ExpFile, _ => { });
+        return all?.GetValueOrDefault(Config.CharacterSettings.Fold(name));
+    }
+
+    private static void KeepExp(VisionExpMeter.Kept kept) =>
+        Background.Forget(Task.Run(() => SharedFile.Update<Dictionary<string, VisionExpMeter.Kept>>(ExpFile,
+            all => all[Config.CharacterSettings.Fold(kept.Name)] = kept)), "EXP kaydı");
     public VisionExpMeter VisionExp => _exp;
 
     /// <summary>A character window read: the EXP since the last look counted and written.</summary>

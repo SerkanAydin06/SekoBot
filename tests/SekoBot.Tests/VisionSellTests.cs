@@ -59,7 +59,8 @@ public class VisionSellTests
             all.AddRange(acts);
             if (acts.Any(a => a is ClickAction { Right: true }))
                 left += 20;
-            if (acts.Any(a => a is ClickAction c && Math.Abs(c.Client.X - 700) <= 5 && Math.Abs(c.Client.Y - 136) <= 5))
+            // Counted again after buying (the shop's X clicked first: open, the potions are greyed), then done.
+            if (said.Any(s => s.Contains("alındı")))
                 break;
         }
         // 30 of 100: four packs of 20 (200 would overshoot), the small red ones (row 1, column 7: ~ (664, 191)).
@@ -67,8 +68,9 @@ public class VisionSellTests
         Assert.Equal(4, buys.Count);
         Assert.All(buys, b => Assert.InRange(b.Client.X, 655, 675));
         Assert.All(buys, b => Assert.InRange(b.Client.Y, 180, 200));
-        // The page counted when selling and again after buying.
+        // The page counted when selling and again after buying, the shop closed by its X before that.
         Assert.True(counted >= 2);
+        Assert.Contains(all.OfType<ClickAction>(), c => Math.Abs(c.Client.X - 700) <= 5 && Math.Abs(c.Client.Y - 136) <= 5);
         Assert.Contains(said, s => s.Contains("80 can (HP) iksiri alındı; şimdi 110"));
     }
 }
