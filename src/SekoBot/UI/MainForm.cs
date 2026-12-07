@@ -610,9 +610,8 @@ internal sealed partial class MainForm : Form
             if (!_updating && !_updatingAll && !_checkingUpdate && ActiveWork == null && _pendingUpdate is { } ready)
                 await ApplyUpdateAsync(ready);
         });
-        _updateTimer = new System.Windows.Forms.Timer { Interval = (int)TimeSpan.FromHours(2).TotalMilliseconds };
-        _updateTimer.Tick += async (_, _) =>
-            await Background.StepAsync("Güncelleme denetimi", async () => { if (Instance.IsFirst) await CheckForUpdatesAsync(startup: false); });
+        _updateTimer = new System.Windows.Forms.Timer { Interval = (int)AutoUpdateEvery.TotalMilliseconds };
+        _updateTimer.Tick += async (_, _) => await Background.StepAsync("Güncelleme denetimi", AutoUpdateTickAsync);
 
         // Only two keys (the user: "sadece F10 ve F11 olacak"): F10 only starts, F11 stops at once (a wait to go on too).
         if (!_hotkeys.Register(Keys.F10, () => BeginInvoke(new Action(StartOnly))))

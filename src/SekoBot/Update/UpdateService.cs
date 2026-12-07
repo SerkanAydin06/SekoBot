@@ -67,6 +67,39 @@ internal static class UpdateService
         ? "Güncelleme denetimi iptal edildi."
         : "Güncelleme zaman aşımına uğradı; kurulu sürümün güncelliği doğrulanamadı.");
 
+    /// <summary>
+    /// Only the release's manifest read (no download): the newer version's name when the release is another build than
+    /// this one, null when this one is current (or a developer build). Error: why it couldn't be told.
+    /// </summary>
+    public static async Task<(string? Version, string? Error)> NewerVersionAsync(CancellationToken token = default)
+    {
+        if (BuildInfo.Commit.Length != 40)
+            return (null, null);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        try
+        {
+            using var response = await Client.GetAsync(ManifestUrl, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (!response.IsSuccessStatusCode)
+                return (null, $"Güncelleme bilgisi okunamadı (HTTP {(int)response.StatusCode}).");
+            await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
+            var manifest = await JsonSerializer.DeserializeAsync<UpdateManifest>(
+                stream, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }, deadline.Token);
+            if (manifest == null || string.IsNullOrWhiteSpace(manifest.Commit))
+                return (null, "Güncelleme bildirimi geçersiz.");
+            return string.Equals(BuildInfo.Commit, manifest.Commit, StringComparison.OrdinalIgnoreCase)
+                ? (null, null) : (manifest.Version ?? manifest.Commit[..Math.Min(7, manifest.Commit.Length)], null);
+        }
+        catch (OperationCanceledException)
+        {
+            return (null, Interrupted(token.IsCancellationRequested).Error);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException)
+        {
+            return (null, "Güncelleme denetimi başarısız: " + ex.Message);
+        }
+    }
+
     public static async Task<UpdateCheckResult> CheckAndDownloadAsync(
         CancellationToken token = default)
     {

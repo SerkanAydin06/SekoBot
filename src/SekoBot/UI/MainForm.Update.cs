@@ -13,7 +13,7 @@ using SekoBot.Vision;
 namespace SekoBot.UI;
 
 /// <summary>
-/// Updating every SekoBot from one menu ("⬆ Tüm SekoBot'ları güncelle"): each one, a few seconds after the one before,
+/// Updating every SekoBot (by itself when a new version is out, or the Telegram command): each one, a few seconds after the one before,
 /// looks for the new version; with one, it notes what it was doing (by character: the page, whether it ran), stops,
 /// installs and starts again — and once its character is back in the game, it goes on with that work. Kept in
 /// guncelleme-devam.json (shared, by character: a SekoBot may come up on another game after the restart).
@@ -59,6 +59,33 @@ internal sealed partial class MainForm
         Environment.SetEnvironmentVariable("SEKOBOT_UPDATED_VERSION", null);
         if (chat != null && version == BuildInfo.Version && TelegramUpdateAllowed(_profile.TelegramToken, chat))
             await UpdateNoticeAsync(chat, $"PARDUS v{BuildInfo.Version} ile yeniden açıldı.");
+    }
+
+    /// <summary>
+    /// A new version looked for this often; found, every PARDUS updates by itself, one after another, each going on
+    /// where it was (what the "update all" button did; the user: "güncelleme gelince kendi güncellese"). A bot that
+    /// runs isn't waited for: it ends its fight and its trip to the shop, updates and farms on.
+    /// </summary>
+    internal static readonly TimeSpan AutoUpdateEvery = TimeSpan.FromMinutes(15);
+    private string? _autoUpdateTold;
+
+    private async Task AutoUpdateTickAsync()
+    {
+        if (_updating || _updatingAll || _checkingUpdate || IsDisposed)
+            return;
+        var (version, error) = await UpdateService.NewerVersionAsync();
+        if (IsDisposed || version == null)
+        {
+            // Told once per reason (a network hiccup every 15 minutes would fill the log).
+            if (error != null && error != _autoUpdateTold)
+                WriteLog("⬆ " + error);
+            _autoUpdateTold = error;
+            return;
+        }
+        _autoUpdateTold = null;
+        WriteLog($"⬆ Yeni sürüm {version} yayında: tüm PARDUS'lar sırayla güncelleniyor (çalışan bot kaldığı yerden devam edecek).");
+        // Every PARDUS (this one too): each checks, downloads and updates in its turn (UpdateAndResumeAsync).
+        WindowLayout.TellAll(WindowLayout.AllUpdate);
     }
 
     /// <summary>Waited at most this long for a quiet spot before an update.</summary>

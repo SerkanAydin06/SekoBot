@@ -771,11 +771,6 @@ internal sealed partial class MainForm
         var machine = Theme.Button(advanced, "🖥  Bilgisayar bilgileri", new Rectangle(226, 60, 214, 30), Theme.Secondary, Theme.SecondaryHover);
         machine.Click += (_, _) => OpenMachineWindow();
         var openFolder = Theme.Button(advanced, "📁  Ayar klasörü", new Rectangle(478, 60, 214, 30), Theme.Secondary, Theme.SecondaryHover);
-        if (Instance.IsFirst)
-        {
-            var checkUpdate = Theme.Button(advanced, "↻  Güncellemeleri denetle", new Rectangle(704, 60, 214, 30), Theme.Secondary, Theme.SecondaryHover);
-            checkUpdate.Click += async (_, _) => await CheckForUpdatesAsync(startup: false);
-        }
         openFolder.Click += (_, _) => OpenProfileFolder();
         // ── Reading the screen beside memory (a measure; playing from the picture alone is the GÖRÜNTÜ mode at the top) ──
         Section(advanced, "EKRAN KARŞILAŞTIRMASI", 150);
