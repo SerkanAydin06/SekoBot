@@ -26,7 +26,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     private static readonly TimeSpan WindowShows = TimeSpan.FromMilliseconds(1200), TabShows = TimeSpan.FromMilliseconds(600),
         MenuShows = TimeSpan.FromMilliseconds(450), MenuMost = TimeSpan.FromSeconds(2), NameMost = TimeSpan.FromSeconds(3),
         QuestionShows = TimeSpan.FromMilliseconds(700), QuestionMost = TimeSpan.FromSeconds(2.5), EnterAfter = TimeSpan.FromMilliseconds(400),
-        EnterTakes = TimeSpan.FromMilliseconds(1200), GoneMost = TimeSpan.FromSeconds(3), GoneShows = TimeSpan.FromMilliseconds(900), HoverShows = TimeSpan.FromMilliseconds(450), AwayShows = TimeSpan.FromMilliseconds(250);
+        EnterTakes = TimeSpan.FromMilliseconds(1200), GoneMost = TimeSpan.FromSeconds(3), GoneShows = TimeSpan.FromMilliseconds(900), HoverShows = TimeSpan.FromMilliseconds(450), AwayShows = TimeSpan.FromMilliseconds(500);
 
     private Step _step;
     private TimeSpan _started, _waitUntil, _stepSince;
@@ -210,6 +210,8 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                         break;
                     // Never changed: not read (nothing judged or learnt by another item's name).
                     _menuBefore = null;
+                    if (_throwing)
+                        log($"🗑 {Shown(_throwName)} atılamadı: tıklanınca menüsü değişmedi; geçildi.");
                     Go(_throwing ? Step.ThrowPick : Step.Look, now, TimeSpan.Zero);
                     break;
                 }
@@ -222,19 +224,29 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                     Go(Step.AwaitName, now, TimeSpan.Zero);
                 }
                 else if (now - _stepSince > MenuMost)
+                {
+                    if (_throwing)
+                        log($"🗑 {Shown(_throwName)} atılamadı: tıklanınca menüsü açılmadı; geçildi.");
                     Go(_throwing ? Step.ThrowPick : Step.Look, now, TimeSpan.Zero); // nothing opened: the next
+                }
                 break;
             case Step.AwaitName:
                 if (_name is not { IsCompleted: true } task)
                 {
                     if (now - _stepSince > NameMost)
+                    {
+                        if (_throwing)
+                            log($"🗑 {Shown(_throwName)} atılamadı: menüdeki adı okunamadı; geçildi.");
                         Go(_throwing ? Step.ThrowPick : Step.Look, now, TimeSpan.Zero);
+                    }
                     break;
                 }
                 string read = task.IsCompletedSuccessfully ? task.Result.Trim() : "";
                 _name = null;
                 if (read.Length < 3)
                 {
+                    if (_throwing)
+                        log($"🗑 {Shown(_throwName)} atılamadı: menüdeki adı okunamadı; geçildi.");
                     Go(_throwing ? Step.ThrowPick : Step.Look, now, TimeSpan.Zero);
                     break;
                 }
@@ -471,8 +483,17 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
         Go(Step.Close, now, TabShows);
     }
 
+    private static string Shown(string name) => name.Length > 0 ? name : "Eşya";
+
     private void ThrowPick(Frame frame, TimeSpan now, List<BotAction> actions)
     {
+        // A window's blur still over the bag (the question just closed): nothing told by it (a slot may look other
+        // than it is); looked at again.
+        if (ScreenBars.Blurred(frame) && now - _stepSince < GoneMost)
+        {
+            _waitUntil = now + TimeSpan.FromMilliseconds(200);
+            return;
+        }
         while (_throwAt < _throws.Count)
         {
             var t = _throws[_throwAt];
@@ -484,7 +505,12 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
             }
             _throwAt++;
             if (ScreenInventory.Empty(frame, t.Row, t.Column))
+            {
+                // Told, not passed by quietly (seen: 8 to throw, 4 thrown, nothing said of the rest).
+                log($"🗑 {Shown(t.Name)} atılacaktı ama yeri boş görünüyor; geçildi.");
+                emptied?.Invoke(_page, t.Row, t.Column, t.Tall);
                 continue;
+            }
             (_row, _column, _print, _throwName) = (t.Row, t.Column, t.Print, t.Name);
             MenuBeforeClick(frame);
             actions.Add(new ClickAction(ScreenInventory.Middle(_w, _h, t.Row, t.Column)));
@@ -539,8 +565,9 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
             return;
         }
         bool open = ScreenInventory.Open(frame);
-        // The game empties the slot late at times: looked at again a while before "not thrown".
-        if (open && !ScreenInventory.Empty(frame, _row, _column) && now - _stepSince < GoneMost)
+        // The game empties the slot late at times, a window's blur may still lie over it: looked at again a while
+        // before "not thrown".
+        if ((ScreenBars.Blurred(frame) || open && !ScreenInventory.Empty(frame, _row, _column)) && now - _stepSince < GoneMost)
         {
             _waitUntil = now + TimeSpan.FromMilliseconds(300);
             return;

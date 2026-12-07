@@ -68,6 +68,8 @@ internal sealed class VisionIconBook(string path)
     private readonly Dictionary<string, Bitmap?> _pictures = [];
     /// <summary>A name read once with a picture: kept when read again with the same one.</summary>
     private readonly Dictionary<string, float[]> _waiting = [];
+    /// <summary>A picture kept (its name): told in the log.</summary>
+    public Action<string>? Kept { get; set; }
     private string PictureFolder => Path.Combine(Path.GetDirectoryName(path)!, "gorunum-esya-gorselleri");
     private string PictureFile(string key) => Path.Combine(PictureFolder, VisionItems.Plain(key) + ".png");
 
@@ -130,6 +132,7 @@ internal sealed class VisionIconBook(string path)
         {
             Directory.CreateDirectory(PictureFolder);
             picture.Save(PictureFile(key), System.Drawing.Imaging.ImageFormat.Png);
+            Kept?.Invoke(key);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException) { }
     }
