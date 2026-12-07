@@ -259,6 +259,9 @@ internal sealed class BotProfile
     public bool VisionGrabImportant { get; set; } = true;
     /// <summary>An item on the ground worth at least this (yang) is important (0: only the item list's "Tut" / "Sat").</summary>
     public int VisionImportantValue { get; set; } = 20000;
+    /// <summary>The items read on the ground as ones that would be thrown are not picked up (the user: "atacağı itemleri
+    /// hiç almasın zaten. Al dediğim itemleri alsın sadece").</summary>
+    public bool VisionSkipThrown { get; set; } = true;
     /// <summary>0: automatic — the biggest 16:9 picture the screen holds beside the side panel (each computer its own).</summary>
     public int SingleGameWidth { get; set; }
     public int SingleGameHeight { get; set; } = 0;
@@ -652,7 +655,7 @@ internal static class CharacterSettings
         nameof(BotProfile.VisionKeepMinValue), nameof(BotProfile.VisionCleanAtFree), nameof(BotProfile.VisionAreaSkillMobs), nameof(BotProfile.VisionKeepNames), nameof(BotProfile.VisionThrowNames),
         nameof(BotProfile.VisionStayNames), nameof(BotProfile.VisionOtherItems),
         nameof(BotProfile.VisionStayItems), nameof(BotProfile.VisionSellItems), nameof(BotProfile.VisionThrowItems),
-        nameof(BotProfile.VisionGrabImportant), nameof(BotProfile.VisionImportantValue),
+        nameof(BotProfile.VisionGrabImportant), nameof(BotProfile.VisionImportantValue), nameof(BotProfile.VisionSkipThrown),
         nameof(BotProfile.SkillGapLearnedMs), nameof(BotProfile.MobFights), nameof(BotProfile.AutoArea), nameof(BotProfile.Attack), nameof(BotProfile.FollowName),
         // The page (farm / market / fishing) and the keys go with the character too (the user: SekoBots may come up
         // on other games after a restart — the market character must stay on the market page).

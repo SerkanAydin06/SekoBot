@@ -311,6 +311,32 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void An_item_read_as_one_to_throw_is_left_lying_and_a_new_one_waits_for_its_name()
+    {
+        var brain = Started();
+        // To the right: read as one that would be thrown: not walked to, nothing pressed.
+        var junk = Item(1000, 505) with { Name = "Savaş Tırpanı+0", Skip = true };
+        var left = Run(brain, 1, 3, t => View(t, items: [junk]));
+        Assert.False(Down(left, Profile.Keys.MoveRight));
+        Assert.Equal(0, Pickups(left));
+        // A new one, its name being read: waited for; read as wanted: walked to.
+        var unread = Item(1000, 505) with { Reading = true };
+        Assert.False(Down(Run(brain, 3, 4, t => View(t, items: [unread])), Profile.Keys.MoveRight));
+        Assert.True(Down(brain.Tick(View(4, items: [Item(1000, 505) with { Name = "Yay+0" }])), Profile.Keys.MoveRight));
+    }
+
+    [Fact]
+    public void After_a_kill_the_pickup_key_is_not_pressed_blind_with_one_to_leave_near()
+    {
+        var brain = Started();
+        brain.Tick(View(1, mobs: [Mob(800, 540)]));
+        brain.Tick(View(1.5, target: 1, mobs: [Mob(800, 540)]));
+        var junk = Item(779, 556) with { Name = "Savaş Tırpanı+0", Skip = true };
+        var after = Run(brain, 3, 5, t => View(t, items: [junk]));
+        Assert.Equal(0, Pickups(after));
+    }
+
+    [Fact]
     public void An_important_item_is_tried_longer_before_it_is_left()
     {
         var brain = Started();

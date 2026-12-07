@@ -327,14 +327,16 @@ internal sealed partial class MainForm
             form.ShowDialog(this);
         };
         // The important items on the ground (their names read) gone for even in a fight.
-        Section(page, "YERDEKİ ÖNEMLİ EŞYALAR", 208);
+        Section(page, "YERDEKİ EŞYALAR", 208);
         Check(page, "Önemli eşyayı dövüşte bile al", L, 232, ColW, () => _profile.VisionGrabImportant, v => _profile.VisionGrabImportant = v);
         NumberRow(page, "Önemli sayılan değer (yang)", R, 232, 0, 100_000_000, () => _profile.VisionImportantValue, 0, 1000,
             v => _profile.VisionImportantValue = (int)v);
-        Hint(page, "Bot yerdeki eşyaların adını okur. Eşya listesinde \"Tut\" ya da \"Sat\" seçtiğin eşyalar ve değeri bu sayının üstündeki " +
-            "silah / zırh / malzemeler önemli sayılır: bot onları ekranın neresinde olursa olsun, mob keserken bile (can iksir sınırının " +
-            "üstündeyse) gidip alır, sonra dövüşe döner; daha uzun dener, kolay vazgeçmez. 0 yazarsan sadece listede seçtiklerin önemli sayılır. " +
-            "Logda ⭐ ile görünür.", 290);
+        Check(page, "Atılacak eşyaları yerden hiç alma", L, 266, ColW, () => _profile.VisionSkipThrown, v => _profile.VisionSkipThrown = v);
+        Hint(page, "Bot yerdeki eşyaların adını okur. Alınınca atılacak olanları (listede \"At\" seçtiklerin, sınırdan ucuz silah / zırh) " +
+            "yerde bırakır, boşuna toplayıp sonra atmaz; listede \"Tut\" ya da \"Sat\" seçtiklerini fiyatına bakmadan alır. Yang, iksir ve adı " +
+            "okunamayan eşyalar yine alınır. Önemli eşyalar (listede \"Tut\" / \"Sat\" seçtiklerin ve değeri önemli sayılan değerin üstündekiler): " +
+            "bot onları ekranın neresinde olursa olsun, mob keserken bile (can iksir sınırının üstündeyse) gidip alır, sonra dövüşe döner; " +
+            "daha uzun dener. 0 yazarsan sadece listede seçtiklerin önemli sayılır. Logda 🔤 ve ⭐ ile görünür.", 290);
         Hint(page, "Botun topladığı her eşya satılır, atılır ya da tutulur; senin koyduğun eşyalara dokunulmaz, iksirler hiç atılmaz. Karar sırası: " +
             "1) Eşya listesinde Tut / Sat / At seçtiysen o. 2) Silah ve zırh: değeri (dükkan fiyatı ya da pazardaki en ucuzu, hangisi yüksekse) " +
             "sınırın altındaysa atılır, değilse satılır. 3) Malzemeler (Ayı Safrası, deri, çiçek gibi yükseltme malzemeleri) ve ruh taşları: " +

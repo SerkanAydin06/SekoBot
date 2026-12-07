@@ -7,7 +7,10 @@ namespace SekoBot.Vision;
 /// killed the mob); a while later the game takes the name off and anyone may pick it up.</param>
 /// <param name="Name">Its name as read off the ground (null: not read).</param>
 /// <param name="Important">One not to miss (see <see cref="Bot.VisionItems.Important"/>): gone for even in a fight.</param>
-internal readonly record struct ScreenItem(Rectangle Label, bool Owned = false, string? Name = null, bool Important = false)
+/// <param name="Skip">Read as one that would be thrown once picked up: left lying.</param>
+/// <param name="Reading">New, its name being read: not gone for for a moment (it may be one left lying).</param>
+internal readonly record struct ScreenItem(Rectangle Label, bool Owned = false, string? Name = null, bool Important = false,
+    bool Skip = false, bool Reading = false)
 {
     public Point Spot => new(Label.Left + Label.Width / 2, Label.Top + Label.Height / 2);
 }
