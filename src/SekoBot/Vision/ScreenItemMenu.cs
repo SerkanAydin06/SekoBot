@@ -29,6 +29,46 @@ internal static class ScreenItemMenu
     public static Point ThrowButton(int width, int height) =>
         new(width - (int)Math.Round(ThrowRight * height / 1000.0), (int)Math.Round(ThrowTop * height / 1000.0));
 
+    /// <summary>
+    /// The name's yellow writing as a short sign (its yellow pixels column by column): a menu still showing the item
+    /// before (the menu stands in the same place for every item) told from a new one.
+    /// </summary>
+    public static int[] NameSign(Frame frame)
+    {
+        double s = frame.Height / 1000.0;
+        int shift = frame.Width - 1558;
+        int x0 = (int)Math.Round((NameBox.X + shift / s) * s), y0 = (int)Math.Round(NameBox.Y * s);
+        int w = (int)Math.Round(NameBox.Width * s), h = (int)Math.Round(NameBox.Height * s);
+        var sign = new int[Math.Max(0, w)];
+        var d = frame.Data;
+        for (int x = 0; x < w; x++)
+            for (int y = 0; y < h; y++)
+            {
+                int px = x0 + x, py = y0 + y;
+                if (px < 0 || py < 0 || px >= frame.Width || py >= frame.Height)
+                    continue;
+                int i = py * frame.Stride + px * 4;
+                byte b = d[i], g = d[i + 1], r = d[i + 2];
+                if (r >= 150 && g >= 110 && b < 110 && r > b + 60)
+                    sign[x]++;
+            }
+        return sign;
+    }
+
+    /// <summary>Two signs of the same writing (a few pixels may differ: the scene behind the menu shows through).</summary>
+    public static bool SameName(int[] a, int[] b)
+    {
+        if (a.Length != b.Length)
+            return false;
+        int apart = 0, all = 0;
+        for (int i = 0; i < a.Length; i++)
+        {
+            apart += Math.Abs(a[i] - b[i]);
+            all += a[i] + b[i];
+        }
+        return all == 0 || apart * 20 <= all; // within 5%
+    }
+
     /// <summary>The name's piece (its yellow writing) for the text reader; the box is placed for a 1558 px wide screen.</summary>
     public static Piece Name(Frame frame)
     {

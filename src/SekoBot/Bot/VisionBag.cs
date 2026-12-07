@@ -30,6 +30,12 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     private Step _step;
     private TimeSpan _started, _waitUntil, _stepSince;
     private int _page, _opens, _row, _column;
+    /// <summary>The menu's name as it was when the item was clicked (null: no menu open then), and the picture of the
+    /// item whose menu was read last.</summary>
+    private int[]? _menuBefore;
+    private float[]? _menuPrint;
+
+    private void MenuBeforeClick(Frame frame) => _menuBefore = ScreenItemMenu.Open(frame) ? ScreenItemMenu.NameSign(frame) : null;
     private readonly Queue<(int Row, int Column)> _cells = new();
     private Task<string>? _name;
     private ItemVerdict _verdict;
@@ -157,13 +163,29 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                 icons?.Glimpse(_print, frame, _row, _column);
                 if (Known(_print, now))
                     break;
+                MenuBeforeClick(frame);
                 actions.Add(new ClickAction(ScreenInventory.Middle(w, h, _row, _column)));
                 Go(Step.AwaitMenu, now, MenuShows);
                 break;
             }
             case Step.AwaitMenu:
+                // Still the menu of the item before (it stands in the same place): its name would be taken for this
+                // one's (seen: a necklace's name kept with an armour's picture). Waited for the new one.
+                // The same kind of item as the one before (the same picture): the name is the same, read at once.
+                if (ScreenItemMenu.Open(frame) && _menuBefore is { } before && ScreenItemMenu.SameName(before, ScreenItemMenu.NameSign(frame))
+                    && !(_menuPrint is { } was && _print is { } cur && ScreenItemIcon.Apart(was, cur) <= ScreenItemIcon.Alike))
+                {
+                    if (now - _stepSince <= MenuMost)
+                        break;
+                    // Never changed: not read (nothing judged or learnt by another item's name).
+                    _menuBefore = null;
+                    Go(_throwing ? Step.ThrowPick : Step.Look, now, TimeSpan.Zero);
+                    break;
+                }
                 if (ScreenItemMenu.Open(frame))
                 {
+                    _menuBefore = null;
+                    _menuPrint = _print;
                     var piece = ScreenItemMenu.Name(frame);
                     _name = Task.Run(() => Text.Read(piece));
                     Go(Step.AwaitName, now, TimeSpan.Zero);
@@ -392,6 +414,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
             if (ScreenInventory.Empty(frame, t.Row, t.Column))
                 continue;
             (_row, _column, _print, _throwName) = (t.Row, t.Column, t.Print, t.Name);
+            MenuBeforeClick(frame);
             actions.Add(new ClickAction(ScreenInventory.Middle(_w, _h, t.Row, t.Column)));
             Go(Step.AwaitMenu, now, MenuShows);
             return;
