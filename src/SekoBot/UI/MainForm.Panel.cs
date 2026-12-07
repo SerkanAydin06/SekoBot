@@ -589,7 +589,7 @@ internal sealed partial class MainForm
             Vision = true,
             // The bag slot by slot as the inventory showed it, with the items picked up since put where the game puts them.
             BagView = e?.VisionBagSlots is { } slots && e.VisionBagFree >= 0
-                ? new SidePanel.Bag(slots, e.VisionBagFree, 0, 0, "") { Pictures = e.VisionBagPictures }
+                ? new SidePanel.Bag(slots, e.VisionBagFree, 0, 0, "") { Pictures = e.VisionBagPictures, Items = e.VisionBagItems() }
                 : null,
         };
     }

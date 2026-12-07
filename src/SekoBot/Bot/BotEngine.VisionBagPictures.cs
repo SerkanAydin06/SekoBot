@@ -30,6 +30,14 @@ internal sealed partial class BotEngine
         }
     }
 
+    /// <summary>
+    /// The open pages' slots' items for the side panel (as <see cref="VisionBagSlots"/>): name, how many, the seller's
+    /// price for one and whether that price is sure (seen at the seller) or the saved item data's guess.
+    /// </summary>
+    public (string? Name, int Count, long? Price, bool Sure)[] VisionBagItems() =>
+        [.. _bagMap.Items().Select(s => s.Name is { } n && VisionPriceBook.ShopPrice(n) is var (price, sure)
+            ? (s.Name, s.Count, (long?)price, sure) : (s.Name, s.Count, null, false))];
+
     /// <summary>A page shown: its slots' pictures kept (not with the shop open: the game greys the items then).</summary>
     private void KeepSlotPictures(int page, Frame frame)
     {
@@ -64,6 +72,30 @@ internal sealed partial class BotEngine
                 _slotPictures[slot + ScreenInventory.Columns] = picture.Clone(new Rectangle(0, picture.Height - w, w, w), picture.PixelFormat);
         }
         catch (Exception e) when (e is ArgumentException or OutOfMemoryException) { }
+    }
+
+    /// <summary>
+    /// A page shown: each item in it known by its picture (the ones the bot learnt) and its number read (how many of a
+    /// stack): the side panel tells them, a stack picked onto is known (not with the shop open: greyed).
+    /// </summary>
+    private void NameSlots(int page, Frame frame)
+    {
+        if (page is < 0 or >= ScreenInventory.Pages || !ScreenInventory.Open(frame) || ScreenShop.Open(frame))
+            return;
+        for (int r = 0; r < ScreenInventory.Rows; r++)
+            for (int c = 0; c < ScreenInventory.Columns; c++)
+            {
+                if (ScreenInventory.Empty(frame, r, c))
+                    continue;
+                // A potion by its red / blue bottle (never sold: not in the pictures learnt).
+                string? name = ScreenPotions.Inventory(frame, r, c).Kind switch
+                {
+                    PotionKind.Hp => "Kırmızı İksir",
+                    PotionKind.Mp => "Mavi İksir",
+                    _ => Icons.Find(ScreenItemIcon.Print(frame, r, c)),
+                };
+                _bagMap.Named(page, r, c, name, ScreenPotions.Count(frame, r, c));
+            }
     }
 
     /// <summary>A part of the frame as a picture of its own.</summary>

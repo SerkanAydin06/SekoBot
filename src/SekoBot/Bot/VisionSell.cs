@@ -459,7 +459,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
     private void Answer(ScreenQuestion.Reading? read, TimeSpan now, BotProfile p, List<BotAction> actions)
     {
         var selling = read == null ? null : ScreenQuestion.Selling(read.Text);
-        if (read == null || selling is not var (name, _, price))
+        if (read == null || selling is not var (name, count, price))
         {
             log($"💰 Soru okunamadı{(read is { Text.Length: > 0 } ? $" (\"{read.Text}\")" : "")}; \"Hayır\" deniyor.");
             actions.Add(read?.No is Point no ? new ClickAction(no) : new KeyTapAction(p.Keys.CloseWindow));
@@ -469,6 +469,8 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
         // Only the bot's own slots are right-clicked: everything it picked up is sold (the user: "satılacak ya da
         // atılacak itemlerin hepsini satacak"), its potions kept (drunk).
         var verdict = VisionItems.Judge(name, p, market);
+        // The seller's real price kept (the saved item data's is a guess for some).
+        VisionPriceBook.Learn(verdict.Info?.Name ?? name, count, price);
         _soldName = verdict.Info?.Name ?? name;
         _price = price;
         _tall = verdict.Info is { } info && SekoBot.Memory.CharacterProgress.TwoSlots(info.Vnum);

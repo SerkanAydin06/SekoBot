@@ -17,8 +17,12 @@ internal sealed class VisionBagMap
     /// <summary>Each slot (page, row, column in order): null not known, true taken, false empty.</summary>
     private readonly bool?[] _cells = new bool?[Pages * PerPage];
     private readonly bool[] _locked = new bool[Pages];
-    /// <summary>Stacking items picked up this session (by name): the next ones join their stack.</summary>
-    private readonly HashSet<string> _stacks = new(StringComparer.CurrentCultureIgnoreCase);
+    /// <summary>
+    /// Each slot's item as known (null: not known): its name (with "+N" when picked up by the bot; without, when known
+    /// by its picture only) and how many (a stack: up to <see cref="CharacterProgress.FullStack"/>; 0: not read).
+    /// </summary>
+    private readonly string?[] _names = new string?[Pages * PerPage];
+    private readonly int[] _counts = new int[Pages * PerPage];
     /// <summary>The slots the bot put an item in itself (picked up): only these may be thrown or sold; the user's own
     /// items (and a stack the bot only added to) are never touched (the user: "benim aldığım itemlere kesinlikle
     /// dokunmayacak, sadece kendi topladığı itemler için").</summary>
@@ -38,6 +42,8 @@ internal sealed class VisionBagMap
         {
             Array.Clear(_cells);
             Array.Clear(_potionAt);
+            Array.Clear(_names);
+            Array.Clear(_counts);
         }
     }
 
@@ -92,6 +98,8 @@ internal sealed class VisionBagMap
                     if (NoteNew && _cells[i] == false && !empty[r, c] && _bot.Add(i))
                         changed = true;
                     _cells[i] = !empty[r, c];
+                    if (empty[r, c])
+                        (_names[i], _counts[i]) = (null, 0);
                     // Emptied meanwhile (thrown, sold, moved by the user): not the bot's any more.
                     if (empty[r, c] && _bot.Remove(i))
                     {
@@ -179,11 +187,13 @@ internal sealed class VisionBagMap
         {
             int i = page * PerPage + row * Columns + column;
             _cells[i] = false;
+            (_names[i], _counts[i]) = (null, 0);
             _bot.Remove(i);
             _junk.Remove(i);
             if (tall && row + 1 < Rows)
             {
                 _cells[i + Columns] = false;
+                (_names[i + Columns], _counts[i + Columns]) = (null, 0);
                 _bot.Remove(i + Columns);
                 _junk.Remove(i + Columns);
             }
@@ -227,21 +237,37 @@ internal sealed class VisionBagMap
     /// <summary>The slot the last item picked up went to (-1: none, a stack, or not known).</summary>
     public int LastSlot { get; private set; } = -1;
 
-    public int Picked(string name, ItemInfo? info, bool junk = false)
+    public int Picked(string name, ItemInfo? info, bool junk = false, int count = 1)
     {
-        int took = Place(name, info, junk);
+        int took = Place(name, info, junk, Math.Max(1, count));
         if (took > 0)
             BotChanged?.Invoke();
         return took;
     }
 
-    private int Place(string name, ItemInfo? info, bool junk)
+    private int Place(string name, ItemInfo? info, bool junk, int count)
     {
         lock (_gate)
         {
             LastSlot = -1;
-            if (info != null && Stacks(info) && !_stacks.Add(info.Name))
-                return 0;
+            string named = info?.Name ?? name;
+            if (info != null && Stacks(info))
+            {
+                // Onto the stacks of it in the bag first (page by page, as the game does), each up to its limit; what
+                // is left over starts a new stack.
+                string key = Key(named);
+                for (int i = 0; i < _cells.Length && count > 0; i++)
+                    if (!_locked[i / PerPage] && _cells[i] == true && _names[i] is { } there && Key(there) == key
+                        && (_counts[i] == 0 || _counts[i] < CharacterProgress.FullStack))
+                    {
+                        int room = _counts[i] == 0 ? count : Math.Min(count, CharacterProgress.FullStack - _counts[i]);
+                        if (_counts[i] > 0)
+                            _counts[i] += room;
+                        count -= room;
+                    }
+                if (count == 0)
+                    return 0;
+            }
             bool tall = info != null && CharacterProgress.TwoSlots(info.Vnum);
             for (int p = 0; p < Pages; p++)
             {
@@ -259,12 +285,14 @@ internal sealed class VisionBagMap
                             continue;
                         _cells[i] = true;
                         LastSlot = i;
+                        (_names[i], _counts[i]) = (named, count);
                         _bot.Add(i);
                         if (junk)
                             _junk.Add(i);
                         if (tall)
                         {
                             _cells[i + Columns] = true;
+                            (_names[i + Columns], _counts[i + Columns]) = (named, 1);
                             _bot.Add(i + Columns);
                             if (junk)
                                 _junk.Add(i + Columns);
@@ -274,6 +302,35 @@ internal sealed class VisionBagMap
             }
             return 0;
         }
+    }
+
+    /// <summary>A name as compared (its letters only, its "+N" too).</summary>
+    private static string Key(string name) => VisionItems.Plain(name);
+
+    /// <summary>
+    /// A slot looked at: the item known by its picture (its name without "+N"; null: not known) and how many its
+    /// number says (null: not read). A name already known for it (with its "+N") is kept when it is the same item.
+    /// </summary>
+    public void Named(int page, int row, int column, string? name, int? count)
+    {
+        if (page is < 0 or >= Pages || row is < 0 or >= Rows || column is < 0 or >= Columns)
+            return;
+        lock (_gate)
+        {
+            int i = page * PerPage + row * Columns + column;
+            if (name != null && !(_names[i] is { } had && Key(VisionIconBook.Base(had)) == Key(name)))
+                _names[i] = name;
+            if (count is int n)
+                _counts[i] = n;
+        }
+    }
+
+    /// <summary>The open pages' slots' items (as <see cref="Slots"/>): name (null: not known) and how many.</summary>
+    public (string? Name, int Count)[] Items()
+    {
+        lock (_gate)
+            return [.. Enumerable.Range(0, Pages).Where(p => !_locked[p])
+                .SelectMany(p => Enumerable.Range(p * PerPage, PerPage)).Select(i => (_cells[i] == true ? _names[i] : null, _counts[i]))];
     }
 
     /// <summary>The open pages' slots for the side panel (page by page, row by row): empty, the user's, the bot's;

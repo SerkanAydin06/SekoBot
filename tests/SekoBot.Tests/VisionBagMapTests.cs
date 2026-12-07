@@ -45,6 +45,37 @@ public class VisionBagMapTests
         Assert.Equal(5, map.Free);
     }
 
+    private static readonly ItemInfo Hide = new(30001, "Ayı Ayak Derisi", "ITEM_MATERIAL", "", 300);
+
+    [Fact]
+    public void A_stack_fills_up_to_its_limit_then_a_new_one_starts()
+    {
+        var map = Looked(10, 48);
+        Assert.Equal(1, map.Picked("Ayı Ayak Derisi", Hide, count: 150));
+        Assert.Equal(0, map.Picked("Ayı Ayak Derisi", Hide, count: 50)); // 200: full
+        Assert.Equal(1, map.Picked("Ayı Ayak Derisi", Hide, count: 3)); // a new stack
+        var items = map.Items();
+        Assert.Equal(("Ayı Ayak Derisi", 200), (items[10].Name, items[10].Count));
+        Assert.Equal(("Ayı Ayak Derisi", 3), (items[11].Name, items[11].Count));
+        // Over the limit at once: the stack filled, the rest in a new one.
+        map = Looked(10, 48);
+        map.Picked("Ayı Ayak Derisi", Hide, count: 190);
+        Assert.Equal(1, map.Picked("Ayı Ayak Derisi", Hide, count: 15));
+        Assert.Equal(200, map.Items()[10].Count);
+        Assert.Equal(5, map.Items()[11].Count);
+    }
+
+    [Fact]
+    public void A_stack_seen_in_the_bag_is_picked_onto()
+    {
+        // The user's own stack known by its picture at a look (slot 3, 120 of them): the next one joins it.
+        var map = Looked(10, 48);
+        map.Named(0, 0, 3, "Ayı Ayak Derisi", 120);
+        Assert.Equal(0, map.Picked("Ayı Ayak Derisi", Hide, count: 2));
+        Assert.Equal(122, map.Items()[3].Count);
+        Assert.Equal(38, map.Free);
+    }
+
     [Fact]
     public void The_slot_a_picked_item_went_to_is_told()
     {

@@ -41,6 +41,9 @@ internal sealed class SidePanel : Form
     {
         /// <summary>GÖRÜNTÜ: each slot's picture as the inventory showed it (null: none kept; then coloured squares).</summary>
         public Image?[]? Pictures { get; init; }
+        /// <summary>GÖRÜNTÜ: each slot's item (name, how many, the seller's price for one, sure or a guess): shown when
+        /// the pointer is over it.</summary>
+        public (string? Name, int Count, long? Price, bool Sure)[]? Items { get; init; }
     }
 
     /// <summary>The quick controls under the pages (farm only): the most mobs −/+, throw / sell now, attack on / off.</summary>
@@ -416,6 +419,16 @@ internal sealed class SidePanel : Form
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        // Over an item of the bag: its name and price shown.
+        var over = _page == PageStatus ? _bagCells.FirstOrDefault(c => c.Area.Contains(e.Location)) : default;
+        (int, Point)? tip = over.Area.IsEmpty ? null : (over.Slot, e.Location);
+        if (tip?.Item1 != _bagTip?.Slot)
+        {
+            _bagTip = tip;
+            Invalidate();
+        }
+        else if (tip != null)
+            _bagTip = tip;
         int hover = HitTest(e.Location);
         bool clickable = _page == PageStatus && _clicks.Any(c => c.Area.Contains(e.Location))
                          || _page == PageLog && (_filterAll.Contains(e.Location) || _filterImportant.Contains(e.Location));
@@ -430,6 +443,7 @@ internal sealed class SidePanel : Form
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
+        _bagTip = null;
         _hover = -1;
         Invalidate();
     }
@@ -506,6 +520,66 @@ internal sealed class SidePanel : Form
     // ── Drawing ──
 
     protected override void OnPaint(PaintEventArgs e)
+    {
+        _bagCells.Clear();
+        PaintAll(e);
+        DrawBagTip(e.Graphics);
+    }
+
+    /// <summary>The item the pointer is over: its name, how many, the seller's price (over everything else).</summary>
+    private void DrawBagTip(Graphics g)
+    {
+        if (_bagTip is not { } tip || _now.BagView is not { Items: { } items } || tip.Slot >= items.Length)
+            return;
+        float s = S;
+        var (name, count, price, sure) = items[tip.Slot];
+        var lines = new List<(string Text, Color Color)>
+        {
+            (name ?? "Bilinmiyor (bot bu eşyanın resmini henüz öğrenmedi)", name != null ? Theme.Text : Theme.Muted),
+        };
+        if (count > 1)
+            lines.Add(($"{count:N0} adet", Theme.Muted));
+        if (price is long one)
+        {
+            string each = $"Satıcı: {one:N0} yang" + (count > 1 ? $" (tanesi) · hepsi {one * count:N0} yang" : "");
+            lines.Add((each, Theme.GoldLight));
+            lines.Add((sure ? "fiyat satıcıda görüldü (kesin)" : "fiyat eşya listesinden (tahmini; satılınca kesinleşir)", Theme.Faint));
+        }
+        else if (name != null)
+            lines.Add(("Satıcı fiyatı bilinmiyor", Theme.Faint));
+        using var bold = PanelFont(9f, FontStyle.Bold);
+        using var small = PanelFont(8f);
+        var one2 = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        float w = 0, h = 10 * s;
+        for (int k = 0; k < lines.Count; k++)
+        {
+            var size = TextRenderer.MeasureText(g, lines[k].Text, k == 0 ? bold : small, Size.Empty, one2);
+            w = Math.Max(w, size.Width);
+            h += size.Height + 2 * s;
+        }
+        w += 20 * s;
+        float x = Math.Min(tip.At.X + 14 * s, Width - w - 4 * s), y = tip.At.Y + 18 * s;
+        if (y + h > Height - 4 * s)
+            y = tip.At.Y - h - 8 * s;
+        var box = new RectangleF(Math.Max(4 * s, x), y, w, h);
+        using (var path = Theme.RoundRect(box, 6 * s))
+        {
+            using (var back = new SolidBrush(Color.FromArgb(245, Theme.Background)))
+                g.FillPath(back, path);
+            using (var edge = new Pen(Theme.Border, 1f * s))
+                g.DrawPath(edge, path);
+        }
+        float ty = box.Y + 5 * s;
+        for (int k = 0; k < lines.Count; k++)
+        {
+            var font = k == 0 ? bold : small;
+            int lh = TextRenderer.MeasureText(g, lines[k].Text, font, Size.Empty, one2).Height;
+            TextRenderer.DrawText(g, lines[k].Text, font, new Point((int)(box.X + 10 * s), (int)ty), lines[k].Color, one2);
+            ty += lh + 2 * s;
+        }
+    }
+
+    private void PaintAll(PaintEventArgs e)
     {
         var g = e.Graphics;
         g.Clear(Theme.Background);
@@ -1239,6 +1313,8 @@ internal sealed class SidePanel : Form
         {
             int page = i / (cols * rows), inPage = i % (cols * rows);
             var r = new RectangleF(gx + page * (cols * cell + pageGap) + inPage % cols * cell, gy + inPage / cols * cell, cell - 1.5f * s, cell - 1.5f * s);
+            if (bag.Items != null && bag.Slots[i] != SekoBot.Bot.BotEngine.SlotKind.Empty)
+                _bagCells.Add((r, i));
             Color c = bag.Slots[i] switch
             {
                 // GÖRÜNTÜ mode: the user's own items (never touched), plain.
@@ -1293,6 +1369,10 @@ internal sealed class SidePanel : Form
     /// GÖRÜNTÜ: the bag with its real items (the slots' pictures from the last look at the inventory), the whole card
     /// wide; the bot's own framed (blue: to sell, red: to throw), a slot filled since the look a plain square.
     /// </summary>
+    /// <summary>The bag's slots as last drawn (for the pointer) and the one the pointer is over.</summary>
+    private readonly List<(RectangleF Area, int Slot)> _bagCells = [];
+    private (int Slot, Point At)? _bagTip;
+
     private float DrawBagPictures(Graphics g, RectangleF card, Bag bag, Font small, Font tiny)
     {
         float s = S;
@@ -1325,7 +1405,12 @@ internal sealed class SidePanel : Form
                 int page = i / (cols * rows), inPage = i % (cols * rows);
                 var r = new RectangleF(gx + page * (cols * cell + pageGap) + inPage % cols * cell, y + inPage / cols * cell, cell - 1.5f * s, cell - 1.5f * s);
                 var kind = bag.Slots[i];
+                if (kind != K.Empty)
+                    _bagCells.Add((r, i));
                 using var path = Theme.RoundRect(r, Math.Min(2 * s, r.Width / 3));
+                if (_bagTip is { } tip && tip.Slot == i)
+                    using (var lit = new Pen(Theme.GoldLight, 1.6f * s))
+                        g.DrawPath(lit, path);
                 using (var back = new SolidBrush(Theme.Inset))
                     g.FillPath(back, path);
                 if (kind == K.Empty)
