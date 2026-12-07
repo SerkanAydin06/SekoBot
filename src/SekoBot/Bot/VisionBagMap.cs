@@ -221,6 +221,43 @@ internal sealed class VisionBagMap
         BotChanged?.Invoke();
     }
 
+    /// <summary>
+    /// The bot's items whose names are known judged again (the item list or the settings changed): to be kept ones no
+    /// longer the bot's, the rest to go or to be sold as the new verdict says (the user: a "Tut" ticked after the item was
+    /// picked was still shown "satılacak"). <paramref name="judge"/>: null when it can't be told. Returns how many are kept now.
+    /// </summary>
+    public int Rejudge(Func<string, ItemVerdict?> judge)
+    {
+        int kept = 0;
+        lock (_gate)
+        {
+            foreach (int i in _bot.Order().ToList())
+            {
+                if (!_bot.Contains(i) || _names[i] is not { } name || (i % PerPage / Columns > 0 && _tallTop.Contains(i - Columns)))
+                    continue;
+                if (judge(name) is not { } verdict)
+                    continue;
+                bool tall = _tallTop.Contains(i) && i % PerPage / Columns + 1 < Rows;
+                foreach (int k in tall ? new[] { i, i + Columns } : [i])
+                {
+                    if (verdict.Stay)
+                    {
+                        _bot.Remove(k);
+                        _junk.Remove(k);
+                    }
+                    else if (verdict.Throw)
+                        _junk.Add(k);
+                    else
+                        _junk.Remove(k);
+                }
+                if (verdict.Stay)
+                    kept++;
+            }
+        }
+        BotChanged?.Invoke();
+        return kept;
+    }
+
     /// <summary>A page that isn't opened yet (locked): no slot of it counts.</summary>
     public void Lock(int page)
     {

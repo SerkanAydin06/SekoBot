@@ -367,8 +367,20 @@ internal sealed partial class BotEngine
         }
         return _roadsKnown.Value;
     }
+    // A new file: the old one's pictures were taken with the rows a pixel or two off (58 px apart, not 58.2) and some with
+    // another item's name (a green potion kept as an armour); it is left where it was.
+    /// <summary>The item list or the bag settings changed: the bot's items in the bag judged again at once (the ones to be
+    /// kept the user's from now on). Returns how many are kept now.</summary>
+    public int VisionItemsChanged(BotProfile profile)
+    {
+        var market = SekoBot.Bot.VisionItems.Market(Config.ProfileStore.Directory);
+        return _bagMap.Rejudge(name => SekoBot.Bot.VisionItems.Find(name) != null ? SekoBot.Bot.VisionItems.Judge(name, profile, market)
+            : SekoBot.Bot.VisionItems.JudgeBase(VisionIconBook.Base(name), profile, market));
+    }
+
+    internal const string IconBookFile = "gorunum-esya-resimleri-2.json";
     /// <summary>The items' pictures learnt (kept in a file: known at once next time).</summary>
-    private VisionIconBook Icons => _icons ??= new VisionIconBook(Path.Combine(Config.ProfileStore.Directory, "gorunum-esya-resimleri.json"))
+    private VisionIconBook Icons => _icons ??= new VisionIconBook(Path.Combine(Config.ProfileStore.Directory, IconBookFile))
     {
         Kept = name => _log($"🖼 {name} resmi öğrenildi; yan panelde artık gerçek resmiyle görünecek."),
     };

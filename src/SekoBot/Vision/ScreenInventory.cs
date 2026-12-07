@@ -21,8 +21,13 @@ internal static class ScreenInventory
     public static Point Corner(int width, int height, int row, int column)
     {
         double s = Scale(height);
-        return new Point(width - (int)Math.Round((GridRight - column * Slot) * s), (int)Math.Round((GridTop + row * Slot) * s));
+        // The rows are 58.2 apart, not 58 (measured on the slots' lines: 490, 548, 606, 664, 723, 781): with 58 the
+        // lower rows were cut a pixel or two off, the same item's picture differed from slot to slot and was never
+        // known again (the user: "envanterdeki itemleri hala öğrenmemiş").
+        return new Point(width - (int)Math.Round((GridRight - column * Slot) * s), (int)Math.Round((GridTop + row * RowPitch) * s));
     }
+
+    private const double RowPitch = 58.2;
 
     /// <summary>A slot's middle (where it is pointed at / clicked).</summary>
     public static Point Middle(int width, int height, int row, int column)

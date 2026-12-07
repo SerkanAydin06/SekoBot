@@ -39,8 +39,14 @@ internal sealed class VisionIconBook(string path)
 
     public int Count { get { lock (_gate) return Entries().Count; } }
 
+    /// <summary>How far a kept picture is from a slot's (its prints a pixel off each way: the nearest counts).</summary>
+    private static double Apart(float[] kept, float[][] prints) => prints.Min(p => ScreenItemIcon.Apart(kept, p));
+
     /// <summary>The item this picture shows (its name without "+N"; null: not known, or two names alike).</summary>
-    public string? Find(float[] print)
+    public string? Find(float[] print) => Find([print]);
+
+    /// <summary>The item a slot shows by its prints (<see cref="ScreenItemIcon.Prints"/>).</summary>
+    public string? Find(float[][] prints)
     {
         lock (_gate)
         {
@@ -48,7 +54,7 @@ internal sealed class VisionIconBook(string path)
             double bestApart = double.MaxValue, otherApart = double.MaxValue;
             foreach (var e in Entries())
             {
-                double d = ScreenItemIcon.Apart(e.Print, print);
+                double d = Apart(e.Print, prints);
                 if (d < bestApart)
                 {
                     if (best != null && best != e.Name)
@@ -68,6 +74,9 @@ internal sealed class VisionIconBook(string path)
     private readonly Dictionary<string, Bitmap?> _pictures = [];
     /// <summary>A name read once with a picture: kept when read again with the same one.</summary>
     private readonly Dictionary<string, float[]> _waiting = [];
+    /// <summary>A name read with a slot's print, not learnt yet: learnt when read again with the same picture (seen: an
+    /// armour's name read with a green potion's picture once; the potion was then taken for the armour).</summary>
+    private readonly Dictionary<string, List<float[]>> _once = [];
     /// <summary>A picture kept (its name): told in the log.</summary>
     public Action<string>? Kept { get; set; }
     private string PictureFolder => Path.Combine(Path.GetDirectoryName(path)!, "gorunum-esya-gorselleri");
@@ -108,8 +117,9 @@ internal sealed class VisionIconBook(string path)
     }
 
     /// <summary>The glimpse of this print kept as the item's picture (one slot high unless the item is tall).</summary>
-    private void KeepPicture(string key, string name, float[] print)
+    private void KeepPicture(string key, string name, float[][] prints)
     {
+        var print = prints[0];
         if (_glimpse is not { } g || !ReferenceEquals(g.Print, print))
             return;
         _glimpse = null;
@@ -117,7 +127,7 @@ internal sealed class VisionIconBook(string path)
             return;
         // Kept only when the name is read a second time with the same picture (seen: one name read with another
         // slot's picture: a necklace kept with an armour's picture). The first one waits.
-        if (!_waiting.TryGetValue(key, out var first) || ScreenItemIcon.Apart(first, print) > ScreenItemIcon.Alike)
+        if (!_waiting.TryGetValue(key, out var first) || Apart(first, prints) > ScreenItemIcon.Alike)
         {
             _waiting[key] = print;
             return;
@@ -138,21 +148,39 @@ internal sealed class VisionIconBook(string path)
     }
 
     /// <summary>An item's name read with its slot's picture: kept (true: new).</summary>
-    public bool Learn(string name, float[] print)
+    public bool Learn(string name, float[] print) => Learn(name, [print]);
+
+    /// <summary>
+    /// An item's name read with its slot's prints (<see cref="ScreenItemIcon.Prints"/>; the first is kept): learnt the
+    /// second time the same name is read with the same picture (true: new).
+    /// </summary>
+    public bool Learn(string name, float[][] prints)
     {
         string key = Base(name);
-        if (key.Length < 3)
+        if (key.Length < 3 || prints.Length == 0)
             return false;
+        var print = prints[0];
         lock (_gate)
-            KeepPicture(key, name, print);
+            KeepPicture(key, name, prints);
         lock (_gate)
         {
             var all = Entries();
             // Already known so (the same name this alike): not kept twice.
-            if (all.Any(e => e.Name == key && ScreenItemIcon.Apart(e.Print, print) <= ScreenItemIcon.Alike / 2))
+            if (all.Any(e => e.Name == key && Apart(e.Print, prints) <= ScreenItemIcon.Alike / 2))
                 return false;
+            // Read once only: waits for a second read with the same picture.
+            if (!_once.TryGetValue(key, out var seen))
+                _once[key] = seen = [];
+            if (!seen.Any(p => Apart(p, prints) <= ScreenItemIcon.Alike))
+            {
+                seen.Add(print);
+                if (seen.Count > 4)
+                    seen.RemoveAt(0);
+                return false;
+            }
+            seen.Clear();
             // Another name with the same picture: that one was read wrong or both look alike: the old one dropped.
-            all.RemoveAll(e => e.Name != key && ScreenItemIcon.Apart(e.Print, print) <= ScreenItemIcon.Alike / 2);
+            all.RemoveAll(e => e.Name != key && Apart(e.Print, prints) <= ScreenItemIcon.Alike / 2);
             all.Add(new Entry(key, print));
             if (all.Count > Most)
                 all.RemoveAt(0);

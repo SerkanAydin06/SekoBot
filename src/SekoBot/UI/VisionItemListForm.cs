@@ -199,12 +199,15 @@ internal sealed class VisionItemListForm : Form
             met.Add(Key(name));
         try
         {
-            string file = Path.Combine(ProfileStore.Directory, "gorunum-esya-resimleri.json");
-            if (File.Exists(file))
-                using (var doc = JsonDocument.Parse(File.ReadAllText(file)))
-                    foreach (var entry in doc.RootElement.EnumerateArray())
-                        if (entry.TryGetProperty("Name", out var name) && name.GetString() is { } n)
-                            met.Add(Key(n));
+            foreach (string file in new[] { "gorunum-esya-resimleri.json", BotEngine.IconBookFile }.Select(f => Path.Combine(ProfileStore.Directory, f)))
+            {
+                if (!File.Exists(file))
+                    continue;
+                using var doc = JsonDocument.Parse(File.ReadAllText(file));
+                foreach (var entry in doc.RootElement.EnumerateArray())
+                    if (entry.TryGetProperty("Name", out var name) && name.GetString() is { } n)
+                        met.Add(Key(n));
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
         return met;

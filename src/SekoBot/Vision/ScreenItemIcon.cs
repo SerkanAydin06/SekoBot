@@ -24,11 +24,28 @@ internal static class ScreenItemIcon
     }
 
     /// <summary>The slot's picture (r, g, b of each cell, row by row).</summary>
-    public static float[] Print(Frame frame, int row, int column)
+    public static float[] Print(Frame frame, int row, int column) => Print(frame, row, column, 0, 0);
+
+    /// <summary>
+    /// The slot's picture and the same taken a pixel off each way (the game puts each slot's item on whole pixels, the
+    /// slots are 58.2 apart: the same item can stand a pixel higher in one slot than in another). The first is the slot's own.
+    /// </summary>
+    public static float[][] Prints(Frame frame, int row, int column)
+    {
+        var all = new List<float[]> { Print(frame, row, column) };
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+                if (dx != 0 || dy != 0)
+                    all.Add(Print(frame, row, column, dx, dy));
+        return [.. all];
+    }
+
+    private static float[] Print(Frame frame, int row, int column, int dx, int dy)
     {
         int w = frame.Width, h = frame.Height;
         double s = h / 1000.0, size = 58 * s, step = Span / Cells;
         var corner = ScreenInventory.Corner(w, h, row, column);
+        corner.Offset(dx, dy);
         var print = new float[Cells * Cells * 3];
         for (int j = 0; j < Cells; j++)
             for (int i = 0; i < Cells; i++)
@@ -38,8 +55,8 @@ internal static class ScreenItemIcon
                 int yb = Math.Max(ya + 1, (int)(corner.Y + (From - 0.04 + (j + 1) * step) * size));
                 double r = 0, g = 0, b = 0;
                 int n = 0;
-                for (int y = ya; y < yb && y < h; y++)
-                    for (int x = xa; x < xb && x < w; x++)
+                for (int y = Math.Max(0, ya); y < yb && y < h; y++)
+                    for (int x = Math.Max(0, xa); x < xb && x < w; x++)
                     {
                         int k = y * frame.Stride + x * 4;
                         b += frame.Data[k];

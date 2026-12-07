@@ -272,8 +272,9 @@ internal sealed partial class MainForm
             using var form = new VisionItemListForm(_profile);
             form.ShowDialog(this);
             SaveProfile();
+            int kept = _engine?.VisionItemsChanged(_profile) ?? 0;
             WriteLog($"🎒 Eşya listesi: {_profile.VisionStayItems.Count} eşya tutulacak, {_profile.VisionSellItems.Count} eşya her zaman satılacak, " +
-                $"{_profile.VisionThrowItems.Count} eşya her zaman atılacak.");
+                $"{_profile.VisionThrowItems.Count} eşya her zaman atılacak." + (kept > 0 ? $" Çantadaki {kept} eşya artık tutuluyor." : ""));
         };
         // Event / quest items, boxes…: sold, kept in the bag or thrown (the user: "silah ve zırh harici itemler
         // atılsın ya da atılmasın gibi bi kategori").
@@ -294,6 +295,7 @@ internal sealed partial class MainForm
             if (_reloading) return;
             _profile.VisionOtherItems = others.SelectedIndex;
             SaveProfile();
+            _engine?.VisionItemsChanged(_profile);
             WriteLog(others.SelectedIndex switch
             {
                 1 => "🎒 Silah / zırh / malzeme dışındaki eşyalar (etkinlik, görev eşyaları, sandıklar…) bundan sonra tutulacak.",
