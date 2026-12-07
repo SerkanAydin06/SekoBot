@@ -201,10 +201,20 @@ internal sealed partial class MainForm
             Tool("Ortala", "target", 168, 110, () => { _liveMap.CenterOnMe(); whole.Text = "Tüm harita"; });
             Tool("Yakınlaştır", "plus", 286, 130, () => _liveMap.ZoomBy(0.75));
             Tool("Uzaklaştır", "min", 424, 130, () => _liveMap.ZoomBy(1.33));
+            // Obstacles put / taken away with the mouse (the bot marks none itself).
+            ProButton? obstacles = null;
+            obstacles = Tool("Engel düzenle", "alert", 562, 150, () =>
+            {
+                _liveMap.EditObstacles = !_liveMap.EditObstacles;
+                obstacles!.Text = _liveMap.EditObstacles ? "Düzenlemeyi bitir" : "Engel düzenle";
+                obstacles.Kind = _liveMap.EditObstacles ? ButtonKind.Amber : ButtonKind.Ghost;
+                obstacles.Invalidate();
+            });
+            _liveMap.ObstacleEdited += put => WriteLog(put ? "🧱 Haritaya engel kondu; bot oraya girmeyecek." : "🧱 Haritadaki engel kaldırıldı.");
             var counts = new Label
             {
                 Text = "", ForeColor = Theme.Muted, BackColor = Theme.Rail, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), AutoSize = false,
-                Bounds = new Rectangle(566, 8, 400, 32), TextAlign = ContentAlignment.MiddleRight, Anchor = AnchorStyles.Top | AnchorStyles.Right | AnchorStyles.Left,
+                Bounds = new Rectangle(720, 8, 240, 32), TextAlign = ContentAlignment.MiddleRight, Anchor = AnchorStyles.Top | AnchorStyles.Right | AnchorStyles.Left,
             };
             bar.Controls.Add(counts);
             bar.Resize += (_, _) => counts.Width = Math.Max(60, bar.ClientSize.Width - counts.Left - 12);

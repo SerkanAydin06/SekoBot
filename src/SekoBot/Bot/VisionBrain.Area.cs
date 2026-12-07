@@ -373,9 +373,9 @@ internal sealed partial class VisionBrain
         return Math.Sqrt(Math.Pow(x0 + t * dx - b.X, 2) + Math.Pow(y0 + t * dy - b.Y, 2));
     }
 
-    // ── Bad spots: where the character got caught (in trees, the screen covered with leaves) ──
+    // ── Bad spots: the obstacles the user put on the live map, on the little map ──
 
-    /// <summary>Spots of the little map not gone into (kept with the farm area).</summary>
+    /// <summary>Spots of the little map not gone into.</summary>
     private readonly List<Point> _badSpots = [];
     /// <summary>A bad spot's reach (pixels of the little map; ~4 m).</summary>
     internal const double BadReach = 6;
@@ -406,24 +406,11 @@ internal sealed partial class VisionBrain
     /// <summary>The bad spots forgotten (the user cleared them; done on the bot's own thread at its next look).</summary>
     public void ForgetBadSpots() => _forgetBadSpots = true;
 
-    /// <summary>The bad spots kept with the farm area (read from its file).</summary>
+    /// <summary>The obstacles the user put on the map, on the little map: kept off (all of them: the ones before are replaced).</summary>
     public void UseBadSpots(IEnumerable<Point> spots)
     {
-        foreach (var s in spots)
-            if (!_badSpots.Contains(s))
-                _badSpots.Add(s);
-    }
-
-    /// <summary>Told of every catch kept (the little map's place, in the leaves): the obstacle put on the map.</summary>
-    internal Action<Point, bool>? Marked { get; set; }
-
-    private void MarkBad(int x, int y, bool leafy)
-    {
-        var spot = new Point(x, y);
-        Marked?.Invoke(spot, leafy);
-        if (_badSpots.Any(b => Math.Sqrt(Math.Pow(b.X - x, 2) + Math.Pow(b.Y - y, 2)) < BadReach))
-            return;
-        _badSpots.Add(spot);
+        _badSpots.Clear();
+        _badSpots.AddRange(spots.Distinct());
     }
 
     /// <summary>
@@ -467,9 +454,9 @@ internal sealed partial class VisionBrain
             return false;
         // Stuck with mobs round the character: they hold it (not a tree); not kept as a bad spot (seen: such spots in
         // the area's middle, every mob left for them: "yanda 10 tane mob beklerken 1 tane mobu kesmekle uğraşıyor").
+        // Nothing marked: the obstacles are only the ones the user puts on the live map (the user: "bot kendi engel
+        // uydurmasın; ben harita üzerinden düzenleme yapabileyim").
         bool crowded = Crowded(view);
-        if (leafy || !crowded)
-            MarkBad(fix.X, fix.Y, leafy);
         // Back the way it came: from here towards where it was a few looks ago (else towards the area's middle).
         (int X, int Y) back = _trail.Count > 0 ? _trail.Peek() : _home is Point hm ? (hm.X, hm.Y) : (fix.X, fix.Y + 10);
         double bx = back.X - fix.X, by = back.Y - fix.Y;
@@ -491,10 +478,10 @@ internal sealed partial class VisionBrain
         _mapGoal = null;
         Release(actions, p);
         actions.Add(new NoteAction(!leafy && crowded
-            ? "👁 Moblar arasında sıkıştı (küçük haritada yer değişmiyor); biraz geri çıkılıyor (orası takılma noktası sayılmadı)."
+            ? "👁 Moblar arasında sıkıştı (küçük haritada yer değişmiyor); biraz geri çıkılıyor."
             : stuck
-            ? "🌳 Takıldı (küçük haritada yer değişmiyor); o nokta kaydedildi, oradan çıkılıyor ve bir daha girilmemeye çalışılacak."
-            : "🌳 Ekran yapraklarla kaplı (ağacın içinde); o nokta kaydedildi, oradan çıkılıyor ve bir daha girilmemeye çalışılacak."));
+            ? "🌳 Takıldı (küçük haritada yer değişmiyor); geri çıkılıyor. Orası gerçekten engelse canlı haritada \"Engel düzenle\" ile işaretleyebilirsin."
+            : "🌳 Ekran yapraklarla kaplı (ağacın içinde); oradan çıkılıyor. Orası gerçekten engelse canlı haritada \"Engel düzenle\" ile işaretleyebilirsin."));
         return true;
     }
 

@@ -243,16 +243,15 @@ internal sealed partial class MainForm
             SekoBot.Vision.VisionAreaFile.Delete();
             WriteLog("🧭 Kayıtlı farm alanı silindi; bot bir sonraki başlatmada başladığı yeri yeni alan olarak kaydedecek.");
         };
-        // The spots it got caught at (red on the live map) forgotten (the user: "moblara takıldığı için sürekli oraları
-        // takıldığı yer olarak işaretlemiş").
-        var forget = Theme.Button(page, "Takıldığı yerleri sil", new Rectangle(R + 172, 24, 188, 26), Theme.Inset, Theme.Surface);
+        // The obstacles put on the live map (red rings) all taken away at once.
+        var forget = Theme.Button(page, "Tüm engelleri sil", new Rectangle(R + 172, 24, 188, 26), Theme.Inset, Theme.Surface);
         forget.Click += (_, _) =>
         {
             if (_engine != null)
                 _engine.ForgetObstacles();
             else
                 SekoBot.Bot.VisionObstacles.Clear();
-            WriteLog("🧭 Takıldığı yerler (haritadaki kırmızı noktalar) silindi; bot gerçekten takıldığı yerleri yeniden öğrenecek.");
+            WriteLog("🧱 Haritadaki bütün engeller silindi.");
         };
         Section(page, "MOB TOPLAMA", 72);
         Check(page, "Mobları toplayıp birden kes", L, 96, ColW, () => _profile.PullGroups, v => _profile.PullGroups = v);
@@ -260,9 +259,9 @@ internal sealed partial class MainForm
             v => _profile.PullMaxMobs = (int)v);
         NumberRow(page, "Alan skili: etrafta en az mob", L, 130, 1, 15, () => _profile.VisionAreaSkillMobs, 0, 1,
             v => _profile.VisionAreaSkillMobs = (int)v);
-        Hint(page, "Alan, botun başladığı yer merkez alınarak kaydedilir; sonraki açılışlarda küçük haritadan tanınır. Ağaçta ya da kayada takılınan " +
-            "noktalar kaydedilir, oralara girilmez (moblar arasında sıkışınca ya da oyun penceresi arkadayken sayılmaz; yanlış işaretlenenleri " +
-            "\"Takıldığı yerleri sil\" temizler). 0 = sınır yok. Toplanan mob sayısı 3'ten başlar, can iyi giderse 2'şer artar. " +
+        Hint(page, "Alan, botun başladığı yer merkez alınarak kaydedilir; sonraki açılışlarda küçük haritadan tanınır. Bot kendisi engel " +
+            "işaretlemez: girilmesin istediğin yerleri (ağaç, kaya, uçurum) Canlı harita penceresinde \"Engel düzenle\" ile sen koyarsın, bot oralara girmez. " +
+            "Takılırsa sadece geri çekilip başka yöne döner. 0 = sınır yok. Toplanan mob sayısı 3'ten başlar, can iyi giderse 2'şer artar. " +
             "Skiller resminden tanınır: buff sol üstte simgesi gidince, saldırı/alan skili etrafta bu kadar mob varken basılır.", 164);
     }
 

@@ -37,6 +37,28 @@ internal sealed class LiveMap : Drawn
     private (double X, double Y) _dragCentre;
     private double _scale, _cx, _cy;
 
+    /// <summary>
+    /// Obstacles edited with the mouse (GÖRÜNTÜ): a click on the ground puts one there, a click on one takes it away (the
+    /// user: "ben harita üzerinden düzenleme yapabileyim buralar engel diye").
+    /// </summary>
+    public bool EditObstacles
+    {
+        get => _editObstacles;
+        set
+        {
+            _editObstacles = value;
+            Cursor = value ? Cursors.Cross : Cursors.Default;
+            Invalidate();
+        }
+    }
+
+    private bool _editObstacles;
+    /// <summary>The map an obstacle is put on (the GÖRÜNTÜ scene's, "" when not known).</summary>
+    private string _editMap = "";
+
+    /// <summary>An obstacle put (true) or taken away (false) by a click.</summary>
+    public event Action<bool>? ObstacleEdited;
+
     /// <summary>What is on the map now, in words (for the window's bar).</summary>
     public string Counts { get; private set; } = "";
 
@@ -136,7 +158,7 @@ internal sealed class LiveMap : Drawn
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        var cursor = !_centerButton.IsEmpty && _centerButton.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+        var cursor = !_centerButton.IsEmpty && _centerButton.Contains(e.Location) ? Cursors.Hand : _editObstacles ? Cursors.Cross : Cursors.Default;
         if (Cursor != cursor)
             Cursor = cursor;
         if (_dragFrom is not { } from || _scale <= 0)
@@ -155,6 +177,14 @@ internal sealed class LiveMap : Drawn
         _dragFrom = null;
         if (click && !_centerButton.IsEmpty && _centerButton.Contains(e.Location))
             CenterOnMe();
+        else if (click && _editObstacles && e.Button == MouseButtons.Left && _editMap.Length > 0 && _scale > 0)
+        {
+            // The screen point back on the map (as At() puts the map on the screen).
+            double x = _cx + (e.X - Width / 2.0) / _scale, y = _cy + (e.Y - Height / 2.0) / _scale;
+            bool put = VisionObstacles.Toggle(_editMap, x, y);
+            ObstacleEdited?.Invoke(put);
+            Invalidate();
+        }
     }
 
     /// <summary>
@@ -356,6 +386,7 @@ internal sealed class LiveMap : Drawn
             Counts = "";
             return;
         }
+        _editMap = scene.Screen ? scene.Map : "";
         var ground = scene.Map.Length > 0 ? Ground(scene.Map) : null;
         if (scene.Map.Length == 0)
             _roads = null;
@@ -441,7 +472,7 @@ internal sealed class LiveMap : Drawn
             }
         }
 
-        // Spots the bot got caught in (GÖRÜNTÜ): red hatched rings, kept away from.
+        // The obstacles the user put (GÖRÜNTÜ): red hatched rings, kept away from.
         using (var caughtFill = new System.Drawing.Drawing2D.HatchBrush(HatchStyle.BackwardDiagonal, Color.FromArgb(110, Theme.Red), Color.FromArgb(30, Theme.Red)))
         using (var caughtEdge = new Pen(Color.FromArgb(170, Theme.Red), 1.2f * u))
             foreach (var (x, y, metres) in scene.Caught)
@@ -634,6 +665,19 @@ internal sealed class LiveMap : Drawn
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
             _centerButton = b;
         }
+        if (_editObstacles)
+        {
+            // What a click does, over the map's top middle.
+            using var bold = Sized(0.9f, FontStyle.Bold);
+            string text = !scene.Screen ? "Engeller sadece görüntü modunda kullanılır."
+                : _editMap.Length == 0 ? "Haritanın yeri henüz bilinmiyor: bot M haritasına bakınca engel koyabilirsin."
+                : "Engel düzenleme: boş yere tıkla → engel koy  ·  engelin üstüne tıkla → sil";
+            var sz = TextRenderer.MeasureText(text, bold);
+            var b = new RectangleF((Width - sz.Width) / 2f - 14 * u, 30 * u + title.Height + small.Height, sz.Width + 28 * u, sz.Height + 14 * u);
+            Glass(b);
+            TextRenderer.DrawText(g, text, bold, Rectangle.Round(b), _editMap.Length > 0 ? Theme.GoldLight : Theme.Yellow,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+        }
         DrawLegend(g, small, u, Glass, scene.Screen);
         {
             double metres = Math.Pow(10, Math.Floor(Math.Log10(Math.Max(1, 80 * u / (scale * 100)))));
@@ -669,11 +713,11 @@ internal sealed class LiveMap : Drawn
             ("Gidilen yol", at => { using var l = new Pen(Color.FromArgb(235, 130, 190, 255), 2.2f * u); g.DrawLine(l, at.X - 7 * u, at.Y, at.X + 7 * u, at.Y); }),
             ("Yol", at => { using var b = new SolidBrush(Color.FromArgb(176, 150, 104)); g.FillRectangle(b, at.X - 7 * u, at.Y - 3 * u, 14 * u, 6 * u); }),
             ("Dağ (girilmez)", at => { using var b = new SolidBrush(Color.FromArgb(120, 70, 150)); g.FillRectangle(b, at.X - 7 * u, at.Y - 4 * u, 14 * u, 8 * u); }),
-            ("Takıldığı yer", at => { using var b = new SolidBrush(Color.FromArgb(150, Theme.Red)); g.FillEllipse(b, at.X - 5 * u, at.Y - 5 * u, 10 * u, 10 * u); }),
+            ("Engel", at => { using var b = new SolidBrush(Color.FromArgb(150, Theme.Red)); g.FillEllipse(b, at.X - 5 * u, at.Y - 5 * u, 10 * u, 10 * u); }),
         ];
         // GÖRÜNTÜ: the screen tells no one hitting, no Metin, no players apart; the caught spots only there.
         string[] memoryOnly = ["Sana vuran mob", "Metin taşı", "Oyuncu / düşman"];
-        var keys = screen ? all.Where(k => !memoryOnly.Contains(k.Text)).ToArray() : all.Where(k => k.Text != "Takıldığı yer").ToArray();
+        var keys = screen ? all.Where(k => !memoryOnly.Contains(k.Text)).ToArray() : all.Where(k => k.Text != "Engel").ToArray();
         float row = small.Height + 5 * u, colW = 0;
         foreach (var k in keys)
             colW = Math.Max(colW, TextRenderer.MeasureText(k.Text, small).Width);

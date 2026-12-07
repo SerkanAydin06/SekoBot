@@ -3,43 +3,35 @@ using Xunit;
 
 namespace SekoBot.Tests;
 
-/// <summary>GÖRÜNTÜ mode's obstacle book (<see cref="VisionObstacles"/>): catches put on the map, sure when seen again.</summary>
+/// <summary>GÖRÜNTÜ mode's obstacles (<see cref="VisionObstacles"/>): only the user's, put and taken away on the live map.</summary>
 public class VisionObstaclesTests
 {
     private static readonly DateTime At = new(2026, 12, 7, 12, 0, 0);
 
     [Fact]
-    public void One_catch_is_not_sure_a_second_near_it_is()
+    public void A_click_puts_an_obstacle_and_a_click_on_it_takes_it_away()
     {
         var spots = new List<VisionObstacles.Spot>();
-        VisionObstacles.Add(spots, 1000, 1000, false, At);
-        Assert.False(Assert.Single(spots).Sure);
-        VisionObstacles.Add(spots, 1200, 1100, false, At.AddMinutes(3));
+        Assert.True(VisionObstacles.Toggle(spots, 1000, 1000, At));
         var spot = Assert.Single(spots);
         Assert.True(spot.Sure);
-        Assert.Equal(2, spot.Hits);
-        Assert.Equal(1100, spot.X, 3);
-    }
-
-    [Fact]
-    public void A_tree_is_sure_at_once_and_a_far_catch_is_another_spot()
-    {
-        var spots = new List<VisionObstacles.Spot>();
-        VisionObstacles.Add(spots, 1000, 1000, true, At);
-        Assert.True(Assert.Single(spots).Sure);
-        VisionObstacles.Add(spots, 5000, 1000, false, At);
+        // Another far off: a second one.
+        Assert.True(VisionObstacles.Toggle(spots, 5000, 1000, At));
         Assert.Equal(2, spots.Count);
+        // A click near the first (within its reach): it goes.
+        Assert.False(VisionObstacles.Toggle(spots, 1200, 1100, At));
+        Assert.DoesNotContain(spots, s => s.X == 1000);
+        Assert.Single(spots);
     }
 
     [Fact]
-    public void A_full_list_lets_the_oldest_unsure_one_go()
+    public void The_bots_own_catches_of_before_are_not_obstacles()
     {
-        var spots = new List<VisionObstacles.Spot>();
-        for (int i = 0; i < VisionObstacles.MostPerMap; i++)
-            VisionObstacles.Add(spots, i * 1000, 0, i == 0, At.AddSeconds(i));
-        VisionObstacles.Add(spots, 0, 50000, false, At.AddDays(1));
-        Assert.Equal(VisionObstacles.MostPerMap, spots.Count);
-        Assert.Contains(spots, s => s.X == 0 && s.Y == 0); // the tree stays
-        Assert.DoesNotContain(spots, s => s.X == 1000 && s.Y == 0); // the oldest unsure one went
+        var old = new VisionObstacles.Spot { X = 1000, Y = 1000, Hits = 4, Leafy = true };
+        Assert.False(old.Sure);
+        // A click on it puts the user's own there (the old one isn't taken for it).
+        var spots = new List<VisionObstacles.Spot> { old };
+        Assert.True(VisionObstacles.Toggle(spots, 1000, 1000, At));
+        Assert.Equal(2, spots.Count);
     }
 }
