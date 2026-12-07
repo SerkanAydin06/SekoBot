@@ -461,7 +461,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
         int free = Free, room = _throws.Sum(t => t.Tall ? 2 : 1);
         log($"🎒 Çantaya bakıldı: {(free >= 0 ? $"{free} boş yer; " : "")}botun {_throws.Count + _toSell} eşyası: {_throws.Count} atılacak ({room} yer), {_toSell} satılacak " +
             $"({_byMemory} tanesi önceki bakıştan biliniyordu, {_byPicture} tanesi resminden tanındı, {_byName} tanesinin adı okundu)" +
-            (_toStay > 0 ? $"; {_toStay} eşya çantada bırakıldı (artık dokunulmayacak)." : "."));
+            (_toStay > 0 ? $"; {_toStay} eşya tutuldu (artık dokunulmayacak)." : "."));
         if (free >= 0 && sellInstead?.Invoke(free, room) == true)
         {
             SellInstead = true;

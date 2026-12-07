@@ -108,7 +108,7 @@ internal sealed partial class MainForm : Form
         "Pazardaki bütün dükkanları açıp fiyatları toplama, aranan ürünleri bulma (hiçbir şey satın alınmaz).",
         "Oyun penceresinin yeri ve boyutu; bilgisayar açılınca PARDUS'un kendiliğinden başlaması.",
         "Görüntü modu: farm alanının sınırı (küçük haritadan) ve mob toplama.",
-        "Görüntü modu: çanta dolunca botun topladığı eşyalardan hangilerinin atılacağı.",
+        "Görüntü modu: botun topladığı eşyaların satılması, atılması ya da tutulması.",
     ];
     private readonly RichTextBox _log;
     private readonly System.Windows.Forms.Timer _scanTimer, _previewTimer, _statsTimer, _updateTimer;

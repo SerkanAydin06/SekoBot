@@ -159,8 +159,10 @@ internal sealed partial class MainForm
         int y = (others.Count > 0 ? others.Max(c => c.Bottom) : 0) + 18;
         foreach (var hint in hints)
         {
-            int h = TextRenderer.MeasureText(hint.Text, hint.Font, new Size(hint.Width, 0), TextFormatFlags.WordBreak).Height + 4;
-            hint.Bounds = new Rectangle(0, y, page.Width, h);
+            int h = TextRenderer.MeasureText(hint.Text, hint.Font, new Size(page.Width - SystemInformation.VerticalScrollBarWidth, 0),
+                TextFormatFlags.WordBreak).Height + 4;
+            // Room kept for a scroll bar: a long page's bar mustn't make the page scroll sideways too.
+            hint.Bounds = new Rectangle(0, y, page.Width - SystemInformation.VerticalScrollBarWidth, h);
             y += h + 10;
         }
     }

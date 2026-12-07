@@ -149,13 +149,13 @@ internal static class VisionItems
         string kind = Plain(VisionIconBook.Base(name));
         bool Listed(List<string> list) => list.Any(n => Plain(n) == kind);
         if (Listed(p.VisionStayItems))
-            return new(false, $"{name}: listede \"Bırak\" seçili, dokunulmayacak", info) { Stay = true };
+            return new(false, $"{name}: listede \"Tut\" seçili, tutulacak", info) { Stay = true };
         if (Listed(p.VisionSellItems))
             return new(false, $"{name}: listede \"Sat\" seçili, satılacak", info);
         if (Listed(p.VisionThrowItems))
             return new(true, $"{name}: listede \"At\" seçili", info);
         if (Names(p.VisionStayNames).Any(plain.Contains))
-            return new(false, $"{name}: \"çantada bırak\" listesinde, dokunulmayacak", info) { Stay = true };
+            return new(false, $"{name}: \"tut\" listesinde, tutulacak", info) { Stay = true };
         if (Names(p.VisionKeepNames).Any(plain.Contains))
             return new(false, $"{name}: \"atma\" listesinde, satılacak", info);
         if (Names(p.VisionThrowNames).Any(plain.Contains))
@@ -179,7 +179,7 @@ internal static class VisionItems
                     return new(false, $"{name}: iksir, içilecek", info);
                 return p.VisionOtherItems switch
                 {
-                    OtherItemsStay => new(false, $"{name}: silah / zırh / malzeme değil, çantada bırakılacak", info) { Stay = true },
+                    OtherItemsStay => new(false, $"{name}: silah / zırh / malzeme değil, tutulacak", info) { Stay = true },
                     OtherItemsThrow => new(true, $"{name}: silah / zırh / malzeme değil, atılacak", info),
                     _ => new(false, $"{name}: silah / zırh / malzeme değil, satılacak", info),
                 };

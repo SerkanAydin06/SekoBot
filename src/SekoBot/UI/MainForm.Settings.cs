@@ -259,36 +259,35 @@ internal sealed partial class MainForm
     {
         Section(page, "ÇANTA DOLUNCA", 0);
         Check(page, "Atılacakları at", L, 24, ColW, () => _profile.VisionCleanBag, v => _profile.VisionCleanBag = v);
-        Check(page, "Deneme: atmadan sadece log'a yaz", R, 24, 300, () => _profile.VisionThrowDryRun, v => _profile.VisionThrowDryRun = v);
-        NumberRow(page, "Atmaya başla: boş yer en az", L, 58, 0, 40, () => _profile.VisionCleanAtFree, 0, 1,
+        NumberRow(page, "Atmaya başla: boş yer en az", R, 24, 0, 40, () => _profile.VisionCleanAtFree, 0, 1,
             v => _profile.VisionCleanAtFree = (int)v);
-        Section(page, "NE SATILSIN (gerisi atılır)", 106);
-        Check(page, "Malzeme ve taşları sat", L, 130, ColW, () => _profile.VisionKeepMaterials, v => _profile.VisionKeepMaterials = v);
-        NumberRow(page, "Silah/zırh: bu değerden ucuzu at", R, 130, 0, 100_000_000, () => _profile.VisionKeepMinValue, 0, 1000,
+        Section(page, "EŞYALAR NE OLSUN", 72);
+        Check(page, "Malzeme ve ruh taşlarını hep sat", L, 96, ColW, () => _profile.VisionKeepMaterials, v => _profile.VisionKeepMaterials = v);
+        NumberRow(page, "Silah / zırh: bundan ucuzu at", R, 96, 0, 100_000_000, () => _profile.VisionKeepMinValue, 0, 1000,
             v => _profile.VisionKeepMinValue = (int)v);
         // Each item picked from the list of every item (the user: "isim mi yazıcaz? … seçim paneli olsa").
-        var list = Theme.Button(page, "📋  Eşya listesi: çantada bırak / sat / at", new Rectangle(L, 164, 434, 28), Theme.Secondary, Theme.SecondaryHover);
+        var list = Theme.Button(page, "📋  Eşya listesi: tut / sat / at", new Rectangle(L, 132, ColW, 28), Theme.Secondary, Theme.SecondaryHover);
         list.Click += (_, _) =>
         {
             using var form = new VisionItemListForm(_profile);
             form.ShowDialog(this);
             SaveProfile();
-            WriteLog($"🎒 Eşya listesi: {_profile.VisionStayItems.Count} eşya çantada bırakılacak, {_profile.VisionSellItems.Count} eşya her zaman satılacak, " +
+            WriteLog($"🎒 Eşya listesi: {_profile.VisionStayItems.Count} eşya tutulacak, {_profile.VisionSellItems.Count} eşya her zaman satılacak, " +
                 $"{_profile.VisionThrowItems.Count} eşya her zaman atılacak.");
         };
-        // Event / quest items, boxes…: sold, left in the bag or thrown (the user: "silah ve zırh harici itemler
+        // Event / quest items, boxes…: sold, kept in the bag or thrown (the user: "silah ve zırh harici itemler
         // atılsın ya da atılmasın gibi bi kategori").
-        Theme.Label(page, "Diğer eşyalar", new Rectangle(R, 164, 130, 26), 9f, Theme.Muted);
+        Theme.Label(page, "Diğer eşyalar", new Rectangle(R, 133, 190, 26), 9f, Theme.Muted);
         var others = new ComboBox
         {
-            Bounds = new Rectangle(R + 134, 164, 300, 26),
+            Bounds = new Rectangle(R + 196, 133, 164, 26),
             DropDownStyle = ComboBoxStyle.DropDownList,
             BackColor = Theme.Inset,
             ForeColor = Theme.Text,
             FlatStyle = FlatStyle.Flat,
             Font = new Font("Segoe UI", 9f),
         };
-        others.Items.AddRange(["Sat", "Çantada bırak (dokunma)", "At"]);
+        others.Items.AddRange(["Sat", "Tut (dokunma)", "At"]);
         others.SelectedIndex = Math.Clamp(_profile.VisionOtherItems, 0, 2);
         others.SelectedIndexChanged += (_, _) =>
         {
@@ -297,24 +296,21 @@ internal sealed partial class MainForm
             SaveProfile();
             WriteLog(others.SelectedIndex switch
             {
-                1 => "🎒 Silah / zırh / malzeme dışındaki eşyalar (etkinlik, görev eşyaları, sandıklar…) bundan sonra çantada bırakılacak.",
+                1 => "🎒 Silah / zırh / malzeme dışındaki eşyalar (etkinlik, görev eşyaları, sandıklar…) bundan sonra tutulacak.",
                 2 => "🎒 Silah / zırh / malzeme dışındaki eşyalar (etkinlik, görev eşyaları, sandıklar…) bundan sonra atılacak.",
                 _ => "🎒 Silah / zırh / malzeme dışındaki eşyalar (etkinlik, görev eşyaları, sandıklar…) bundan sonra satılacak.",
             });
         };
         _reloads.Add(() => others.SelectedIndex = Math.Clamp(_profile.VisionOtherItems, 0, 2));
         page.Controls.Add(others);
-        Hint(page, "Botun topladığı her eşya atılır, satılır ya da çantada bırakılır (kapatıp açınca da hatırlar); senin koyduğun eşyalara dokunulmaz. " +
-            "Eşya listesinde her eşya için seçebilirsin: Bırak (örneğin etkinlik eşyaları: ne atılır ne satılır, senin eşyan sayılır), Sat ya da At. \"Diğer eşyalar\": silah, zırh, " +
-            "malzeme dışındakiler (etkinlik ve görev eşyaları, sandıklar…). İksirler asla atılmaz. " +
-            "Çanta azalınca sakin bir yerde atılacaklar atılır, 15 sn beklenip farma dönülür. Atınca bile 10'dan az yer kalacaksa hiç atılmaz: " +
-            "satıcıya gidilip botun topladığı her şey satılır. Değer: dükkan fiyatı ya da pazardaki en ucuzu (yüksek olan). " +
-            "Listede ada ya da türe göre arayabilir, sadece botun aldığı eşyaları gösterebilirsin. Envanterin 3. ve 4. sayfası açılmamışsa onlara bakılmaz.", 212);
-        Section(page, "SATICIYA SATIŞ", 312);
-        Hint(page, "Çanta dolarken bot M haritasını açıp okuna bakarak nerede olduğunu bulur; kayıtlı yollardan ve satıcının " +
-            "kayıtlı yerinden yolu hesaplayıp harita açıkken satıcıya yürür (yan paneldeki \"Satışa şimdi git\" ile hemen de gider). Sadece kendi topladığı eşyaları " +
-            "satar (iksirler ve çantada bırakılacaklar hariç), iksir azsa satıcıdan alır, sonra farm alanına döner. Harita ya da satıcı " +
-            "tanınmazsa eşyalar eskisi gibi atılır.", 336);
+        Hint(page, "Botun topladığı her eşya satılır, atılır ya da tutulur; senin koyduğun eşyalara dokunulmaz, iksirler hiç atılmaz. Karar sırası: " +
+            "1) Eşya listesinde Tut / Sat / At seçtiysen o. 2) Silah ve zırh: değeri (dükkan fiyatı ya da pazardaki en ucuzu, hangisi yüksekse) " +
+            "sınırın altındaysa atılır, değilse satılır. 3) Malzemeler (Ayı Safrası, deri, çiçek gibi yükseltme malzemeleri) ve ruh taşları: " +
+            "kutu açıksa hepsi satılır, kapalıysa silah / zırh gibi değere bakılır. 4) Geri kalanlar (etkinlik, görev eşyaları, sandıklar…): " +
+            "\"Diğer eşyalar\" seçimi.", 200);
+        Hint(page, "Çanta azalınca sakin bir yerde atılacaklar atılır. Atınca bile 10'dan az yer kalacaksa satıcıya gidilir: botun topladığı " +
+            "eşyalar satılır, iksir ayardaki sayıya tamamlanır, farma dönülür (yan paneldeki \"Satışa şimdi git\" ile hemen de gider). " +
+            "Harita ya da satıcı tanınmazsa eşyalar atılır. Envanterin kilitli 3. ve 4. sayfasına bakılmaz.", 260);
     }
 
     /// <summary>Alan: where the bot farms.</summary>
