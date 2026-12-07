@@ -86,6 +86,13 @@ internal static class VisionPriceBook
             Background.Forget(Task.Run(() => SharedFile.Update<Dictionary<string, long>>(FilePath, all => all[key] = one)), "Satış fiyatı kaydı");
     }
 
+    /// <summary>Every item sold at the seller so far (its plain name).</summary>
+    public static IReadOnlyCollection<string> KnownNames()
+    {
+        lock (Gate)
+            return [.. Known().Keys];
+    }
+
     /// <summary>What the seller pays for one (null: never sold yet).</summary>
     public static long? Price(string name) =>
         Known().TryGetValue(VisionItems.Plain(name), out long p) ? p : null;

@@ -266,14 +266,22 @@ internal sealed partial class MainForm
         Check(page, "Malzeme ve taşları sat", L, 130, ColW, () => _profile.VisionKeepMaterials, v => _profile.VisionKeepMaterials = v);
         NumberRow(page, "Silah/zırh: bu değerden ucuzu at", R, 130, 0, 100_000_000, () => _profile.VisionKeepMinValue, 0, 1000,
             v => _profile.VisionKeepMinValue = (int)v);
-        TextRow(page, "Her zaman sat", L, 164, () => _profile.VisionKeepNames, v => _profile.VisionKeepNames = v, 300);
-        TextRow(page, "Her zaman at", R, 164, () => _profile.VisionThrowNames, v => _profile.VisionThrowNames = v, 300);
+        // Each item picked from the list of every item (the user: "isim mi yazıcaz? … seçim paneli olsa").
+        var list = Theme.Button(page, "📋  Eşya listesi: çantada bırak / sat / at", new Rectangle(L, 164, 434, 28), Theme.Secondary, Theme.SecondaryHover);
+        list.Click += (_, _) =>
+        {
+            using var form = new VisionItemListForm(_profile);
+            form.ShowDialog(this);
+            SaveProfile();
+            WriteLog($"🎒 Eşya listesi: {_profile.VisionStayItems.Count} eşya çantada bırakılacak, {_profile.VisionSellItems.Count} eşya her zaman satılacak, " +
+                $"{_profile.VisionThrowItems.Count} eşya her zaman atılacak.");
+        };
         // Event / quest items, boxes…: sold, left in the bag or thrown (the user: "silah ve zırh harici itemler
         // atılsın ya da atılmasın gibi bi kategori").
-        Theme.Label(page, "Diğer eşyalar", new Rectangle(L, 198, 130, 26), 9f, Theme.Muted);
+        Theme.Label(page, "Diğer eşyalar", new Rectangle(R, 164, 130, 26), 9f, Theme.Muted);
         var others = new ComboBox
         {
-            Bounds = new Rectangle(L + 134, 198, 300, 26),
+            Bounds = new Rectangle(R + 134, 164, 300, 26),
             DropDownStyle = ComboBoxStyle.DropDownList,
             BackColor = Theme.Inset,
             ForeColor = Theme.Text,
@@ -296,18 +304,17 @@ internal sealed partial class MainForm
         };
         _reloads.Add(() => others.SelectedIndex = Math.Clamp(_profile.VisionOtherItems, 0, 2));
         page.Controls.Add(others);
-        TextRow(page, "Çantada bırak", R, 198, () => _profile.VisionStayNames, v => _profile.VisionStayNames = v, 300);
         Hint(page, "Botun topladığı her eşya atılır, satılır ya da çantada bırakılır (kapatıp açınca da hatırlar); senin koyduğun eşyalara dokunulmaz. " +
-            "\"Çantada bırak\" listesindekiler (örneğin etkinlik eşyaları) ne atılır ne satılır: senin eşyan sayılır. \"Diğer eşyalar\": silah, zırh, " +
+            "Eşya listesinde her eşya için seçebilirsin: Bırak (örneğin etkinlik eşyaları: ne atılır ne satılır, senin eşyan sayılır), Sat ya da At. \"Diğer eşyalar\": silah, zırh, " +
             "malzeme dışındakiler (etkinlik ve görev eşyaları, sandıklar…). İksirler asla atılmaz. " +
             "Çanta azalınca sakin bir yerde atılacaklar atılır, 15 sn beklenip farma dönülür. Atınca bile 10'dan az yer kalacaksa hiç atılmaz: " +
             "satıcıya gidilip botun topladığı her şey satılır. Değer: dükkan fiyatı ya da pazardaki en ucuzu (yüksek olan). " +
-            "Listelere virgülle ad yaz (adın bir parçası yeter; eşyanın adını yan panelde üstüne gelince görürsün). Envanterin 3. ve 4. sayfası açılmamışsa onlara bakılmaz.", 236);
-        Section(page, "SATICIYA SATIŞ", 336);
+            "Listede ada ya da türe göre arayabilir, sadece botun aldığı eşyaları gösterebilirsin. Envanterin 3. ve 4. sayfası açılmamışsa onlara bakılmaz.", 212);
+        Section(page, "SATICIYA SATIŞ", 312);
         Hint(page, "Çanta dolarken bot M haritasını açıp okuna bakarak nerede olduğunu bulur; kayıtlı yollardan ve satıcının " +
             "kayıtlı yerinden yolu hesaplayıp harita açıkken satıcıya yürür (yan paneldeki \"Satışa şimdi git\" ile hemen de gider). Sadece kendi topladığı eşyaları " +
             "satar (iksirler ve çantada bırakılacaklar hariç), iksir azsa satıcıdan alır, sonra farm alanına döner. Harita ya da satıcı " +
-            "tanınmazsa eşyalar eskisi gibi atılır.", 360);
+            "tanınmazsa eşyalar eskisi gibi atılır.", 336);
     }
 
     /// <summary>Alan: where the bot farms.</summary>

@@ -248,6 +248,11 @@ internal sealed class BotProfile
     public string VisionStayNames { get; set; } = "";
     /// <summary>Items not weapons, armour or materials (event / quest items, boxes…): 0 sold, 1 left in the bag, 2 thrown.</summary>
     public int VisionOtherItems { get; set; }
+    /// <summary>Picked in the item list (an item's name without "+N"; every upgrade of it): left in the bag / always
+    /// sold / always thrown.</summary>
+    public List<string> VisionStayItems { get; set; } = [];
+    public List<string> VisionSellItems { get; set; } = [];
+    public List<string> VisionThrowItems { get; set; } = [];
     /// <summary>0: automatic — the biggest 16:9 picture the screen holds beside the side panel (each computer its own).</summary>
     public int SingleGameWidth { get; set; }
     public int SingleGameHeight { get; set; } = 0;
@@ -640,6 +645,7 @@ internal static class CharacterSettings
         nameof(BotProfile.VisionCleanBag), nameof(BotProfile.VisionThrowDryRun), nameof(BotProfile.VisionKeepMaterials),
         nameof(BotProfile.VisionKeepMinValue), nameof(BotProfile.VisionCleanAtFree), nameof(BotProfile.VisionAreaSkillMobs), nameof(BotProfile.VisionKeepNames), nameof(BotProfile.VisionThrowNames),
         nameof(BotProfile.VisionStayNames), nameof(BotProfile.VisionOtherItems),
+        nameof(BotProfile.VisionStayItems), nameof(BotProfile.VisionSellItems), nameof(BotProfile.VisionThrowItems),
         nameof(BotProfile.SkillGapLearnedMs), nameof(BotProfile.MobFights), nameof(BotProfile.AutoArea), nameof(BotProfile.Attack), nameof(BotProfile.FollowName),
         // The page (farm / market / fishing) and the keys go with the character too (the user: SekoBots may come up
         // on other games after a restart — the market character must stay on the market page).
