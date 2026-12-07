@@ -125,7 +125,7 @@ internal static class VisionItems
 
     /// <summary>What the item is worth: the shop's price or the market's cheapest of its last day, the higher.</summary>
     public static int Worth(ItemInfo info, Func<string, double?>? market) =>
-        (int)Math.Max(info.Sell, market?.Invoke(info.Name) ?? 0);
+        (int)Math.Max(VisionPriceBook.Price(info.Name) ?? info.Sell, market?.Invoke(info.Name) ?? 0);
 
     /// <summary>A potion (HP / MP…): picked up by the bot it is drunk, not sold.</summary>
     public static bool IsPotion(ItemInfo? info) => info?.SubType.Contains("POTION") == true;

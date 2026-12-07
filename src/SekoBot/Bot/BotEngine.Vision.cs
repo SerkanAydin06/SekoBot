@@ -127,7 +127,7 @@ internal sealed partial class BotEngine
                     // Judged now by its name (the saved item data: its NPC price, the market's; the mode's settings),
                     // the way the bag will be emptied: shown on the side panel.
                     var verdict = SekoBot.Bot.VisionItems.Judge(item, Profile, VisionMarket);
-                    int took = _bagMap.Picked(item, info, verdict.Throw);
+                    int took = _bagMap.Picked(item, info, verdict.Throw, count);
                     if (took > 0)
                         ShowPicked(_bagMap.LastSlot, info?.Name ?? item, took == 2);
                     string room = took > 0 ? (verdict.Throw ? $" → atılacak ({Reason(verdict)})" : $" → satılacak ({Reason(verdict)})") : "";
@@ -347,6 +347,7 @@ internal sealed partial class BotEngine
     {
         Potions.PageSeen(page, frame);
         KeepSlotPictures(page, frame);
+        NameSlots(page, frame);
         if (ScreenInventory.Open(frame))
             _bagMap.PotionsSeen(page, (r, c) => ScreenInventory.Empty(frame, r, c), (r, c) => ScreenPotions.Inventory(frame, r, c).Kind != PotionKind.None);
     }

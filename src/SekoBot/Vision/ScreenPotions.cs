@@ -136,6 +136,19 @@ internal static class ScreenPotions
         return (kind, count);
     }
 
+    /// <summary>
+    /// How many of an item a slot holds by the number at its bottom right (1: none written; null: not read for sure).
+    /// A "+N" there is a weapon's / armour's upgrade: one.
+    /// </summary>
+    public static int? Count(Frame frame, int row, int column)
+    {
+        double s = frame.Height / 1000.0;
+        var corner = ScreenInventory.Corner(frame.Width, frame.Height, row, column);
+        var (count, plus) = Number(frame, new Rectangle(corner.X + (int)Math.Round(14 * s), corner.Y + (int)Math.Round(30 * s),
+            (int)Math.Round(43 * s), (int)Math.Round(27 * s)), BigFont, s);
+        return plus ? 1 : count;
+    }
+
     /// <summary>The potions of a page shown (the inventory open): HP and MP summed (null: a number not read for sure).</summary>
     public static (int? Hp, int? Mp) InventoryPage(Frame frame, bool[,]? empty = null)
     {
