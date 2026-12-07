@@ -77,10 +77,10 @@ internal sealed class VisionIconBook(string path)
     /// </summary>
     public void Glimpse(float[] print, Capture.Frame frame, int row, int column)
     {
-        int size = (int)Math.Round(58 * frame.Height / 1000.0), pad = Math.Max(1, size / 20);
+        int size = (int)Math.Round(58 * frame.Height / 1000.0);
         var corner = ScreenInventory.Corner(frame.Width, frame.Height, row, column);
         int high = row + 1 < ScreenInventory.Rows ? 2 * size : size;
-        if (BotEngine.Cut(frame, new Rectangle(corner.X + pad, corner.Y + pad, size - 2 * pad, high - 2 * pad)) is { } picture)
+        if (BotEngine.Cut(frame, new Rectangle(corner.X, corner.Y, size, high)) is { } picture)
             lock (_gate)
                 _glimpse = (print, picture);
     }

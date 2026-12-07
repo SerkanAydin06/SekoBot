@@ -66,6 +66,17 @@ public class VisionBagMapTests
     }
 
     [Fact]
+    public void A_tall_item_is_told_over_its_two_slots()
+    {
+        var map = Looked(10, 48);
+        map.Picked("Zırh", Armour);
+        var items = map.Items();
+        Assert.True(items[10].Tall);
+        Assert.False(items[16].Tall);
+        Assert.Equal("Zırh", items[16].Name);
+    }
+
+    [Fact]
     public void A_stack_seen_in_the_bag_is_picked_onto()
     {
         // The user's own stack known by its picture at a look (slot 3, 120 of them): the next one joins it.
