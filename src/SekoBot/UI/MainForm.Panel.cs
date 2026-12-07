@@ -312,6 +312,8 @@ internal sealed partial class MainForm
     }
 
     private readonly List<LogLine> _logLines = [];
+    /// <summary>What failed lately (the side panel's red card), kept in a file over restarts.</summary>
+    private readonly FailureList _failures = new(Path.Combine(SekoBot.Config.ProfileStore.Directory, "hatalar.json"));
     private string _logFilter = "";
     private Font? _logBold;
 
@@ -586,6 +588,7 @@ internal sealed partial class MainForm
             InputMode = InputModeDisplay,
             Chips = [("MOD", "Görüntü"), ("EXP/SA", e?.VisionExp.PerHour is double chipRate ? chipRate.ToString("N0") : "—"), ("YANG", e != null ? e.VisionYang.ToString("N0") : "—")],
             Alerts = alerts,
+            Failures = _failures.Items(),
             Vision = true,
             // The bag slot by slot as the inventory showed it, with the items picked up since put where the game puts them.
             BagView = e?.VisionBagSlots is { } slots && e.VisionBagFree >= 0
