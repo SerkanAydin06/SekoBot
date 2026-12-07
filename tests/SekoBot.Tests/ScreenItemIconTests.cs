@@ -35,14 +35,19 @@ public class ScreenItemIconTests
             Assert.Null(book.Find(ScreenItemIcon.Print(frame, 0, 2)));
             // Another name with the blue one once only: not learnt.
             Assert.False(book.Learn("Demir Plaka Zırh+0", ScreenItemIcon.Prints(frame, 0, 4)));
+            // Read once, then PARDUS restarted (an update): the first read kept in its file, listed as waiting.
+            book = new VisionIconBook(path);
+            Assert.Contains(book.Learnt(), l => l.Name == "Kırmızı İksir (B)" && l.Waiting);
             // The same name with the same picture again (another slot): learnt.
             Assert.True(book.Learn("Kırmızı İksir (B)+0", ScreenItemIcon.Prints(frame, 0, 2)));
+            Assert.DoesNotContain(book.Learnt(), l => l.Waiting && l.Name == "Kırmızı İksir (B)");
             Assert.Equal("Kırmızı İksir (B)", new VisionIconBook(path).Find(ScreenItemIcon.Prints(frame, 0, 1)));
             Assert.Null(book.Find(ScreenItemIcon.Prints(frame, 0, 4)));
         }
         finally
         {
             File.Delete(path);
+            File.Delete(Path.ChangeExtension(path, null) + "-bekleyen.json");
         }
     }
 
