@@ -96,6 +96,7 @@ internal sealed class VisionPotions(Func<BotProfile> profile, Action<string> log
     private PotionKind _kind;
     private (int Row, int Column) _cell;
     private bool _wasOpen;
+    private readonly InventoryPageCheck _pageCheck = new();
 
     public bool Active { get; private set; }
     /// <summary>The last refill found none of the kind anywhere.</summary>
@@ -174,12 +175,26 @@ internal sealed class VisionPotions(Func<BotProfile> profile, Action<string> log
                     break;
                 }
                 actions.Add(new ClickAction(ScreenInventory.Tab(w, h, _page)));
+                _pageCheck.Reset();
                 Go(Step.Find, now, TabShows);
                 break;
             case Step.Find:
                 if (!ScreenInventory.Open(frame))
                 {
                     Go(Step.Open, now, TimeSpan.Zero);
+                    break;
+                }
+                // The page surely shown first (its button lit, its slots settled; else clicked again).
+                var shown = _pageCheck.Check(frame, _page, actions);
+                if (shown == InventoryPageCheck.Result.Wait)
+                {
+                    _waitUntil = now + InventoryPageCheck.Again;
+                    break;
+                }
+                if (shown == InventoryPageCheck.Result.Failed)
+                {
+                    _page = FirstPage(_page + 1);
+                    Go(Step.Tab, now, TimeSpan.Zero);
                     break;
                 }
                 PageSeen(_page, frame);

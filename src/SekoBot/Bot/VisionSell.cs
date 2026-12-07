@@ -218,6 +218,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                     break;
                 }
                 actions.Add(new ClickAction(ScreenInventory.Tab(_w, _h, _page)));
+                _pageCheck.Reset();
                 Go(Step.ReadPage, now, TabShows);
                 break;
             case Step.ReadPage:
@@ -226,6 +227,20 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                 {
                     log("💰 Dükkân ya da envanter kapandı; satış bitiriliyor.");
                     Go(Step.Close, now, TimeSpan.Zero);
+                    break;
+                }
+                // The page surely shown first (its button lit, its slots settled; else clicked again).
+                var shown = _pageCheck.Check(frame, _page, actions);
+                if (shown == InventoryPageCheck.Result.Wait)
+                {
+                    _waitUntil = now + InventoryPageCheck.Again;
+                    break;
+                }
+                if (shown == InventoryPageCheck.Result.Failed)
+                {
+                    log($"💰 Envanterin {_page + 1}. sayfası açılamadı; o sayfa atlandı.");
+                    _page = FirstPage(_page + 1);
+                    Go(Step.Tab, now, TimeSpan.Zero);
                     break;
                 }
                 pageSeen?.Invoke(_page, frame);
@@ -467,6 +482,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
     }
 
     private float[]? _print;
+    private readonly InventoryPageCheck _pageCheck = new();
 
     private void Answer(ScreenQuestion.Reading? read, TimeSpan now, BotProfile p, List<BotAction> actions)
     {
