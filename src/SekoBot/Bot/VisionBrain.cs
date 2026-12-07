@@ -933,6 +933,11 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     private void Unstick(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, string why)
     {
         actions.Add(new NoteAction($"👁 Takıldı: {why}; geri çekilip başka yöne dönülüyor."));
+        // Put on the obstacle map too (no mob by the character: something of the ground holds it; it counts as an
+        // obstacle once caught there twice).
+        var feet = Feet(view.State);
+        if (view.Map is { } fix && !view.Mobs.Any(m => Distance(m.Body, feet) <= view.State.Height * 0.2))
+            Marked?.Invoke(new Point(fix.X, fix.Y), false);
         actions.Add(new KeyHoldAction(p.Keys.MoveBack, 700));
         actions.Add(new KeyHoldAction(p.Keys.RotateCamera, p.RotateHoldMs * 2));
         CameraTurned(now);

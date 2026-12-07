@@ -66,6 +66,8 @@ internal sealed class VisionIconBook(string path)
     // ---- The pictures themselves (the side panel shows a picked-up item at once, as the game draws it) ----
     private (float[] Print, Bitmap Picture)? _glimpse;
     private readonly Dictionary<string, Bitmap?> _pictures = [];
+    /// <summary>A name read once with a picture: kept when read again with the same one.</summary>
+    private readonly Dictionary<string, float[]> _waiting = [];
     private string PictureFolder => Path.Combine(Path.GetDirectoryName(path)!, "gorunum-esya-gorselleri");
     private string PictureFile(string key) => Path.Combine(PictureFolder, VisionItems.Plain(key) + ".png");
 
@@ -111,6 +113,14 @@ internal sealed class VisionIconBook(string path)
         _glimpse = null;
         if (_pictures.TryGetValue(key, out var had) && had != null || File.Exists(PictureFile(key)))
             return;
+        // Kept only when the name is read a second time with the same picture (seen: one name read with another
+        // slot's picture: a necklace kept with an armour's picture). The first one waits.
+        if (!_waiting.TryGetValue(key, out var first) || ScreenItemIcon.Apart(first, print) > ScreenItemIcon.Alike)
+        {
+            _waiting[key] = print;
+            return;
+        }
+        _waiting.Remove(key);
         bool tall = (VisionItems.Find(name) ?? VisionItems.Find(key + "+0")) is { } info && SekoBot.Memory.CharacterProgress.TwoSlots(info.Vnum);
         var picture = g.Picture;
         if (!tall && picture.Height > picture.Width * 3 / 2)
