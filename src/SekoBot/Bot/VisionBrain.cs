@@ -65,6 +65,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     internal const double PickReach = 0.04;
     /// <summary>Two presses from <see cref="PickReach"/> didn't take it: tried from this near.</summary>
     internal const double PickReachClose = 0.02;
+    /// <summary>A junk item within this much further than the one walked to counts as as near (the pickup key may take it).</summary>
+    internal const double JunkMargin = 0.012;
+    /// <summary>Standing right on the item (of the height).</summary>
+    internal const double OntoItem = 0.008;
     /// <summary>Nearer than this to the item: at most <see cref="ItemNearMost"/> spent there.</summary>
     internal const double StepReach = 0.08;
     /// <summary>An item not reached in this long is left a while.</summary>
@@ -753,6 +757,21 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 _stillSince = null;
             if (_stillSince is { } still && now - still >= StuckAfter)
                 LeaveItem(it, now, actions, "👁 Eşya alınamadı (yanına gidilemiyor); bir süre bırakıldı.");
+            return true;
+        }
+        // The pickup key takes the item nearest the character, not the one walked to (seen: a junk one lying nearer
+        // taken instead; the user: "attıklarını tekrar alıyor"). One to be left (or still being read) as near as this
+        // one: stepped right onto this one; still as near there: this one left (an important one taken anyway).
+        double junkNear = view.Items.Where(i => (i.Skip || i.Reading) && i.Spot != it.Spot)
+            .Select(i => Distance(Lies(i, h), me)).DefaultIfEmpty(double.MaxValue).Min();
+        if (!it.Important && junkNear <= d + h * JunkMargin)
+        {
+            if (d > h * OntoItem)
+            {
+                SetMoves(Towards(dx, dy, Math.Max(h * 0.012, d * 0.38), p), actions);
+                return true;
+            }
+            LeaveItem(it, now, actions, "👁 Eşyanın dibinde atılacak bir eşya var (Z önce onu alırdı); bu eşya bırakıldı.");
             return true;
         }
         // Next to it: the pickup key.
