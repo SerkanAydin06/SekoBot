@@ -52,6 +52,8 @@ internal sealed partial class BotEngine
         public Rectangle Label = label;
         public TimeSpan Seen = now, First = now, ReadAt = now;
         public bool Asked;
+        /// <summary>Reads that gave nothing (half hidden, a mob over it): read again, up to <see cref="GroundTries"/>.</summary>
+        public int Failed;
         /// <summary>Null: not read yet; "": read, no item (yang, the game's own writing, or not readable).</summary>
         public string? Name;
         /// <summary>Why it is important (null: it isn't).</summary>
@@ -66,7 +68,8 @@ internal sealed partial class BotEngine
     private static readonly TimeSpan GroundLost = TimeSpan.FromSeconds(1), GroundKept = TimeSpan.FromSeconds(6), GroundReadAgain = TimeSpan.FromSeconds(8),
         GroundImportantEvery = TimeSpan.FromSeconds(0.7), GroundEveryNew = TimeSpan.FromSeconds(0.4);
     /// <summary>A new item's name waited for this long before it is gone for unread.</summary>
-    internal static readonly TimeSpan GroundWait = TimeSpan.FromSeconds(2.5);
+    internal static readonly TimeSpan GroundWait = TimeSpan.FromSeconds(5);
+    private const int GroundTries = 3;
 
     /// <summary>
     /// The names of the items on the screen read (each new one told with what is done with it) and followed: the items
@@ -87,6 +90,9 @@ internal sealed partial class BotEngine
                     var (item, skip) = TellGround(done.Result[i], now, profile);
                     // Read again and not read this time (half hidden, a mob over it): what was read before kept.
                     if (item == null && seen.Name is { Length: > 0 })
+                        continue;
+                    // Not read: tried again a few times before it counts as unreadable (seen: an unread junk item picked up).
+                    if (item == null && ++seen.Failed < GroundTries)
                         continue;
                     seen.Name = item?.Info != null ? item.Value.Name : "";
                     seen.Why = item is { Info: not null } known && profile.VisionGrabImportant
@@ -148,14 +154,14 @@ internal sealed partial class BotEngine
                     Skip = seen.Skip && profile.VisionSkipThrown,
                     Reading = seen.Name == null && profile.VisionSkipThrown && now - seen.First < GroundWait,
                 };
-        bool important = _groundSeen.Any(s => s.Why != null), fresh = _groundSeen.Any(s => !s.Asked);
+        bool important = _groundSeen.Any(s => s.Why != null), fresh = _groundSeen.Any(s => !s.Asked || s.Name == null);
         var every = fresh ? GroundEveryNew : important ? GroundImportantEvery : GroundEvery;
         if (_groundReading != null || items.Count == 0 || now - _groundReadAt < every || !reading)
             return marked;
         // Read: the new boxes first, then the important ones (followed close), then the others now and then.
         var ask = Enumerable.Range(0, items.Count)
-            .Where(j => owner[j] is { } s && (!s.Asked || s.Name != null && (s.Why != null || now - s.ReadAt >= GroundReadAgain)))
-            .OrderBy(j => !owner[j]!.Asked ? 0 : owner[j]!.Why != null ? 1 : 2)
+            .Where(j => owner[j] is { } s && (!s.Asked || s.Name == null || s.Why != null || now - s.ReadAt >= GroundReadAgain))
+            .OrderBy(j => !owner[j]!.Asked || owner[j]!.Name == null ? 0 : owner[j]!.Why != null ? 1 : 2)
             .Take(GroundMost).ToList();
         if (ask.Count == 0)
             return marked;
