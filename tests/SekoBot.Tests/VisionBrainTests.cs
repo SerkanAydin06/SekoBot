@@ -337,6 +337,23 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void The_pickup_key_is_not_pressed_while_a_junk_item_lies_nearer()
+    {
+        var brain = Started();
+        // The wanted one a little right, a junk one between it and the character: the key would take the junk.
+        var wanted = Item(800, 556) with { Name = "Yay+0" };
+        var junk = Item(790, 556) with { Name = "Savaş Tırpanı+0", Skip = true };
+        var actions = Run(brain, 1, 6, t => View(t, items: [wanted, junk]));
+        Assert.Equal(0, Pickups(actions));
+        Assert.True(Down(actions, Profile.Keys.MoveRight));
+        Assert.Contains(actions, a => a is NoteAction n && n.Text.Contains("bırakıldı"));
+        // The junk further than the wanted one: pressed.
+        var other = Started();
+        var far = Item(860, 556) with { Name = "Savaş Tırpanı+0", Skip = true };
+        Assert.True(Pickups(Run(other, 1, 3, t => View(t, items: [Item(790, 556) with { Name = "Yay+0" }, far]))) > 0);
+    }
+
+    [Fact]
     public void An_important_item_is_tried_longer_before_it_is_left()
     {
         var brain = Started();
