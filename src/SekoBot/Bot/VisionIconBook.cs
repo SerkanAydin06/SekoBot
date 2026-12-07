@@ -76,7 +76,37 @@ internal sealed class VisionIconBook(string path)
     private readonly Dictionary<string, float[]> _waiting = [];
     /// <summary>A name read with a slot's print, not learnt yet: learnt when read again with the same picture (seen: an
     /// armour's name read with a green potion's picture once; the potion was then taken for the armour).</summary>
-    private readonly Dictionary<string, List<float[]>> _once = [];
+    private Dictionary<string, List<float[]>>? _onceRead;
+    /// <summary>The first reads kept in a file too (the user: "10 eşya var ama sadece 1 için resminden tanınıyor": each
+    /// update restarted PARDUS and the first reads were lost; the second read never came in the same run).</summary>
+    private Dictionary<string, List<float[]>> _once
+    {
+        get
+        {
+            if (_onceRead != null)
+                return _onceRead;
+            _onceRead = [];
+            try
+            {
+                if (File.Exists(OnceFile))
+                    _onceRead = JsonSerializer.Deserialize<Dictionary<string, List<float[]>>>(File.ReadAllText(OnceFile)) ?? [];
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
+            return _onceRead;
+        }
+    }
+
+    private string OnceFile => Path.ChangeExtension(path, null) + "-bekleyen.json";
+
+    private void SaveOnce()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(OnceFile, JsonSerializer.Serialize(_once));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
     /// <summary>A picture kept (its name): told in the log.</summary>
     public Action<string>? Kept { get; set; }
     private string PictureFolder => Path.Combine(Path.GetDirectoryName(path)!, "gorunum-esya-gorselleri");
@@ -151,12 +181,16 @@ internal sealed class VisionIconBook(string path)
     /// bakıcam"): every name known by its picture (how many pictures of it are kept) and every name with a picture for
     /// the side panel. A picture's file is named by the plain name: its real name is the learnt one, else
     /// <paramref name="nameOf"/>'s (the item data's), else the plain one.</summary>
-    public List<(string Name, int Prints, bool Picture)> Learnt(Func<string, string?>? nameOf = null)
+    public List<(string Name, int Prints, bool Picture, bool Waiting)> Learnt(Func<string, string?>? nameOf = null)
     {
         lock (_gate)
         {
-            var list = Entries().GroupBy(e => e.Name).Select(g => (Name: g.Key, Prints: g.Count(), Picture: File.Exists(PictureFile(g.Key)))).ToList();
+            var list = Entries().GroupBy(e => e.Name).Select(g => (Name: g.Key, Prints: g.Count(), Picture: File.Exists(PictureFile(g.Key)), Waiting: false)).ToList();
             var named = list.Select(l => VisionItems.Plain(l.Name)).ToHashSet();
+            // Read once only: learnt the next time its name is read with the same picture.
+            foreach (var (name, reads) in _once)
+                if (reads.Count > 0 && named.Add(VisionItems.Plain(name)))
+                    list.Add((name, 0, File.Exists(PictureFile(name)), true));
             try
             {
                 if (Directory.Exists(PictureFolder))
@@ -164,7 +198,7 @@ internal sealed class VisionIconBook(string path)
                     {
                         string plain = Path.GetFileNameWithoutExtension(file);
                         if (named.Add(plain))
-                            list.Add((nameOf?.Invoke(plain) ?? plain, 0, true));
+                            list.Add((nameOf?.Invoke(plain) ?? plain, 0, true, false));
                     }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -183,6 +217,7 @@ internal sealed class VisionIconBook(string path)
             int dropped = all.RemoveAll(e => VisionItems.Plain(e.Name) == plain);
             foreach (var k in _once.Keys.Where(k => VisionItems.Plain(k) == plain).ToList())
                 _once.Remove(k);
+            SaveOnce();
             foreach (var k in _waiting.Keys.Where(k => VisionItems.Plain(k) == plain).ToList())
                 _waiting.Remove(k);
             foreach (var k in _pictures.Keys.Where(k => VisionItems.Plain(k) == plain).ToList())
@@ -233,9 +268,11 @@ internal sealed class VisionIconBook(string path)
                 seen.Add(print);
                 if (seen.Count > 4)
                     seen.RemoveAt(0);
+                SaveOnce();
                 return false;
             }
-            seen.Clear();
+            _once.Remove(key);
+            SaveOnce();
             // Another name with the same picture: that one was read wrong or both look alike: the old one dropped.
             all.RemoveAll(e => e.Name != key && Apart(e.Print, prints) <= ScreenItemIcon.Alike / 2);
             all.Add(new Entry(key, print));

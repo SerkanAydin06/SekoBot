@@ -105,18 +105,18 @@ internal sealed class VisionLearntForm : Form
         _thumbs.ForEach(t => t.Dispose());
         _thumbs.Clear();
         var learnt = _book.Learnt(NameOf);
-        foreach (var (name, prints, hasPicture) in learnt)
+        foreach (var (name, prints, hasPicture, waiting) in learnt)
         {
             Bitmap? thumb = null;
             if (hasPicture && _book.Picture(name) is { } kept)
                 _thumbs.Add(thumb = new Bitmap(kept));
-            string state = prints > 0 ? "resminden tanınıyor" : "resmi var, henüz tanınmıyor";
-            if (prints > 0 && !hasPicture)
-                state += " (resmi yakında kaydedilir)";
+            string state = prints > 0 ? "resminden tanınıyor" + (hasPicture ? "" : " (resmi yakında kaydedilir)")
+                : waiting ? "adı bir kez okundu; bir kez daha okununca tanınacak"
+                : "eski kayıttan resmi var; adı iki kez okununca tanınacak";
             _grid.Rows.Add(thumb!, name, state);
         }
         _count.Text = learnt.Count == 0 ? "Henüz öğrenilen eşya yok: bot çantadaki eşyaların adını okudukça burada görünür."
-            : $"{learnt.Count} eşya · resminden tanınan {learnt.Count(l => l.Prints > 0)}";
+            : $"{learnt.Count} eşya · resminden tanınan {learnt.Count(l => l.Prints > 0)} · bir kez okunan {learnt.Count(l => l.Waiting)}";
         if (top >= 0 && top < _grid.Rows.Count)
             _grid.FirstDisplayedScrollingRowIndex = top;
     }
