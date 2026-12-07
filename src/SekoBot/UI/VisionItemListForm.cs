@@ -9,12 +9,13 @@ namespace SekoBot.UI;
 /// <summary>
 /// GÖRÜNTÜ mode's item list (the user: "tüm itemlerin isimlerini zaten bilmiyor muyuz? ordan seçim paneli olsa"):
 /// every item of the saved item data, one row per name without its "+N", searched by name and filtered by type; the
-/// user ticks "Bırak" (left in the bag: neither thrown nor sold), "Sat" (always sold) or "At" (always thrown). "Sadece
-/// botun aldıkları" shows the items the bot has met (sold at the seller, or their picture learnt).
+/// user ticks "Tut" (kept in the bag: neither thrown nor sold), "Sat" (always sold) or "At" (always thrown), one of them.
+/// "Durum" says what the bot does with it now: the tick, else the settings' rule (the user: "şuan botun ayarına göre ne
+/// yapılacak o yazsın"). "Sadece botun aldıkları" shows the items the bot has met (sold at the seller, or their picture learnt).
 /// </summary>
 internal sealed class VisionItemListForm : Form
 {
-    private const string Stay = "Bırak", Sell = "Sat", Throw = "At";
+    private const string Stay = "Tut", Sell = "Sat", Throw = "At", State = "Durum", Rule = "Kural";
     private readonly BotProfile _profile;
     private readonly DataTable _table = new();
     private readonly DataGridView _grid;
@@ -26,7 +27,7 @@ internal sealed class VisionItemListForm : Form
     public VisionItemListForm(BotProfile profile)
     {
         _profile = profile;
-        Text = "Eşya listesi — çantada bırak / sat / at";
+        Text = "Eşya listesi — tut / sat / at";
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(860, 620);
         MinimumSize = new Size(680, 420);
@@ -43,7 +44,8 @@ internal sealed class VisionItemListForm : Form
         _table.Columns.Add("Ad", typeof(string));
         _table.Columns.Add("Tür", typeof(string));
         _table.Columns.Add("Satış", typeof(string));
-        _table.Columns.Add("Kurala göre", typeof(string)); // what the bot does with it by the settings, unticked
+        _table.Columns.Add(State, typeof(string)); // what the bot does with it now: the tick, else the rule
+        _table.Columns.Add(Rule, typeof(string)); // hidden: what the settings' rule does with it, unticked
         _table.Columns.Add("Gördü", typeof(bool)); // hidden: the bot has met it
         var stay = Keys(profile.VisionStayItems);
         var sell = Keys(profile.VisionSellItems);
@@ -60,8 +62,9 @@ internal sealed class VisionItemListForm : Form
             long? seen = items.Select(i => VisionPriceBook.Price(i.Name)).FirstOrDefault(p => p != null);
             int low = items.Min(i => i.Sell), high = items.Max(i => i.Sell);
             string price = seen is long sure ? $"{sure:N0}" : low == high ? $"{low:N0}" : $"{low:N0}–{high:N0}";
-            _table.Rows.Add(stay.Contains(key), sell.Contains(key), thrown.Contains(key), group.Key.Name, group.Key.Type, price,
-                Now(items[0]), met.Contains(key));
+            var row = _table.Rows.Add(stay.Contains(key), sell.Contains(key), thrown.Contains(key), group.Key.Name, group.Key.Type, price,
+                "", ByRule(items), met.Contains(key));
+            ShowState(row);
         }
 
         Theme.Label(this, "Ara:", new Rectangle(12, 12, 40, 26), 9f, Theme.Muted);
@@ -111,13 +114,18 @@ internal sealed class VisionItemListForm : Form
         {
             foreach (DataGridViewColumn column in _grid.Columns)
                 column.ReadOnly = column.Name is not (Stay or Sell or Throw);
-            _grid.Columns[Stay]!.FillWeight = 11;
-            _grid.Columns[Sell]!.FillWeight = 9;
-            _grid.Columns[Throw]!.FillWeight = 8;
-            _grid.Columns["Ad"]!.FillWeight = 56;
-            _grid.Columns["Tür"]!.FillWeight = 24;
-            _grid.Columns["Satış"]!.FillWeight = 18;
-            _grid.Columns["Kurala göre"]!.FillWeight = 22;
+            foreach (var tick in new[] { Stay, Sell, Throw })
+            {
+                _grid.Columns[tick]!.FillWeight = 8;
+                _grid.Columns[tick]!.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+                _grid.Columns[tick]!.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            }
+            _grid.Columns["Ad"]!.FillWeight = 46;
+            _grid.Columns["Tür"]!.FillWeight = 22;
+            _grid.Columns["Satış"]!.FillWeight = 16;
+            _grid.Columns["Satış"]!.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            _grid.Columns[State]!.FillWeight = 40;
+            _grid.Columns[Rule]!.Visible = false;
             _grid.Columns["Gördü"]!.Visible = false;
         };
         _grid.CurrentCellDirtyStateChanged += (_, _) =>
@@ -128,9 +136,9 @@ internal sealed class VisionItemListForm : Form
         _grid.CellValueChanged += (_, e) => Ticked(e.RowIndex, e.ColumnIndex);
         Controls.Add(_grid);
 
-        Theme.Label(this, "Bırak: çantada kalır, ne atılır ne satılır (etkinlik eşyaları için). Sat: değeri ne olursa olsun satılır. At: çanta dolunca " +
-            "atılır. İşaretsizler ayarlardaki kurala göre (\"Kurala göre\" sütunu). Her satır +0, +1, +2… hepsini kapsar. Satış: satıcının verdiği " +
-            "(satıcıda görüldüyse o, yoksa kayıtlı bilgi).", new Rectangle(12, 562, 680, 52), 8.5f, Theme.Muted,
+        Theme.Label(this, "Her eşya için biri seçilir. Tut: çantada kalır, ne atılır ne satılır (etkinlik eşyaları için). Sat: değeri ne olursa olsun " +
+            "satılır. At: çanta dolunca atılır. Hiçbiri seçili değilse Çanta ayarlarındaki kurala göre. \"Durum\" botun şu an ne yapacağını gösterir. " +
+            "Her satır +0, +1, +2… hepsini kapsar. Satış: satıcının verdiği (satıcıda görüldüyse o, yoksa kayıtlı bilgi).", new Rectangle(12, 562, 680, 52), 8.5f, Theme.Muted,
             FontStyle.Regular, ContentAlignment.TopLeft).Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
         var close = Theme.Button(this, "Kaydet ve kapat", new Rectangle(708, 572, 140, 30), Theme.Primary, Theme.PrimaryHover);
         close.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
@@ -143,17 +151,45 @@ internal sealed class VisionItemListForm : Form
 
     private static HashSet<string> Keys(IEnumerable<string> names) => [.. names.Select(Key)];
 
-    /// <summary>What the bot does with the item as the settings stand (its lists left out).</summary>
-    private string Now(ItemInfo item)
+    /// <summary>
+    /// What the settings' rule does with the item, unticked (the item list's own ticks left out; the market not asked:
+    /// a market price above the shop's can still make it sold). The upgrades of a weapon can differ: the cheap ones thrown.
+    /// </summary>
+    private string ByRule(List<ItemInfo> items)
     {
         var bare = new BotProfile
         {
             VisionKeepMinValue = _profile.VisionKeepMinValue, VisionKeepMaterials = _profile.VisionKeepMaterials,
-            VisionOtherItems = _profile.VisionOtherItems,
+            VisionOtherItems = _profile.VisionOtherItems, VisionStayNames = _profile.VisionStayNames,
+            VisionKeepNames = _profile.VisionKeepNames, VisionThrowNames = _profile.VisionThrowNames,
         };
-        var v = VisionItems.Judge(item.Name, bare);
-        return VisionItems.IsPotion(item) ? "içilir" : v.Stay ? "bırakılır" : v.Throw ? "atılır" : "satılır";
+        var first = items[0];
+        if (VisionItems.IsPotion(first))
+            return "içilir";
+        var verdicts = items.Select(i => VisionItems.Judge(i.Name, bare)).ToList();
+        var v = verdicts[0];
+        if (v.Stay)
+            return "tutulur";
+        string why = first.Type switch
+        {
+            "ITEM_WEAPON" or "ITEM_ARMOR" => v.Throw ? $"{_profile.VisionKeepMinValue:N0}'den ucuz" : "değerli",
+            "ITEM_MATERIAL" or "ITEM_METIN" => v.Throw ? "ucuz malzeme" : "malzeme",
+            _ => "diğer eşya",
+        };
+        // +0 thrown, +7 sold…: from which upgrade it is sold.
+        int sold = verdicts.FindIndex(x => !x.Throw);
+        if (v.Throw && sold > 0)
+        {
+            string plus = items[sold].Name.Length > VisionIconBook.Base(items[sold].Name).Length
+                ? items[sold].Name[VisionIconBook.Base(items[sold].Name).Length..] : "";
+            return plus.Length > 0 ? $"atılır, {plus} ve üstü satılır" : "atılır (ucuzları)";
+        }
+        return (v.Throw ? "atılır" : "satılır") + $" ({why})";
     }
+
+    /// <summary>"Durum": the tick, else the rule.</summary>
+    private static void ShowState(DataRow row) =>
+        row[State] = (bool)row[Stay] ? "tutulur (seçimin)" : (bool)row[Sell] ? "satılır (seçimin)" : (bool)row[Throw] ? "atılır (seçimin)" : (string)row[Rule];
 
     /// <summary>The items the bot has met: sold at the seller, or their picture learnt.</summary>
     private static HashSet<string> Met()
@@ -194,6 +230,7 @@ internal sealed class VisionItemListForm : Form
                 row[other] = false;
             _ticking = false;
         }
+        ShowState(row);
         UpdateCount();
     }
 
@@ -216,7 +253,7 @@ internal sealed class VisionItemListForm : Form
     private void UpdateCount()
     {
         int Count(string column) => _table.Rows.Cast<DataRow>().Count(r => (bool)r[column]);
-        _count.Text = $"{_table.DefaultView.Count} / {_table.Rows.Count} eşya gösteriliyor · bırak {Count(Stay)} · sat {Count(Sell)} · at {Count(Throw)}";
+        _count.Text = $"{_table.DefaultView.Count} / {_table.Rows.Count} eşya gösteriliyor · tut {Count(Stay)} · sat {Count(Sell)} · at {Count(Throw)}";
     }
 
     private void Save()

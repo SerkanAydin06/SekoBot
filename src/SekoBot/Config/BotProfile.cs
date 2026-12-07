@@ -231,8 +231,9 @@ internal sealed class BotProfile
     // ── GÖRÜNTÜ mode: the bag (its own item settings, decided with the saved item data and market prices) ──
     /// <summary>The bag nearly full: the items not kept thrown away (looked at in the inventory, their names read).</summary>
     public bool VisionCleanBag { get; set; } = true;
-    /// <summary>Only written in the log what would be thrown (nothing thrown) — to check the choices first.</summary>
-    public bool VisionThrowDryRun { get; set; } = true;
+    /// <summary>Only written in the log what would be thrown (nothing thrown): the tests' only. Not saved and not in the
+    /// settings any more (the user: "deneme atmada loga yaz … onu da kaldır"), so an old saved "on" can't stop throwing.</summary>
+    [JsonIgnore] public bool VisionThrowDryRun { get; set; }
     /// <summary>Upgrade materials and stones kept (else thrown when worth less than <see cref="VisionKeepMinValue"/>).</summary>
     public bool VisionKeepMaterials { get; set; } = true;
     /// <summary>Weapons and armour kept when worth at least this (yang: the shop's price or the market's cheapest, the higher).</summary>
@@ -642,7 +643,7 @@ internal static class CharacterSettings
         nameof(BotProfile.LootAlways), nameof(BotProfile.LootPick), nameof(BotProfile.LootSkip),
         nameof(BotProfile.LootThrow), nameof(BotProfile.DropRangeMetres), nameof(BotProfile.EventLoot), nameof(BotProfile.LootVersion),
         nameof(BotProfile.LootOwnClass), nameof(BotProfile.LootRewards),
-        nameof(BotProfile.VisionCleanBag), nameof(BotProfile.VisionThrowDryRun), nameof(BotProfile.VisionKeepMaterials),
+        nameof(BotProfile.VisionCleanBag), nameof(BotProfile.VisionKeepMaterials),
         nameof(BotProfile.VisionKeepMinValue), nameof(BotProfile.VisionCleanAtFree), nameof(BotProfile.VisionAreaSkillMobs), nameof(BotProfile.VisionKeepNames), nameof(BotProfile.VisionThrowNames),
         nameof(BotProfile.VisionStayNames), nameof(BotProfile.VisionOtherItems),
         nameof(BotProfile.VisionStayItems), nameof(BotProfile.VisionSellItems), nameof(BotProfile.VisionThrowItems),

@@ -133,7 +133,7 @@ internal sealed partial class BotEngine
                     // To be left in the bag: its slot is the user's from now on (never thrown or sold).
                     if (took > 0 && verdict.Stay)
                         _bagMap.Release(_bagMap.LastSlot, took == 2);
-                    string room = took > 0 ? (verdict.Stay ? $" → çantada kalacak ({Reason(verdict)})" : verdict.Throw ? $" → atılacak ({Reason(verdict)})" : $" → satılacak ({Reason(verdict)})") : "";
+                    string room = took > 0 ? (verdict.Stay ? $" → tutulacak ({Reason(verdict)})" : verdict.Throw ? $" → atılacak ({Reason(verdict)})" : $" → satılacak ({Reason(verdict)})") : "";
                     if (_bagMap.Free is int left and >= 0 && took > 0)
                     {
                         _freeNow = left;
