@@ -36,6 +36,44 @@ internal static class ScreenInventory
     public static Point Tab(int width, int height, int page) =>
         new(width - (int)Math.Round(TabsRight[page] * Scale(height)), (int)Math.Round(TabsTop * Scale(height)));
 
+    /// <summary>
+    /// The page shown (0: I … 3: IV; null: not told): its button ringed green (seen on every saved inventory: 7–10% of
+    /// the pixels round the shown one's middle green, none round the others').
+    /// </summary>
+    public static int? ShownPage(Frame frame)
+    {
+        int w = frame.Width, h = frame.Height;
+        if (w < 600 || h < 500)
+            return null;
+        double s = Scale(h);
+        int r = (int)Math.Round(24 * s);
+        int? shown = null;
+        for (int page = 0; page < Pages; page++)
+        {
+            var c = Tab(w, h, page);
+            int green = 0, all = 0;
+            for (int y = Math.Max(0, c.Y - r); y < Math.Min(h, c.Y + r); y++)
+                for (int x = Math.Max(0, c.X - r); x < Math.Min(w, c.X + r); x++)
+                {
+                    int i = y * frame.Stride + x * 4;
+                    int b = frame.Data[i], g = frame.Data[i + 1], red = frame.Data[i + 2];
+                    all++;
+                    if (g > red + 25 && g > b + 10)
+                        green++;
+                }
+            double share = all == 0 ? 0 : green / (double)all;
+            if (share >= 0.03)
+            {
+                if (shown != null)
+                    return null; // two lit: not told
+                shown = page;
+            }
+            else if (share >= 0.015)
+                return null; // half lit: changing
+        }
+        return shown;
+    }
+
     private static double Light(Frame f, int x, int y)
     {
         int i = y * f.Stride + x * 4;

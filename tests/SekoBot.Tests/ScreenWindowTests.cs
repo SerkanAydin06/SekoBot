@@ -113,7 +113,7 @@ public class ScreenWindowTests
     {
         var p = new SekoBot.Config.BotProfile { VisionThrowDryRun = true, VisionKeepMinValue = 1_000_000_000 };
         var logs = new List<string>();
-        var bag = new SekoBot.Bot.VisionBag(() => p, logs.Add, _ => null, pagesLocked: [false, true, true, true]);
+        var bag = new SekoBot.Bot.VisionBag(() => p, logs.Add, _ => null, pagesLocked: [true, false, true, true]);
         using var page = Screen(("envanter-sayfa2.png", 1150, 150));
         using var menu = Screen(("envanter-sayfa2.png", 1150, 150), ("esya-menusu.png", 905, 690));
         var actions = new List<SekoBot.Bot.BotAction>();
@@ -128,11 +128,36 @@ public class ScreenWindowTests
         Assert.False(bag.Active);
         var clicks = actions.OfType<SekoBot.Bot.ClickAction>().Select(c => c.Client).ToList();
         // The page button and the items pointed at and clicked (their names read); never "Yere At", never Enter.
-        Assert.Contains(SekoBot.Vision.ScreenInventory.Tab(W, H, 0), clicks);
+        // (The picture is the second page: its button lit; the first page locked.)
+        Assert.Contains(SekoBot.Vision.ScreenInventory.Tab(W, H, 1), clicks);
         Assert.Contains(clicks, c => c.Y > 300 && c.X > 1160);
         Assert.DoesNotContain(SekoBot.Vision.ScreenItemMenu.ThrowButton(W, H), clicks);
         Assert.DoesNotContain(actions, a => a is SekoBot.Bot.KeyTapAction { Key: Keys.Enter });
         Assert.Contains(logs, l => l.Contains("Çantaya bakıldı"));
+    }
+
+    [Fact]
+    public void The_inventory_page_shown_is_known_by_its_lit_button()
+    {
+        using var page = Screen(("envanter-sayfa2.png", 1150, 150));
+        Assert.Equal(1, ScreenInventory.ShownPage(page));
+    }
+
+    [Fact]
+    public void A_page_is_read_only_once_its_button_is_lit_else_clicked_again()
+    {
+        using var page = Screen(("envanter-sayfa2.png", 1150, 150));
+        var check = new SekoBot.Bot.InventoryPageCheck();
+        var actions = new List<SekoBot.Bot.BotAction>();
+        // The first page asked for, the second still shown: its button clicked again, a few times, then given up.
+        for (int i = 0; i < SekoBot.Bot.InventoryPageCheck.MostClicks; i++)
+            Assert.Equal(SekoBot.Bot.InventoryPageCheck.Result.Wait, check.Check(page, 0, actions));
+        Assert.Equal(SekoBot.Bot.InventoryPageCheck.Result.Failed, check.Check(page, 0, actions));
+        Assert.All(actions, a => Assert.Equal(ScreenInventory.Tab(W, H, 0), Assert.IsType<SekoBot.Bot.ClickAction>(a).Client));
+        // The page shown: read once it looks the same twice.
+        check.Reset();
+        Assert.Equal(SekoBot.Bot.InventoryPageCheck.Result.Wait, check.Check(page, 1, actions));
+        Assert.Equal(SekoBot.Bot.InventoryPageCheck.Result.Ready, check.Check(page, 1, actions));
     }
 
     [Theory]

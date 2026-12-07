@@ -25,7 +25,8 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     public static readonly TimeSpan Most = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan WindowShows = TimeSpan.FromMilliseconds(1200), TabShows = TimeSpan.FromMilliseconds(600),
         MenuShows = TimeSpan.FromMilliseconds(450), MenuMost = TimeSpan.FromSeconds(2), NameMost = TimeSpan.FromSeconds(3),
-        QuestionShows = TimeSpan.FromMilliseconds(700), GoneShows = TimeSpan.FromMilliseconds(900), HoverShows = TimeSpan.FromMilliseconds(450), AwayShows = TimeSpan.FromMilliseconds(250);
+        QuestionShows = TimeSpan.FromMilliseconds(700), QuestionMost = TimeSpan.FromSeconds(2.5), EnterAfter = TimeSpan.FromMilliseconds(400),
+        EnterTakes = TimeSpan.FromMilliseconds(1200), GoneMost = TimeSpan.FromSeconds(3), GoneShows = TimeSpan.FromMilliseconds(900), HoverShows = TimeSpan.FromMilliseconds(450), AwayShows = TimeSpan.FromMilliseconds(250);
 
     private Step _step;
     private TimeSpan _started, _waitUntil, _stepSince;
@@ -34,6 +35,10 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     /// item whose menu was read last.</summary>
     private int[]? _menuBefore;
     private float[]? _menuPrint;
+
+    /// <summary>The page asked for surely shown before it is read (its button lit, its slots settled).</summary>
+    private readonly InventoryPageCheck _pageCheck = new();
+    private bool _throwPageChecked;
 
     private void MenuBeforeClick(Frame frame) => _menuBefore = ScreenItemMenu.Open(frame) ? ScreenItemMenu.NameSign(frame) : null;
     private readonly Queue<(int Row, int Column)> _cells = new();
@@ -86,6 +91,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
         _covered.Clear();
         _throwAt = 0;
         _name = null;
+        _questionUp = null;
         _throwing = SellInstead = false;
         _byPicture = _byName = _byMemory = _toSell = _thrown = _clicks = 0;
         Array.Fill(_free, -1);
@@ -151,9 +157,25 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                 break;
             case Step.Tab:
                 actions.Add(new ClickAction(ScreenInventory.Tab(w, h, _page)));
+                _pageCheck.Reset();
                 Go(Step.ReadPage, now, TabShows);
                 break;
             case Step.ReadPage:
+                if (ScreenInventory.Open(frame))
+                {
+                    var shown = _pageCheck.Check(frame, _page, actions);
+                    if (shown == InventoryPageCheck.Result.Wait)
+                    {
+                        _waitUntil = now + InventoryPageCheck.Again;
+                        break;
+                    }
+                    if (shown == InventoryPageCheck.Result.Failed)
+                    {
+                        log($"🎒 Envanterin {_page + 1}. sayfası açılamadı ({InventoryPageCheck.MostClicks} kez basıldı); o sayfaya bu sefer bakılmadı.");
+                        NextPage(now);
+                        break;
+                    }
+                }
                 ReadPage(frame, now);
                 break;
             case Step.Look:
@@ -226,12 +248,52 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                 break;
             case Step.ThrowTab:
                 actions.Add(new ClickAction(ScreenInventory.Tab(w, h, _page)));
+                _pageCheck.Reset();
+                _throwPageChecked = false;
                 Go(Step.ThrowPick, now, TabShows);
                 break;
             case Step.ThrowPick:
+                if (!_throwPageChecked && ScreenInventory.Open(frame))
+                {
+                    var shown = _pageCheck.Check(frame, _page, actions);
+                    if (shown == InventoryPageCheck.Result.Wait)
+                    {
+                        _waitUntil = now + InventoryPageCheck.Again;
+                        break;
+                    }
+                    if (shown == InventoryPageCheck.Result.Failed)
+                    {
+                        log($"🎒 Envanterin {_page + 1}. sayfası açılamadı; atma bırakıldı.");
+                        Finish(now, actions);
+                        break;
+                    }
+                    _throwPageChecked = true;
+                }
                 ThrowPick(frame, now, actions);
                 break;
             case Step.Confirm:
+                // The question waited for (seen: Enter pressed too soon, before it was up, did nothing: "Evet" clicked
+                // after it every time), then a moment more, then Enter.
+                if (!ScreenBars.Blurred(frame))
+                {
+                    _questionUp = null;
+                    if (now - _stepSince < QuestionMost)
+                    {
+                        _waitUntil = now + TimeSpan.FromMilliseconds(150);
+                        break;
+                    }
+                    // Never asked: looked at as it is (thrown or not).
+                    _yesClicked = true;
+                    Go(Step.Verify, now, TimeSpan.Zero);
+                    break;
+                }
+                if (_questionUp == null)
+                {
+                    _questionUp = now;
+                    _waitUntil = now + EnterAfter;
+                    break;
+                }
+                _questionUp = null;
                 if (_questionsKept < 3)
                 {
                     _questionsKept++;
@@ -239,7 +301,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                 }
                 actions.Add(new KeyTapAction(Keys.Enter));
                 _yesClicked = false;
-                Go(Step.Verify, now, GoneShows);
+                Go(Step.Verify, now, EnterTakes);
                 break;
             case Step.Verify:
                 Verify(frame, now, actions);
@@ -477,6 +539,12 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
             return;
         }
         bool open = ScreenInventory.Open(frame);
+        // The game empties the slot late at times: looked at again a while before "not thrown".
+        if (open && !ScreenInventory.Empty(frame, _row, _column) && now - _stepSince < GoneMost)
+        {
+            _waitUntil = now + TimeSpan.FromMilliseconds(300);
+            return;
+        }
         if (open && ScreenInventory.Empty(frame, _row, _column))
         {
             _thrown++;
@@ -512,4 +580,6 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     private int _w = 1558, _h = 1000;
     /// <summary>"Evet" clicked for the question shown now (Enter didn't answer it).</summary>
     private bool _yesClicked;
+    /// <summary>When the throw question was first seen up (null: not yet).</summary>
+    private TimeSpan? _questionUp;
 }
