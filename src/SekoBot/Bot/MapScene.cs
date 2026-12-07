@@ -1,0 +1,18 @@
+namespace SekoBot.Bot;
+
+/// <summary>
+/// What the live map draws, from wherever the bot knows it (world units, 1 m = 100): the memory (BELLEK) or the screen
+/// alone (GÖRÜNTÜ: the M map, the little map and the mobs on screen; no memory read).
+/// </summary>
+/// <param name="Map">The map's name ("": not known; no ground, no shops).</param>
+/// <param name="Yaw">Which way the camera looks (degrees, 0 east, 90 south); null: not known yet.</param>
+/// <param name="Caught">Spots the bot got caught in (trees, rocks): kept away from (GÖRÜNTÜ).</param>
+/// <param name="Screen">From the screen: the legend tells what the screen can show.</param>
+internal sealed record MapScene(string Map, string Head, string Sub, double X, double Y, double? Yaw,
+    IReadOnlyList<MapScene.Mob> Mobs, IReadOnlyList<(double X, double Y)> Drops, IReadOnlyList<MapScene.Player> Players,
+    IReadOnlyList<(double X, double Y)>? Way, (double X, double Y, double Metres)? Farm,
+    IReadOnlyList<(double X, double Y, double Metres)> Caught, string Counts, bool Screen = false)
+{
+    internal readonly record struct Mob(double X, double Y, bool Hits = false, bool Metin = false, bool Target = false);
+    internal readonly record struct Player(double X, double Y, string Name, bool Enemy, bool Gm);
+}

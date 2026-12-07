@@ -396,7 +396,8 @@ internal sealed partial class BotEngine
             bool tripDue = now >= _sellNext && (_sellNow || PotionTripWhy(now) != null) && SellRoadsKnown();
             holder.HoldPull = _sellTrip == SellTrip.None && _bag?.Active != true && (bagDue || tripDue);
         }
-        if (_sellTrip != SellTrip.None || _visionBrain is not { } brain || !(brain.Calm || brain.Waiting) || brain.Looking)
+        // Dead: nothing opened (the inventory over the death window hid it: twice the bot stopped "no death window").
+        if (_sellTrip != SellTrip.None || _visionBrain is not { } brain || brain.Dead || !(brain.Calm || brain.Waiting) || brain.Looking)
             return;
         int free = VisionBagFree;
         bool few = free >= 0 && free <= profile.VisionCleanAtFree;
@@ -426,6 +427,7 @@ internal sealed partial class BotEngine
 
     /// <summary>The character window last read (null: not yet).</summary>
     private CharacterSheet? _sheet;
+    private readonly NameVote _nameVote = new();
     /// <summary>The EXP earned, by the character window read once a minute.</summary>
     private readonly VisionExpMeter _exp = new();
     public VisionExpMeter VisionExp => _exp;
@@ -497,6 +499,12 @@ internal sealed partial class BotEngine
                     string name = _sheet is { } old && Config.CharacterSettings.Fold(old.Name) == Config.CharacterSettings.Fold(sheet.Name)
                         ? old.Name : Config.CharacterSettings.Known(sheet.Name);
                     sheet = sheet with { Name = name };
+                    // Another name than before: taken only when the next look reads it too (a misread is a look alone).
+                    if (!_nameVote.Take(_sheet?.Name, name))
+                    {
+                        _log($"📋 Karakter adı bu kez \"{name}\" okundu ({_sheet?.Name} bekleniyordu); bir sonraki bakışta da öyle okunursa karakter değişmiş sayılacak.");
+                        return !firstOfTwo; // the second picture of this look read too
+                    }
                     BagOwnerKnown(name);
                     bool first = _sheet == null || _sheet.Name != sheet.Name || _sheet.Level != sheet.Level;
                     _sheet = sheet;
@@ -839,6 +847,8 @@ internal sealed partial class BotEngine
             }
         }
         StartBagIfDue(now, profile, bars.Hp);
+        if (BotRunning)
+            StartHomeTripIfDue(now, Vision);
         if (Vision.Deaths > deaths)
             Notify("💀 Karakter öldü (görüntü modu); \"Burada yeniden başla\" açılınca basılıp can dolunca farma devam edilecek.");
         if (stopReason != null)

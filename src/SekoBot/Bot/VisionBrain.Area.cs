@@ -32,6 +32,8 @@ internal sealed partial class VisionBrain
     internal double? Heading => _heading;
     internal Point? Home => _home;
     internal bool Returning => _returning;
+    /// <summary>Walking back to the farm area since (null: not walking back).</summary>
+    internal TimeSpan? ReturningSince => _returning ? _returnSince : null;
 
     /// <summary>The way the keys walk agreed on within this (each new look moves it this much of the way).</summary>
     private const double HeadingAgree = 50 * Math.PI / 180, HeadingStep = 0.3;

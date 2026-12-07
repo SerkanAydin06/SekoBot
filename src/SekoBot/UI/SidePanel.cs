@@ -145,7 +145,7 @@ internal sealed class SidePanel : Form
     private static readonly string[] AllPages = ["Durum", "Eşyalar", "Günlük", "Harita"];
     private static readonly string[] AllPageIcons = ["grid", "bag", "list", "map"];
     /// <summary>The pages shown (by number): GÖRÜNTÜ has only Durum and Günlük.</summary>
-    private int[] PageIds => _now.Vision ? [PageStatus, PageItems, PageLog] : [PageStatus, PageItems, PageLog, PageMap];
+    private int[] PageIds => [PageStatus, PageItems, PageLog, PageMap];
     private string[] Pages => [.. PageIds.Select(i => AllPages[i])];
     private string[] PageIcons => [.. PageIds.Select(i => AllPageIcons[i])];
     /// <summary>Hit areas: the page tabs 0–3, the buttons 10–13.</summary>
