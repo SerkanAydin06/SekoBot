@@ -642,13 +642,18 @@ internal sealed partial class BotEngine
     private void BagFullSeen(TimeSpan now)
     {
         if (_bagFullSeenAt == null)
-        {
             _log("🎒 Çanta doldu (sohbetteki sarı uyarıdan); eşyalara gidilmiyor, sakin bir yerde botun topladığı atılacak eşyalar atılacak (atınca 10'dan az yer kalacaksa satıcıya gidilecek).");
-            if (now - _bagLastRun > TimeSpan.FromMinutes(2))
-                _bagNext = now;
-        }
         _bagFullSeenAt = now;
+        // Looked at again soon (the user: "çanta doldu, atma ya da satıcıya gitme neden yapılmıyor"; seen: full 19 s
+        // after a look, the next look 10 minutes on, the farm going on with a full bag), not straight after a look.
+        var soon = Max(now, _bagLastRun + BagFullAgain);
+        if (_bagNext > soon)
+            _bagNext = soon;
     }
+
+    /// <summary>The chat saying the bag is full: looked at again no sooner than this after the last look.</summary>
+    private static readonly TimeSpan BagFullAgain = TimeSpan.FromMinutes(1);
+    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
 
 
     /// <summary>
