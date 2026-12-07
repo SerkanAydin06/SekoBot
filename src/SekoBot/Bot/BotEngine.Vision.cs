@@ -365,7 +365,10 @@ internal sealed partial class BotEngine
         return _roadsKnown.Value;
     }
     /// <summary>The items' pictures learnt (kept in a file: known at once next time).</summary>
-    private VisionIconBook Icons => _icons ??= new VisionIconBook(Path.Combine(Config.ProfileStore.Directory, "gorunum-esya-resimleri.json"));
+    private VisionIconBook Icons => _icons ??= new VisionIconBook(Path.Combine(Config.ProfileStore.Directory, "gorunum-esya-resimleri.json"))
+    {
+        Kept = name => _log($"🖼 {name} resmi öğrenildi; yan panelde artık gerçek resmiyle görünecek."),
+    };
     /// <summary>The trip to the seller is for the bag (too little room even after throwing).</summary>
     private bool _sellForBag;
 

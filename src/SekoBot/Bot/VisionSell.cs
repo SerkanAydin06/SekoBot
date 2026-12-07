@@ -31,7 +31,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
     public static readonly TimeSpan Most = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan ShopShows = TimeSpan.FromSeconds(3), WindowShows = TimeSpan.FromMilliseconds(1200),
         TabShows = TimeSpan.FromMilliseconds(600), QuestionMost = TimeSpan.FromSeconds(2), GoneShows = TimeSpan.FromMilliseconds(900),
-        SoldMost = TimeSpan.FromSeconds(3);
+        SoldMost = TimeSpan.FromSeconds(3), StillAsked = TimeSpan.FromMilliseconds(1500);
 
     private Step _step;
     private TimeSpan _started, _waitUntil, _stepSince;
@@ -313,6 +313,12 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                 Go(Step.Buy, now, TimeSpan.Zero);
                 break;
             case Step.Pick:
+                // A window's blur still over the bag (the question just closed): a slot may look other than it is.
+                if (ScreenBars.Blurred(frame) && now - _stepSince < SoldMost)
+                {
+                    _waitUntil = now + TimeSpan.FromMilliseconds(200);
+                    break;
+                }
                 while (_cells.Count > 0)
                 {
                     var (r, c) = _cells.Dequeue();
@@ -357,6 +363,12 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                 Answer(read, now, p, actions);
                 break;
             case Step.Verify:
+                // The blur a moment longer (the question closing): waited a little before taking it for still asked.
+                if (ScreenBars.Blurred(frame) && now - _stepSince < StillAsked)
+                {
+                    _waitUntil = now + TimeSpan.FromMilliseconds(200);
+                    break;
+                }
                 if (ScreenBars.Blurred(frame))
                 {
                     // Still asked (the click missed): answered no, the next.
