@@ -86,6 +86,18 @@ public class VisionItemsTests
     }
 
     [Fact]
+    public void Items_picked_in_the_list_go_by_the_item_itself_every_upgrade_not_a_part_of_the_name()
+    {
+        var p = new BotProfile { VisionKeepMinValue = 5000, VisionStayItems = ["Kış Etkinlik Kutusu"], VisionSellItems = ["Hilal Kılıç"], VisionThrowItems = ["Ruh Taşı"] };
+        Assert.True(VisionItems.Judge("Kış Etkinlik Kutusu", p).Stay);
+        Assert.False(VisionItems.Judge("Hilal Kılıç+0", p) is { Throw: true } or { Stay: true });
+        Assert.True(VisionItems.Judge("Ruh Taşı", p).Throw);
+        // Only the item itself: "Kılıç" picked is not "Hilal Kılıç".
+        var part = new BotProfile { VisionKeepMinValue = 5000, VisionSellItems = ["Kılıç"] };
+        Assert.True(VisionItems.Judge("Hilal Kılıç+0", part).Throw);
+    }
+
+    [Fact]
     public void A_slot_left_in_the_bag_is_no_longer_the_bots()
     {
         var map = new VisionBagMap();

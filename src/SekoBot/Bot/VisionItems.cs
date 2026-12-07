@@ -144,7 +144,16 @@ internal static class VisionItems
         string plain = Plain(read);
         var info = Find(read);
         string name = info?.Name ?? read;
-        // Left in the bag first (the user: "atılmaması gereken bazı etkinlik itemleri oluyor").
+        // Picked in the item list (the item itself, every upgrade of it), left in the bag first (the user: "atılmaması
+        // gereken bazı etkinlik itemleri oluyor").
+        string kind = Plain(VisionIconBook.Base(name));
+        bool Listed(List<string> list) => list.Any(n => Plain(n) == kind);
+        if (Listed(p.VisionStayItems))
+            return new(false, $"{name}: listede \"Bırak\" seçili, dokunulmayacak", info) { Stay = true };
+        if (Listed(p.VisionSellItems))
+            return new(false, $"{name}: listede \"Sat\" seçili, satılacak", info);
+        if (Listed(p.VisionThrowItems))
+            return new(true, $"{name}: listede \"At\" seçili", info);
         if (Names(p.VisionStayNames).Any(plain.Contains))
             return new(false, $"{name}: \"çantada bırak\" listesinde, dokunulmayacak", info) { Stay = true };
         if (Names(p.VisionKeepNames).Any(plain.Contains))
