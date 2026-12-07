@@ -71,6 +71,63 @@ public class VisionFarmTests
     }
 
     [Fact]
+    public void The_bag_due_it_walks_out_of_the_area_first_then_back()
+    {
+        var p = Plain(leash: 10); // 10 m: ~15 px; out past it by 12 m: ~33 px
+        var brain = Started(p);
+        brain.Tick(View(1, map: At(1, 0, 0)));
+        brain.HoldPull = brain.GoOutside = true;
+        var first = brain.Tick(View(2, map: At(2, 5, 0)));
+        Assert.True(Note(first, "dışına çıkılıyor"));
+        Assert.False(brain.Outside);
+        Assert.False(brain.Waiting);
+        // Past the limit: not walked back (it is going out on purpose).
+        var past = brain.Tick(View(3, map: At(3, 20, 0)));
+        Assert.False(brain.Returning);
+        Assert.False(Note(past, "merkeze dönülüyor"));
+        Assert.False(brain.Outside);
+        // Far enough: the bag may be emptied here, the spot kept.
+        var there = brain.Tick(View(4, map: At(4, 40, 0)));
+        Assert.True(brain.Outside);
+        Assert.True(brain.Waiting);
+        Assert.True(Note(there, "eşyalar burada atılacak"));
+        Assert.Single(brain.Dumps);
+        // Emptied: back to the area.
+        brain.HoldPull = brain.GoOutside = false;
+        // (a look at the windows may come first)
+        for (double t = 30; t < 60 && !brain.Returning; t += 0.5)
+            brain.Tick(View(t, map: At(t, 40, 0)));
+        Assert.True(brain.Returning);
+    }
+
+    [Fact]
+    public void The_bag_due_with_no_area_known_it_is_emptied_where_it_stands()
+    {
+        var p = Plain(leash: 0);
+        var brain = Started(p);
+        brain.HoldPull = brain.GoOutside = true;
+        brain.Tick(View(1));
+        Assert.True(brain.Outside);
+        Assert.True(brain.Waiting);
+        Assert.Empty(brain.Dumps);
+    }
+
+    [Fact]
+    public void Walking_out_too_long_it_is_emptied_where_it_stands()
+    {
+        var p = Plain(leash: 10);
+        var brain = Started(p);
+        brain.Tick(View(1, map: At(1, 0, 0)));
+        brain.HoldPull = brain.GoOutside = true;
+        brain.Tick(View(2, map: At(2, 5, 0)));
+        var late = new List<BotAction>();
+        for (double t = 2 + VisionBrain.OutsideMost.TotalSeconds; t < 100 && !brain.Outside; t += 0.5)
+            late.AddRange(brain.Tick(View(t, map: At(t, 10, 0))));
+        Assert.True(brain.Outside);
+        Assert.True(Note(late, "çıkılamadı"));
+    }
+
+    [Fact]
     public void With_no_mob_on_screen_it_walks_round_the_area_without_turning_the_camera()
     {
         var p = Plain(leash: 40);

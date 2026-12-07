@@ -446,6 +446,7 @@ internal sealed partial class BotEngine
             bool bagDue = profile.VisionCleanBag && now >= _bagNext && (freeNow >= 0 && freeNow <= profile.VisionCleanAtFree || _bagFullSeenAt != null);
             bool tripDue = now >= _sellNext && (_sellNow || PotionTripWhy(now) != null) && SellRoadsKnown();
             holder.HoldPull = _sellTrip == SellTrip.None && _bag?.Active != true && (bagDue || tripDue);
+            holder.GoOutside = holder.HoldPull && bagDue && !tripDue && profile.VisionThrowOutside;
         }
         // Dead: nothing opened (the inventory over the death window hid it: twice the bot stopped "no death window").
         if (_sellTrip != SellTrip.None || _visionBrain is not { } brain || brain.Dead || !(brain.Calm || brain.Waiting) || brain.Looking)
@@ -458,6 +459,9 @@ internal sealed partial class BotEngine
         if (!profile.VisionCleanBag || now < _bagNext)
             return;
         if (!few && _bagFullSeenAt == null)
+            return;
+        // Walking out of the farm area first: the bag emptied once out there.
+        if (brain.GoOutside && !brain.Outside)
             return;
         _bag ??= new VisionBag(() => Profile, _log, SekoBot.Bot.VisionItems.Market(Config.ProfileStore.Directory), KeepWindowShot, _picked, _pagesLocked,
             name => { lock (_chatGate) _thrownNow[name] = _thrownNow.GetValueOrDefault(name) + 1; },
