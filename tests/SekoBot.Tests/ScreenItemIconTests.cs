@@ -47,6 +47,40 @@ public class ScreenItemIconTests
     }
 
     [Fact]
+    public void A_learnt_item_is_listed_and_forgotten_when_wrong()
+    {
+        using var frame = ScreenWindowTests.Screen(("envanter-iksirler.png", 0, 0));
+        string folder = Path.Combine(Path.GetTempPath(), $"ikon-{Guid.NewGuid():N}");
+        string path = Path.Combine(folder, "resimler.json");
+        try
+        {
+            var book = new VisionIconBook(path);
+            Assert.Empty(book.Learnt());
+            book.Learn("Kırmızı İksir (B)+0", ScreenItemIcon.Prints(frame, 0, 1));
+            book.Learn("Kırmızı İksir (B)+0", ScreenItemIcon.Prints(frame, 0, 2));
+            // A picture kept by an older version, its name only plain on the file.
+            Directory.CreateDirectory(Path.Combine(folder, "gorunum-esya-gorselleri"));
+            using (var picture = new System.Drawing.Bitmap(8, 8))
+                picture.Save(Path.Combine(folder, "gorunum-esya-gorselleri", "azapyelpazesi.png"));
+            var learnt = book.Learnt(plain => plain == "azapyelpazesi" ? "Azap Yelpazesi" : null);
+            Assert.Equal(["Azap Yelpazesi", "Kırmızı İksir (B)"], learnt.Select(l => l.Name));
+            Assert.Equal(0, learnt[0].Prints);
+            Assert.True(learnt[1].Prints > 0);
+            // The wrong ones forgotten: not known by the picture any more, nor listed (here nor in the file).
+            Assert.True(book.Forget("Kırmızı İksir (B)"));
+            Assert.True(book.Forget("Azap Yelpazesi+2"));
+            Assert.Null(book.Find(ScreenItemIcon.Prints(frame, 0, 1)));
+            Assert.Empty(book.Learnt());
+            Assert.Empty(new VisionIconBook(path).Learnt());
+            Assert.False(book.Forget("Kırmızı İksir (B)"));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
     public void A_picked_items_picture_gets_its_own_upgrade_written()
     {
         Assert.Equal("+1", SekoBot.Bot.BotEngine.Plus("Azap Yelpazesi+1"));

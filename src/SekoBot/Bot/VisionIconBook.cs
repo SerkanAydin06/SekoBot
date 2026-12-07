@@ -147,6 +147,63 @@ internal sealed class VisionIconBook(string path)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException) { }
     }
 
+    /// <summary>What has been learnt, for the user to check (the user: "hangi eşyaları kaydetmiş doğru mu diye
+    /// bakıcam"): every name known by its picture (how many pictures of it are kept) and every name with a picture for
+    /// the side panel. A picture's file is named by the plain name: its real name is the learnt one, else
+    /// <paramref name="nameOf"/>'s (the item data's), else the plain one.</summary>
+    public List<(string Name, int Prints, bool Picture)> Learnt(Func<string, string?>? nameOf = null)
+    {
+        lock (_gate)
+        {
+            var list = Entries().GroupBy(e => e.Name).Select(g => (Name: g.Key, Prints: g.Count(), Picture: File.Exists(PictureFile(g.Key)))).ToList();
+            var named = list.Select(l => VisionItems.Plain(l.Name)).ToHashSet();
+            try
+            {
+                if (Directory.Exists(PictureFolder))
+                    foreach (string file in Directory.GetFiles(PictureFolder, "*.png"))
+                    {
+                        string plain = Path.GetFileNameWithoutExtension(file);
+                        if (named.Add(plain))
+                            list.Add((nameOf?.Invoke(plain) ?? plain, 0, true));
+                    }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return [.. list.OrderBy(l => l.Name, StringComparer.CurrentCulture)];
+        }
+    }
+
+    /// <summary>An item learnt wrong forgotten (the user's "sil"): its prints, its picture file and what waits for a
+    /// second read; it is learnt again the next times its name is read (true: something was forgotten).</summary>
+    public bool Forget(string name)
+    {
+        string plain = VisionItems.Plain(Base(name));
+        lock (_gate)
+        {
+            var all = Entries();
+            int dropped = all.RemoveAll(e => VisionItems.Plain(e.Name) == plain);
+            foreach (var k in _once.Keys.Where(k => VisionItems.Plain(k) == plain).ToList())
+                _once.Remove(k);
+            foreach (var k in _waiting.Keys.Where(k => VisionItems.Plain(k) == plain).ToList())
+                _waiting.Remove(k);
+            foreach (var k in _pictures.Keys.Where(k => VisionItems.Plain(k) == plain).ToList())
+                _pictures.Remove(k); // not disposed: the side panel may still draw it
+            bool removed = false;
+            try
+            {
+                string picture = Path.Combine(PictureFolder, plain + ".png");
+                if (File.Exists(picture))
+                {
+                    File.Delete(picture);
+                    removed = true;
+                }
+                if (dropped > 0)
+                    File.WriteAllText(path, JsonSerializer.Serialize(all));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return dropped > 0 || removed;
+        }
+    }
+
     /// <summary>An item's name read with its slot's picture: kept (true: new).</summary>
     public bool Learn(string name, float[] print) => Learn(name, [print]);
 

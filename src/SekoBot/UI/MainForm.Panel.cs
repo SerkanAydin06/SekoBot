@@ -202,15 +202,16 @@ internal sealed partial class MainForm
             Tool("Yakınlaştır", "plus", 286, 130, () => _liveMap.ZoomBy(0.75));
             Tool("Uzaklaştır", "min", 424, 130, () => _liveMap.ZoomBy(1.33));
             // Obstacles put / taken away with the mouse (the bot marks none itself).
-            ProButton? obstacles = null;
-            obstacles = Tool("Engel düzenle", "alert", 562, 150, () =>
+            var obstacles = Tool("Engel düzenle", "alert", 562, 150, () =>
+_liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows EditingChanged
+            _liveMap.ObstacleEdited += ObstacleLog;
+            _liveMap.EditingChanged += () =>
             {
-                _liveMap.EditObstacles = !_liveMap.EditObstacles;
-                obstacles!.Text = _liveMap.EditObstacles ? "Düzenlemeyi bitir" : "Engel düzenle";
+                obstacles.Text = _liveMap.EditObstacles ? "Düzenlemeyi bitir" : "Engel düzenle";
                 obstacles.Kind = _liveMap.EditObstacles ? ButtonKind.Amber : ButtonKind.Ghost;
                 obstacles.Invalidate();
-            });
-            _liveMap.ObstacleEdited += put => WriteLog(put ? "🧱 Haritaya engel kondu; bot oraya girmeyecek." : "🧱 Haritadaki engel kaldırıldı.");
+                EditingMaps();
+            };
             var counts = new Label
             {
                 Text = "", ForeColor = Theme.Muted, BackColor = Theme.Rail, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), AutoSize = false,

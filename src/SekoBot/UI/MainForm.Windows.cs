@@ -31,7 +31,7 @@ internal sealed partial class MainForm
             return;
         _sidePanel ??= new SidePanel(MiniInfoNow, SummaryNow,
             () => [.. _logLines.TakeLast(200).Select(l => new SidePanel.Line(l.At, l.Tag, l.Tone, l.Text))],
-            new LiveMap(() => _engine, () => _profile, () => Vision) { Font = new Font("Segoe UI", 8.5f), ShowCenterButton = true },
+            SmallMap(),
             ToggleBot, () => { if (!CancelGoingOn("kullanıcı durdurdu")) StopBot("kullanıcı durdurdu", byUser: true); }, GoBig, ArrangeAll, CloseFromMini, OpenMarketWindow);
         // The quick controls under the panel's pages (the farm's).
         _sidePanel.PullBy ??= by =>
@@ -70,6 +70,28 @@ internal sealed partial class MainForm
             SaveProfile();
         }
     }
+
+    /// <summary>The side panel's map: its own "Engel koy" button, each obstacle put / taken away told in the log.</summary>
+    private LiveMap SmallMap()
+    {
+        var map = new LiveMap(() => _engine, () => _profile, () => Vision) { Font = new Font("Segoe UI", 8.5f), ShowCenterButton = true };
+        map.ObstacleEdited += ObstacleLog;
+        map.EditingChanged += EditingMaps;
+        _smallMap = map;
+        return map;
+    }
+
+    private LiveMap? _smallMap;
+
+    /// <summary>The bot paused while either map edits the obstacles, going on when both are done.</summary>
+    private void EditingMaps()
+    {
+        bool editing = _smallMap?.EditObstacles == true || _liveMap?.EditObstacles == true;
+        if (_engine is { } engine)
+            engine.Paused = editing && engine.BotRunning;
+    }
+
+    private void ObstacleLog(bool put) => WriteLog(put ? "🧱 Haritaya engel kondu; bot oraya girmeyecek." : "🧱 Haritadaki engel kaldırıldı.");
 
     /// <summary>Another PARDUS was opened (only one runs): this one is shown instead.</summary>
     private void ShowThisOne()

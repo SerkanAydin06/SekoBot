@@ -316,14 +316,24 @@ internal sealed partial class MainForm
         };
         _reloads.Add(() => others.SelectedIndex = Math.Clamp(_profile.VisionOtherItems, 0, 2));
         page.Controls.Add(others);
+        // What the bot has learnt by the pictures, to check (the user: "hangi eşyaları kaydetmiş doğru mu diye bakıcam").
+        var learnt = Theme.Button(page, "🖼  Tanınan eşyalar (resimleriyle)", new Rectangle(L, 166, ColW, 28), Theme.Secondary, Theme.SecondaryHover);
+        learnt.Click += (_, _) =>
+        {
+            using var form = new VisionLearntForm(_engine?.IconBook ?? new VisionIconBook(Path.Combine(ProfileStore.Directory, BotEngine.IconBookFile)))
+            {
+                Forgot = name => WriteLog($"🖼 \"{name}\" unutuldu; bot bu eşyanın adını tekrar okuyunca yeniden öğrenecek."),
+            };
+            form.ShowDialog(this);
+        };
         Hint(page, "Botun topladığı her eşya satılır, atılır ya da tutulur; senin koyduğun eşyalara dokunulmaz, iksirler hiç atılmaz. Karar sırası: " +
             "1) Eşya listesinde Tut / Sat / At seçtiysen o. 2) Silah ve zırh: değeri (dükkan fiyatı ya da pazardaki en ucuzu, hangisi yüksekse) " +
             "sınırın altındaysa atılır, değilse satılır. 3) Malzemeler (Ayı Safrası, deri, çiçek gibi yükseltme malzemeleri) ve ruh taşları: " +
             "kutu açıksa hepsi satılır, kapalıysa silah / zırh gibi değere bakılır. 4) Geri kalanlar (etkinlik, görev eşyaları, sandıklar…): " +
-            "\"Diğer eşyalar\" seçimi.", 200);
+            "\"Diğer eşyalar\" seçimi.", 210);
         Hint(page, "Çanta azalınca sakin bir yerde atılacaklar atılır. Atınca bile 10'dan az yer kalacaksa satıcıya gidilir: botun topladığı " +
             "eşyalar satılır, iksir ayardaki sayıya tamamlanır, farma dönülür (yan paneldeki \"Satışa şimdi git\" ile hemen de gider). " +
-            "Harita ya da satıcı tanınmazsa eşyalar atılır. Envanterin kilitli 3. ve 4. sayfasına bakılmaz.", 260);
+            "Harita ya da satıcı tanınmazsa eşyalar atılır. Envanterin kilitli 3. ve 4. sayfasına bakılmaz.", 270);
     }
 
     /// <summary>Alan: where the bot farms.</summary>
