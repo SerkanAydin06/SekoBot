@@ -18,7 +18,8 @@ namespace SekoBot.Bot;
 internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Func<string, double?> market, Action<Frame, string>? keep = null,
     VisionPicked? picked = null, bool[]? pagesLocked = null, Action<string>? thrown = null,
     Action<int, bool[,], bool>? seen = null, Action<int, int, int, bool>? emptied = null, Func<int, int, int, bool>? botSlot = null, Action<int, int, int, bool>? judged = null,
-    Action<int, Frame>? pageSeen = null, VisionIconBook? icons = null, Func<int, int, bool>? sellInstead = null)
+    Action<int, Frame>? pageSeen = null, VisionIconBook? icons = null, Func<int, int, bool>? sellInstead = null,
+    Action<int, int, int, bool>? release = null)
 {
     private enum Step { Open, Tab, ReadPage, Look, Hovered, Away, AwaitMenu, AwaitName, Decide, ThrowTab, ThrowPick, Confirm, Verify, Close, CloseCheck }
 
@@ -47,7 +48,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     private float[]? _print;
     private bool _throwing;
     private readonly int[] _free = [-1, -1, -1, -1];
-    private int _byPicture, _byName, _byMemory, _toSell, _thrown, _throwFails, _questionsKept, _clicks;
+    private int _byPicture, _byName, _byMemory, _toSell, _thrown, _throwFails, _questionsKept, _clicks, _toStay;
 
     /// <summary>Items clicked for their names at most in one look only because their picture for the side panel isn't
     /// kept yet (each costs a few seconds; the rest at the next look).</summary>
@@ -93,7 +94,7 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
         _name = null;
         _questionUp = null;
         _throwing = SellInstead = false;
-        _byPicture = _byName = _byMemory = _toSell = _thrown = _clicks = 0;
+        _byPicture = _byName = _byMemory = _toSell = _thrown = _clicks = _toStay = 0;
         Array.Fill(_free, -1);
     }
 
@@ -426,6 +427,16 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
 
     private void Judged(ItemVerdict verdict, string name, bool tall, float[] print)
     {
+        // To be left in the bag: the user's from now on (not thrown, not sold, not looked at again).
+        if (verdict.Stay)
+        {
+            _toStay++;
+            release?.Invoke(_page, _row, _column, tall);
+            _remembered.Remove((_page, _row, _column));
+            if (tall && _row + 1 < ScreenInventory.Rows)
+                _covered.Add((_page, _row + 1, _column));
+            return;
+        }
         judged?.Invoke(_page, _row, _column, verdict.Throw);
         if (print.Length > 0)
             _remembered[(_page, _row, _column)] = (print, verdict, name, tall);
@@ -449,7 +460,8 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     {
         int free = Free, room = _throws.Sum(t => t.Tall ? 2 : 1);
         log($"🎒 Çantaya bakıldı: {(free >= 0 ? $"{free} boş yer; " : "")}botun {_throws.Count + _toSell} eşyası: {_throws.Count} atılacak ({room} yer), {_toSell} satılacak " +
-            $"({_byMemory} tanesi önceki bakıştan biliniyordu, {_byPicture} tanesi resminden tanındı, {_byName} tanesinin adı okundu).");
+            $"({_byMemory} tanesi önceki bakıştan biliniyordu, {_byPicture} tanesi resminden tanındı, {_byName} tanesinin adı okundu)" +
+            (_toStay > 0 ? $"; {_toStay} eşya çantada bırakıldı (artık dokunulmayacak)." : "."));
         if (free >= 0 && sellInstead?.Invoke(free, room) == true)
         {
             SellInstead = true;
@@ -544,7 +556,10 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
         {
             // Known by its picture wrongly (or the upgrade makes it worth more): not thrown, sold.
             log($"🎒 {_verdict.Info?.Name ?? read} atılmadı: adı okununca {_verdict.Why}.");
-            judged?.Invoke(_page, _row, _column, false);
+            if (_verdict.Stay)
+                release?.Invoke(_page, _row, _column, _verdict.Info is { } stayInfo && SekoBot.Memory.CharacterProgress.TwoSlots(stayInfo.Vnum));
+            else
+                judged?.Invoke(_page, _row, _column, false);
             if (_verdict.Info is { } info && _print is { Length: > 0 })
                 icons?.Learn(info.Name, _print);
             Go(Step.ThrowPick, now, TimeSpan.Zero);

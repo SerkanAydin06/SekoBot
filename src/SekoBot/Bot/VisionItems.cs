@@ -6,7 +6,11 @@ using SekoBot.Memory;
 namespace SekoBot.Bot;
 
 /// <summary>Whether an item in the bag is kept or thrown, and why (for the log).</summary>
-internal readonly record struct ItemVerdict(bool Throw, string Why, ItemInfo? Info);
+internal readonly record struct ItemVerdict(bool Throw, string Why, ItemInfo? Info)
+{
+    /// <summary>Left in the bag (neither thrown nor sold): the slot becomes the user's, never touched again.</summary>
+    public bool Stay { get; init; }
+}
 
 /// <summary>
 /// GÖRÜNTÜ mode: an item's name read off the screen (its tooltip in the inventory) found in the saved item data
@@ -123,6 +127,9 @@ internal static class VisionItems
     private static IEnumerable<string> Names(string list) =>
         list.Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries).Select(Plain).Where(n => n.Length >= 2);
 
+    /// <summary><see cref="BotProfile.VisionOtherItems"/>: sold, left in the bag, thrown.</summary>
+    public const int OtherItemsSell = 0, OtherItemsStay = 1, OtherItemsThrow = 2;
+
     /// <summary>What the item is worth: the shop's price or the market's cheapest of its last day, the higher.</summary>
     public static int Worth(ItemInfo info, Func<string, double?>? market) =>
         (int)Math.Max(VisionPriceBook.Price(info.Name) ?? info.Sell, market?.Invoke(info.Name) ?? 0);
@@ -137,6 +144,9 @@ internal static class VisionItems
         string plain = Plain(read);
         var info = Find(read);
         string name = info?.Name ?? read;
+        // Left in the bag first (the user: "atılmaması gereken bazı etkinlik itemleri oluyor").
+        if (Names(p.VisionStayNames).Any(plain.Contains))
+            return new(false, $"{name}: \"çantada bırak\" listesinde, dokunulmayacak", info) { Stay = true };
         if (Names(p.VisionKeepNames).Any(plain.Contains))
             return new(false, $"{name}: \"atma\" listesinde, satılacak", info);
         if (Names(p.VisionThrowNames).Any(plain.Contains))
@@ -155,8 +165,15 @@ internal static class VisionItems
                     return new(false, $"{name}: malzeme, satılacak", info);
                 return new(true, $"{name}: malzeme, değeri {worth:N0} yang", info);
             default:
-                // Quest items, boxes, costumes…: never thrown, sold; potions drunk.
-                return new(false, IsPotion(info) ? $"{name}: iksir, içilecek" : $"{name}: silah / zırh / malzeme değil, satılacak", info);
+                // Potions drunk; the rest (event and quest items, boxes, costumes…) as the setting says.
+                if (IsPotion(info))
+                    return new(false, $"{name}: iksir, içilecek", info);
+                return p.VisionOtherItems switch
+                {
+                    OtherItemsStay => new(false, $"{name}: silah / zırh / malzeme değil, çantada bırakılacak", info) { Stay = true },
+                    OtherItemsThrow => new(true, $"{name}: silah / zırh / malzeme değil, atılacak", info),
+                    _ => new(false, $"{name}: silah / zırh / malzeme değil, satılacak", info),
+                };
         }
     }
 
@@ -175,7 +192,7 @@ internal static class VisionItems
         foreach (var info in all)
         {
             var v = Judge(info.Name, p, market);
-            if (first is { } f && f.Throw != v.Throw)
+            if (first is { } f && (f.Throw != v.Throw || f.Stay != v.Stay))
                 return null;
             first ??= v;
         }

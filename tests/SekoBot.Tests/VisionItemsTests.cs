@@ -16,6 +16,7 @@ public class VisionItemsTests
         ItemBook.Learn(new ItemInfo(910012, "Kırmızı İksir(K)", "ITEM_USE", "USE_POTION", 50));
         ItemBook.Learn(new ItemInfo(910013, "Ağıt Plaka Zırh+0", "ITEM_ARMOR", "ARMOR_BODY", 2000));
         ItemBook.Learn(new ItemInfo(910014, "Ruh Taşı", "ITEM_MATERIAL", "MATERIAL_LEATHER", 100));
+        ItemBook.Learn(new ItemInfo(910015, "Kış Etkinlik Kutusu", "ITEM_GIFTBOX", "", 10));
     }
 
     private static BotProfile P(string keep = "", string thrown = "") =>
@@ -57,6 +58,43 @@ public class VisionItemsTests
         Assert.False(VisionItems.Judge("Kırmızı İksir(K)", P()).Throw);
         Assert.False(VisionItems.Judge("Ruh Taşı", P()).Throw);
         Assert.False(VisionItems.Judge("Bambaşka Bir Şey", P()).Throw);
+    }
+
+    [Fact]
+    public void Other_items_are_sold_left_in_the_bag_or_thrown_as_set_potions_never_thrown()
+    {
+        var sell = new BotProfile { VisionOtherItems = VisionItems.OtherItemsSell };
+        var stay = new BotProfile { VisionOtherItems = VisionItems.OtherItemsStay };
+        var thrown = new BotProfile { VisionOtherItems = VisionItems.OtherItemsThrow };
+        Assert.False(VisionItems.Judge("Kış Etkinlik Kutusu", sell) is { Throw: true } or { Stay: true });
+        Assert.True(VisionItems.Judge("Kış Etkinlik Kutusu", stay).Stay);
+        Assert.False(VisionItems.Judge("Kış Etkinlik Kutusu", stay).Throw);
+        Assert.True(VisionItems.Judge("Kış Etkinlik Kutusu", thrown).Throw);
+        Assert.False(VisionItems.Judge("Kırmızı İksir(K)", thrown) is { Throw: true } or { Stay: true });
+        // Weapons go by their worth whatever the setting.
+        Assert.True(VisionItems.Judge("Hilal Kılıç+0", stay).Throw);
+    }
+
+    [Fact]
+    public void The_stay_list_comes_before_everything()
+    {
+        var p = new BotProfile { VisionKeepMinValue = 5000, VisionStayNames = "etkinlik, hilal", VisionThrowNames = "Hilal", VisionOtherItems = VisionItems.OtherItemsThrow };
+        Assert.True(VisionItems.Judge("Kış Etkinlik Kutusu", p).Stay);
+        Assert.True(VisionItems.Judge("Hilal Kılıç+0", p).Stay);
+        Assert.False(VisionItems.Judge("Hilal Kılıç+0", p).Throw);
+        Assert.True(VisionItems.JudgeBase("Hilal Kılıç", p)?.Stay);
+    }
+
+    [Fact]
+    public void A_slot_left_in_the_bag_is_no_longer_the_bots()
+    {
+        var map = new VisionBagMap();
+        map.Seen(0, new bool[8, 6] { { true, true, true, true, true, true }, { true, true, true, true, true, true }, { true, true, true, true, true, true }, { true, true, true, true, true, true }, { true, true, true, true, true, true }, { true, true, true, true, true, true }, { true, true, true, true, true, true }, { true, true, true, true, true, true } });
+        Assert.True(map.Picked("Kış Etkinlik Kutusu", VisionItems.Find("Kış Etkinlik Kutusu")) > 0);
+        int slot = map.LastSlot;
+        Assert.True(map.IsBot(0, slot / 6, slot % 6));
+        map.Release(slot, false);
+        Assert.False(map.IsBot(0, slot / 6, slot % 6));
     }
 
     [Fact]
