@@ -27,17 +27,9 @@ internal sealed partial class BotEngine
         return null;
     }
 
-    /// <summary>A catch of the brain (stuck, or in the leaves): put on the map as an obstacle when the map is known.</summary>
-    private void ObstacleCaught(System.Drawing.Point spot, bool leafy)
-    {
-        if (_visionBrain?.Seen is not { } seen || MapPlacing(seen.Height) is not { } placing)
-            return;
-        var (x, y) = placing.World(spot.X, spot.Y);
-        VisionObstacles.Caught(placing.Map, x, y, leafy);
-    }
-
     private string _obstaclesFedMap = "";
     private TimeSpan _obstaclesFedAt;
+    private int _obstaclesFedVersion = -1;
 
     /// <summary>
     /// The sure obstacles kept on this map near the farm area handed to the brain as its bad spots (not walked into from
@@ -47,17 +39,17 @@ internal sealed partial class BotEngine
     {
         if (brain.Seen is not { Home: { } home } seen || MapPlacing(seen.Height) is not { } placing)
             return;
-        if (placing.Map == _obstaclesFedMap && now - _obstaclesFedAt < TimeSpan.FromMinutes(5))
+        // Again at once when the user changed them on the live map.
+        if (placing.Map == _obstaclesFedMap && now - _obstaclesFedAt < TimeSpan.FromMinutes(5) && VisionObstacles.Version == _obstaclesFedVersion)
             return;
-        (_obstaclesFedMap, _obstaclesFedAt) = (placing.Map, now);
+        (_obstaclesFedMap, _obstaclesFedAt, _obstaclesFedVersion) = (placing.Map, now, VisionObstacles.Version);
         double near = MinimapTracker.PixelsPerMetre(seen.Height) * 150; // 150 m round the area's middle
         var spots = VisionObstacles.On(placing.Map).Where(s => s.Sure)
             .Select(s => placing.Little(s.X, s.Y))
             .Where(p => Math.Abs(p.X - home.X) < near && Math.Abs(p.Y - home.Y) < near)
             .Select(p => new System.Drawing.Point((int)Math.Round(p.X), (int)Math.Round(p.Y)))
             .ToList();
-        if (spots.Count > 0)
-            brain.UseBadSpots(spots);
+        brain.UseBadSpots(spots);
     }
 
     public MapScene? VisionScene()
@@ -88,10 +80,10 @@ internal sealed partial class BotEngine
         var mobs = seen.Mobs.Select(m => { var at = world(m.X, m.Y); return new MapScene.Mob(at.X, at.Y, Target: m.Target); }).ToList();
         var items = seen.Items.Select(i => world(i.X, i.Y)).ToList();
         double caughtMetres = VisionBrain.BadReach / perUnit / 100;
-        var caught = seen.Caught.Select(c => { var at = world(c.X, c.Y); return (at.X, at.Y, caughtMetres); }).ToList();
-        // The obstacles kept on this map (sure ones: caught twice, or a tree), by every PARDUS.
-        if (map.Length > 0)
-            caught.AddRange(VisionObstacles.On(map).Where(s => s.Sure).Select(s => (s.X, s.Y, VisionObstacles.Reach / 100)));
+        // The obstacles the user put on this map (the brain's are the same ones, on the little map).
+        var caught = map.Length > 0
+            ? VisionObstacles.On(map).Where(s => s.Sure).Select(s => (s.X, s.Y, VisionObstacles.Reach / 100)).ToList()
+            : seen.Caught.Select(c => { var at = world(c.X, c.Y); return (at.X, at.Y, caughtMetres); }).ToList();
         // Which way the character faces (walks / last walked).
         double? yaw = seen.Facing is double a ? a * 180 / Math.PI : null;
         string head = map.Length > 0 ? MapNames.Full(map) + "  ·  görüntüden" : "Küçük haritadan  ·  görüntüden";

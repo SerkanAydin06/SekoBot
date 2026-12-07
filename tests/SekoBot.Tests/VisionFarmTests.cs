@@ -103,7 +103,7 @@ public class VisionFarmTests
     }
 
     [Fact]
-    public void Stuck_in_a_tree_the_spot_is_kept_and_it_walks_out_the_way_it_came()
+    public void Stuck_in_a_tree_it_walks_out_the_way_it_came_and_marks_nothing()
     {
         var p = Plain(leash: 40);
         var brain = Started(p);
@@ -114,8 +114,8 @@ public class VisionFarmTests
         for (double t = 3.4; t <= 7; t += 0.4)
             actions.AddRange(brain.Tick(View(t, map: At(t, 0, -15), slide: 5)));
         Assert.True(Note(actions, "Takıldı"));
-        Assert.Single(brain.BadSpots);
-        Assert.Equal(new Point(0, -15), brain.BadSpots[0]);
+        // The obstacles are only the user's (the live map): nothing marked by the bot.
+        Assert.Empty(brain.BadSpots);
         // Out the way it came (south: the back key).
         Assert.True(Down(actions.SkipWhile(a => a is not NoteAction n || !n.Text.Contains("Takıldı")), p.Keys.MoveBack));
     }
@@ -132,11 +132,11 @@ public class VisionFarmTests
         for (double t = 3.4; t <= 9; t += 0.4)
             actions.AddRange(brain.Tick(View(t, map: At(t, 0, -15), slide: 0) with { KeysHeldBack = true }));
         Assert.Empty(brain.BadSpots);
-        Assert.False(Note(actions, "o nokta kaydedildi"));
+        Assert.False(Note(actions, "Takıldı"));
     }
 
     [Fact]
-    public void Leaves_over_the_screen_a_while_mark_the_spot()
+    public void Leaves_over_the_screen_a_while_it_gets_out_and_marks_nothing()
     {
         var p = Plain(leash: 40);
         var brain = Started(p);
@@ -144,7 +144,7 @@ public class VisionFarmTests
         for (double t = 1; t <= 6; t += 0.4)
             actions.AddRange(brain.Tick(View(t, map: At(t, 0, -(int)(3 * t)), slide: 5, leafy: t > 2)));
         Assert.True(Note(actions, "yapraklarla kaplı"));
-        Assert.NotEmpty(brain.BadSpots);
+        Assert.Empty(brain.BadSpots);
     }
 
     private static ScreenSlot[] Slots(params (bool Filled, bool Ready, bool? Buffed)[] s) =>

@@ -811,7 +811,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 _triedMobs.Add((at, now + TimeSpan.FromSeconds(30)));
                 _goal = null;
                 Release(actions, p);
-                Unstick(view, now, p, actions, "moba yürüyemiyor (ekranda zemin kaymıyor)", mark: false);
+                Unstick(view, now, p, actions, "moba yürüyemiyor (ekranda zemin kaymıyor)");
             }
             else if (now - _goalSince >= ReachMost)
             {
@@ -943,15 +943,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         }
     }
 
-    /// <param name="mark">Put on the obstacle map (not when it walked at a mob: the mobs hold it there, seen in the farm
-    /// area's middle marked again and again — the user: "moblara takıldığı için sürekli oraları takıldığı yer olarak işaretlemiş").</param>
-    private void Unstick(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, string why, bool mark = true)
+    private void Unstick(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, string why)
     {
+        // Nothing put on the map (the obstacles are the user's: mobs holding the character were marked again and again).
         actions.Add(new NoteAction($"👁 Takıldı: {why}; geri çekilip başka yöne dönülüyor."));
-        // Put on the obstacle map too (no mob round the character: something of the ground holds it; it counts as an
-        // obstacle once caught there twice).
-        if (mark && !view.KeysHeldBack && view.Map is { } fix && !Crowded(view))
-            Marked?.Invoke(new Point(fix.X, fix.Y), false);
         actions.Add(new KeyHoldAction(p.Keys.MoveBack, 700));
         actions.Add(new KeyHoldAction(p.Keys.RotateCamera, p.RotateHoldMs * 2));
         CameraTurned(now);
