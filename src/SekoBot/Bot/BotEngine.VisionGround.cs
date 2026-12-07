@@ -46,15 +46,42 @@ internal sealed partial class BotEngine
         return null;
     }
 
-    /// <summary>The names of the items on the screen read now and then; each new one told with what would be done with it.</summary>
-    private void ReadGround(Frame frame, List<ScreenItem> items, TimeSpan now, BotProfile profile)
+    /// <summary>An item's name on the ground, followed frame to frame (it moves on the screen as the character walks).</summary>
+    private sealed class GroundSeen(Rectangle label, TimeSpan now)
     {
+        public Rectangle Label = label;
+        public TimeSpan Seen = now, ReadAt = now;
+        /// <summary>Null: being read; "": read, no item (the game's own writing, or not readable).</summary>
+        public string? Name;
+        /// <summary>Why it is important (null: it isn't).</summary>
+        public string? Why;
+    }
+
+    private readonly List<GroundSeen> _groundSeen = [];
+    private List<GroundSeen> _groundAsked = [];
+    private static readonly TimeSpan GroundLost = TimeSpan.FromSeconds(1), GroundReadAgain = TimeSpan.FromSeconds(8),
+        GroundImportantEvery = TimeSpan.FromSeconds(0.7);
+
+    /// <summary>
+    /// The names of the items on the screen read now and then (each new one told with what would be done with it) and
+    /// followed: the items given back with the names known, the important ones marked (gone for even in a fight).
+    /// </summary>
+    private List<ScreenItem> ReadGround(Frame frame, List<ScreenItem> items, TimeSpan now, BotProfile profile)
+    {
+        int h = frame.Height;
         if (_groundReading is { IsCompleted: true } done)
         {
             _groundReading = null;
             if (done.IsCompletedSuccessfully)
-                foreach (string read in done.Result)
-                    TellGround(read, now, profile);
+                for (int i = 0; i < done.Result.Count && i < _groundAsked.Count; i++)
+                {
+                    var seen = _groundAsked[i];
+                    var item = TellGround(done.Result[i], now, profile);
+                    seen.Name = item?.Info != null ? item.Value.Name : "";
+                    seen.Why = item is { Info: not null } known && profile.VisionGrabImportant
+                        ? SekoBot.Bot.VisionItems.Important(known.Name, profile, VisionMarket, known.Sure) : null;
+                }
+            _groundAsked = [];
         }
         if (_groundCountFrom < TimeSpan.Zero)
             _groundCountFrom = now;
@@ -64,10 +91,54 @@ internal sealed partial class BotEngine
                 _log($"🔤 Yerdeki adlar (son {GroundCountEvery.TotalMinutes:0} dk): {_groundKnown} ad tanındı, {_groundUnknown} yazı okunamadı ya da eşya değildi.");
             (_groundKnown, _groundUnknown, _groundCountFrom) = (0, 0, now);
         }
-        if (_groundReading != null || items.Count == 0 || now - _groundReadAt < GroundEvery || !BotRunning || !ChatText.Available)
-            return;
+        // Each name followed to where its box is now: the nearest box alike in size (a short way since the last look).
+        var marked = items.ToList();
+        var owner = new GroundSeen?[items.Count];
+        int alike = Math.Max(3, h / 250);
+        foreach (var seen in _groundSeen.OrderByDescending(s => s.Seen))
+        {
+            int best = -1;
+            double bestApart = h * 0.1;
+            var middle = Middle(seen.Label);
+            for (int j = 0; j < items.Count; j++)
+            {
+                var label = items[j].Label;
+                if (owner[j] != null || Math.Abs(label.Width - seen.Label.Width) > alike || Math.Abs(label.Height - seen.Label.Height) > alike)
+                    continue;
+                var m = Middle(label);
+                double apart = Math.Sqrt(Math.Pow(m.X - middle.X, 2) + Math.Pow(m.Y - middle.Y, 2));
+                if (apart <= bestApart)
+                    (best, bestApart) = (j, apart);
+            }
+            if (best < 0)
+                continue;
+            owner[best] = seen;
+            seen.Label = items[best].Label;
+            seen.Seen = now;
+            if (seen.Name is { Length: > 0 } name)
+                marked[best] = marked[best] with { Name = name, Important = seen.Why != null };
+        }
+        _groundSeen.RemoveAll(s => now - s.Seen > GroundLost);
+        bool important = _groundSeen.Any(s => s.Why != null);
+        if (_groundReading != null || items.Count == 0 || now - _groundReadAt < (important ? GroundImportantEvery : GroundEvery) || !BotRunning
+            || !ChatText.Available)
+            return marked;
+        // Read: the new boxes first, then the important ones (followed close), then the others now and then.
+        var ask = Enumerable.Range(0, items.Count)
+            .Where(j => owner[j] is not { } s || s.Name != null && (s.Why != null || now - s.ReadAt >= GroundReadAgain))
+            .OrderBy(j => owner[j] == null ? 0 : owner[j]!.Why != null ? 1 : 2)
+            .Take(GroundMost).ToList();
+        if (ask.Count == 0)
+            return marked;
         _groundReadAt = now;
-        var pieces = items.Take(GroundMost).Select(i => ScreenGroundNames.Cut(frame, i.Label)).ToList();
+        _groundAsked = [.. ask.Select(j =>
+        {
+            if (owner[j] is not { } seen)
+                _groundSeen.Add(seen = new GroundSeen(items[j].Label, now));
+            seen.ReadAt = now;
+            return seen;
+        })];
+        var pieces = ask.Select(j => ScreenGroundNames.Cut(frame, items[j].Label)).ToList();
         _groundReading = Task.Run(async () =>
         {
             var names = new List<string>();
@@ -75,19 +146,23 @@ internal sealed partial class BotEngine
                 names.Add(await ScreenGroundNames.Read(piece));
             return names;
         });
+        return marked;
     }
 
-    private void TellGround(string read, TimeSpan now, BotProfile profile)
+    private static Point Middle(Rectangle r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
+
+    /// <summary>A name read: told in the log when new (what would be done with it); the item it is (null: none).</summary>
+    private (string Name, ItemInfo? Info, bool Sure)? TellGround(string read, TimeSpan now, BotProfile profile)
     {
         if (GroundItem(read) is not { } item)
         {
             if (read.Length > 0)
                 _groundUnknown++;
-            return;
+            return null;
         }
         _groundKnown++;
         if (item.Info == null || _groundTold.TryGetValue(item.Name, out var told) && now - told < GroundToldAgain)
-            return;
+            return item;
         _groundTold[item.Name] = now;
         foreach (var old in _groundTold.Where(kv => now - kv.Value >= GroundToldAgain).Select(kv => kv.Key).ToList())
             _groundTold.Remove(old);
@@ -110,5 +185,6 @@ internal sealed partial class BotEngine
             what = $"alınırsa {does}" + (why.Length > 0 ? $" ({why})" : "");
         }
         _log($"🔤 Yerde: {item.Name} → {what}.");
+        return item;
     }
 }

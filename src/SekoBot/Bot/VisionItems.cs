@@ -187,6 +187,30 @@ internal static class VisionItems
     }
 
     /// <summary>
+    /// Why an item seen on the ground is important (null: it isn't): picked in the item list ("Tut" / "Sat"), or worth at
+    /// least <see cref="BotProfile.VisionImportantValue"/>. Never what would be thrown, nor potions. An item whose upgrade
+    /// wasn't read (<paramref name="sure"/> false): its lowest upgrade's worth.
+    /// </summary>
+    public static string? Important(string name, BotProfile p, Func<string, double?>? market = null, bool sure = true)
+    {
+        var info = Find(name);
+        if (info == null || IsPotion(info))
+            return null;
+        string kind = Plain(VisionIconBook.Base(info.Name));
+        if (p.VisionStayItems.Any(n => Plain(n) == kind))
+            return "listede \"Tut\" seçili";
+        if (p.VisionSellItems.Any(n => Plain(n) == kind))
+            return "listede \"Sat\" seçili";
+        if (p.VisionThrowItems.Any(n => Plain(n) == kind) || p.VisionImportantValue <= 0)
+            return null;
+        var v = Judge(info.Name, p, market);
+        if (v.Throw)
+            return null;
+        int worth = Worth(info, market);
+        return worth >= p.VisionImportantValue ? $"değeri {worth:N0} yang" + (sure ? "" : " ya da daha çok") : null;
+    }
+
+    /// <summary>
     /// The verdict for an item known only by its picture (its name without "+N"): the same for every upgrade of it in
     /// the saved item data, or null (it depends on the upgrade: its name read to know).
     /// </summary>

@@ -254,6 +254,11 @@ internal sealed class BotProfile
     public List<string> VisionStayItems { get; set; } = [];
     public List<string> VisionSellItems { get; set; } = [];
     public List<string> VisionThrowItems { get; set; } = [];
+    /// <summary>The important items on the ground (their names read) gone for even in a fight (the user: "yerde önemli
+    /// bi item var ise mutlaka alınması gereken … mob keserken onu nasıl yaparız").</summary>
+    public bool VisionGrabImportant { get; set; } = true;
+    /// <summary>An item on the ground worth at least this (yang) is important (0: only the item list's "Tut" / "Sat").</summary>
+    public int VisionImportantValue { get; set; } = 20000;
     /// <summary>0: automatic — the biggest 16:9 picture the screen holds beside the side panel (each computer its own).</summary>
     public int SingleGameWidth { get; set; }
     public int SingleGameHeight { get; set; } = 0;
@@ -647,6 +652,7 @@ internal static class CharacterSettings
         nameof(BotProfile.VisionKeepMinValue), nameof(BotProfile.VisionCleanAtFree), nameof(BotProfile.VisionAreaSkillMobs), nameof(BotProfile.VisionKeepNames), nameof(BotProfile.VisionThrowNames),
         nameof(BotProfile.VisionStayNames), nameof(BotProfile.VisionOtherItems),
         nameof(BotProfile.VisionStayItems), nameof(BotProfile.VisionSellItems), nameof(BotProfile.VisionThrowItems),
+        nameof(BotProfile.VisionGrabImportant), nameof(BotProfile.VisionImportantValue),
         nameof(BotProfile.SkillGapLearnedMs), nameof(BotProfile.MobFights), nameof(BotProfile.AutoArea), nameof(BotProfile.Attack), nameof(BotProfile.FollowName),
         // The page (farm / market / fishing) and the keys go with the character too (the user: SekoBots may come up
         // on other games after a restart — the market character must stay on the market page).

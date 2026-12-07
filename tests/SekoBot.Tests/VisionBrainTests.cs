@@ -287,6 +287,40 @@ public class VisionBrainTests
         Assert.DoesNotContain(brain.Tick(View(4, hp: 0)), a => a is StopAction);
     }
 
+    [Fact]
+    public void An_important_item_is_gone_for_even_in_a_fight_far_on_the_screen()
+    {
+        var brain = Started();
+        // Hitting a mob next to the character, its bar showing.
+        brain.Tick(View(1, mobs: [Mob(800, 540)]));
+        brain.Tick(View(1.5, target: 1, mobs: [Mob(800, 540)]));
+        // A plain item far to the right: not gone for in the fight.
+        var plain = brain.Tick(View(2, target: 0.9, mobs: [Mob(800, 540)], items: [Item(1400, 505)]));
+        Assert.False(Down(plain, Profile.Keys.MoveRight));
+        // The same item important (its name read): the attack let go, walked to, told.
+        var important = Item(1400, 505) with { Name = "Azap Yelpazesi+2", Important = true };
+        var go = brain.Tick(View(2.5, target: 0.8, mobs: [Mob(800, 540)], items: [important]));
+        Assert.True(Up(go, Profile.Keys.Attack));
+        Assert.True(Down(go, Profile.Keys.MoveRight));
+        Assert.Contains(go, a => a is NoteAction n && n.Text.Contains("⭐") && n.Text.Contains("Azap Yelpazesi+2"));
+        // The HP under the potion limit: the fight first.
+        var low = Started();
+        low.Tick(View(1, mobs: [Mob(800, 540)]));
+        var hurt = low.Tick(View(1.5, hp: 0.2, target: 1, mobs: [Mob(800, 540)], items: [important]));
+        Assert.False(Down(hurt, Profile.Keys.MoveRight));
+    }
+
+    [Fact]
+    public void An_important_item_is_tried_longer_before_it_is_left()
+    {
+        var brain = Started();
+        var important = Item(779, 556) with { Name = "Azap Yelpazesi+2", Important = true };
+        var actions = Run(brain, 1, 4, t => View(t, items: [important]));
+        // A plain item is left after 4 presses (~2 s); an important one still pressed.
+        Assert.True(Pickups(actions) >= 5);
+        Assert.DoesNotContain(actions, a => a is NoteAction n && n.Text.Contains("alınamadı"));
+    }
+
     private static int Pickups(IEnumerable<BotAction> actions) =>
         actions.Count(a => a is KeyTapAction { Key: var k } && k == Profile.Keys.Pickup);
 
