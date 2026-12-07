@@ -7,8 +7,10 @@ namespace SekoBot.Bot;
 /// is, the mobs and items on screen put on the little map (once the screen's scale and the keys' way are learnt), the
 /// farm area's middle, the caught spots and the trip's way. All from the screen; written each tick, read by the UI.
 /// </summary>
+/// <param name="Facing">Which way the character walks / last walked on the little map (radians, 0 east, π/2 south);
+/// null: not known yet.</param>
 internal sealed record VisionSeen(Point? Me, IReadOnlyList<(double X, double Y, bool Target)> Mobs, IReadOnlyList<(double X, double Y)> Items,
-    int MobsOnScreen, int ItemsOnScreen, double? Heading, Point? Home, IReadOnlyList<Point> Caught, IReadOnlyList<Point>? Trip,
+    int MobsOnScreen, int ItemsOnScreen, double? Facing, Point? Home, IReadOnlyList<Point> Caught, IReadOnlyList<Point>? Trip,
     bool Returning, int Height);
 
 internal sealed partial class VisionBrain
@@ -16,6 +18,28 @@ internal sealed partial class VisionBrain
     private volatile VisionSeen? _seen;
     /// <summary>The last tick's picture of the surroundings (null: not ticked yet).</summary>
     internal VisionSeen? Seen => _seen;
+
+    private double? _facing;
+
+    /// <summary>
+    /// The way the character faces: where the keys held walk it (by the keys' way learnt), else the way it last moved on
+    /// the little map. (The camera's up was drawn before: the arrow pointed where the screen's top is, not where the
+    /// character went.)
+    /// </summary>
+    private double? Facing()
+    {
+        var (kx, ky) = KeyWay(_moves, profile());
+        if ((kx != 0 || ky != 0) && HeadingKnown && _heading is double h)
+            return _facing = Wrap(Math.Atan2(ky, kx) + h);
+        if (_trail.Count >= 2)
+        {
+            var points = _trail.ToArray();
+            var (a, b) = (points[^2], points[^1]);
+            if (a != b)
+                _facing = Math.Atan2(b.Y - a.Y, b.X - a.X);
+        }
+        return _facing;
+    }
 
     private void NoteSeen(VisionView view)
     {
@@ -44,6 +68,6 @@ internal sealed partial class VisionBrain
         }
         var trip = _trip is { } path ? path.Skip(Math.Max(0, _tripAt)).ToList() : null;
         _seen = new VisionSeen(view.Map is { } here ? new Point(here.X, here.Y) : null, mobs, items, view.Mobs.Count, view.Items.Count,
-            HeadingKnown ? _heading : null, _home, [.. _badSpots], trip, _returning, view.State.Height);
+            Facing(), _home, [.. _badSpots], trip, _returning, view.State.Height);
     }
 }

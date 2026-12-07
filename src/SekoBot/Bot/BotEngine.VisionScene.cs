@@ -46,8 +46,8 @@ internal sealed partial class BotEngine
         var items = seen.Items.Select(i => world(i.X, i.Y)).ToList();
         double caughtMetres = VisionBrain.BadReach / perUnit / 100;
         var caught = seen.Caught.Select(c => { var at = world(c.X, c.Y); return (at.X, at.Y, caughtMetres); }).ToList();
-        // Which way the camera looks: the screen's up on the little map (by the keys' way learnt).
-        double? yaw = seen.Heading is double a ? Math.Atan2(-Math.Cos(a), Math.Sin(a)) * 180 / Math.PI : null;
+        // Which way the character faces (walks / last walked).
+        double? yaw = seen.Facing is double a ? a * 180 / Math.PI : null;
         string head = map.Length > 0 ? MapNames.Full(map) + "  ·  görüntüden" : "Küçük haritadan  ·  görüntüden";
         string sub = map.Length > 0 ? $"X {here.X / 100:0}   Y {here.Y / 100:0}" : "harita yeri M haritasına bakılınca bulunur";
         if (area is { } a2)
