@@ -77,9 +77,48 @@ internal static class VisionObstacles
         }), "Engel kaydı");
     }
 
+    /// <summary>Every obstacle forgotten (the user: the ones marked by mobs holding the character cleared), or only
+    /// those not seen in the leaves (<paramref name="keepLeafy"/>: the trees stay).</summary>
+    public static void Clear(bool keepLeafy = false)
+    {
+        var all = SharedFile.Update<Dictionary<string, List<Spot>>>(FilePath, file =>
+        {
+            foreach (var spots in file.Values)
+                spots.RemoveAll(s => !keepLeafy || !s.Leafy);
+        });
+        lock (Gate)
+            (_known, _readAt) = (all ?? new(), DateTime.Now);
+    }
+
+    /// <summary>The spots kept before mobs were told apart well (caught by a mob crowd, or with the game not in front)
+    /// cleared once; the trees (leaves seen) kept.</summary>
+    private static void CleanOnce()
+    {
+        string done = FilePath + ".temizlendi-1";
+        if (File.Exists(done))
+            return;
+        try
+        {
+            if (File.Exists(FilePath))
+                Clear(keepLeafy: true);
+            File.WriteAllText(done, DateTime.Now.ToString("O"));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Background.Quiet("Engel dosyası temizlenemedi", e);
+        }
+    }
+
+    private static bool _cleaned;
+
     /// <summary>The map's obstacles (read again from the file once a minute: other PARDUS learn too).</summary>
     public static IReadOnlyList<Spot> On(string map)
     {
+        if (!_cleaned)
+        {
+            _cleaned = true;
+            CleanOnce();
+        }
         lock (Gate)
         {
             if (DateTime.Now - _readAt > TimeSpan.FromMinutes(1))

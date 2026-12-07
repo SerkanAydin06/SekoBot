@@ -7,7 +7,8 @@ namespace SekoBot.Bot;
 /// and how far the ground slid in the last second (null: not known); whether the chat said the bag is full lately.</summary>
 internal sealed record VisionView(GameState State, IReadOnlyList<ScreenMob> Mobs, IReadOnlyList<ScreenItem> Items, double? Slide,
     bool BagFull = false, DeathWindow Death = DeathWindow.None, Point? Popup = null, MapFix? Map = null,
-    IReadOnlyList<ScreenSlot>? Skills = null, bool Leafy = false, bool Inventory = false, int? HpNow = null, int? HpMost = null);
+    IReadOnlyList<ScreenSlot>? Skills = null, bool Leafy = false, bool Inventory = false, int? HpNow = null, int? HpMost = null,
+    bool KeysHeldBack = false);
 
 /// <summary>Where the character is by the little map (its pixels; x east, y south), when that was read, and the farm
 /// area's middle (where the bot first started there; kept in a file).</summary>
@@ -210,6 +211,18 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             return actions;
         _now = now;
         Waiting = false;
+        // The keys held back (the game not in front): standing still is no catch.
+        if (view.KeysHeldBack)
+        {
+            _stillSince = null;
+            _keysHeldSince = _leafySince = null;
+            _movedFix = null;
+        }
+        if (_forgetBadSpots)
+        {
+            _forgetBadSpots = false;
+            _badSpots.Clear();
+        }
         Learn(view);
         NoteSeen(view);
         NoteMobs(view, now);
@@ -798,7 +811,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 _triedMobs.Add((at, now + TimeSpan.FromSeconds(30)));
                 _goal = null;
                 Release(actions, p);
-                Unstick(view, now, p, actions, "moba yürüyemiyor (ekranda zemin kaymıyor)");
+                Unstick(view, now, p, actions, "moba yürüyemiyor (ekranda zemin kaymıyor)", mark: false);
             }
             else if (now - _goalSince >= ReachMost)
             {
@@ -930,13 +943,14 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         }
     }
 
-    private void Unstick(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, string why)
+    /// <param name="mark">Put on the obstacle map (not when it walked at a mob: the mobs hold it there, seen in the farm
+    /// area's middle marked again and again — the user: "moblara takıldığı için sürekli oraları takıldığı yer olarak işaretlemiş").</param>
+    private void Unstick(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, string why, bool mark = true)
     {
         actions.Add(new NoteAction($"👁 Takıldı: {why}; geri çekilip başka yöne dönülüyor."));
-        // Put on the obstacle map too (no mob by the character: something of the ground holds it; it counts as an
+        // Put on the obstacle map too (no mob round the character: something of the ground holds it; it counts as an
         // obstacle once caught there twice).
-        var feet = Feet(view.State);
-        if (view.Map is { } fix && !view.Mobs.Any(m => Distance(m.Body, feet) <= view.State.Height * 0.2))
+        if (mark && !view.KeysHeldBack && view.Map is { } fix && !Crowded(view))
             Marked?.Invoke(new Point(fix.X, fix.Y), false);
         actions.Add(new KeyHoldAction(p.Keys.MoveBack, 700));
         actions.Add(new KeyHoldAction(p.Keys.RotateCamera, p.RotateHoldMs * 2));

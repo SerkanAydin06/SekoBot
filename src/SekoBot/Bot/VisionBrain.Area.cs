@@ -391,6 +391,21 @@ internal sealed partial class VisionBrain
 
     internal IReadOnlyList<Point> BadSpots => _badSpots;
 
+    /// <summary>Mobs round the character (a third of the screen's height: seen caught by a mob crowd a little further
+    /// off than a fifth), or a target's bar up (fighting): a catch there is the mobs', no obstacle.</summary>
+    private bool Crowded(VisionView view)
+    {
+        var feet = Feet(view.State);
+        return view.State.TargetHp is > 0 || view.Mobs.Any(m => Distance(m.Body, feet) <= view.State.Height * CrowdReach);
+    }
+
+    internal const double CrowdReach = 0.35;
+
+    private volatile bool _forgetBadSpots;
+
+    /// <summary>The bad spots forgotten (the user cleared them; done on the bot's own thread at its next look).</summary>
+    public void ForgetBadSpots() => _forgetBadSpots = true;
+
     /// <summary>The bad spots kept with the farm area (read from its file).</summary>
     public void UseBadSpots(IEnumerable<Point> spots)
     {
@@ -452,8 +467,7 @@ internal sealed partial class VisionBrain
             return false;
         // Stuck with mobs round the character: they hold it (not a tree); not kept as a bad spot (seen: such spots in
         // the area's middle, every mob left for them: "yanda 10 tane mob beklerken 1 tane mobu kesmekle uğraşıyor").
-        var feet = Feet(view.State);
-        bool crowded = view.Mobs.Any(m => Distance(m.Body, feet) <= view.State.Height * 0.2);
+        bool crowded = Crowded(view);
         if (leafy || !crowded)
             MarkBad(fix.X, fix.Y, leafy);
         // Back the way it came: from here towards where it was a few looks ago (else towards the area's middle).
