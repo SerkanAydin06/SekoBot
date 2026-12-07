@@ -46,6 +46,8 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
     private Task<string>? _name;
     private ItemVerdict _verdict;
     private float[]? _print;
+    /// <summary>The slot's prints a pixel off each way (<see cref="ScreenItemIcon.Prints"/>; the first is <see cref="_print"/>).</summary>
+    private float[][] _prints = [];
     private bool _throwing;
     private readonly int[] _free = [-1, -1, -1, -1];
     private int _byPicture, _byName, _byMemory, _toSell, _thrown, _throwFails, _questionsKept, _clicks, _toStay;
@@ -190,7 +192,8 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
             case Step.Away:
             {
                 // Known by its picture now, else clicked for its name.
-                _print = ScreenItemIcon.Print(frame, _row, _column);
+                _prints = ScreenItemIcon.Prints(frame, _row, _column);
+                _print = _prints[0];
                 icons?.Glimpse(_print, frame, _row, _column);
                 if (Known(_print, now))
                     break;
@@ -381,7 +384,8 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
             if (_covered.Contains((_page, r, c)) || ScreenInventory.Empty(frame, r, c))
                 continue;
             (_row, _column) = (r, c);
-            _print = ScreenItemIcon.Print(frame, r, c);
+            _prints = ScreenItemIcon.Prints(frame, r, c);
+            _print = _prints[0];
             if (Known(_print, now))
                 return; // Known() went on to the next (Step.Look)
             // Not known as it shows (a new item glows): pointed at, looked at again.
@@ -400,11 +404,14 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
             && !NeedsPicture(was.Name))
         {
             _byMemory++;
-            Judged(was.Verdict, was.Name, was.Tall, print);
+            // Judged again by its name: the item list or the settings may have changed since (a "Tut" ticked).
+            var again = VisionItems.Find(was.Name) != null ? VisionItems.Judge(was.Name, profile(), market)
+                : VisionItems.JudgeBase(VisionIconBook.Base(was.Name), profile(), market) ?? was.Verdict;
+            Judged(again, was.Name, was.Tall, print);
             Go(Step.Look, now, TimeSpan.Zero);
             return true;
         }
-        if (icons?.Find(print) is not { } name || VisionItems.JudgeBase(name, profile(), market) is not { } verdict || NeedsPicture(name))
+        if (icons?.Find(_prints.Length > 0 ? _prints : [print]) is not { } name || VisionItems.JudgeBase(name, profile(), market) is not { } verdict || NeedsPicture(name))
             return false;
         _byPicture++;
         var info = VisionItems.Find(name + "+0") ?? VisionItems.Find(name);
@@ -419,8 +426,8 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
         _byName++;
         var verdict = VisionItems.Judge(read, profile(), market);
         // Learnt only for a name found in the saved item data (a name read wrong isn't kept).
-        if (verdict.Info is { } info && _print != null)
-            icons?.Learn(info.Name, _print);
+        if (verdict.Info is { } info && _prints.Length > 0)
+            icons?.Learn(info.Name, _prints);
         Judged(verdict, verdict.Info?.Name ?? read, verdict.Info is { } i && SekoBot.Memory.CharacterProgress.TwoSlots(i.Vnum), _print ?? []);
         Go(Step.Look, now, TimeSpan.Zero);
     }
@@ -560,8 +567,8 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                 release?.Invoke(_page, _row, _column, _verdict.Info is { } stayInfo && SekoBot.Memory.CharacterProgress.TwoSlots(stayInfo.Vnum));
             else
                 judged?.Invoke(_page, _row, _column, false);
-            if (_verdict.Info is { } info && _print is { Length: > 0 })
-                icons?.Learn(info.Name, _print);
+            if (_verdict.Info is { } info && _prints.Length > 0)
+                icons?.Learn(info.Name, _prints);
             Go(Step.ThrowPick, now, TimeSpan.Zero);
             return;
         }

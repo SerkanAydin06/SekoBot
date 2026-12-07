@@ -110,6 +110,23 @@ public class VisionItemsTests
     }
 
     [Fact]
+    public void A_kept_item_ticked_after_it_was_picked_is_no_longer_the_bots()
+    {
+        var map = new VisionBagMap();
+        map.Seen(0, new bool[8, 6] { { true, true, true, true, true, true }, { true, true, true, true, true, true }, { true, true, true, true, true, true }, { true, true, true, true, true, true }, { true, true, true, true, true, true }, { true, true, true, true, true, true }, { true, true, true, true, true, true }, { true, true, true, true, true, true } });
+        Assert.True(map.Picked("Kış Etkinlik Kutusu", VisionItems.Find("Kış Etkinlik Kutusu")) > 0);
+        int box = map.LastSlot;
+        Assert.True(map.Picked("Hilal Kılıç+0", VisionItems.Find("Hilal Kılıç+0")) > 0);
+        int sword = map.LastSlot;
+        // Picked to be sold; then "Tut" ticked for the box, "At" for the sword.
+        var p = new BotProfile { VisionStayItems = ["Kış Etkinlik Kutusu"], VisionThrowItems = ["Hilal Kılıç"] };
+        Assert.Equal(1, map.Rejudge(name => VisionItems.Judge(name, p)));
+        Assert.False(map.IsBot(0, box / 6, box % 6));
+        Assert.True(map.IsBot(0, sword / 6, sword % 6));
+        Assert.True(map.IsJunk(0, sword / 6, sword % 6));
+    }
+
+    [Fact]
     public void The_users_lists_come_first_and_the_market_price_counts()
     {
         Assert.False(VisionItems.Judge("Hilal Kılıç+0", P(keep: "hilal")).Throw);

@@ -330,7 +330,8 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                         continue;
                     }
                     (_row, _column) = (r, c);
-                    _print = ScreenItemIcon.Print(frame, r, c);
+                    _prints = ScreenItemIcon.Prints(frame, r, c);
+                    _print = _prints[0];
                     icons?.Glimpse(_print, frame, r, c);
                     actions.Add(new ClickAction(ScreenInventory.Middle(_w, _h, r, c), Right: true));
                     Go(Step.AwaitQuestion, now, TimeSpan.FromMilliseconds(500));
@@ -495,6 +496,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
     }
 
     private float[]? _print;
+    private float[][] _prints = [];
     private static string Why(ItemVerdict v) => v.Why.IndexOf(": ", StringComparison.Ordinal) is int k and >= 0 ? v.Why[(k + 2)..] : v.Why;
     private readonly InventoryPageCheck _pageCheck = new();
 
@@ -518,8 +520,8 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
         _tall = verdict.Info is { } info && SekoBot.Memory.CharacterProgress.TwoSlots(info.Vnum);
         bool potion = VisionItems.IsPotion(verdict.Info);
         // Its picture learnt with the name the game wrote (known at once next time).
-        if (verdict.Info is { } known && _print != null)
-            icons?.Learn(known.Name, _print);
+        if (verdict.Info is { } known && _prints.Length > 0)
+            icons?.Learn(known.Name, _prints);
         // To be left in the bag (an event item…): not sold, its slot the user's from now on.
         if (verdict.Stay)
         {

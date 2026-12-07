@@ -96,8 +96,13 @@ internal sealed partial class BotEngine
                 {
                     PotionKind.Hp => "Kırmızı İksir",
                     PotionKind.Mp => "Mavi İksir",
-                    _ => Icons.Find(ScreenItemIcon.Print(frame, r, c)),
+                    _ => Icons.Find(ScreenItemIcon.Prints(frame, r, c)),
                 };
+                // A two slots high item (armour…) known in a slot whose lower one is empty, or the last row: not it.
+                if (name != null && ScreenPotions.Inventory(frame, r, c).Kind == PotionKind.None
+                    && (SekoBot.Bot.VisionItems.Find(name + "+0") ?? SekoBot.Bot.VisionItems.Find(name)) is { } info && SekoBot.Memory.CharacterProgress.TwoSlots(info.Vnum)
+                    && (r + 1 >= ScreenInventory.Rows || ScreenInventory.Empty(frame, r + 1, c)))
+                    name = null;
                 _bagMap.Named(page, r, c, name, ScreenPotions.Count(frame, r, c));
             }
     }
