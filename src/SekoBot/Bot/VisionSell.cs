@@ -347,9 +347,9 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                 if (ScreenInventory.Open(frame) && ScreenInventory.Empty(frame, _row, _column))
                 {
                     Sold++;
-                    Yang += _price;
+                    Yang += VisionPriceBook.AfterTax(_price); // the seller keeps its cut
                     emptied(_page, _row, _column, _tall);
-                    log($"💰 Satıldı: {_soldName} ({_price:N0} yang).");
+                    log($"💰 Satıldı: {_soldName} ({_price:N0} yang; vergiden sonra eline {VisionPriceBook.AfterTax(_price):N0} yang).");
                 }
                 else
                 {
@@ -380,7 +380,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                 }
                 Active = false;
                 if (Sold > 0)
-                    log($"💰 Satış bitti: {Sold} eşya satıldı, {Yang:N0} yang kazanıldı.");
+                    log($"💰 Satış bitti: {Sold} eşya satıldı, {Yang:N0} yang kazanıldı (vergiden sonra eline geçen).");
                 else if (!_failed)
                     log("💰 Satış bitti: satılacak eşya yoktu.");
                 break;

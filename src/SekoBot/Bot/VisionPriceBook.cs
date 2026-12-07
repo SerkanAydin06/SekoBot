@@ -9,6 +9,15 @@ namespace SekoBot.Bot;
 /// </summary>
 internal static class VisionPriceBook
 {
+    /// <summary>
+    /// The seller's cut: the price written under an item (and in its "sell?" question) is not all paid; the game
+    /// takes this share (seen: "Satış için %25 vergi alınacak", 160 → 120, 1.600 → 1.200, 100 → 75).
+    /// </summary>
+    public const int TaxPercent = 25;
+
+    /// <summary>What is really paid for a price written at the seller.</summary>
+    public static long AfterTax(long price) => price * (100 - TaxPercent) / 100;
+
     public static string FilePath => Path.Combine(ProfileStore.Directory, "gorunum-satis-fiyatlari.json");
 
     private static readonly object Gate = new();
@@ -36,7 +45,7 @@ internal static class VisionPriceBook
         }
     }
 
-    private static readonly System.Text.RegularExpressions.Regex Sold = new(@"💰 Satıldı: (?<name>.+?) \((?<price>[\d.]+) yang\)\.",
+    private static readonly System.Text.RegularExpressions.Regex Sold = new(@"💰 Satıldı: (?<name>.+?) \((?<price>[\d.]+) yang[;)]",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
