@@ -46,15 +46,21 @@ internal sealed class LiveMap : Drawn
         get => _editObstacles;
         set
         {
+            bool was = _editObstacles;
             _editObstacles = value;
             Cursor = value ? Cursors.Cross : Cursors.Default;
             Invalidate();
+            if (was != value)
+                EditingChanged?.Invoke();
         }
     }
 
     private bool _editObstacles;
     /// <summary>The map an obstacle is put on (the GÖRÜNTÜ scene's, "" when not known).</summary>
     private string _editMap = "";
+
+    /// <summary>Editing the obstacles began or ended (the bot paused meanwhile).</summary>
+    public event Action? EditingChanged;
 
     /// <summary>An obstacle put (true) or taken away (false) by a click.</summary>
     public event Action<bool>? ObstacleEdited;
@@ -133,11 +139,23 @@ internal sealed class LiveMap : Drawn
     /// <summary>An "Ortala" button on the map itself while not following (the small mode has no tool row).</summary>
     public bool ShowCenterButton { get; init; }
     private RectangleF _centerButton;
+    /// <summary>"Engel koy" on the map itself (the small mode has no tool row; the user: "bot çalışırken ben nasıl engel
+    /// koyucam burda?").</summary>
+    private RectangleF _obstacleButton;
+    private bool OnButton(Point p) => !_centerButton.IsEmpty && _centerButton.Contains(p) || !_obstacleButton.IsEmpty && _obstacleButton.Contains(p);
 
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
         ZoomBy(e.Delta > 0 ? 0.8 : 1.25);
+    }
+
+    /// <summary>The map hidden (its window closed, another page shown): the editing ends, the bot goes on.</summary>
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (!Visible && _editObstacles)
+            EditObstacles = false;
     }
 
     protected override void OnMouseDoubleClick(MouseEventArgs e)
@@ -158,7 +176,7 @@ internal sealed class LiveMap : Drawn
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        var cursor = !_centerButton.IsEmpty && _centerButton.Contains(e.Location) ? Cursors.Hand : _editObstacles ? Cursors.Cross : Cursors.Default;
+        var cursor = OnButton(e.Location) ? Cursors.Hand : _editObstacles ? Cursors.Cross : Cursors.Default;
         if (Cursor != cursor)
             Cursor = cursor;
         if (_dragFrom is not { } from || _scale <= 0)
@@ -177,6 +195,8 @@ internal sealed class LiveMap : Drawn
         _dragFrom = null;
         if (click && !_centerButton.IsEmpty && _centerButton.Contains(e.Location))
             CenterOnMe();
+        else if (click && !_obstacleButton.IsEmpty && _obstacleButton.Contains(e.Location))
+            EditObstacles = !EditObstacles;
         else if (click && _editObstacles && e.Button == MouseButtons.Left && _editMap.Length > 0 && _scale > 0)
         {
             // The screen point back on the map (as At() puts the map on the screen).
@@ -655,11 +675,33 @@ internal sealed class LiveMap : Drawn
             TextRenderer.DrawText(g, "K", small, new Rectangle((int)(c.X - r), (int)(c.Y + r + 2 * u), (int)(2 * r), small.Height), Theme.Muted, TextFormatFlags.HorizontalCenter);
         }
         _centerButton = RectangleF.Empty;
+        _obstacleButton = RectangleF.Empty;
+        float buttonTop = 12 * u + 36 * u + small.Height + 10 * u;
+        if (ShowCenterButton && scene.Screen)
+        {
+            // Obstacles put / taken away (under the compass): amber while editing.
+            using var bold = Sized(0.85f, FontStyle.Bold);
+            string text = _editObstacles ? "✓ Bitir" : "Engel koy";
+            float w = Math.Max(84 * u, TextRenderer.MeasureText(text, bold).Width + 18 * u);
+            var b = new RectangleF(Width - 12 * u - w, buttonTop, w, 26 * u);
+            if (_editObstacles)
+            {
+                using var path = Theme.RoundRect(b, 8 * u);
+                using var back = new SolidBrush(Color.FromArgb(230, Theme.Gold));
+                g.FillPath(back, path);
+            }
+            else
+                Glass(b);
+            TextRenderer.DrawText(g, text, bold, Rectangle.Round(b), _editObstacles ? Color.FromArgb(20, 16, 8) : Theme.Text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            _obstacleButton = b;
+            buttonTop = b.Bottom + 6 * u;
+        }
         if (ShowCenterButton && !Following)
         {
             // Back to the character (under the compass).
             using var bold = Sized(0.85f, FontStyle.Bold);
-            var b = new RectangleF(Width - 12 * u - 84 * u, 12 * u + 36 * u + small.Height + 10 * u, 84 * u, 26 * u);
+            var b = new RectangleF(Width - 12 * u - 84 * u, buttonTop, 84 * u, 26 * u);
             Glass(b);
             TextRenderer.DrawText(g, "◎ Ortala", bold, Rectangle.Round(b), Theme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
@@ -671,12 +713,17 @@ internal sealed class LiveMap : Drawn
             using var bold = Sized(0.9f, FontStyle.Bold);
             string text = !scene.Screen ? "Engeller sadece görüntü modunda kullanılır."
                 : _editMap.Length == 0 ? "Haritanın yeri henüz bilinmiyor: bot M haritasına bakınca engel koyabilirsin."
-                : "Engel düzenleme: boş yere tıkla → engel koy  ·  engelin üstüne tıkla → sil";
-            var sz = TextRenderer.MeasureText(text, bold);
-            var b = new RectangleF((Width - sz.Width) / 2f - 14 * u, 30 * u + title.Height + small.Height, sz.Width + 28 * u, sz.Height + 14 * u);
+                : "Bot duraklatıldı.  Boş yere tıkla → engel koy  ·  engelin üstüne tıkla → sil  ·  bitince \"Bitir\"";
+            // Broken into lines on a narrow map (the side panel's).
+            int most = Math.Max(120, (int)(Width - 40 * u));
+            var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
+            var sz = TextRenderer.MeasureText(text, bold, new Size(most, int.MaxValue), flags);
+            float top = 30 * u + title.Height + small.Height;
+            if (!_obstacleButton.IsEmpty)
+                top = Math.Max(top, _obstacleButton.Bottom + 8 * u);
+            var b = new RectangleF((Width - sz.Width) / 2f - 14 * u, top, sz.Width + 28 * u, sz.Height + 14 * u);
             Glass(b);
-            TextRenderer.DrawText(g, text, bold, Rectangle.Round(b), _editMap.Length > 0 ? Theme.GoldLight : Theme.Yellow,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            TextRenderer.DrawText(g, text, bold, Rectangle.Round(b), _editMap.Length > 0 ? Theme.GoldLight : Theme.Yellow, flags);
         }
         DrawLegend(g, small, u, Glass, scene.Screen);
         {

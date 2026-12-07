@@ -39,6 +39,23 @@ internal sealed class InputExecutor : IDisposable
 
     /// <summary>Keys held back lately (the game not in front): the character stood still for that, not stuck.</summary>
     public bool HeldBackLately => DateTime.UtcNow - _heldBackAt < TimeSpan.FromSeconds(4);
+
+    /// <summary>
+    /// Paused by the user (obstacles edited on the map; the user: "çalışınca da mouse ile oynuyo bot"): no key, click
+    /// or move goes to the game, the held keys let go; the screen is still read (the map stays live).
+    /// </summary>
+    public bool Paused
+    {
+        get => _paused;
+        set
+        {
+            _paused = value;
+            if (value)
+                _pausedNew = true;
+        }
+    }
+
+    private volatile bool _paused, _pausedNew;
     private readonly bool _driverMode;
     private InterceptionKeyboard? _driver;
     private string? _driverError;
@@ -270,6 +287,17 @@ internal sealed class InputExecutor : IDisposable
                         try { SendKey(up.Key, down: false); }
                         catch (InvalidOperationException) when (_driverMode) { ReleaseAll(); }
                     }
+                    continue;
+                }
+                if (_paused)
+                {
+                    if (_pausedNew)
+                    {
+                        _pausedNew = false;
+                        ReleaseAll();
+                    }
+                    action.Completion?.TrySetResult(false);
+                    _heldBackAt = DateTime.UtcNow;
                     continue;
                 }
                 if ((!_background || _driverMode) && Win32.GetForegroundWindow() != _window.Handle)

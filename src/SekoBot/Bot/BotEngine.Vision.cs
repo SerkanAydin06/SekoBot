@@ -391,6 +391,26 @@ internal sealed partial class BotEngine
     {
         Kept = name => _log($"🖼 {name} resmi öğrenildi; yan panelde artık gerçek resmiyle görünecek."),
     };
+    /// <summary>
+    /// The bot paused while the user edits the map's obstacles (the user: "duraklat diye bişey olsa … çalışınca da mouse
+    /// ile oynuyo bot"): nothing sent to the game, the screen still read so the map stays live.
+    /// </summary>
+    public bool Paused
+    {
+        get => _input?.Paused == true;
+        set
+        {
+            if (_input == null || _input.Paused == value)
+                return;
+            _input.Paused = value;
+            if (value)
+                LetGoTurn();
+            _log(value ? "⏸ Bot duraklatıldı: haritada engel düzenleniyor, fare ve klavye sende." : "▶ Bot devam ediyor.");
+        }
+    }
+
+    /// <summary>The items' pictures learnt (the settings' list of them).</summary>
+    internal VisionIconBook IconBook => Icons;
     /// <summary>The trip to the seller is for the bag (too little room even after throwing).</summary>
     private bool _sellForBag;
 
