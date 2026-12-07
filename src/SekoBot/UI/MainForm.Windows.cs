@@ -31,7 +31,7 @@ internal sealed partial class MainForm
             return;
         _sidePanel ??= new SidePanel(MiniInfoNow, SummaryNow,
             () => [.. _logLines.TakeLast(200).Select(l => new SidePanel.Line(l.At, l.Tag, l.Tone, l.Text))],
-            new LiveMap(() => _engine, () => _profile) { Font = new Font("Segoe UI", 8.5f), ShowCenterButton = true },
+            new LiveMap(() => _engine, () => _profile, () => Vision) { Font = new Font("Segoe UI", 8.5f), ShowCenterButton = true },
             ToggleBot, () => { if (!CancelGoingOn("kullanıcı durdurdu")) StopBot("kullanıcı durdurdu", byUser: true); }, GoBig, ArrangeAll, CloseFromMini, OpenMarketWindow);
         // The quick controls under the panel's pages (the farm's).
         _sidePanel.PullBy ??= by =>

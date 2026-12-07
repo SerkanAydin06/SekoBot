@@ -9,15 +9,15 @@ namespace SekoBot.UI;
 /// <summary>
 /// The map as the bot knows it, live: the roads, the mountains it never walks into, the water and fields of the game's
 /// own M map, and on it the character (which way the camera looks), the mobs, the items on the ground, the other
-/// players (another kingdom in red), the saved farm area and the way the bot is walking. Everything from the game's
-/// memory: light to draw (a few times a second), nothing taken from the screen.
+/// players (another kingdom in red), the saved farm area and the way the bot is walking. BELLEK: everything from the
+/// game's memory; GÖRÜNTÜ: from the screen alone (<see cref="BotEngine.VisionScene"/>). Light to draw (a few times a
+/// second).
 /// </summary>
 internal sealed class LiveMap : Drawn
 {
-    private readonly Func<WorldSnapshot?> _world;
+    /// <summary>The scene now, or why there is none (the text shown).</summary>
+    private readonly Func<(MapScene? Scene, string Empty)> _scene;
     private readonly Func<string, RoadMap?> _roadsOf;
-    private readonly Func<IReadOnlyList<Vec3>?> _way;
-    private readonly Func<bool> _connected;
     private readonly Func<BotProfile> _profile;
     private Bitmap? _ground;
     private string _groundMap = "";
@@ -40,18 +40,52 @@ internal sealed class LiveMap : Drawn
     /// <summary>What is on the map now, in words (for the window's bar).</summary>
     public string Counts { get; private set; } = "";
 
-    public LiveMap(Func<BotEngine?> engine, Func<BotProfile> profile)
-        : this(() => engine()?.World, map => engine()?.RoadsOf(map), () => engine()?.WayNow, () => engine() != null, profile) { }
+    /// <param name="screen">GÖRÜNTÜ mode now: the scene from the screen alone, the memory never read.</param>
+    public LiveMap(Func<BotEngine?> engine, Func<BotProfile> profile, Func<bool> screen)
+        : this(() => SceneNow(engine(), profile(), screen()), map => engine()?.RoadsOf(map), profile) { }
 
-    internal LiveMap(Func<WorldSnapshot?> world, Func<string, RoadMap?> roadsOf, Func<IReadOnlyList<Vec3>?> way, Func<bool> connected, Func<BotProfile> profile)
+    internal LiveMap(Func<(MapScene? Scene, string Empty)> scene, Func<string, RoadMap?> roadsOf, Func<BotProfile> profile)
     {
-        _world = world;
+        _scene = scene;
         _roadsOf = roadsOf;
-        _way = way;
-        _connected = connected;
         _profile = profile;
         BackColor = Theme.Inset;
         Cursor = Cursors.Default; // no "move" cursor (the user: "taşıma simgesi çıkmasın")
+    }
+
+    private static (MapScene? Scene, string Empty) SceneNow(BotEngine? engine, BotProfile profile, bool screen)
+    {
+        if (engine == null)
+            return (null, "Oyun bağlı değil");
+        if (screen)
+            return engine.VisionScene() is { } seen ? (seen, "") : (null, engine.BotRunning ? "Küçük harita okunuyor…" : "Bot başlayınca harita görünür");
+        var world = engine.World;
+        if (world == null || world.MapName.Length == 0)
+            return (null, "Harita okunuyor…");
+        if (BotEngine.IsLoginScreen(world.MapName))
+            return (null, "Oyun giriş ekranında");
+        return (FromWorld(world, engine.WayNow, profile), "");
+    }
+
+    /// <summary>BELLEK: the scene from the game's memory.</summary>
+    internal static MapScene FromWorld(WorldSnapshot world, IReadOnlyList<Vec3>? way, BotProfile p)
+    {
+        var me = world.Player;
+        var target = world.Target;
+        var mobs = world.Mobs.Where(m => m.Hp > 0)
+            .Select(m => new MapScene.Mob(m.Position.X, m.Position.Y, m.AttacksMe, m.IsMetin, target != null && target.Id == m.Id)).ToList();
+        int own = p.Empire;
+        var players = (world.Players ?? []).Select(pl => new MapScene.Player(pl.Position.X, pl.Position.Y, pl.Name,
+            pl.TargetsMe || pl.PvpMode != 0 || own > 0 && pl.Empire > 0 && pl.Empire != own, pl.IsGm)).ToList();
+        var drops = (world.Drops ?? []).Select(d => (d.Position.X, d.Position.Y)).ToList();
+        (double, double, double)? farm = (p.MySpot ?? p.FarmSpot) is { } spot && spot.MapName == world.MapName && p.UseFarmSpot
+            ? (spot.X, spot.Y, Math.Max(p.LeashMeters, 5)) : null;
+        int hitting = mobs.Count(m => m.Hits);
+        return new MapScene(world.MapName,
+            MapNames.Full(world.MapName) + (world.Channel > 0 ? $"  ·  Kanal {world.Channel}" : "") + (world.Server.Length > 0 ? $"  ·  {world.Server}" : ""),
+            $"X {me.X / 100:0}   Y {me.Y / 100:0}", me.X, me.Y, world.Camera?.Yaw ?? -90, mobs, drops, players,
+            way?.Select(v => (v.X, v.Y)).ToList(), farm, [],
+            $"{mobs.Count} mob" + (hitting > 0 ? $" ({hitting} saldırıyor)" : "") + $"  ·  {players.Count} oyuncu  ·  {drops.Count} eşya yerde");
     }
 
     // ── Moving about: wheel / buttons zoom, dragging moves the view, double click: the whole map ──
@@ -314,17 +348,18 @@ internal sealed class LiveMap : Drawn
         g.Clear(Theme.Inset);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         float u = Math.Max(1f, Font.Height / 15f);
-        var world = _world();
-        if (world == null || world.MapName.Length == 0 || BotEngine.IsLoginScreen(world.MapName))
+        var (scene, empty) = _scene();
+        if (scene == null)
         {
             using var big = Sized(1.2f, FontStyle.Bold);
-            string what = !_connected() ? "Oyun bağlı değil" : world != null && BotEngine.IsLoginScreen(world.MapName) ? "Oyun giriş ekranında" : "Harita okunuyor…";
-            TextRenderer.DrawText(g, what, big, ClientRectangle, Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, empty, big, ClientRectangle, Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             Counts = "";
             return;
         }
-        var ground = Ground(world.MapName);
-        var me = world.Player;
+        var ground = scene.Map.Length > 0 ? Ground(scene.Map) : null;
+        if (scene.Map.Length == 0)
+            _roads = null;
+        var me = (scene.X, scene.Y);
         // World → screen: the character in the middle (or where it was dragged to, or the whole map); Y downwards.
         if (_whole && _roads != null)
         {
@@ -358,7 +393,8 @@ internal sealed class LiveMap : Drawn
         else
         {
             using var note = Sized(0.95f);
-            TextRenderer.DrawText(g, "Bu haritanın yolları henüz bilinmiyor.", note, new Rectangle(0, Height - (int)(70 * u), Width, (int)(24 * u)), Theme.Faint, TextFormatFlags.HorizontalCenter);
+            TextRenderer.DrawText(g, scene.Map.Length == 0 ? "Hangi haritada olunduğu henüz bilinmiyor (M haritasına bakılınca yollar görünür)."
+                : "Bu haritanın yolları henüz bilinmiyor.", note, new Rectangle(0, Height - (int)(70 * u), Width, (int)(24 * u)), Theme.Faint, TextFormatFlags.HorizontalCenter);
         }
         // A light grid every 50 m (100 m far out): distances at a glance.
         {
@@ -386,11 +422,10 @@ internal sealed class LiveMap : Drawn
         }
 
         // The saved farm area: a gold ring, softly filled.
-        var p = _profile();
-        if ((p.MySpot ?? p.FarmSpot) is { } spot && spot.MapName == world.MapName && p.UseFarmSpot)
+        if (scene.Farm is { } spot)
         {
             var c = At(spot.X, spot.Y);
-            float r = (float)(Math.Max(p.LeashMeters, 5) * 100 * scale);
+            float r = (float)(spot.Metres * 100 * scale);
             if (r > 2)
             {
                 using (var path = new GraphicsPath())
@@ -406,8 +441,19 @@ internal sealed class LiveMap : Drawn
             }
         }
 
+        // Spots the bot got caught in (GÖRÜNTÜ): red hatched rings, kept away from.
+        using (var caughtFill = new System.Drawing.Drawing2D.HatchBrush(HatchStyle.BackwardDiagonal, Color.FromArgb(110, Theme.Red), Color.FromArgb(30, Theme.Red)))
+        using (var caughtEdge = new Pen(Color.FromArgb(170, Theme.Red), 1.2f * u))
+            foreach (var (x, y, metres) in scene.Caught)
+            {
+                var c = At(x, y);
+                float r = Math.Max(3f * u, (float)(metres * 100 * scale));
+                g.FillEllipse(caughtFill, c.X - r, c.Y - r, 2 * r, 2 * r);
+                g.DrawEllipse(caughtEdge, c.X - r, c.Y - r, 2 * r, 2 * r);
+            }
+
         // The shops known on this map: a small round badge, the name when close.
-        foreach (var shop in NpcBook.Shared.On(world.MapName))
+        foreach (var shop in scene.Map.Length > 0 ? NpcBook.Shared.On(scene.Map) : [])
         {
             if (!NpcBook.IsShop(shop.Vnum))
                 continue;
@@ -425,7 +471,7 @@ internal sealed class LiveMap : Drawn
         }
 
         // The way the bot is walking: a glow under a bright line, arrows along it, a pin at its end.
-        if (_way() is { Count: > 0 } way)
+        if (scene.Way is { Count: > 0 } way)
         {
             var points = new List<PointF> { At(me.X, me.Y) };
             points.AddRange(way.Select(v => At(v.X, v.Y)));
@@ -460,13 +506,11 @@ internal sealed class LiveMap : Drawn
         }
 
         // Items on the ground: gold diamonds, outlined.
-        int drops = 0;
         using (var item = new SolidBrush(Theme.GoldLight))
         using (var itemEdge = new Pen(Color.FromArgb(200, 60, 40, 0), 1f * u))
-            foreach (var d in world.Drops ?? [])
+            foreach (var d in scene.Drops)
             {
-                drops++;
-                var c = At(d.Position.X, d.Position.Y);
+                var c = At(d.X, d.Y);
                 float s = 4f * u;
                 PointF[] diamond = [new(c.X, c.Y - s), new(c.X + s, c.Y), new(c.X, c.Y + s), new(c.X - s, c.Y)];
                 g.FillPolygon(item, diamond);
@@ -474,25 +518,19 @@ internal sealed class LiveMap : Drawn
             }
 
         // Mobs: amber, red with a halo when hitting the character, Metin stones violet; the target ringed with a cross.
-        var target = world.Target;
-        int mobs = 0, hitting = 0;
         using var mobEdge = new Pen(Color.FromArgb(210, 10, 12, 18), 1.2f * u);
-        foreach (var m in world.Mobs)
+        foreach (var m in scene.Mobs)
         {
-            if (m.Hp <= 0)
-                continue;
-            mobs++;
-            var c = At(m.Position.X, m.Position.Y);
-            var color = m.AttacksMe ? Theme.Red : m.IsMetin ? Theme.Violet : Theme.Yellow;
-            float s = (m.IsMetin ? 6f : 4.2f) * u;
-            if (m.AttacksMe)
+            var c = At(m.X, m.Y);
+            var color = m.Hits ? Theme.Red : m.Metin ? Theme.Violet : Theme.Yellow;
+            float s = (m.Metin ? 6f : 4.2f) * u;
+            if (m.Hits)
             {
-                hitting++;
                 using var halo = new SolidBrush(Color.FromArgb(70, Theme.Red));
                 g.FillEllipse(halo, c.X - s * 2, c.Y - s * 2, s * 4, s * 4);
             }
             using var b = new SolidBrush(color);
-            if (m.IsMetin)
+            if (m.Metin)
             {
                 PointF[] stone = [new(c.X, c.Y - s), new(c.X + s, c.Y), new(c.X, c.Y + s), new(c.X - s, c.Y)];
                 g.FillPolygon(b, stone);
@@ -503,7 +541,7 @@ internal sealed class LiveMap : Drawn
                 g.FillEllipse(b, c.X - s, c.Y - s, 2 * s, 2 * s);
                 g.DrawEllipse(mobEdge, c.X - s, c.Y - s, 2 * s, 2 * s);
             }
-            if (target != null && target.Id == m.Id)
+            if (m.Target)
             {
                 float r = s + 5 * u;
                 using var ring = new Pen(Color.White, 1.8f * u);
@@ -516,30 +554,28 @@ internal sealed class LiveMap : Drawn
         }
 
         // Other players: blue; red when of another kingdom or out to fight; violet a GM. Their names when close.
-        int own = p.Empire, players = 0;
-        foreach (var pl in world.Players ?? [])
+        foreach (var pl in scene.Players)
         {
-            players++;
-            var c = At(pl.Position.X, pl.Position.Y);
-            bool enemy = pl.TargetsMe || pl.PvpMode != 0 || own > 0 && pl.Empire > 0 && pl.Empire != own;
-            var color = pl.IsGm ? Theme.Violet : enemy ? Theme.Red : Theme.Blue;
+            var c = At(pl.X, pl.Y);
+            var color = pl.Gm ? Theme.Violet : pl.Enemy ? Theme.Red : Theme.Blue;
             float s = 6f * u;
             PointF[] tri = [new(c.X, c.Y - s), new(c.X + s * 0.9f, c.Y + s * 0.7f), new(c.X - s * 0.9f, c.Y + s * 0.7f)];
             using (var b = new SolidBrush(color))
                 g.FillPolygon(b, tri);
             g.DrawPolygon(mobEdge, tri);
             if (near && pl.Name.Length > 0)
-                Tag(pl.IsGm ? "GM " + pl.Name : pl.Name, c, color, s + 3 * u);
+                Tag(pl.Gm ? "GM " + pl.Name : pl.Name, c, color, s + 3 * u);
         }
 
         // The character: where the camera looks (a soft cone), a white arrow with a blue glow.
         {
             var c = At(me.X, me.Y);
-            double yaw = (world.Camera?.Yaw ?? -90) * Math.PI / 180;
+            double yaw = (scene.Yaw ?? -90) * Math.PI / 180;
             float s = 9f * u;
             PointF Turn(double fx, double fy) => new((float)(c.X + fx * Math.Cos(yaw) - fy * Math.Sin(yaw)), (float)(c.Y + fx * Math.Sin(yaw) + fy * Math.Cos(yaw)));
-            using (var cone = new GraphicsPath())
+            if (scene.Yaw != null)
             {
+                using var cone = new GraphicsPath();
                 float r = s * 5;
                 cone.AddPie(c.X - r, c.Y - r, 2 * r, 2 * r, (float)(yaw * 180 / Math.PI) - 30, 60);
                 using var fill = new PathGradientBrush(cone) { CenterPoint = c, CenterColor = Color.FromArgb(70, 255, 255, 255), SurroundColors = [Color.FromArgb(0, 255, 255, 255)] };
@@ -569,8 +605,8 @@ internal sealed class LiveMap : Drawn
         using var title = Sized(1.05f, FontStyle.Bold);
         using var small = Sized(0.82f);
         {
-            string head = MapNames.Full(world.MapName) + (world.Channel > 0 ? $"  ·  Kanal {world.Channel}" : "") + (world.Server.Length > 0 ? $"  ·  {world.Server}" : "");
-            string sub = $"X {me.X / 100:0}   Y {me.Y / 100:0}" + (Following ? "" : "   ·   serbest bakış (Ortala ile geri dön)");
+            string head = scene.Head;
+            string sub = scene.Sub + (Following ? "" : "   ·   serbest bakış (Ortala ile geri dön)");
             int tw = Math.Max(TextRenderer.MeasureText(head, title).Width, TextRenderer.MeasureText(sub, small).Width) + (int)(22 * u);
             var box = new RectangleF(10 * u, 10 * u, tw, title.Height + small.Height + 14 * u);
             Glass(box);
@@ -598,7 +634,7 @@ internal sealed class LiveMap : Drawn
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
             _centerButton = b;
         }
-        DrawLegend(g, small, u, Glass);
+        DrawLegend(g, small, u, Glass, scene.Screen);
         {
             double metres = Math.Pow(10, Math.Floor(Math.Log10(Math.Max(1, 80 * u / (scale * 100)))));
             foreach (double k in new[] { 5, 2, 1 })
@@ -615,13 +651,13 @@ internal sealed class LiveMap : Drawn
             }
             TextRenderer.DrawText(g, $"{metres:0} m", small, new Rectangle((int)sx, (int)(box.Y + 3 * u), (int)len, small.Height), Theme.Text, TextFormatFlags.HorizontalCenter);
         }
-        Counts = $"{mobs} mob" + (hitting > 0 ? $" ({hitting} saldırıyor)" : "") + $"  ·  {players} oyuncu  ·  {drops} eşya yerde";
+        Counts = scene.Counts;
     }
 
     /// <summary>The legend in the bottom left corner: each mark drawn as on the map, two columns.</summary>
-    private void DrawLegend(Graphics g, Font small, float u, Action<RectangleF> glass)
+    private void DrawLegend(Graphics g, Font small, float u, Action<RectangleF> glass, bool screen)
     {
-        (string Text, Action<PointF> Mark)[] keys =
+        (string Text, Action<PointF> Mark)[] all =
         [
             ("Sen", at => { using var b = new SolidBrush(Color.White); g.FillPolygon(b, [new PointF(at.X + 6 * u, at.Y), new PointF(at.X - 4 * u, at.Y + 4 * u), new PointF(at.X - 2 * u, at.Y), new PointF(at.X - 4 * u, at.Y - 4 * u)]); }),
             ("Mob", at => { using var b = new SolidBrush(Theme.Yellow); g.FillEllipse(b, at.X - 4 * u, at.Y - 4 * u, 8 * u, 8 * u); }),
@@ -633,7 +669,11 @@ internal sealed class LiveMap : Drawn
             ("Gidilen yol", at => { using var l = new Pen(Color.FromArgb(235, 130, 190, 255), 2.2f * u); g.DrawLine(l, at.X - 7 * u, at.Y, at.X + 7 * u, at.Y); }),
             ("Yol", at => { using var b = new SolidBrush(Color.FromArgb(176, 150, 104)); g.FillRectangle(b, at.X - 7 * u, at.Y - 3 * u, 14 * u, 6 * u); }),
             ("Dağ (girilmez)", at => { using var b = new SolidBrush(Color.FromArgb(120, 70, 150)); g.FillRectangle(b, at.X - 7 * u, at.Y - 4 * u, 14 * u, 8 * u); }),
+            ("Takıldığı yer", at => { using var b = new SolidBrush(Color.FromArgb(150, Theme.Red)); g.FillEllipse(b, at.X - 5 * u, at.Y - 5 * u, 10 * u, 10 * u); }),
         ];
+        // GÖRÜNTÜ: the screen tells no one hitting, no Metin, no players apart; the caught spots only there.
+        string[] memoryOnly = ["Sana vuran mob", "Metin taşı", "Oyuncu / düşman"];
+        var keys = screen ? all.Where(k => !memoryOnly.Contains(k.Text)).ToArray() : all.Where(k => k.Text != "Takıldığı yer").ToArray();
         float row = small.Height + 5 * u, colW = 0;
         foreach (var k in keys)
             colW = Math.Max(colW, TextRenderer.MeasureText(k.Text, small).Width);

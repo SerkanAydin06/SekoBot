@@ -35,7 +35,7 @@ internal sealed class VisionExpMeter
         {
             if (sheet.Level <= 0 || sheet.Exp < 0 || sheet.Needed < 0)
                 return null;
-            if (_last is not { } was || sheet.Name != was.Name)
+            if (_last is not { } was || Config.CharacterSettings.Fold(sheet.Name) != Config.CharacterSettings.Fold(was.Name))
             {
                 (_last, _firstAt, _lastAt, _gained, _levels) = (sheet, at, at, 0, 0);
                 return null;

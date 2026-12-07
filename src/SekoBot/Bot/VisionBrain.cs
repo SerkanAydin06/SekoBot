@@ -211,6 +211,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         _now = now;
         Waiting = false;
         Learn(view);
+        NoteSeen(view);
         NoteMobs(view, now);
         Census(view, now, p, actions);
         if (view.Death != DeathWindow.None)

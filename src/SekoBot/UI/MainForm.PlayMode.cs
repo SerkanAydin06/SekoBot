@@ -88,11 +88,10 @@ internal sealed partial class MainForm
         _screenMode.Selected = Vision;
     }
 
-    /// <summary>The farm page in GÖRÜNTÜ: no live map, no item list (the log as wide as the page).</summary>
+    /// <summary>The farm page in GÖRÜNTÜ: no item list (the log as wide as the page); the live map drawn from the screen.</summary>
     private void FitVisionLayout(bool farm)
     {
         bool screen = Vision;
-        _openLiveMap.Visible = !screen;
         if (!farm)
             return;
         _itemsCard.Visible = !screen;

@@ -52,6 +52,22 @@ internal sealed partial class BotEngine
     private string? _tripMap;
     /// <summary>The map wasn't known / no seller kept: the trip can't be made.</summary>
     private string? _tripCant;
+    /// <summary>The way back to the farm area failed: looked for again from where the character is now this many times
+    /// before the trip is given up (it may have got caught at one spot of it).</summary>
+    private const int BackRetries = 2;
+    private int _backTries;
+    /// <summary>
+    /// A trip back to the farm area alone (no selling): the character out of the area and walking straight back for this
+    /// long without getting there (caught in trees: once 5 hours by a town, no mob in sight). Tried again this often;
+    /// the user told once when it keeps failing.
+    /// </summary>
+    private bool _homeTrip;
+    private string? _homeMap;
+    private TimeSpan _homeTripNext;
+    private int _homeTripFails;
+    private bool _homeToldStuck;
+    private static readonly TimeSpan HomeTripAfter = TimeSpan.FromSeconds(90), HomeTripEvery = TimeSpan.FromMinutes(5);
+    private const int HomeFailsTold = 3;
 
     /// <summary>The side panel's button: a trip to the seller now (the bot running).</summary>
     public string SellTripNow()
@@ -84,6 +100,8 @@ internal sealed partial class BotEngine
         bool asked = _sellNow && !_sellForBag, forBag = _sellForBag;
         _sellNow = _sellForBag = false;
         _sellTrip = SellTrip.Going;
+        _homeTrip = false;
+        _backTries = 0;
         _sellNext = now + SellAgainAfter;
         _tripWorld = null;
         _tripFrom = null;
@@ -98,6 +116,34 @@ internal sealed partial class BotEngine
              : forBag ? $"💰 Botun topladığı {_bagMap.BotCount} yerlik eşyanın hepsi satılmak üzere satıcıya gidiliyor (yer M haritasından bulunuyor)."
              : potionsWhy != null ? $"🧪 {potionsWhy}; satıcıdan almak için gidiliyor" + (_bagMap.BotCount > 0 ? $" (botun topladığı {_bagMap.BotCount} yerlik eşya da satılacak)." : ".")
              : "💰 Satıcıya gidiliyor.");
+        OpenMap(now);
+        return true;
+    }
+
+    /// <summary>
+    /// Out of the farm area and walking straight back this long without getting there: the way back found on the M map
+    /// and walked by the roads (true: the trip started).
+    /// </summary>
+    private bool StartHomeTripIfDue(TimeSpan now, VisionBrain brain)
+    {
+        if (_sellTrip != SellTrip.None || _bag?.Active == true || brain.Dead || now < _homeTripNext || brain.ReturningSince is not { } since
+            || now - since < HomeTripAfter || !SellRoadsKnown() || FarmPlaceNow() is not { } farm)
+            return false;
+        _homeTripNext = now + HomeTripEvery;
+        _sellTrip = SellTrip.Back;
+        _homeTrip = true;
+        _homeMap = farm.Map;
+        _backTries = 0;
+        _tripWorld = null;
+        _tripFrom = (farm.X, farm.Y);
+        _tripMap = null;
+        _tripCant = null;
+        _mapMissShot = false;
+        brain.StopTrip();
+        var release = new List<BotAction>();
+        brain.Pause(release);
+        Enqueue(release);
+        _log($"🧭 Farm alanına {(now - since).TotalSeconds:0} sn'dir düz yürüyerek dönülemedi; yol M haritasından bulunup oradan dönülüyor.");
         OpenMap(now);
         return true;
     }
@@ -312,6 +358,11 @@ internal sealed partial class BotEngine
             to = "farm alanına";
             if (goal == null)
                 return;
+            if (_homeTrip && _homeMap != fix.Map)
+            {
+                _tripCant = $"farm alanı başka bir haritada ({_homeMap}; şimdi {fix.Map})";
+                return;
+            }
         }
         if (Way(fix.Map, here, goal.Value) is not { } way)
         {
@@ -388,7 +439,9 @@ internal sealed partial class BotEngine
                 {
                     _sellTrip = SellTrip.None;
                     brain.StopTrip();
-                    _log("💰 Satış gezisi bitti; farma devam ediliyor.");
+                    _log(_homeTrip ? "🧭 Farm alanına yoldan dönüldü; farma devam ediliyor." : "💰 Satış gezisi bitti; farma devam ediliyor.");
+                    _homeTrip = false;
+                    _homeTripFails = 0;
                     return null;
                 }
                 _sell ??= new VisionSell(() => Profile, _log, VisionMarket, _bagMap.IsBot, _bagMap.Emptied, _pagesLocked, KeepWindowShot,
@@ -445,7 +498,28 @@ internal sealed partial class BotEngine
             GoBack(now);
             return;
         }
-        _log($"💰 Satış gezisi bırakıldı ({why}); bot olduğu yerden devam ediyor. Satış 20 dakika sonra yeniden denenecek.");
+        // The way back failed: found again from where the character is now (the first way may have led into trees).
+        if (_sellTrip == SellTrip.Back && _tripFrom != null && _backTries < BackRetries)
+        {
+            _backTries++;
+            _log($"🧭 Farm alanına dönülemedi ({why}); yol şimdiki yerden yeniden bulunuyor ({_backTries}. deneme).");
+            GoBack(now);
+            return;
+        }
+        if (_sellTrip == SellTrip.Back)
+        {
+            // Still out of the area: the straight walk back goes on, a trip by the roads tried again in a while.
+            _homeTripNext = now + HomeTripEvery;
+            if (++_homeTripFails >= HomeFailsTold && !_homeToldStuck && Profile.NotifyStuck)
+            {
+                _homeToldStuck = true;
+                Notify($"🧱 Bot {_homeTripFails} kez farm alanına dönmeye çalıştı ama varamadı ({why}); bir göz atmak iyi olur.");
+            }
+        }
+        _log(_homeTrip
+            ? $"🧭 Farm alanına yoldan dönülemedi ({why}); oraya düz yürümeye devam ediliyor, {HomeTripEvery.TotalMinutes:0} dakika sonra yeniden denenecek."
+            : $"💰 Satış gezisi bırakıldı ({why}); bot olduğu yerden devam ediyor. Satış 20 dakika sonra yeniden denenecek.");
+        _homeTrip = false;
         _sellTrip = SellTrip.None;
         brain.StopTrip();
         if (_mapLook is MapLook.Open or MapLook.Opening)
@@ -466,6 +540,10 @@ internal sealed partial class BotEngine
         _mapLook = MapLook.None;
         _bigMapArea = null;
         _sellNow = false;
+        _homeTrip = false;
+        _homeTripNext = TimeSpan.Zero;
+        _homeTripFails = 0;
+        _homeToldStuck = false;
         return _sell?.Abort("bot durdu", stopping: true) ?? [];
     }
 }

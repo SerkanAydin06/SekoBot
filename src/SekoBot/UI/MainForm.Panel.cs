@@ -183,7 +183,7 @@ internal sealed partial class MainForm
         if (_mapWindow == null)
         {
             var window = _mapWindow = new SideWindow("Canlı harita", new Size(760, 760));
-            _liveMap = new LiveMap(() => _engine, () => _profile) { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 9f) };
+            _liveMap = new LiveMap(() => _engine, () => _profile, () => Vision) { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 9f) };
             var bar = new Panel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Rail };
             ProButton Tool(string text, string icon, int x, int width, Action click)
             {

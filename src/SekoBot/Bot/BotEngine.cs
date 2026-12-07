@@ -732,6 +732,10 @@ internal sealed partial class BotEngine : IDisposable
                            $"{VisionItems:N0} eşya toplandı · {VisionYang:N0} yang kazanıldı" +
                            (hp is int h ? $" · kalan iksir HP {h:N0}" + (mp is int m ? $", MP {m:N0}" : "") : "");
             _log("Oturum: " + _lastSummary);
+            // Into oturumlar.csv too (the picture's numbers; the potions drunk aren't counted by the picture).
+            var screenReport = new SessionReport(VisionKills, exp.Gained, exp.LevelsGained, VisionYang, exp.Last?.Level ?? 0, null, null,
+                0, 0, hp, mp);
+            AppendSessionLine(duration, FarmPlaceNow()?.Map ?? _bigFix?.Map ?? "", screenReport, eyes.Deaths, reason);
             return;
         }
         var world = World is { } now && !IsLoginScreen(now.MapName) ? now : _lastInGame ?? World;
@@ -741,11 +745,16 @@ internal sealed partial class BotEngine : IDisposable
         if (_brain.Detours + _brain.NoWayMobs > 0)
             _log($"🗺 Harita: {_brain.Detours} kez engelin (duvar, kaya, ağaç) etrafından dolanıldı; " +
                  $"{_brain.NoWayMobs} mob ya da yerdeki eşyaya kısa yol olmadığı için gidilmedi.");
+        AppendSessionLine(duration, world?.MapName ?? "", report, _brain.Deaths, reason);
+    }
+
+    private void AppendSessionLine(TimeSpan duration, string map, SessionReport report, int deaths, string reason)
+    {
         try
         {
-            SessionLog.Append(SessionLog.Line(_sessionStartedAt, _sessionStartedAt + duration, world?.MapName ?? "", report, _brain.Deaths, reason));
+            SessionLog.Append(SessionLog.Line(_sessionStartedAt, _sessionStartedAt + duration, map, report, deaths, reason));
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _log("Oturum raporu yazılamadı: " + ex.Message);
         }
