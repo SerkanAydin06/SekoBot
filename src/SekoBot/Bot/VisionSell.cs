@@ -304,6 +304,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                         continue;
                     (_row, _column) = (r, c);
                     _print = ScreenItemIcon.Print(frame, r, c);
+                    icons?.Glimpse(_print, frame, r, c);
                     actions.Add(new ClickAction(ScreenInventory.Middle(_w, _h, r, c), Right: true));
                     Go(Step.AwaitQuestion, now, TimeSpan.FromMilliseconds(500));
                     return actions;

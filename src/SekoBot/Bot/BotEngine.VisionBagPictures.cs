@@ -46,6 +46,26 @@ internal sealed partial class BotEngine
             }
     }
 
+    /// <summary>
+    /// An item picked up (by the chat): its kept picture shown in the slot it went to at once (a tall one in its two
+    /// slots), till the next look at the inventory shows the slot itself.
+    /// </summary>
+    private void ShowPicked(int slot, string name, bool tall)
+    {
+        if (slot < 0 || slot >= _slotPictures.Length || Icons.Picture(name) is not { } picture)
+            return;
+        try
+        {
+            // A slot's square on top; a tall item's lower slot the same square at the picture's bottom (the gap between
+            // the two slots left out).
+            int w = picture.Width;
+            _slotPictures[slot] = picture.Clone(new Rectangle(0, 0, w, Math.Min(picture.Height, w)), picture.PixelFormat);
+            if (tall && slot + ScreenInventory.Columns < _slotPictures.Length && picture.Height >= 2 * w)
+                _slotPictures[slot + ScreenInventory.Columns] = picture.Clone(new Rectangle(0, picture.Height - w, w, w), picture.PixelFormat);
+        }
+        catch (Exception e) when (e is ArgumentException or OutOfMemoryException) { }
+    }
+
     /// <summary>A part of the frame as a picture of its own.</summary>
     internal static Bitmap? Cut(Frame frame, Rectangle box)
     {

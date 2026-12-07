@@ -46,6 +46,20 @@ public class VisionBagMapTests
     }
 
     [Fact]
+    public void The_slot_a_picked_item_went_to_is_told()
+    {
+        // The side panel shows the item's picture there at once.
+        var map = Looked(10, 48);
+        map.Picked("Yüzük", Ring);
+        Assert.Equal(10, map.LastSlot);
+        map.Picked("Zırh", Armour);
+        Assert.Equal(11, map.LastSlot);
+        map.Picked("Kırmızı İksir (K)", Potion);
+        map.Picked("Kırmızı İksir (K)", Potion); // onto its stack: no slot
+        Assert.Equal(-1, map.LastSlot);
+    }
+
+    [Fact]
     public void Potions_after_the_first_join_their_stack()
     {
         var map = Looked(10, 48);

@@ -128,6 +128,8 @@ internal sealed partial class BotEngine
                     // the way the bag will be emptied: shown on the side panel.
                     var verdict = SekoBot.Bot.VisionItems.Judge(item, Profile, VisionMarket);
                     int took = _bagMap.Picked(item, info, verdict.Throw);
+                    if (took > 0)
+                        ShowPicked(_bagMap.LastSlot, info?.Name ?? item, took == 2);
                     string room = took > 0 ? (verdict.Throw ? $" → atılacak ({Reason(verdict)})" : $" → satılacak ({Reason(verdict)})") : "";
                     if (_bagMap.Free is int left and >= 0 && took > 0)
                     {
