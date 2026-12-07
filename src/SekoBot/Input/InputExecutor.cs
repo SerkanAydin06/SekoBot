@@ -35,6 +35,10 @@ internal sealed class InputExecutor : IDisposable
     private readonly Action<Point> _selected;
     private readonly Func<double?> _targetHp;
     private bool _warnedFocus, _learnedLogged;
+    private DateTime _heldBackAt = DateTime.MinValue;
+
+    /// <summary>Keys held back lately (the game not in front): the character stood still for that, not stuck.</summary>
+    public bool HeldBackLately => DateTime.UtcNow - _heldBackAt < TimeSpan.FromSeconds(4);
     private readonly bool _driverMode;
     private InterceptionKeyboard? _driver;
     private string? _driverError;
@@ -278,6 +282,7 @@ internal sealed class InputExecutor : IDisposable
                     }
                     action.Completion?.TrySetResult(false);
                     _warnedFocus = true;
+                    _heldBackAt = DateTime.UtcNow;
                     continue;
                 }
                 _warnedFocus = false;

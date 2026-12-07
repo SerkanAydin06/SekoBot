@@ -378,6 +378,13 @@ internal sealed partial class BotEngine
             : SekoBot.Bot.VisionItems.JudgeBase(VisionIconBook.Base(name), profile, market));
     }
 
+    /// <summary>The spots it got caught at forgotten: the obstacle file (every map) and the farm area's.</summary>
+    public void ForgetObstacles()
+    {
+        VisionObstacles.Clear();
+        _visionBrain?.ForgetBadSpots();
+    }
+
     internal const string IconBookFile = "gorunum-esya-resimleri-2.json";
     /// <summary>The items' pictures learnt (kept in a file: known at once next time).</summary>
     private VisionIconBook Icons => _icons ??= new VisionIconBook(Path.Combine(Config.ProfileStore.Directory, IconBookFile))
@@ -850,7 +857,7 @@ internal sealed partial class BotEngine
         }
         var view = new VisionView(state, mobs, items, _playSlide,
             _bagFullSeenAt != null || _freeNow == 0, ScreenDeath.Read(frame), _popupClose, _mapFix, ReadSkills(frame, now), _leafy,
-            ScreenInventory.Open(frame), bars.HpNow, bars.HpMost);
+            ScreenInventory.Open(frame), bars.HpNow, bars.HpMost, _input?.HeldBackLately == true);
         int deaths = Vision.Deaths;
         string? stopReason = null;
         lock (_botGate)

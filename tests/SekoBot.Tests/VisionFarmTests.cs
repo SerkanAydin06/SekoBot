@@ -121,6 +121,21 @@ public class VisionFarmTests
     }
 
     [Fact]
+    public void Standing_still_with_the_game_not_in_front_is_no_catch()
+    {
+        var p = Plain(leash: 40);
+        var brain = Started(p);
+        var actions = new List<BotAction>();
+        for (double t = 1; t <= 3; t += 0.4)
+            actions.AddRange(brain.Tick(View(t, map: At(t, 0, -(int)(5 * t)), slide: 5)));
+        // The keys held back (another window in front): the place doesn't move, nothing marked.
+        for (double t = 3.4; t <= 9; t += 0.4)
+            actions.AddRange(brain.Tick(View(t, map: At(t, 0, -15), slide: 0) with { KeysHeldBack = true }));
+        Assert.Empty(brain.BadSpots);
+        Assert.False(Note(actions, "o nokta kaydedildi"));
+    }
+
+    [Fact]
     public void Leaves_over_the_screen_a_while_mark_the_spot()
     {
         var p = Plain(leash: 40);
