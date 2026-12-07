@@ -344,6 +344,7 @@ internal sealed partial class BotEngine
     private void BagPageSeen(int page, Frame frame)
     {
         Potions.PageSeen(page, frame);
+        KeepSlotPictures(page, frame);
         if (ScreenInventory.Open(frame))
             _bagMap.PotionsSeen(page, (r, c) => ScreenInventory.Empty(frame, r, c), (r, c) => ScreenPotions.Inventory(frame, r, c).Kind != PotionKind.None);
     }
