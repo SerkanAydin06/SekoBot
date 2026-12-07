@@ -875,7 +875,7 @@ internal sealed partial class BotEngine
             mobs.RemoveAll(m => bigMap.IntersectsWith(m.Label));
             items.RemoveAll(i => bigMap.IntersectsWith(i.Label));
         }
-        ReadGround(frame, items, now, profile);
+        items = ReadGround(frame, items, now, profile);
         var view = new VisionView(state, mobs, items, _playSlide,
             _bagFullSeenAt != null || _freeNow == 0, ScreenDeath.Read(frame), _popupClose, _mapFix, ReadSkills(frame, now), _leafy,
             ScreenInventory.Open(frame), bars.HpNow, bars.HpMost, _input?.HeldBackLately == true);

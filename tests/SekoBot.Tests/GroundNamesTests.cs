@@ -1,4 +1,5 @@
 using SekoBot.Bot;
+using SekoBot.Config;
 using SekoBot.Memory;
 using SekoBot.Vision;
 using Xunit;
@@ -38,5 +39,24 @@ public class GroundNamesTests
         // The game's own writing taken for a name: nothing.
         foreach (var other in new[] { "Lonca yok", "Hareket hızı", "538,244", "", "ı" })
             Assert.Null(BotEngine.GroundItem(other));
+    }
+
+    [Fact]
+    public void Important_are_the_items_ticked_and_the_ones_worth_much()
+    {
+        ItemBook.Learn(new ItemInfo(920013, "Deneme Kolyesi+0", "ITEM_ARMOR", "ARMOR_NECK", 150000));
+        ItemBook.Learn(new ItemInfo(920014, "Deneme İksiri (Ö)", "ITEM_USE", "USE_POTION", 90000));
+        var p = new BotProfile { VisionKeepMinValue = 2000, VisionImportantValue = 20000 };
+        Assert.Null(VisionItems.Important("Savaş Tırpanı+0", p));
+        Assert.StartsWith("değeri 30", VisionItems.Important("Deneme Kolyesi+0", p));
+        Assert.Null(VisionItems.Important("Deneme İksiri (Ö)", p)); // potions never
+        p.VisionSellItems = ["Savaş Tırpanı"];
+        Assert.Contains("Sat", VisionItems.Important("Savaş Tırpanı+1", p));
+        // Thrown in the list: never important, whatever its worth; 0: only the ticked ones.
+        p.VisionThrowItems = ["Deneme Kolyesi"];
+        Assert.Null(VisionItems.Important("Deneme Kolyesi+0", p));
+        p.VisionThrowItems = [];
+        p.VisionImportantValue = 0;
+        Assert.Null(VisionItems.Important("Deneme Kolyesi+0", p));
     }
 }

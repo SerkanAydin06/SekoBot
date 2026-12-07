@@ -5,7 +5,9 @@ namespace SekoBot.Vision;
 /// <summary>An item on the ground seen on screen by its name: the name's box (clicked to pick it up).</summary>
 /// <param name="Owned">Someone's name stands over it in green: it is still someone's (ours, or another player's, who
 /// killed the mob); a while later the game takes the name off and anyone may pick it up.</param>
-internal readonly record struct ScreenItem(Rectangle Label, bool Owned = false)
+/// <param name="Name">Its name as read off the ground (null: not read).</param>
+/// <param name="Important">One not to miss (see <see cref="Bot.VisionItems.Important"/>): gone for even in a fight.</param>
+internal readonly record struct ScreenItem(Rectangle Label, bool Owned = false, string? Name = null, bool Important = false)
 {
     public Point Spot => new(Label.Left + Label.Width / 2, Label.Top + Label.Height / 2);
 }

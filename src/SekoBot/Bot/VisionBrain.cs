@@ -71,6 +71,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     internal static readonly TimeSpan ItemWalkMost = TimeSpan.FromSeconds(10);
     /// <summary>Near an item this long and not taken: left.</summary>
     internal static readonly TimeSpan ItemNearMost = TimeSpan.FromSeconds(3.5);
+    /// <summary>The same for an important item (its name read): longer.</summary>
+    internal static readonly TimeSpan ImportantWalkMost = TimeSpan.FromSeconds(25), ImportantNearMost = TimeSpan.FromSeconds(8);
+    private TimeSpan _bagFullImportantToldAt = TimeSpan.FromDays(-1);
     private TimeSpan? _itemNearSince;
     /// <summary>The last press of the pickup key at an item: when, how far from it (to learn the reach).</summary>
     private TimeSpan _pickedAt = Never;
@@ -427,6 +430,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         bool pulling = _pull == PullState.Pulling || GatherThoughHit(view, now, p, hp, hit, bar, actions);
         // Walking to an item: finished first (it turned to the mobs and back each half second, zigzagging, never
         // reaching it: the user "yere eşya düşünce çok değişik davranıyor"), unless the HP falls under the potion limit.
+        // An important item on the ground (its name read: the item list's "Tut" / "Sat", or worth much): gone for even in a
+        // fight, the HP above the potion limit (the user: "önemli bi item var ise mutlaka alınması gereken … mob keserken").
+        if (p.PickUpDrops && hp >= p.PotionHpBelow && view.Items.Any(i => i.Important) && Loot(view, now, p, actions, importantOnly: true))
+            return actions;
         if (_lastItem != null && !pulling && p.PickUpDrops && hp >= p.PotionHpBelow && Loot(view, now, p, actions))
             return actions;
         if (bar)
@@ -626,9 +633,11 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// After a kill: the pickup key a few times; then the items near by their names, walked to with the direction
     /// keys and taken with the pickup key next to them (no mouse).
     /// </summary>
-    private bool Loot(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
+    private bool Loot(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool importantOnly = false)
     {
         int h = view.State.Height;
+        if (importantOnly && _lastItem == null)
+            _pickupTaps = 3; // no pickup taps in a fight: straight to the item
         // No item's name near: no pickup taps (it stood still pressing the key after every kill: the user "boş
         // dururken çok sık eşya topluyor yazıyor").
         if (Phase == BotPhase.Looting && _lastItem == null && _pickupTaps < 3
@@ -649,13 +658,20 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         // duruyor"). Only the pickup key after a kill (yang goes to the purse, not the bag).
         if (view.BagFull)
         {
+            if (view.Items.FirstOrDefault(i => i.Important) is { Name: { } full } && now - _bagFullImportantToldAt >= TimeSpan.FromMinutes(1))
+            {
+                _bagFullImportantToldAt = now;
+                actions.Add(new NoteAction($"⭐ Yerde önemli eşya var ({full}) ama çanta dolu; alınamıyor. Çantada yer açılınca alınacak."));
+            }
             _lastItem = null;
             return false;
         }
         var me = Stands(view.State);
+        // The important ones wherever on the screen, the others only near; the important first.
         var near = view.Items
-            .Where(i => Distance(Lies(i, h), me) <= h * ItemReach && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04)
-                        && !TowardsBad(Lies(i, h), view))
+            .Where(i => (i.Important || !importantOnly && Distance(Lies(i, h), me) <= h * ItemReach)
+                        && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04) && !TowardsBad(Lies(i, h), view))
+            .OrderByDescending(i => i.Important)
             .ToList();
         // The same item followed while walking to it (it moves on screen as the character walks).
         ScreenItem? item = null;
@@ -666,9 +682,12 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             if (item == null && now - _pickedAt <= TimeSpan.FromSeconds(1.5))
                 actions.Add(new NoteAction($"👁 Eşya Z ile alındı (karaktere uzaklığı: yatay {_pickedOff.X} px, dikey {_pickedOff.Y} px)."));
         }
+        // An important one seen while walking to another: that one first.
+        if (item is { Important: false } && near.FirstOrDefault(i => i.Important) is { Important: true } first)
+            item = null;
         if (item == null)
         {
-            item = near.OrderBy(i => Distance(Lies(i, h), me)).Cast<ScreenItem?>().FirstOrDefault();
+            item = near.OrderByDescending(i => i.Important).ThenBy(i => Distance(Lies(i, h), me)).Cast<ScreenItem?>().FirstOrDefault();
             if (item == null)
             {
                 _lastItem = null;
@@ -678,8 +697,14 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _itemTries = 0;
             _itemNearSince = null;
             _stillSince = null;
+            if (item.Value is { Important: true, Name: { } name })
+                actions.Add(new NoteAction($"⭐ Yerde önemli eşya: {name} → alınıyor" + (view.State.HasTarget || _attackHeld ? " (dövüş bir an bırakıldı)." : ".")));
         }
         var it = item.Value;
+        // The important ones: more time and more tries before giving up (the user: "kaçırırsa").
+        var walkMost = it.Important ? ImportantWalkMost : ItemWalkMost;
+        var nearMost = it.Important ? ImportantNearMost : ItemNearMost;
+        int triesMost = it.Owned ? (it.Important ? 3 : 2) : it.Important ? 8 : 4;
         // The chat said the item tried is someone else's: left at once.
         if (_notMine && _itemTries > 0)
         {
@@ -701,7 +726,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         // çalışıyor, çok oyalanıyor").
         if (d <= h * StepReach)
             _itemNearSince ??= now;
-        if (_itemNearSince is { } nearSince && now - nearSince >= ItemNearMost || now - _itemSince >= ItemWalkMost)
+        if (_itemNearSince is { } nearSince && now - nearSince >= nearMost || now - _itemSince >= walkMost)
         {
             LeaveItem(it, now, actions, it.Owned
                 ? "👁 Sahipli eşya alınamadı (başkasının); sahiplik kalkınca tekrar denenecek."
@@ -726,7 +751,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         SetMoves([], actions);
         if (now >= _nextPickup)
         {
-            if (_itemTries >= (it.Owned ? 2 : 4))
+            if (_itemTries >= triesMost)
             {
                 LeaveItem(it, now, actions, it.Owned
                     ? "👁 Sahipli eşya alınamadı (başkasının); sahiplik kalkınca tekrar denenecek."
@@ -748,7 +773,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
 
     private void LeaveItem(ScreenItem it, TimeSpan now, List<BotAction> actions, string note)
     {
-        _leftItems.Add((it.Spot, now + TimeSpan.FromSeconds(it.Owned ? 30 : 60)));
+        // An important one tried again soon.
+        _leftItems.Add((it.Spot, now + TimeSpan.FromSeconds(it.Important ? 15 : it.Owned ? 30 : 60)));
+        if (it.Important)
+            note = $"⭐ Önemli eşya ({it.Name}) alınamadı: " + note.Replace("👁 ", "") + " Az sonra yeniden denenecek.";
         _lastItem = null;
         _stillSince = null;
         SetMoves([], actions);
