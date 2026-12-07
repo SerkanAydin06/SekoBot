@@ -53,6 +53,7 @@ internal sealed partial class VisionBrain
         _toldLearning = false;
         _badSpots.Clear();
         _trail.Clear();
+        _facing = null;
         _movedFix = null;
         _keysHeldSince = _leafySince = null;
         _outUntil = TimeSpan.Zero;
