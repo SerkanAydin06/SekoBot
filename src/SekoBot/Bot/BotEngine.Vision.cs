@@ -8,7 +8,7 @@ namespace SekoBot.Bot;
 internal sealed partial class BotEngine
 {
     private VisionBrain? _visionBrain;
-    private VisionBrain Vision => _visionBrain ??= new VisionBrain(() => Profile) { PageLocked = page => _pagesLocked[page], SkillBook = VisionSkillBook.Load(), LookAtStart = true, LookMapAtStart = true, PeekExp = true };
+    private VisionBrain Vision => _visionBrain ??= new VisionBrain(() => Profile) { PageLocked = page => _pagesLocked[page], SkillBook = VisionSkillBook.Load(), LookAtStart = true, LookMapAtStart = true, PeekExp = true, Marked = ObstacleCaught };
     /// <summary>The inventory's pages found locked (not opened yet: not looked at again).</summary>
     private readonly bool[] _pagesLocked = new bool[ScreenInventory.Pages];
 
@@ -138,7 +138,8 @@ internal sealed partial class BotEngine
                         room = "; yığınına eklendi";
                     else if (took > 0)
                         room = ";" + room;
-                    _log($"🎒 Toplandı: {item} (bu oturumda {count} tane){room}.");
+                    // The name as the item data writes it (the reading may miss a letter: "Uzun Kılç+0").
+                    _log($"🎒 Toplandı: {info?.Name ?? item} (bu oturumda {count} tane){room}.");
                     _picked.Add(item); // remembered for good: only what the bot picked may be thrown
                 }
             }
@@ -189,6 +190,7 @@ internal sealed partial class BotEngine
         _mapLostTold = false;
         _bagMap.ForgetSeen();
         _savedArea = VisionAreaFile.Load();
+        _obstaclesFedMap = "";
         _areaChecked = false;
         _areaHome = Point.Empty;
         _areaSavedAt = _clock.Elapsed;
@@ -496,7 +498,8 @@ internal sealed partial class BotEngine
                         return false;
                     }
                     // The i's read now small, now capital: the name the settings are kept under (or the last read).
-                    string name = _sheet is { } old && Config.CharacterSettings.Fold(old.Name) == Config.CharacterSettings.Fold(sheet.Name)
+                    // A letter or two read otherwise ("HZVİTİ" for "HaViTi"): the same character.
+                    string name = _sheet is { } old && NameVote.Alike(old.Name, sheet.Name)
                         ? old.Name : Config.CharacterSettings.Known(sheet.Name);
                     sheet = sheet with { Name = name };
                     // Another name than before: taken only when the next look reads it too (a misread is a look alone).
@@ -848,7 +851,10 @@ internal sealed partial class BotEngine
         }
         StartBagIfDue(now, profile, bars.Hp);
         if (BotRunning)
+        {
+            FeedObstacles(now, Vision);
             StartHomeTripIfDue(now, Vision);
+        }
         if (Vision.Deaths > deaths)
             Notify("💀 Karakter öldü (görüntü modu); \"Burada yeniden başla\" açılınca basılıp can dolunca farma devam edilecek.");
         if (stopReason != null)

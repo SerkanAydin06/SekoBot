@@ -399,9 +399,13 @@ internal sealed partial class VisionBrain
                 _badSpots.Add(s);
     }
 
-    private void MarkBad(int x, int y)
+    /// <summary>Told of every catch kept (the little map's place, in the leaves): the obstacle put on the map.</summary>
+    internal Action<Point, bool>? Marked { get; set; }
+
+    private void MarkBad(int x, int y, bool leafy)
     {
         var spot = new Point(x, y);
+        Marked?.Invoke(spot, leafy);
         if (_badSpots.Any(b => Math.Sqrt(Math.Pow(b.X - x, 2) + Math.Pow(b.Y - y, 2)) < BadReach))
             return;
         _badSpots.Add(spot);
@@ -451,7 +455,7 @@ internal sealed partial class VisionBrain
         var feet = Feet(view.State);
         bool crowded = view.Mobs.Any(m => Distance(m.Body, feet) <= view.State.Height * 0.2);
         if (leafy || !crowded)
-            MarkBad(fix.X, fix.Y);
+            MarkBad(fix.X, fix.Y, leafy);
         // Back the way it came: from here towards where it was a few looks ago (else towards the area's middle).
         (int X, int Y) back = _trail.Count > 0 ? _trail.Peek() : _home is Point hm ? (hm.X, hm.Y) : (fix.X, fix.Y + 10);
         double bx = back.X - fix.X, by = back.Y - fix.Y;

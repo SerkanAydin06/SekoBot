@@ -45,4 +45,13 @@ public class NameVoteTests
         m.Add(new CharacterSheet("HaVİTİ", 18, 110_000, 543_730), t0.AddMinutes(1));
         Assert.Equal(10_000, m.Gained);
     }
+
+    [Fact]
+    public void A_letter_read_otherwise_is_the_same_name()
+    {
+        Assert.True(NameVote.Alike("HaViTi", "HZVİTİ"));
+        Assert.True(NameVote.Alike("HaViTi", "İaViTi"));
+        Assert.False(NameVote.Alike("HaViTi", "İTİ"));
+        Assert.False(NameVote.Alike("HaViTi", "MoYuN"));
+    }
 }

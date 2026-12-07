@@ -68,6 +68,8 @@ internal sealed partial class BotEngine
     private bool _homeToldStuck;
     private static readonly TimeSpan HomeTripAfter = TimeSpan.FromSeconds(90), HomeTripEvery = TimeSpan.FromMinutes(5);
     private const int HomeFailsTold = 3;
+    /// <summary>Further than this (metres) from the area's middle: back by the road at once.</summary>
+    private const double FarOut = 40;
 
     /// <summary>The side panel's button: a trip to the seller now (the bot running).</summary>
     public string SellTripNow()
@@ -127,7 +129,14 @@ internal sealed partial class BotEngine
     private bool StartHomeTripIfDue(TimeSpan now, VisionBrain brain)
     {
         if (_sellTrip != SellTrip.None || _bag?.Active == true || brain.Dead || now < _homeTripNext || brain.ReturningSince is not { } since
-            || now - since < HomeTripAfter || !SellRoadsKnown() || FarmPlaceNow() is not { } farm)
+            || !SellRoadsKnown() || FarmPlaceNow() is not { } farm)
+            return false;
+        // Far out (the user: off the road the ground is rough; back to the area by the road whatever happens): at once;
+        // just over the edge: walked straight back first, by the road when that doesn't get there.
+        double away = brain.Seen is { Me: { } me, Home: { } home } seen && seen.Height > 0
+            ? Math.Sqrt(Math.Pow(me.X - home.X, 2) + Math.Pow(me.Y - home.Y, 2)) / MinimapTracker.PixelsPerMetre(seen.Height) : 0;
+        bool far = away > Math.Max(FarOut, 2 * Profile.LeashMeters);
+        if (!far && now - since < HomeTripAfter)
             return false;
         _homeTripNext = now + HomeTripEvery;
         _sellTrip = SellTrip.Back;
@@ -143,7 +152,8 @@ internal sealed partial class BotEngine
         var release = new List<BotAction>();
         brain.Pause(release);
         Enqueue(release);
-        _log($"🧭 Farm alanına {(now - since).TotalSeconds:0} sn'dir düz yürüyerek dönülemedi; yol M haritasından bulunup oradan dönülüyor.");
+        _log(far ? $"🧭 Farm alanından {away:0} m uzakta; en yakın yola çıkılıp yoldan dönülüyor (yol M haritasından bulunuyor)."
+                 : $"🧭 Farm alanına {(now - since).TotalSeconds:0} sn'dir düz yürüyerek dönülemedi; yoldan dönülüyor (yol M haritasından bulunuyor).");
         OpenMap(now);
         return true;
     }
@@ -320,16 +330,23 @@ internal sealed partial class BotEngine
         return new Point(fix.MapX + (int)Math.Round((x - fix.X) * perUnit), fix.MapY + (int)Math.Round((y - fix.Y) * perUnit));
     }
 
-    /// <summary>The way (world units) along the kept roads, its end the place itself.</summary>
-    private List<(double X, double Y)>? Way(string map, (double X, double Y) from, (double X, double Y) to)
+    /// <summary>
+    /// The way (world units) across the map, by the kept roads where it can (to the nearest road, along it, off it near
+    /// the goal), round the mountains and the spots the bot got caught in; its end the place itself. Null: no roads
+    /// kept, or no way found across the map.
+    /// </summary>
+    private RoadMap.Across? Way(string map, (double X, double Y) from, (double X, double Y) to, VisionBrain brain, BigFix fix, int height)
     {
         if (_terrain.RoadsOf(map) is not { } roads)
             return null;
-        var along = roads.WayAlong(new Vec3(from.X, from.Y, 0), new Vec3(to.X, to.Y, 0), 8000);
-        var way = along?.Select(v => (v.X, v.Y)).ToList() ?? [];
-        // Not by road (no road near, or the two not joined): straight there.
-        way.Add(to);
-        return way;
+        // The caught spots are on the little map (its pixels): put on the map by the last M map look.
+        double perUnit = MinimapTracker.PixelsPerMetre(height) / 100;
+        var caught = brain.BadSpots
+            .Select(b => (fix.X + (b.X - fix.MapX) / perUnit, fix.Y + (b.Y - fix.MapY) / perUnit, VisionBrain.BadReach / perUnit))
+            .ToList();
+        // And the obstacles kept on this map (caught twice, or a tree), by every PARDUS.
+        caught.AddRange(VisionObstacles.On(map).Where(s => s.Sure).Select(s => (s.X, s.Y, VisionObstacles.Reach)));
+        return roads.TripWay(from, to, caught);
     }
 
     /// <summary>The place first found: the way there (the seller, or back where the trip began) found and started.</summary>
@@ -364,18 +381,15 @@ internal sealed partial class BotEngine
                 return;
             }
         }
-        if (Way(fix.Map, here, goal.Value) is not { } way)
+        if (Way(fix.Map, here, goal.Value, brain, fix, height) is not { } across)
         {
-            _tripCant = "yol bulunamadı";
+            // Not walked straight through the trees (what it did before, the log saying "yollardan"): told, given up.
+            _tripCant = "haritada oraya giden bir yol bulunamadı (dağlarla çevrili ya da harita kaydı eksik)";
             return;
         }
-        _tripWorld = way;
-        double metres = 0;
-        var all = new List<(double X, double Y)> { here };
-        all.AddRange(way);
-        for (int i = 1; i < all.Count; i++)
-            metres += Math.Sqrt(Math.Pow(all[i].X - all[i - 1].X, 2) + Math.Pow(all[i].Y - all[i - 1].Y, 2)) / 100;
-        _log($"🗺 M haritasından yer bulundu ({fix.Map}: {here.X / 100:0}, {here.Y / 100:0}); {to} yollardan {metres:0} m yürünecek ({way.Count} köşe), harita açık kalacak.");
+        _tripWorld = across.Corners;
+        _log($"🗺 M haritasından yer bulundu ({fix.Map}: {here.X / 100:0}, {here.Y / 100:0}); {to} {across.Metres:0} m yürünecek, "
+             + $"yolun %{across.RoadShare * 100:0} kadarı yol üstünde ({across.Corners.Count} köşe), harita açık kalacak.");
         SendWay(brain, height, to, true);
     }
 

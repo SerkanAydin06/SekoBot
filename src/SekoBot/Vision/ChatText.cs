@@ -124,8 +124,11 @@ internal sealed class ChatTally
         if (YangWon.Match(what) is { Success: true } y)
             return long.TryParse(y.Groups["n"].Value.Replace(".", "").Replace(",", ""), out long amount) ? (amount, null, 0) : null;
         // The upgrade the reader reads as a letter: "+O" is +0, "+l" is +1.
-        what = Regex.Replace(what, @"\+\s*([0-9OoQDlIi|]+)$", m => "+" + m.Groups[1].Value
-            .Replace('O', '0').Replace('o', '0').Replace('Q', '0').Replace('D', '0').Replace('l', '1').Replace('I', '1').Replace('i', '1').Replace('|', '1'));
+        // Seen 2026-12-06/07 too: "+(j", "+ü", "+û" for +0.
+        what = Regex.Replace(what, @"\+\s*\(j$", "+0");
+        what = Regex.Replace(what, @"\+\s*([0-9OoQDlIi|üûÜÛøØ]+)$", m => "+" + m.Groups[1].Value
+            .Replace('O', '0').Replace('o', '0').Replace('Q', '0').Replace('D', '0').Replace('ü', '0').Replace('û', '0').Replace('Ü', '0')
+            .Replace('Û', '0').Replace('ø', '0').Replace('Ø', '0').Replace('l', '1').Replace('I', '1').Replace('i', '1').Replace('|', '1'));
         int count = 1;
         if (Many.Match(what) is { Success: true } m && int.TryParse(m.Groups["n"].Value, out int n) && n > 0)
             (what, count) = (m.Groups["name"].Value.Trim(), n);
