@@ -45,4 +45,15 @@ public class ScreenItemIconTests
             File.Delete(path);
         }
     }
+
+    [Fact]
+    public void A_picked_items_picture_gets_its_own_upgrade_written()
+    {
+        Assert.Equal("+1", SekoBot.Bot.BotEngine.Plus("Azap Yelpazesi+1"));
+        Assert.Equal("+12", SekoBot.Bot.BotEngine.Plus("Hilal Kılıç+12"));
+        Assert.Equal("", SekoBot.Bot.BotEngine.Plus("Kaplan Postu"));
+        using var picture = new System.Drawing.Bitmap(60, 120);
+        using var relabelled = SekoBot.Bot.BotEngine.Relabel(picture, "+7");
+        Assert.Equal(picture.Size, relabelled.Size);
+    }
 }
