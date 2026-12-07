@@ -541,8 +541,10 @@ internal sealed class SidePanel : Form
             lines.Add(($"{count:N0} adet", Theme.Muted));
         if (price is long one)
         {
-            string each = $"Satıcı: {one:N0} yang" + (count > 1 ? $" (tanesi) · hepsi {one * count:N0} yang" : "");
+            string each = $"Satış fiyatı: {one:N0} yang" + (count > 1 ? $" (tanesi) · hepsi {one * count:N0} yang" : "");
             lines.Add((each, Theme.GoldLight));
+            long paid = SekoBot.Bot.VisionPriceBook.AfterTax(one * count);
+            lines.Add(($"Eline geçen: {paid:N0} yang (satıcı %{SekoBot.Bot.VisionPriceBook.TaxPercent} vergi keser)", Theme.Text));
             lines.Add((sure ? "fiyat satıcıda görüldü (kesin)" : "fiyat eşya listesinden (tahmini; satılınca kesinleşir)", Theme.Faint));
         }
         else if (name != null)
