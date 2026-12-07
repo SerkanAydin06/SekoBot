@@ -274,16 +274,21 @@ internal sealed partial class BotEngine
         return new Point(fix.MapX + (int)Math.Round((x - fix.X) * perUnit), fix.MapY + (int)Math.Round((y - fix.Y) * perUnit));
     }
 
-    /// <summary>The way (world units) along the kept roads, its end the place itself.</summary>
-    private List<(double X, double Y)>? Way(string map, (double X, double Y) from, (double X, double Y) to)
+    /// <summary>
+    /// The way (world units) across the map, by the kept roads where it can (to the nearest road, along it, off it near
+    /// the goal), round the mountains and the spots the bot got caught in; its end the place itself. Null: no roads
+    /// kept, or no way found across the map.
+    /// </summary>
+    private RoadMap.Across? Way(string map, (double X, double Y) from, (double X, double Y) to, VisionBrain brain, BigFix fix, int height)
     {
         if (_terrain.RoadsOf(map) is not { } roads)
             return null;
-        var along = roads.WayAlong(new Vec3(from.X, from.Y, 0), new Vec3(to.X, to.Y, 0), 8000);
-        var way = along?.Select(v => (v.X, v.Y)).ToList() ?? [];
-        // Not by road (no road near, or the two not joined): straight there.
-        way.Add(to);
-        return way;
+        // The caught spots are on the little map (its pixels): put on the map by the last M map look.
+        double perUnit = MinimapTracker.PixelsPerMetre(height) / 100;
+        var caught = brain.BadSpots
+            .Select(b => (fix.X + (b.X - fix.MapX) / perUnit, fix.Y + (b.Y - fix.MapY) / perUnit, VisionBrain.BadReach / perUnit))
+            .ToList();
+        return roads.TripWay(from, to, caught);
     }
 
     /// <summary>The place first found: the way there (the seller, or back where the trip began) found and started.</summary>
@@ -313,18 +318,15 @@ internal sealed partial class BotEngine
             if (goal == null)
                 return;
         }
-        if (Way(fix.Map, here, goal.Value) is not { } way)
+        if (Way(fix.Map, here, goal.Value, brain, fix, height) is not { } across)
         {
-            _tripCant = "yol bulunamadı";
+            // Not walked straight through the trees (what it did before, the log saying "yollardan"): told, given up.
+            _tripCant = "haritada oraya giden bir yol bulunamadı (dağlarla çevrili ya da harita kaydı eksik)";
             return;
         }
-        _tripWorld = way;
-        double metres = 0;
-        var all = new List<(double X, double Y)> { here };
-        all.AddRange(way);
-        for (int i = 1; i < all.Count; i++)
-            metres += Math.Sqrt(Math.Pow(all[i].X - all[i - 1].X, 2) + Math.Pow(all[i].Y - all[i - 1].Y, 2)) / 100;
-        _log($"🗺 M haritasından yer bulundu ({fix.Map}: {here.X / 100:0}, {here.Y / 100:0}); {to} yollardan {metres:0} m yürünecek ({way.Count} köşe), harita açık kalacak.");
+        _tripWorld = across.Corners;
+        _log($"🗺 M haritasından yer bulundu ({fix.Map}: {here.X / 100:0}, {here.Y / 100:0}); {to} {across.Metres:0} m yürünecek, "
+             + $"yolun %{across.RoadShare * 100:0} kadarı yol üstünde ({across.Corners.Count} köşe), harita açık kalacak.");
         SendWay(brain, height, to, true);
     }
 
