@@ -1,3 +1,4 @@
+using SekoBot.Vision;
 using SekoBot.Bot;
 using SekoBot.Config;
 using SekoBot.Memory;
@@ -19,6 +20,21 @@ public class VisionItemsTests
 
     private static BotProfile P(string keep = "", string thrown = "") =>
         new() { VisionKeepMinValue = 5000, VisionKeepNames = keep, VisionThrowNames = thrown };
+
+    [Fact]
+    public void A_letter_or_two_before_the_name_is_left_out()
+    {
+        Assert.Equal(910010, VisionItems.Find("C) Hilal kılÇ+0")?.Vnum);
+        Assert.Equal(910010, VisionItems.Find("O i Hilal Kılıç+0")?.Vnum);
+        Assert.Null(VisionItems.Find("C) Hilal Kılıç+7"));
+    }
+
+    [Fact]
+    public void The_upgrade_read_as_a_sign_is_zero()
+    {
+        Assert.Equal("Hilal Kılıç+0", ChatTally.Parse("Hilal Kılıç+(j Kazandın.")?.Item);
+        Assert.Equal("Hilal Kılıç+0", ChatTally.Parse("Hilal Kılıç+ü Kazandın.")?.Item);
+    }
 
     [Fact]
     public void A_cheap_weapon_is_thrown_a_dear_one_kept()

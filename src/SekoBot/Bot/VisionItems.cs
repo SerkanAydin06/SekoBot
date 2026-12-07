@@ -51,6 +51,23 @@ internal static class VisionItems
     /// <summary>The saved item with this name (read off the screen: one or two letters may be read wrong).</summary>
     public static ItemInfo? Find(string read)
     {
+        if (FindRead(read) is { } found)
+            return found;
+        // The chat's item picture read as a letter or two before the name ("C) Geniş Kılıç+1", "O Keşiş Plaka Zırh+0").
+        var words = read.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        for (int skip = 1; skip <= 2 && skip < words.Length; skip++)
+        {
+            string w = words[skip - 1];
+            if (w.Length > 2 && w.All(char.IsLetter))
+                break;
+            if (FindRead(string.Join(' ', words.Skip(skip))) is { } after)
+                return after;
+        }
+        return null;
+    }
+
+    private static ItemInfo? FindRead(string read)
+    {
         string want = Plain(read);
         if (want.Length < 3)
             return null;

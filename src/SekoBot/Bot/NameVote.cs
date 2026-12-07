@@ -11,6 +11,17 @@ internal sealed class NameVote
 {
     private string? _pending;
 
+    /// <summary>The same name read with a letter or two otherwise (the i's aside): one letter in names under 8, two in
+    /// longer ones.</summary>
+    public static bool Alike(string a, string b)
+    {
+        string x = CharacterSettings.Fold(a), y = CharacterSettings.Fold(b);
+        if (x == y)
+            return true;
+        int most = Math.Max(x.Length, y.Length) < 8 ? 1 : 2;
+        return Math.Abs(x.Length - y.Length) <= most && VisionItems.Distance(x, y, most) <= most;
+    }
+
     /// <summary>True: the read name taken (the same as now, the first ever, or read twice in a row).</summary>
     public bool Take(string? current, string read)
     {

@@ -11,7 +11,7 @@ namespace SekoBot.Bot;
 /// every SekoBot. Ways found across the map keep to the roads where they can (off-road ground costs more), so
 /// the bot walks where people walk: no trees, rocks or slopes in the way.
 /// </summary>
-internal sealed class RoadMap
+internal sealed partial class RoadMap
 {
     /// <summary>The road grid's cell (world units, 1 m).</summary>
     internal const double Cell = 100;
