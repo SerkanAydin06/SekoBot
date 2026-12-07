@@ -945,6 +945,9 @@ internal sealed partial class MainForm : Form
         LogFile.Append(line);
         var entry = LogLine.Of(DateTime.Now, message);
         _logLines.Add(entry);
+        // Something not done: kept for the side panel till the user clears it.
+        if (_failures.Add(entry.At, message))
+            _sidePanel?.Invalidate();
         if (_logLines.Count > 600)
         {
             _logLines.RemoveRange(0, 200);

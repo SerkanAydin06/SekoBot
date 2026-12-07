@@ -48,6 +48,7 @@ internal sealed partial class MainForm
         _sidePanel.SellNow ??= () => WriteLog(_engine?.SellTripNow() ?? "💰 Önce oyuna bağlan ve botu başlat.");
         _sidePanel.ToggleAttack ??= ToggleAttack;
         _sidePanel.OpenSettings ??= OpenSettingsTab;
+        _sidePanel.ClearFailures ??= _failures.Clear;
         // GÜNLÜK's "Önemliler": deaths, sales, warnings, levels, channels, the bot starting / stopping, goals, saved areas.
         _sidePanel.ImportantLog ??= () => [.. _logLines.Where(l => l.Kind is "dead" or "sell" or "warn" or "level" or "channel"
                 || l.Text.StartsWith("Bot durdu", StringComparison.Ordinal) || l.Text.StartsWith("Bot başladı", StringComparison.Ordinal)

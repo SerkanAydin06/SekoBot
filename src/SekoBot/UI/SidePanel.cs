@@ -27,6 +27,8 @@ internal sealed class SidePanel : Form
         internal Bag? BagView { get; init; }
         /// <summary>What needs the user's eye now (shown on top of DURUM; nothing when all is well).</summary>
         internal IReadOnlyList<(string Text, Tone Tone, int Tab)> Alerts { get; init; } = [];
+        /// <summary>What failed lately, newest first (a red card on top of DURUM till cleared).</summary>
+        internal IReadOnlyList<FailureList.Entry> Failures { get; init; } = [];
         /// <summary>EXP gained in each 5 minutes of the last hour, oldest first (the run card's little chart).</summary>
         internal IReadOnlyList<long> ExpHistory { get; init; } = [];
         /// <summary>The quick controls' values: the most mobs to gather, attack on.</summary>
@@ -56,6 +58,8 @@ internal sealed class SidePanel : Form
     public Action? SaveSpot { get; set; }
     /// <summary>A settings page opened in the big window (a card or a warning clicked).</summary>
     public Action<int>? OpenSettings { get; set; }
+    /// <summary>The failures card clicked: cleared (seen).</summary>
+    public Action? ClearFailures { get; set; }
     /// <summary>GÜNLÜK's "Önemliler": only the lines that matter.</summary>
     public Func<IReadOnlyList<Line>>? ImportantLog { get; set; }
 
@@ -163,6 +167,54 @@ internal sealed class SidePanel : Form
 
     /// <summary>The quick controls show: the farm (not the market watch or fishing).</summary>
     private bool QuickRow => _info.Market == null && PullBy != null && !_now.Vision;
+
+    /// <summary>The failures shown on the card at most.</summary>
+    private const int FailuresShown = 4;
+
+    /// <summary>The failures card's height (unscaled; 0: none).</summary>
+    private float FailuresHeight => _now.Failures.Count == 0 ? 0 : 34 + 18 * Math.Min(FailuresShown, _now.Failures.Count) + 8 + 8;
+
+    /// <summary>
+    /// The failures card: how many, the newest few (when, how often), "tıkla: görüldü" (the user: "1 saat sonra bota
+    /// bakınca hemen hata varmış diye görsem"). Returns the y under it.
+    /// </summary>
+    private float DrawFailures(Graphics g, RectangleF area, float y, Font bold, Font small, Font tiny)
+    {
+        var all = _now.Failures;
+        if (all.Count == 0)
+            return y;
+        float s = S;
+        var card = new RectangleF(area.X, y, area.Width, (FailuresHeight - 8) * s);
+        if (ClearFailures is { } clear)
+            _clicks.Add((card, clear));
+        var red = Tones.Of(Tone.Red);
+        using (var path = Theme.RoundRect(card, 8 * s))
+        {
+            using var fill = new SolidBrush(Color.FromArgb(46, red));
+            g.FillPath(fill, path);
+            using var pen = new Pen(Color.FromArgb(190, red), 1.4f * s);
+            g.DrawPath(pen, path);
+        }
+        var left = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
+        var right = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
+        var head = new RectangleF(card.X + 10 * s, card.Y + 4 * s, card.Width - 20 * s, 24 * s);
+        Icons.Draw(g, "alert", new RectangleF(head.X, head.Y + 5 * s, 14 * s, 14 * s), red, 1.7f);
+        int times = all.Sum(f => f.Count);
+        TextRenderer.DrawText(g, $"{all.Count} HATA" + (times > all.Count ? $" ({times} kez)" : ""), bold,
+            Rectangle.Round(head with { X = head.X + 20 * s, Width = head.Width - 20 * s }), red, left);
+        TextRenderer.DrawText(g, "tıkla: görüldü", tiny, Rectangle.Round(head), Theme.Faint, right);
+        float ly = head.Bottom + 2 * s;
+        foreach (var f in all.Take(FailuresShown))
+        {
+            var row = new RectangleF(head.X, ly, head.Width, 18 * s);
+            string when = f.Last.ToString("HH:mm") + (f.Count > 1 ? $" ×{f.Count}" : "");
+            float whenW = TextRenderer.MeasureText(g, when, tiny).Width + 4 * s;
+            TextRenderer.DrawText(g, when, tiny, Rectangle.Round(row with { Width = whenW }), Theme.Muted, left);
+            TextRenderer.DrawText(g, f.Text, small, Rectangle.Round(row with { X = row.X + whenW, Width = row.Width - whenW }), Theme.Text, left);
+            ly += 18 * s;
+        }
+        return y + FailuresHeight * s;
+    }
 
     /// <summary>The fixed part (header, tabs, gaps, buttons), with the quick row when shown.</summary>
     private float Chrome => 374 + (QuickRow ? QuickHeight + 8 : 0);
@@ -378,7 +430,7 @@ internal sealed class SidePanel : Form
         }
         var (tiles, slim) = StatusTiles();
         int tileRows = (tiles.Count + 1) / 2;
-        return _now.Alerts.Take(2).Count() * 34
+        return FailuresHeight + _now.Alerts.Take(2).Count() * 34
             + (_now.Run is { Count: > 0 } ? (Spark ? 136 : 108) : 0)
             + (_info.Market == null && _info.Events is { } events ? EventHeight(events) + 8 : 0)
             + (_now.BagView is { } bagView ? BagHeightOf(bagView) + 8 : 0)
@@ -983,6 +1035,7 @@ internal sealed class SidePanel : Form
         using var value = PanelFont(11f, FontStyle.Bold);
 
         var (tiles, slim) = StatusTiles();
+        y = DrawFailures(g, area, y, bold, small, tiny);
         // ── What needs the user's eye (nothing when all is well) ──
         foreach (var (text, tone, tab) in _now.Alerts.Take(2))
         {
