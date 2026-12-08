@@ -44,7 +44,10 @@ internal sealed partial class BotEngine
             return;
         (_obstaclesFedMap, _obstaclesFedAt, _obstaclesFedVersion) = (placing.Map, now, VisionObstacles.Version);
         double near = MinimapTracker.PixelsPerMetre(seen.Height) * 150; // 150 m round the area's middle
+        // A line or a box is many spots over its whole shape (about one reach apart: no gap to slip through).
+        double step = VisionBrain.BadReach / (MinimapTracker.PixelsPerMetre(seen.Height) / 100);
         var spots = VisionObstacles.On(placing.Map).Where(s => s.Sure)
+            .SelectMany(s => s.Fill(step))
             .Select(s => placing.Little(s.X, s.Y))
             .Where(p => Math.Abs(p.X - home.X) < near && Math.Abs(p.Y - home.Y) < near)
             .Select(p => new System.Drawing.Point((int)Math.Round(p.X), (int)Math.Round(p.Y)))
@@ -82,7 +85,7 @@ internal sealed partial class BotEngine
         double caughtMetres = VisionBrain.BadReach / perUnit / 100;
         // The obstacles the user put on this map (the brain's are the same ones, on the little map).
         var caught = map.Length > 0
-            ? VisionObstacles.On(map).Where(s => s.Sure).Select(s => (s.X, s.Y, VisionObstacles.Reach / 100)).ToList()
+            ? VisionObstacles.On(map).Where(s => s.Sure).Select(s => (s.X, s.Y, s.Size / 100)).ToList()
             : seen.Caught.Select(c => { var at = world(c.X, c.Y); return (at.X, at.Y, caughtMetres); }).ToList();
         // Which way the character faces (walks / last walked).
         double? yaw = seen.Facing is double a ? a * 180 / Math.PI : null;
@@ -92,6 +95,7 @@ internal sealed partial class BotEngine
             sub += $"   ·   alanın ortasına {Math.Sqrt(Math.Pow(here.X - a2.X, 2) + Math.Pow(here.Y - a2.Y, 2)) / 100:0} m";
         string counts = $"ekranda {seen.MobsOnScreen} mob  ·  {seen.ItemsOnScreen} eşya" + (seen.MobsOnScreen > mobs.Count ? "  ·  ekran ölçüsü öğrenilince haritada görünür" : "")
                         + (caught.Count > 0 ? $"  ·  {caught.Count} engel" : "");
-        return new MapScene(map, head, sub, here.X, here.Y, yaw, mobs, items, [], way, area, caught, counts, Screen: true);
+        var shapes = map.Length > 0 ? VisionObstacles.On(map).Where(s => s.Sure).ToList() : null;
+        return new MapScene(map, head, sub, here.X, here.Y, yaw, mobs, items, [], way, area, caught, counts, Screen: true) { Shapes = shapes };
     }
 }
