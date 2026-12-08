@@ -42,7 +42,7 @@ internal sealed partial class VisionBrain
         switch (_expStep)
         {
             case 0:
-                if (!PeekExp || now < _expNext || _start != StartStep.Done || _trip != null || LookBusy || _returning
+                if (!PeekExp || now < _expNext || _start != StartStep.Done || _trip != null || LookBusy || _returning || _lastItem != null
                     || hp < 0.5 || view.Inventory || _dead)
                     return;
                 actions.Add(new KeyTapAction(p.Keys.Character));
