@@ -448,6 +448,17 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void A_crowded_item_with_a_mob_by_its_name_is_not_clicked()
+    {
+        // A click there would go for the mob: the character walked off the other way.
+        var brain = Started();
+        var yang = Item(779, 470) with { Name = "Yang" };
+        var junk = Item(779, 503) with { Name = "Giyotin Pala+0", Skip = true };
+        var actions = Run(brain, 1, 3, t => View(t, mobs: [Mob(785, 440)], items: [yang, junk]));
+        Assert.DoesNotContain(actions, a => a is ClickAction);
+    }
+
+    [Fact]
     public void A_crowded_item_not_taken_after_a_few_clicks_is_left()
     {
         var brain = Started();
