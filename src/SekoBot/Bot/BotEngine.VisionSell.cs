@@ -17,12 +17,38 @@ namespace SekoBot.Bot;
 internal sealed partial class BotEngine
 {
     /// <summary>A trip to the seller: going, selling, coming back.</summary>
-    private enum SellTrip { None, Going, Selling, Back }
+    private enum SellTrip { None, Going, Selling, Ready, Back }
     private SellTrip _sellTrip;
     private VisionSell? _sell;
     private TimeSpan _sellNext = TimeSpan.FromDays(-1);
     /// <summary>A trip that failed: not tried again this long (the items thrown meanwhile as before).</summary>
     private static readonly TimeSpan SellAgainAfter = TimeSpan.FromMinutes(20);
+    /// <summary>
+    /// The camera on the way (the user: from the bird's-eye view it catches on something inside the town): tilted down
+    /// towards the ground with T held on the way there and back, put back over the character with G held at the seller
+    /// and back at the farm area. Low: tilted down now; the brain waits until the key is let go.
+    /// </summary>
+    private bool _cameraLow;
+    private TimeSpan _cameraWaitUntil;
+
+    private void Camera(TimeSpan now, bool down)
+    {
+        if (_cameraLow == down)
+            return;
+        _cameraLow = down;
+        var p = Profile;
+        _cameraWaitUntil = now + TimeSpan.FromMilliseconds(p.CameraSetupHoldMs + 300);
+        _log(down ? "📷 Yolda kamera takılmasın diye yere doğru indiriliyor (T basılı)."
+                  : "📷 Kamera yeniden kuş bakışına alınıyor (G basılı).");
+        Enqueue([new KeyHoldAction(down ? p.Keys.CameraDown : p.Keys.CameraTop, p.CameraSetupHoldMs)]);
+    }
+
+    /// <summary>Before going back: the windows still open closed one at a time (the user: "farma dönmeye hazır mı diye
+    /// açık ekran var mı diye baksın").</summary>
+    private TimeSpan _readyNext;
+    private int _readyTries;
+    private const int ReadyTriesMost = 6;
+
     /// <summary>The user asked for a trip now.</summary>
     private volatile bool _sellNow;
     private double? _sellHp;
@@ -118,6 +144,7 @@ internal sealed partial class BotEngine
              : forBag ? $"💰 Botun topladığı {_bagMap.BotCount} yerlik eşyanın hepsi satılmak üzere satıcıya gidiliyor (yer M haritasından bulunuyor)."
              : potionsWhy != null ? $"🧪 {potionsWhy}; satıcıdan almak için gidiliyor" + (_bagMap.BotCount > 0 ? $" (botun topladığı {_bagMap.BotCount} yerlik eşya da satılacak)." : ".")
              : "💰 Satıcıya gidiliyor.");
+        Camera(now, down: true);
         OpenMap(now);
         return true;
     }
@@ -154,6 +181,7 @@ internal sealed partial class BotEngine
         Enqueue(release);
         _log(far ? $"🧭 Farm alanından {away:0} m uzakta; en yakın yola çıkılıp yoldan dönülüyor (yol M haritasından bulunuyor)."
                  : $"🧭 Farm alanına {(now - since).TotalSeconds:0} sn'dir düz yürüyerek dönülemedi; yoldan dönülüyor (yol M haritasından bulunuyor).");
+        Camera(now, down: true);
         OpenMap(now);
         return true;
     }
@@ -169,8 +197,9 @@ internal sealed partial class BotEngine
     private void OpenMap(TimeSpan now)
     {
         _mapLook = MapLook.Opening;
-        _mapLookSince = now;
-        _mapGoodAt = now;
+        // The camera key held first (the M key pressed after it): the map waited for from then.
+        _mapLookSince = now < _cameraWaitUntil ? _cameraWaitUntil : now;
+        _mapGoodAt = _mapLookSince;
         _mapOpenTries = 1;
         _mapMissSince = null;
         _bigFix = null;
@@ -416,6 +445,13 @@ internal sealed partial class BotEngine
     /// <summary>The trip's state this tick (not null: the actions this tick, the brain waits).</summary>
     private List<BotAction>? SellTripTick(Frame frame, TimeSpan now, bool blurred, double? hp)
     {
+        if (now < _cameraWaitUntil && _visionBrain is { } holding)
+        {
+            // The camera key held: nothing walked meanwhile.
+            var release = new List<BotAction>();
+            holding.Pause(release);
+            return release;
+        }
         if (_sellTrip == SellTrip.None || _visionBrain is not { } brain)
             return null;
         bool wait = MapTick(frame, now, brain);
@@ -453,10 +489,17 @@ internal sealed partial class BotEngine
                 {
                     _sellTrip = SellTrip.None;
                     brain.StopTrip();
+                    Camera(now, down: false);
                     _log(_homeTrip ? "🧭 Farm alanına yoldan dönüldü; farma devam ediliyor." : "💰 Satış gezisi bitti; farma devam ediliyor.");
                     _homeTrip = false;
                     _homeTripFails = 0;
                     return null;
+                }
+                // At the seller: the camera over the character again (the seller found on the screen from above).
+                if (_cameraLow)
+                {
+                    Camera(now, down: false);
+                    return [];
                 }
                 _sell ??= new VisionSell(() => Profile, _log, VisionMarket, _bagMap.IsBot, _bagMap.Emptied, _pagesLocked, KeepWindowShot,
                     () => VisionPotionNeeds(topUp: true), BagPageSeen, Potions.Left, kind => CouldntBuyVision(kind, _clock.Elapsed), Icons, _bagMap.Release);
@@ -480,9 +523,26 @@ internal sealed partial class BotEngine
                         if (_bagMap.Free >= 0)
                             _freeNow = _bagMap.Free;
                     }
-                    GoBack(now);
+                    _sellTrip = SellTrip.Ready;
+                    _readyTries = 0;
+                    _readyNext = now + TimeSpan.FromMilliseconds(600);
                 }
                 return actions;
+            case SellTrip.Ready:
+                // Ready to go back? Every window still open closed first, one at a time, looked at again after each.
+                if (now < _readyNext)
+                    return [];
+                var open = OpenWindows(frame, blurred, Profile.Keys);
+                if (open.Count == 0 || ++_readyTries > ReadyTriesMost)
+                {
+                    _log(open.Count == 0 ? "✅ Ekranda açık pencere yok; farm alanına dönülüyor."
+                        : $"🪟 {string.Join(", ", open.Select(o => o.Name))} kapatılamadı; yine de farm alanına dönülüyor.");
+                    GoBack(now);
+                    return [];
+                }
+                _log($"🪟 Dönmeden önce açık kalan pencere kapatılıyor: {open[0].Name}.");
+                _readyNext = now + ClearGap;
+                return [open[0].Close];
         }
         return null;
     }
@@ -498,6 +558,7 @@ internal sealed partial class BotEngine
             _sellTrip = SellTrip.None;
             return;
         }
+        Camera(now, down: true);
         if (_mapLook == MapLook.Open)
             _mapGoodAt = now;
         else
@@ -538,6 +599,7 @@ internal sealed partial class BotEngine
         brain.StopTrip();
         if (_mapLook is MapLook.Open or MapLook.Opening)
             CloseMap(now);
+        Camera(now, down: false);
     }
 
     /// <summary>The trip over but the M map still being closed: closed on (the brain farms meanwhile).</summary>
@@ -558,6 +620,8 @@ internal sealed partial class BotEngine
         _homeTripNext = TimeSpan.Zero;
         _homeTripFails = 0;
         _homeToldStuck = false;
+        _cameraLow = false;
+        _cameraWaitUntil = TimeSpan.Zero;
         return _sell?.Abort("bot durdu", stopping: true) ?? [];
     }
 }

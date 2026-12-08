@@ -25,6 +25,9 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
     private readonly Dictionary<PotionKind, int> _before = [];
     /// <summary>The potions looked at for buying (once a visit); the pages counted again after buying.</summary>
     private bool _buyLooked, _recount;
+    /// <summary>The buying done again this many times this visit (still short after the count: the rest bought).</summary>
+    private int _buyRounds;
+    private const int BuyRoundsMost = 2;
     /// <summary>The most packs bought of one kind a visit.</summary>
     private const int MostPacks = 10;
     private static readonly TimeSpan BuyShows = TimeSpan.FromMilliseconds(700);
@@ -65,6 +68,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
         _page = _npcTries = _opens = _findTries = _closeTries = 0;
         _failed = false;
         _buyLooked = _recount = false;
+        _buyRounds = 0;
         _buys.Clear();
         _before.Clear();
         _cells.Clear();
@@ -207,7 +211,18 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                     {
                         _recount = false;
                         _closeTries = 0;
-                        TellBought();
+                        // Counted again: still short of the number set (a pack not taken…): the rest bought, the shop
+                        // opened again (the user: "sonra kontrol etsin. Eksik olan potu tamamlasın ayardaki sayıya").
+                        if (TellBought() && StillShort() is { } shortOf && _buyRounds < BuyRoundsMost && !_failed)
+                        {
+                            _buyRounds++;
+                            _buyLooked = false;
+                            _findTries = _npcTries = _opens = 0;
+                            _page = FirstPage(0);
+                            log($"🧪 Sayınca {shortOf} hâlâ eksik; satıcıdan bir kez daha alınıyor.");
+                            Go(Step.FindNpc, now, TimeSpan.Zero);
+                            break;
+                        }
                     }
                     else if (!_buyLooked && !_failed && PlanBuys(frame))
                     {
@@ -466,16 +481,31 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
         return _buys.Count > 0;
     }
 
-    /// <summary>After buying, the pages counted again: what was bought told (none: couldn't).</summary>
-    private void TellBought()
+    /// <summary>A potion still under the number set after counting (null: none): "can (HP) iksiri (480 / 500)".</summary>
+    private string? StillShort()
     {
+        if (potionNeeds?.Invoke() is not { Count: > 0 } needs)
+            return null;
+        foreach (var (kind, _, have, want) in needs)
+            if ((potionsLeft?.Invoke(kind) ?? have) is int now && now < want)
+                return $"{VisionPotionsName(kind)} ({now} / {want})";
+        return null;
+    }
+
+    /// <summary>After buying, the pages counted again: what was bought told (none: couldn't). True: some were bought.</summary>
+    private bool TellBought()
+    {
+        bool any = false;
         foreach (var (kind, before) in _before)
         {
             string name = VisionPotionsName(kind);
             if (potionsLeft?.Invoke(kind) is not int now)
                 log($"🧪 {name} alındı (kaç tane olduğu okunamadı).");
             else if (now > before)
+            {
+                any = true;
                 log($"🧪 {now - before} {name} alındı; şimdi {now} tane.");
+            }
             else
             {
                 log($"🧪 {name} alınamadı (yang yetmiyor ya da çanta dolu olabilir); 1 saat sadece bunun için satıcıya gidilmeyecek.");
@@ -483,6 +513,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
             }
         }
         _before.Clear();
+        return any;
     }
 
     private static string VisionPotionsName(PotionKind kind) => kind == PotionKind.Hp ? "can (HP) iksiri" : "mana (MP) iksiri";
