@@ -661,6 +661,32 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void Standing_with_nothing_to_do_a_while_is_told_once_with_why()
+    {
+        var brain = Started();
+        var notes = Run(brain, 1, 20, t => View(t)).OfType<NoteAction>().Where(n => n.Text.Contains("sn boş duruldu")).ToList();
+        Assert.Single(notes);
+        Assert.Contains("ekranda mob yok", notes[0].Text);
+    }
+
+    [Fact]
+    public void In_a_crowd_a_far_item_waits_and_one_in_reach_is_taken_from_here()
+    {
+        ScreenMob[] crowd = [Mob(740, 520), Mob(820, 520), Mob(779, 580)];
+        var brain = Started();
+        brain.Tick(View(1, mobs: crowd));
+        brain.Tick(View(1.5, target: 1, mobs: crowd));
+        // A plain item further off, mobs all round: not walked to (taken once the fight is over).
+        var far = Run(brain, 2, 4, t => View(t, target: 0.9, mobs: crowd, items: [Item(1000, 505) with { Name = "Yay+0" }]));
+        Assert.False(Down(far, Profile.Keys.MoveRight));
+        Assert.Contains(far, a => a is NoteAction n && n.Text.Contains("dövüş bitince"));
+        // One within the key's reach: pressed from here, no walking.
+        var near = Run(brain, 4, 6, t => View(t, target: 0.9, mobs: crowd, items: [Item(800, 545) with { Name = "Yay+0" }]));
+        Assert.True(Pickups(near) >= 1);
+        Assert.False(Down(near, Profile.Keys.MoveRight) || Down(near, Profile.Keys.MoveBack));
+    }
+
+    [Fact]
     public void In_a_fight_a_near_item_is_taken_then_the_fight_goes_on()
     {
         var brain = Started();
