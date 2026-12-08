@@ -40,8 +40,14 @@ internal sealed class VisionBagMap
 
     private static readonly Dictionary<string, bool> TallNames = [];
 
+    /// <summary>The slots (a tall item's upper one) the bot put an item in by the chat's name, its picture not learnt
+    /// from it yet: the next looks learn the picture under that name (the user: "tüm gece açık kaldığı halde çok eşya
+    /// tanımamış": the pictures were learnt from item menus and the seller only).</summary>
+    private readonly HashSet<int> _placed = [];
+
     private void Forget(int i)
     {
+        _placed.Remove(i);
         (_names[i], _counts[i]) = (null, 0);
         _tallTop.Remove(i);
         if (i >= Columns && _tallTop.Remove(i - Columns))
@@ -373,6 +379,7 @@ internal sealed class VisionBagMap
                             continue;
                         _cells[i] = true;
                         LastSlot = i;
+                        _placed.Add(i);
                         (_names[i], _counts[i]) = (named, count);
                         _bot.Add(i);
                         if (junk)
@@ -391,6 +398,42 @@ internal sealed class VisionBagMap
             }
             return 0;
         }
+    }
+
+    /// <summary>Whether a page looks as the map has it (every slot known taken or empty as seen): where the items picked
+    /// up went is then sure.</summary>
+    public bool Agrees(int page, Func<int, int, bool> empty)
+    {
+        if (page is < 0 or >= Pages)
+            return false;
+        lock (_gate)
+        {
+            if (_locked[page])
+                return false;
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Columns; c++)
+                    if (_cells[page * PerPage + r * Columns + c] is not bool taken || taken == empty(r, c))
+                        return false;
+            return true;
+        }
+    }
+
+    /// <summary>The chat's name of the item the bot put in this slot (a tall one's upper slot), its picture not learnt
+    /// yet (null: none).</summary>
+    public string? PlacedName(int page, int row, int column)
+    {
+        if (page is < 0 or >= Pages || row is < 0 or >= Rows || column is < 0 or >= Columns)
+            return null;
+        int i = page * PerPage + row * Columns + column;
+        lock (_gate)
+            return _placed.Contains(i) && _cells[i] == true ? _names[i] : null;
+    }
+
+    /// <summary>The slot's picture learnt (or known): not learnt again.</summary>
+    public void Learnt(int page, int row, int column)
+    {
+        lock (_gate)
+            _placed.Remove(page * PerPage + row * Columns + column);
     }
 
     /// <summary>A name as compared (its letters only, its "+N" too).</summary>

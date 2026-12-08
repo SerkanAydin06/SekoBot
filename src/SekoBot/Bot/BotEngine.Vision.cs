@@ -733,7 +733,7 @@ internal sealed partial class BotEngine
     private TimeSpan _menuClosedAt = TimeSpan.FromDays(-1), _menuToldAt = TimeSpan.FromDays(-1);
 
     private TimeSpan _deathKeptAt = TimeSpan.FromDays(-1);
-    private int _visionDeathKept;
+    private int _visionDeathKept, _pickFailKept;
 
 
     private void VisionTick(Frame frame, TimeSpan now, BotProfile profile)
@@ -945,7 +945,20 @@ internal sealed partial class BotEngine
                     if (_notes.ShouldWrite(note.Text, now))
                     {
                         // The mob count kept with its screen a few times (to look at what the bot saw).
-                        if (note.Text.StartsWith("🔎") && _censusKept < 15 && SaveCensus(frame) is string file)
+                        // An item not taken: its screen kept a few times (what lay there, where the character stood).
+                        if (note.Text.StartsWith("👁 Eşya", StringComparison.Ordinal) && note.Text.Contains("alınamadı") && _pickFailKept < 8)
+                        {
+                            _pickFailKept++;
+                            _framesKept--; // not counted with the wrong readings
+                            if (KeepFrame(frame, "esya-alinamadi") is { } failShot)
+                                _log(note.Text + $" (ekran: {failShot})");
+                            else
+                            {
+                                _framesKept++;
+                                _log(note.Text);
+                            }
+                        }
+                        else if (note.Text.StartsWith("🔎") && _censusKept < 15 && SaveCensus(frame) is string file)
                         {
                             _censusKept++;
                             _log(note.Text + $" (ekran: {file})");

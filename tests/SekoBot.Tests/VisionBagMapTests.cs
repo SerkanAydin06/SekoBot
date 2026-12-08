@@ -30,6 +30,25 @@ public class VisionBagMapTests
     private static readonly ItemInfo Potion = new(27001, "Kırmızı İksir (K)", "ITEM_USE", "USE_POTION", 10);
 
     [Fact]
+    public void An_item_picked_up_is_named_in_its_slot_till_its_picture_is_learnt()
+    {
+        var map = Looked(10, 0);
+        Assert.Equal(1, map.Picked("Yüzük+0", Ring));
+        // Slot 10 (row 1, column 4) now: the page as the map has it, the ring's name there.
+        Assert.True(map.Agrees(0, (r, c) => r * 6 + c > 10));
+        Assert.Equal("Yüzük", map.PlacedName(0, 1, 4));
+        Assert.Null(map.PlacedName(0, 1, 3));
+        // Something else came in too: not sure where the ring went.
+        Assert.False(map.Agrees(0, (r, c) => r * 6 + c > 11));
+        map.Learnt(0, 1, 4);
+        Assert.Null(map.PlacedName(0, 1, 4));
+        // A tall one: its upper slot only.
+        Assert.Equal(2, map.Picked("Zırh+0", Armour));
+        Assert.Equal("Zırh", map.PlacedName(0, 1, 5));
+        Assert.Null(map.PlacedName(0, 2, 5));
+    }
+
+    [Fact]
     public void A_tall_item_takes_two_slots_a_small_one_one()
     {
         var map = Looked(46, 48);
