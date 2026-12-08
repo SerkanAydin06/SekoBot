@@ -412,7 +412,7 @@ public class VisionBrainTests
         var brain = Started();
         brain.Tick(View(1, mobs: [Mob(800, 540)]));
         brain.Tick(View(1.5, target: 1, mobs: [Mob(800, 540)]));
-        var junk = Item(779, 556) with { Name = "Savaş Tırpanı+0", Skip = true };
+        var junk = Item(779, 521) with { Name = "Savaş Tırpanı+0", Skip = true };
         var after = Run(brain, 3, 5, t => View(t, items: [junk]));
         Assert.Equal(0, Pickups(after));
     }
@@ -542,7 +542,7 @@ public class VisionBrainTests
     {
         // The game not in front: the pickup key never reaches it, so no press counts (it was left as "someone else's").
         var brain = Started();
-        var item = Item(779, 556) with { Name = "Yay+0" };
+        var item = Item(779, 521) with { Name = "Yay+0" };
         var held = Run(brain, 1, 9, t => View(t, items: [item]) with { KeysHeldBack = true });
         Assert.DoesNotContain(held, a => a is NoteAction n && n.Text.Contains("alınamadı"));
         // In front again: tried, then left as before.
@@ -554,7 +554,7 @@ public class VisionBrainTests
     public void An_important_item_is_tried_longer_before_it_is_left()
     {
         var brain = Started();
-        var important = Item(779, 556) with { Name = "Azap Yelpazesi+2", Important = true };
+        var important = Item(779, 521) with { Name = "Azap Yelpazesi+2", Important = true };
         var actions = Run(brain, 1, 4, t => View(t, items: [important]));
         // A plain item is left after 4 presses (~2 s); an important one still pressed.
         Assert.True(Pickups(actions) >= 5);
@@ -568,7 +568,7 @@ public class VisionBrainTests
     public void An_owned_item_still_lying_after_two_presses_is_left()
     {
         var brain = Started();
-        var item = Item(779, 556, owned: true);
+        var item = Item(779, 521, owned: true);
         var actions = new List<BotAction>();
         for (double t = 1; t < 8; t += 0.5)
             actions.AddRange(brain.Tick(View(t, items: [item])));
@@ -581,13 +581,13 @@ public class VisionBrainTests
     public void Someone_elses_item_the_chat_warns_of_is_left_at_once()
     {
         var brain = Started();
-        brain.Tick(View(1, items: [Item(779, 556)]));
-        brain.Tick(View(1.5, items: [Item(779, 556)]));
+        brain.Tick(View(1, items: [Item(779, 521)]));
+        brain.Tick(View(1.5, items: [Item(779, 521)]));
         // The chat: not the character's item: left with the next look, not pressed again.
         brain.NotMine();
-        var left = brain.Tick(View(1.6, items: [Item(779, 556)]));
+        var left = brain.Tick(View(1.6, items: [Item(779, 521)]));
         Assert.Contains(left, a => a is NoteAction n && n.Text.Contains("Başkasının eşyası"));
-        Assert.Equal(0, Pickups(Run(brain, 2, 4, t => View(t, items: [Item(779, 556)]))));
+        Assert.Equal(0, Pickups(Run(brain, 2, 4, t => View(t, items: [Item(779, 521)]))));
     }
 
     [Fact]
@@ -602,18 +602,18 @@ public class VisionBrainTests
         // Right under the character (the item over its name): the keys let go, the pickup key pressed.
         var actions = new List<BotAction>();
         for (double t = 1.5; t < 2.8; t += 0.5)
-            actions.AddRange(brain.Tick(View(t, items: [Item(779, 556)])));
+            actions.AddRange(brain.Tick(View(t, items: [Item(779, 521)])));
         Assert.True(Up(actions, Profile.Keys.MoveRight));
         Assert.InRange(Pickups(actions), 2, 3);
         // Not taken after a few presses: left (no long fine-tuning round it).
         var left = new List<BotAction>();
         for (double t = 3; t < 5; t += 0.5)
-            left.AddRange(brain.Tick(View(t, items: [Item(779, 556)])));
+            left.AddRange(brain.Tick(View(t, items: [Item(779, 521)])));
         Assert.Contains(left, a => a is NoteAction n && n.Text.Contains("bırakıldı"));
         Assert.False(Down(left, Profile.Keys.MoveForward) || Down(left, Profile.Keys.MoveBack));
         // Gone right after a press: told taken.
         var near = Started();
-        near.Tick(View(1, items: [Item(779, 556)]));
+        near.Tick(View(1, items: [Item(779, 521)]));
         Assert.Contains(near.Tick(View(1.5, items: [])), a => a is NoteAction n && n.Text.Contains("alındı"));
     }
 
@@ -657,7 +657,7 @@ public class VisionBrainTests
         Assert.True(Up(go, Profile.Keys.Attack));
         Assert.True(Down(go, Profile.Keys.MoveRight));
         // Next to it: Z.
-        var take = Run(brain, 2.5, 4, t => View(t, target: 0.9, mobs: [Mob(800, 540)], items: [Item(779, 556) with { Name = "Yay+0" }]));
+        var take = Run(brain, 2.5, 4, t => View(t, target: 0.9, mobs: [Mob(800, 540)], items: [Item(779, 521) with { Name = "Yay+0" }]));
         Assert.True(Pickups(take) >= 1);
         // Taken (gone): the mob hit again.
         var back = Run(brain, 4, 6, t => View(t, target: 0.9, mobs: [Mob(800, 540)]));
