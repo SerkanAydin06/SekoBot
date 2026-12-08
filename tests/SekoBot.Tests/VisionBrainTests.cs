@@ -364,6 +364,25 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void A_short_break_is_taken_at_a_calm_moment_and_ended_by_a_hit()
+    {
+        var p = new BotProfile { Breaks = true, BreakEveryMin = 1, BreakSeconds = 20 };
+        var brain = Started(p);
+        var calm = Run(brain, 0, 90, t => View(t));
+        Assert.Contains(calm, a => a is NoteAction n && n.Text.StartsWith("☕ Kısa mola"));
+        Assert.True(brain.OnBreak || calm.Any(a => a is NoteAction n && n.Text.StartsWith("☕ Mola bitti")));
+        // On a break, the HP going down: over at once.
+        var other = Started(p);
+        double at = 0;
+        while (!other.OnBreak && at < 300)
+            other.Tick(View(at += 0.5));
+        Assert.True(other.OnBreak);
+        var hit = other.Tick(View(at + 0.5, hp: 0.9));
+        Assert.Contains(hit, a => a is NoteAction n && n.Text.Contains("Mola bitti: bir mob vuruyor"));
+        Assert.False(other.OnBreak);
+    }
+
+    [Fact]
     public void The_item_walked_to_is_kept_while_its_name_is_read_again()
     {
         var brain = Started();

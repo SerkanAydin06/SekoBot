@@ -49,6 +49,9 @@ internal sealed partial class BotEngine
     private int _readyTries;
     private const int ReadyTriesMost = 6;
 
+    /// <summary>This trip sells the bot's items (else only the potions are bought).</summary>
+    private bool _tripSells = true;
+
     /// <summary>The user asked for a trip now.</summary>
     private volatile bool _sellNow;
     private double? _sellHp;
@@ -126,6 +129,8 @@ internal sealed partial class BotEngine
         if (!Directory.Exists(_terrain.Folder) || Directory.GetFiles(_terrain.Folder, "*.yollar.png").Length == 0)
             return false;
         bool asked = _sellNow && !_sellForBag, forBag = _sellForBag;
+        // Sold at the seller only with "Satıcıya sat" on (or the user's own "Satışa şimdi git").
+        _tripSells = _sellNow || Profile.SellToNpc;
         _sellNow = _sellForBag = false;
         _sellTrip = SellTrip.Going;
         _homeTrip = false;
@@ -501,7 +506,7 @@ internal sealed partial class BotEngine
                     Camera(now, down: false);
                     return [];
                 }
-                _sell ??= new VisionSell(() => Profile, _log, VisionMarket, _bagMap.IsBot, _bagMap.Emptied, _pagesLocked, KeepWindowShot,
+                _sell ??= new VisionSell(() => Profile, _log, VisionMarket, (page, row, column) => _tripSells && _bagMap.IsBot(page, row, column), _bagMap.Emptied, _pagesLocked, KeepWindowShot,
                     () => VisionPotionNeeds(topUp: true), BagPageSeen, Potions.Left, kind => CouldntBuyVision(kind, _clock.Elapsed), Icons, _bagMap.Release);
                 _sell.Start(now);
                 _sellHp = hp;
@@ -518,6 +523,8 @@ internal sealed partial class BotEngine
                 {
                     if (_sell.Sold > 0)
                     {
+                        if (Profile.NotifySells)
+                            Notify($"💰 Satış: {_sell.Sold} eşya satıldı, {_sell.Yang:N0} yang kazanıldı (vergiden sonra).");
                         _sellNext = now + TimeSpan.FromMinutes(2);
                         _bagFullSeenAt = null;
                         if (_bagMap.Free >= 0)

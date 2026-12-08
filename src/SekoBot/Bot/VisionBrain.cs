@@ -128,6 +128,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     private bool _dead;
     /// <summary>Dead now (by the screen), till back up.</summary>
     public bool Dead => _dead;
+    /// <summary>Fighting now (hit lately, a target, the attack held): a stop asked waits for it to end.</summary>
+    public bool InFight { get; private set; }
     /// <summary>Dead by the HP bar this long with no death window: something else is wrong, the bot stops.</summary>
     internal static readonly TimeSpan DeadWindowMost = TimeSpan.FromMinutes(2);
 
@@ -343,6 +345,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _hitAt = now;
         _lastHp = hp;
         bool hit = now - _hitAt < HitLately;
+        InFight = hit || state.HasTarget || _attackHeld || Phase == BotPhase.Fighting;
 
         Potions(state, hp, p, actions, filling: _revived == Revived.Filling && (hp < FullHp || _windowLow));
         if (_revived == Revived.Filling)
@@ -431,6 +434,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             return actions;
         // Out of the farm area: walked back (fighting back only what hits).
         if (Leash(view, now, p, actions, hit))
+            return actions;
+        // A short break now and then (the setting "Kısa mola").
+        if (BreakTick(view, now, p, actions, hit))
             return actions;
 
         // A target given up stays selected (its bar shows) until another mob is hit: not followed again.
