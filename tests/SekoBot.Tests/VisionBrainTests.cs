@@ -406,7 +406,7 @@ public class VisionBrainTests
         // The wanted one a little right, a junk one between it and the character: the key would take the junk.
         var wanted = Item(800, 556) with { Name = "Yay+0" };
         var junk = Item(790, 556) with { Name = "Savaş Tırpanı+0", Skip = true };
-        var actions = Run(brain, 1, 6, t => View(t, items: [wanted, junk]));
+        var actions = Run(brain, 1, 8, t => View(t, items: [wanted, junk]));
         Assert.Equal(0, Pickups(actions));
         Assert.True(Down(actions, Profile.Keys.MoveRight));
         Assert.Contains(actions, a => a is NoteAction n && n.Text.Contains("bırakıldı"));

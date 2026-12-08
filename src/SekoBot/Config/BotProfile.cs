@@ -240,7 +240,8 @@ internal sealed class BotProfile
     public int VisionKeepMinValue { get; set; } = 5000;
     /// <summary>GÖRÜNTÜ mode: an item to take clicked on its name (the game walks there and takes that one); off: walked
     /// to with the direction keys and taken with the pickup key.</summary>
-    public bool VisionPickByClick { get; set; } = true;
+    /// (Off for now: clicked while walking, it clicked wrong places; the user: "şimdilik bunu kaldıralım".)
+    [System.Text.Json.Serialization.JsonIgnore] public bool VisionPickByClick { get; set; }
     /// <summary>Throwing starts with this many free slots left (all 4 pages).</summary>
     public int VisionCleanAtFree { get; set; } = 4;
     /// <summary>GÖRÜNTÜ mode: the attack/area skills are used only with at least this many mobs round the character.</summary>
