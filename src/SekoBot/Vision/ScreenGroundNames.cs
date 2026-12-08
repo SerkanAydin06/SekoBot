@@ -52,7 +52,7 @@ internal static class ScreenGroundNames
     /// <summary>The name as read, tidied ("Azap Yelpazesi+1", "Yang"); "" when nothing was read.</summary>
     public static async Task<string> Read(Piece piece) => Tidy(await Text.Read(piece));
 
-    private static readonly Regex Upgrade = new(@"\s*[+•]\s*([0-9lIi|!OoCcQDû]{1,2})\s*[•.,]*$", RegexOptions.CultureInvariant);
+    private static readonly Regex Upgrade = new(@"\s*[+•]\s*([0-9lIi|!OoCcQDûüÜ]{1,2})\s*[•.,]*$", RegexOptions.CultureInvariant);
 
     /// <summary>
     /// Stray marks at the ends taken off; the upgrade at the end as the reader reads it ("+l", "•C", "+O") made digits
@@ -64,7 +64,7 @@ internal static class ScreenGroundNames
         return Upgrade.Replace(t, m => "+" + string.Concat(m.Groups[1].Value.Select(c => c switch
         {
             'l' or 'I' or 'i' or '|' or '!' => '1',
-            'O' or 'o' or 'C' or 'c' or 'Q' or 'D' or 'û' => '0',
+            'O' or 'o' or 'C' or 'c' or 'Q' or 'D' or 'û' or 'ü' or 'Ü' => '0',
             _ => c,
         })));
     }

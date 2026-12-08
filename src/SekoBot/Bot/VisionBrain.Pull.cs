@@ -40,6 +40,11 @@ internal sealed partial class VisionBrain
     /// <summary>How many to gather at first.</summary>
     internal const int PullFirst = 5;
 
+    /// <summary>After a death: no more than this gathered till <see cref="_pullCeilingUntil"/>.</summary>
+    private int _pullCeiling = int.MaxValue;
+    private TimeSpan _pullCeilingUntil;
+    internal static readonly TimeSpan PullCeilingFor = TimeSpan.FromMinutes(90);
+
     /// <summary>No gathering till then (after dying, after a mob too strong).</summary>
     private TimeSpan _noPullUntil;
 
@@ -52,12 +57,16 @@ internal sealed partial class VisionBrain
         _pullWant = Math.Max(2, _pullWant - 2);
         _pull = PullState.Off;
         _noPullUntil = now + TimeSpan.FromMinutes(2);
-        actions.Add(new NoteAction($"🐺 Ölündüğü için mob toplama 2 dakika yapılmayacak; sonra {_pullWant} mob toplanacak (önce {was})."));
+        // Not grown back to as many for a while (seen: died with 13, back to 13 in 40 minutes, died again).
+        _pullCeiling = _pullWant;
+        _pullCeilingUntil = now + PullCeilingFor;
+        actions.Add(new NoteAction($"🐺 Ölündüğü için mob toplama 2 dakika yapılmayacak; sonra {_pullWant} mob toplanacak (önce {was}); " +
+                                   $"{PullCeilingFor.TotalMinutes:0} dakika bundan fazla toplanmayacak."));
     }
 
     private void ResetPull()
     {
-        _noPullUntil = TimeSpan.Zero;
+        _noPullUntil = _pullCeilingUntil = TimeSpan.Zero;
         _pull = PullState.Off;
         _calmSince = null;
         _pullWant = Math.Min(PullFirst, Math.Max(2, profile().PullMaxMobs));
@@ -128,6 +137,8 @@ internal sealed partial class VisionBrain
         var me = Feet(view.State);
         int near = view.Mobs.Count(m => Distance(m.Body, me) <= h * NearRing);
         int cap = Math.Max(2, p.PullMaxMobs);
+        if (now < _pullCeilingUntil)
+            cap = Math.Max(2, Math.Min(cap, _pullCeiling));
         _pullWant = Math.Clamp(_pullWant, 2, cap);
         switch (_pull)
         {

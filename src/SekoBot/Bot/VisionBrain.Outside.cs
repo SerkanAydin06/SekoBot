@@ -30,6 +30,11 @@ internal sealed partial class VisionBrain
     public bool Outside { get; private set; }
     private TimeSpan? _outSince;
     private (double X, double Y)? _leaveWay;
+    private double _outBest;
+    private TimeSpan _outBestAt;
+    private int _outTurns;
+    /// <summary>No further out in this long: another way tried.</summary>
+    internal static readonly TimeSpan OutsideTurnAfter = TimeSpan.FromSeconds(8);
     /// <summary>The spots on the little map where items were thrown.</summary>
     private readonly List<(double X, double Y)> _dumps = [];
     internal IReadOnlyList<(double X, double Y)> Dumps => _dumps;
@@ -58,6 +63,7 @@ internal sealed partial class VisionBrain
         if (_outSince == null)
         {
             _outSince = now;
+            (_outBest, _outBestAt, _outTurns) = (d, now, 0);
             // Straight out the way it already stands from the middle (at the middle: north).
             _leaveWay = d >= 1 ? (ox / d, oy / d) : (0, -1);
             actions.Add(new NoteAction($"🧭 Eşyalar atılmadan önce farm alanının dışına çıkılıyor (sınırın {OutsideMetres:0} m ötesine); atılanlar bir daha alınmasın."));
@@ -71,6 +77,18 @@ internal sealed partial class VisionBrain
                 ? $"🧭 Farm alanının dışına çıkıldı (merkeze {d / perMetre:0} m); eşyalar burada atılacak."
                 : $"🧭 Farm alanının dışına {OutsideMost.TotalSeconds:0} saniyede çıkılamadı; eşyalar burada atılacak (bu nokta hatırlanıyor)."));
             return false;
+        }
+        // Not getting further out a while (a tree, a wall, mobs in the way): another way out, turned a sixth of a turn
+        // each time (seen: 60 s against a tree, thrown inside the area).
+        if (d > _outBest + perMetre)
+            (_outBest, _outBestAt) = (d, now);
+        else if (now - _outBestAt >= OutsideTurnAfter)
+        {
+            var (wx, wy) = _leaveWay!.Value;
+            double turn = Math.PI / 3 * (++_outTurns % 2 == 1 ? 1 : -2); // left, then the other side, …
+            _leaveWay = (wx * Math.Cos(turn) - wy * Math.Sin(turn), wx * Math.Sin(turn) + wy * Math.Cos(turn));
+            (_outBest, _outBestAt) = (d, now);
+            actions.Add(new NoteAction("🧭 Dışarı çıkarken ilerlenemiyor; başka yönden çıkılıyor."));
         }
         var way = _leaveWay!.Value;
         Enter(BotPhase.Moving, now);

@@ -145,6 +145,11 @@ internal sealed partial class BotEngine
                         room = ";" + room;
                     // The name as the item data writes it (the reading may miss a letter: "Uzun Kılç+0").
                     _log($"🎒 Toplandı: {info?.Name ?? item} (bu oturumda {count} tane){room}.");
+                    // One to throw came in after all: why (the last pickup key and what lay near), to be fixed.
+                    if (took > 0 && verdict.Throw && !verdict.Stay)
+                        _log(_visionBrain?.LastPickup is { } last && DateTime.Now - last.At <= TimeSpan.FromSeconds(6)
+                            ? $"🔍 Neden alındı: {last.Text}."
+                            : "🔍 Neden alındı: son 6 saniyede Z'ye basılmadı (oyun kendisi vermiş ya da yazısı görülmemiş olabilir).");
                     _picked.Add(item); // remembered for good: only what the bot picked may be thrown
                 }
             }
@@ -518,6 +523,10 @@ internal sealed partial class BotEngine
     /// <summary>When the inventory was last looked at (its free slots counted).</summary>
     public DateTime? VisionBagSeenAt => _freeAt;
 
+    /// <summary>The EXP looks missed in a row; told at this many.</summary>
+    private int _expPeekMisses;
+    private const int ExpPeekMissesTold = 3;
+
     private void KeepWindowShot(Frame frame, string name)
     {
         if (_windowShotsKept < 14)
@@ -550,6 +559,7 @@ internal sealed partial class BotEngine
                     catch (Exception) { }
                 });
             }
+            bool peek = name.EndsWith("-exp", StringComparison.Ordinal);
             var before = second ? _charFirstRead : null;
             var reading = Task.Run(async () =>
             {
@@ -559,10 +569,14 @@ internal sealed partial class BotEngine
                         return true;
                     if (await ScreenCharacter.Read(pieces) is not { } sheet)
                     {
-                        if (!firstOfTwo)
-                            _log("📋 Karakter penceresi okunamadı" + (second ? " (iki kez bakıldı)." : " (yeri farklı olabilir)."));
+                        // The minute's quick look for the EXP misses at times (a mob or a number over it): told only
+                        // when it keeps missing (seen: ~90 lines a night, the EXP read fine the next minute).
+                        int misses = peek ? Interlocked.Increment(ref _expPeekMisses) : 0;
+                        if (!firstOfTwo && (!peek || misses == ExpPeekMissesTold))
+                            _log("📋 Karakter penceresi okunamadı" + (second ? " (iki kez bakıldı)." : peek ? $" ({misses} kez üst üste; yeri farklı olabilir)." : " (yeri farklı olabilir)."));
                         return false;
                     }
+                    Interlocked.Exchange(ref _expPeekMisses, 0);
                     // The i's read now small, now capital: the name the settings are kept under (or the last read).
                     // A letter or two read otherwise ("HZVİTİ" for "HaViTi"): the same character.
                     string name = _sheet is { } old && NameVote.Alike(old.Name, sheet.Name)

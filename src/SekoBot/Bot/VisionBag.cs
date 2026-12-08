@@ -245,7 +245,8 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                     }
                     break;
                 }
-                string read = task.IsCompletedSuccessfully ? task.Result.Trim() : "";
+                // The upgrade read as the reader reads it ("+l", "+ü"): made digits again (seen: "Geniş kılıç+l" not known, kept).
+                string read = task.IsCompletedSuccessfully ? ScreenGroundNames.Tidy(task.Result) : "";
                 _name = null;
                 if (read.Length < 3)
                 {
