@@ -571,11 +571,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
             new("ÇANTA", bag, bagSub, bagFull ? Tone.Amber : Tone.Neutral, Icon: "bag"),
             new("BU OTURUM", e != null ? $"{e.VisionExp.Gained:N0} EXP" : "—",
                 e == null ? "" : (e.VisionExp.PerHour is double rate ? $"saatte {rate:N0} · " : "") + $"{deaths} ölüm", deaths > 0 ? Tone.Red : Tone.Neutral, Icon: "skull"),
-            new("İKSİR", e?.VisionPotionsLeft is (int hpLeft, var mpLeft) ? $"HP {hpLeft:N0}" + (mpLeft is int ml ? $" · MP {ml:N0}" : "") : "—",
-                e?.VisionPotionsLeft.Hp is int left && _profile.BuyPotions && left < _profile.BuyPotionsBelow ? "azaldı: satıcıdan alınacak" : "envanterden sayıldı",
-                e?.VisionPotionsLeft.Hp is int l2 && _profile.BuyPotions && l2 < _profile.BuyPotionsBelow ? Tone.Amber : Tone.Neutral, Icon: "bag"),
-            new("TOPLANAN", e != null ? $"{e.VisionYang:N0} yang" : "—",
-                e == null ? "" : rows.Count == 0 ? "henüz eşya yok" : $"{rows.Sum(r => r.Picked):N0} eşya · {rows.Count} çeşit (Eşyalar sayfası)", Tone.Neutral, Icon: "bag"),
+            // The potions and the yang are in the chips on top (the same numbers twice made the panel crowded).
         };
         if (_link is { } link)
         {
@@ -594,10 +590,15 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         var alerts = new List<(string, Tone, int)>();
         if (full)
             alerts.Add(("Çanta dolu: sakin bir anda botun topladığı eşyalar satılacak / atılacak", Tone.Amber, -1));
+        if (e?.VisionPotionsLeft.Hp is int hpLow && _profile.BuyPotions && hpLow < _profile.BuyPotionsBelow)
+            alerts.Add(($"Can iksiri azaldı ({hpLow:N0}): satıcıdan alınacak", Tone.Amber, 3));
         return new SidePanel.Summary(now, tone, tiles, runTime, run, "")
         {
             InputMode = InputModeDisplay,
-            Chips = [("MOD", "Görüntü"), ("EXP/SA", e?.VisionExp.PerHour is double chipRate ? chipRate.ToString("N0") : "—"), ("YANG", e != null ? e.VisionYang.ToString("N0") : "—")],
+            // The three chips: what the cards below don't show (the run card has the EXP, the bag card the slots).
+            Chips = [("ÇANTA", e == null || e.VisionBagFree < 0 ? "—" : e.VisionBagFull ? "Dolu" : $"{e.VisionBagFree} boş"),
+                     ("İKSİR HP · MP", e?.VisionPotionsLeft is (int chipHp, var chipMp) ? $"{chipHp:N0} · " + (chipMp is int m2 ? m2.ToString("N0") : "—") : "—"),
+                     ("YANG", e != null ? e.VisionYang.ToString("N0") : "—")],
             Alerts = alerts,
             Failures = _failures.Items(),
             Vision = true,

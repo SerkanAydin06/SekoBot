@@ -1025,6 +1025,55 @@ internal sealed class SidePanel : Form
     /// DURUM: on top this run in big numbers (how long it has played, mobs, EXP, yang, deaths and the pace), under it
     /// the tiles two a row, each with its icon, its value and — where it has one — a bar (the bag, the break).
     /// </summary>
+    /// <summary>The items picked up most this run, one row each (as many as fit): name, how many, what became of them.</summary>
+    private void DrawPickedCard(Graphics g, RectangleF card, IReadOnlyList<(string Name, int Picked, int Thrown, int Sold)> picked,
+        Font bold, Font small, Font tiny)
+    {
+        float s = S;
+        var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
+        var right = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
+        Card(g, card);
+        float x = card.X + 12 * s, w = card.Width - 24 * s, y = card.Y + 8 * s;
+        Icons.Draw(g, "bag", new RectangleF(x, y + 2 * s, 13 * s, 13 * s), Theme.GoldLight, 1.6f);
+        TextRenderer.DrawText(g, "EN ÇOK TOPLANANLAR", tiny, Rectangle.Round(new RectangleF(x + 18 * s, y, w - 18 * s, 17 * s)), Theme.GoldLight, flags);
+        TextRenderer.DrawText(g, $"{picked.Sum(p => p.Picked):N0} eşya · {picked.Count} çeşit", small, Rectangle.Round(new RectangleF(x, y, w, 17 * s)), Theme.Muted, right);
+        y += 24 * s;
+        float rowH = 21 * s;
+        int fit = Math.Max(0, (int)((card.Bottom - 8 * s - y) / rowH));
+        Color sell = Color.FromArgb(80, 170, 255), junk = Theme.Red;
+        foreach (var (name, count, thrown, sold) in picked.OrderByDescending(p => p.Picked).ThenBy(p => p.Name).Take(fit))
+        {
+            var row = new RectangleF(x, y, w, rowH);
+            // A dot: red when thrown, blue when sold, grey while still in the bag.
+            var dot = thrown > 0 && thrown >= sold ? junk : sold > 0 ? sell : Theme.Muted;
+            using (var b = new SolidBrush(dot))
+                g.FillEllipse(b, row.X, row.Y + (rowH - 7 * s) / 2, 7 * s, 7 * s);
+            string what = string.Join(" · ", new[] { sold > 0 ? $"{sold} satıldı" : "", thrown > 0 ? $"{thrown} atıldı" : "" }.Where(t => t.Length > 0));
+            int whatW = what.Length > 0 ? TextRenderer.MeasureText(g, what, small, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width : 0;
+            int countW = TextRenderer.MeasureText(g, $"×{count}", bold, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
+            TextRenderer.DrawText(g, name, small, Rectangle.Round(new RectangleF(row.X + 13 * s, row.Y, row.Width - 13 * s - countW - whatW - 14 * s, rowH)), Theme.Text, flags);
+            TextRenderer.DrawText(g, $"×{count}", bold, Rectangle.Round(new RectangleF(row.Right - whatW - countW - 8 * s, row.Y, countW + 2, rowH)), Theme.Text, right);
+            if (what.Length > 0)
+                TextRenderer.DrawText(g, what, small, Rectangle.Round(new RectangleF(row.Right - whatW, row.Y, whatW, rowH)), Theme.Muted, right);
+            y += rowH;
+            if (y + rowH <= card.Bottom - 8 * s)
+                using (var line = new Pen(Color.FromArgb(60, Theme.Border)))
+                    g.DrawLine(line, row.X, y, row.Right, y);
+        }
+    }
+
+    /// <summary>A big number shortened for a narrow column: "4.001.603" → "4,00 M", "55.109" → "55,1 B".</summary>
+    internal static string Shorten(string text)
+    {
+        var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+        if (!long.TryParse(text.Replace(".", "").Replace(",", ""), out long n))
+            return text;
+        return n >= 1_000_000_000 ? (n / 1e9).ToString("0.00", tr) + " Mr"
+            : n >= 1_000_000 ? (n / 1e6).ToString("0.00", tr) + " M"
+            : n >= 10_000 ? (n / 1e3).ToString("0.0", tr) + " B"
+            : text;
+    }
+
     private void DrawStatus(Graphics g, RectangleF area, Font bold, Font small, Font tiny)
     {
         float s = S, gap = 8 * s, y = area.Y;
@@ -1074,7 +1123,15 @@ internal sealed class SidePanel : Form
             {
                 var (caption, text, tone) = run[i];
                 var col = new RectangleF(hx + i * colW, vy, colW, 24 * s);
-                TextRenderer.DrawText(g, text, number, Rectangle.Round(col), tone == Tone.Neutral ? Theme.Text : Tones.Of(tone), center);
+                // Too wide for its column: a smaller font, else the number shortened ("4,00 M").
+                var font = number;
+                if (TextRenderer.MeasureText(g, text, number, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width > colW - 4 * s)
+                {
+                    font = value;
+                    if (TextRenderer.MeasureText(g, text, value, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width > colW - 4 * s)
+                        text = Shorten(text);
+                }
+                TextRenderer.DrawText(g, text, font, Rectangle.Round(col), tone == Tone.Neutral ? Theme.Text : Tones.Of(tone), center);
                 TextRenderer.DrawText(g, caption, tiny, Rectangle.Round(col with { Y = vy + 24 * s, Height = 14 * s }), Theme.Faint, center);
                 if (i > 0)
                     using (var sep = new Pen(Theme.Border))
@@ -1129,6 +1186,14 @@ internal sealed class SidePanel : Form
             DrawSlim(g, slimRow, slim[i], bold, small, tiny);
         }
 
+        // ── GÖRÜNTÜ: the room left down to the slim rows filled with what was picked up most (no empty band) ──
+        if (_now.Vision && tiles.Count == 0 && _info.Items is { Count: > 0 } picked && slimTop - gap - y >= 84 * s)
+        {
+            var card = new RectangleF(area.X, y, area.Width, slimTop - gap - y);
+            _clicks.Add((card, () => { _page = PageItems; _scroll = 0; PlaceMap(); }));
+            DrawPickedCard(g, card, picked, bold, small, tiny);
+            return;
+        }
         // ── The tiles ──
         if (tiles.Count == 0)
             return;
@@ -1319,8 +1384,17 @@ internal sealed class SidePanel : Form
     /// <summary>The bag card's height (logical pixels).</summary>
     private const float BagHeight = 132;
     /// <summary>With the slots' pictures: taller, the items big enough to tell apart.</summary>
-    private const float BagPicturesHeight = 285;
-    private static float BagHeightOf(Bag bag) => bag.Pictures != null ? BagPicturesHeight : BagHeight;
+    /// <summary>The picture bag's card: as high as its grid at the panel's width needs (no empty band under it).</summary>
+    private float BagHeightOf(Bag bag)
+    {
+        if (bag.Pictures == null)
+            return BagHeight;
+        const int cols = SekoBot.Vision.ScreenInventory.Columns, rows = SekoBot.Vision.ScreenInventory.Rows;
+        int pages = Math.Max(1, (bag.Slots.Length + cols * rows - 1) / (cols * rows));
+        float w = (Width - 2 * Pad) / S - 24;
+        float cell = Math.Min(34, (w - 6 * (pages - 1)) / (pages * cols));
+        return 8 + 21 + 20 + rows * cell + 12;
+    }
 
     /// <summary>The last hour's EXP, 5 minutes a bar (the newest on the right, gold; the others dimmer).</summary>
     private void DrawSpark(Graphics g, RectangleF r, Font tiny)
@@ -1516,7 +1590,9 @@ internal sealed class SidePanel : Form
                     g.FillRectangle(back, r);
                 if (kind == K.Empty)
                 {
-                    // Only the empty slots get their thin frame (over a picture it would cut a tall item in two).
+                    // An empty slot: a soft square in a thin frame, every page alike (the grid reads as the game's).
+                    using (var hole = new SolidBrush(Blend(Theme.Surface, Theme.Muted, 0.10f)))
+                        g.FillRectangle(hole, RectangleF.Inflate(r, -1f * s, -1f * s));
                     using (var seam = new Pen(Theme.Background, 1f))
                         g.DrawRectangle(seam, r.X, r.Y, r.Width, r.Height);
                     continue;
