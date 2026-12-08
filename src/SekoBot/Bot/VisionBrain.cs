@@ -902,6 +902,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             if (now >= _nextPickup && now - _clickStop.Value >= StopBeforeClick)
             {
                 actions.Add(new ClickAction(click));
+                actions.Add(new HoverAction(Aside(view.State)));
                 NotePickup(view, $"{(it.Name ?? "adı okunamayan")} eşyanın adına tıklandı (dip dibe eşyalar; önce durdu){(it.Owned ? " (sahipli)" : "")}");
                 _itemTries++;
                 _pickedAt = now;
@@ -1013,6 +1014,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         }
         return null;
     }
+
+    /// <summary>Where the pointer is put after a click on an item: left over the items the game showed one's box (owner,
+    /// name) for a minute over the names by it (seen: a yang by it not taken all that while). The top edge's middle.</summary>
+    internal static Point Aside(GameState state) => new(state.Width / 2, Math.Max(3, state.Height / 100));
 
     /// <summary>No click this near a mob's body (of the height).</summary>
     internal const double MobClear = 0.07;
