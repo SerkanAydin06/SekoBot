@@ -39,6 +39,16 @@ internal sealed class SidePanel : Form
     }
 
     /// <summary>The bag for the panel: each slot's colour, free places, to sell / to throw, the last market visit.</summary>
+    /// <summary>How many items of a kind the bag holds: a tall item once, not for each of its two slots (the panel said
+    /// "3 atılacak" for a spear and one other).</summary>
+    internal static int ItemsOf(Bag bag, SekoBot.Bot.BotEngine.SlotKind kind)
+    {
+        const int cols = SekoBot.Vision.ScreenInventory.Columns;
+        var lower = bag.Items is { } its
+            ? Enumerable.Range(0, its.Length).Where(i => its[i].Tall).Select(i => i + cols).ToHashSet() : [];
+        return Enumerable.Range(0, bag.Slots.Length).Count(i => bag.Slots[i] == kind && !lower.Contains(i));
+    }
+
     internal sealed record Bag(SekoBot.Bot.BotEngine.SlotKind[] Slots, int Free, int Sell, int Throw, string LastShop)
     {
         /// <summary>GÖRÜNTÜ: each slot's picture as the inventory showed it (null: none kept; then coloured squares).</summary>
@@ -1607,8 +1617,8 @@ internal sealed class SidePanel : Form
         if (_now.Vision)
         {
             // Only what the bot picked up may be thrown; the user's own items are never touched.
-            int mine = bag.Slots.Count(k => k == SekoBot.Bot.BotEngine.SlotKind.Kept), bots = bag.Slots.Count(k => k == SekoBot.Bot.BotEngine.SlotKind.Bot),
-                throws = bag.Slots.Count(k => k == SekoBot.Bot.BotEngine.SlotKind.Throw);
+            int mine = ItemsOf(bag, SekoBot.Bot.BotEngine.SlotKind.Kept), bots = ItemsOf(bag, SekoBot.Bot.BotEngine.SlotKind.Bot),
+                throws = ItemsOf(bag, SekoBot.Bot.BotEngine.SlotKind.Throw);
             Legend(own, $"{mine} senin", Theme.Text);
             Legend(bot, $"{bots} bot · satılacak", bots > 0 ? Theme.Text : Theme.Faint);
             Legend(junk, $"{throws} bot · atılacak", throws > 0 ? Theme.Text : Theme.Faint);
@@ -1644,7 +1654,7 @@ internal sealed class SidePanel : Form
         // The numbers on one line over the grid.
         float x = card.X + 12 * s, y = card.Y + 8 * s, w = card.Width - 24 * s;
         Icons.Draw(g, "bag", new RectangleF(x, y + 2 * s, 13 * s, 13 * s), Theme.GoldLight, 1.6f);
-        int bots = bag.Slots.Count(k => k == K.Bot), throws = bag.Slots.Count(k => k == K.Throw);
+        int bots = ItemsOf(bag, K.Bot), throws = ItemsOf(bag, K.Throw);
         string line = $"{bag.Free} boş / {bag.Slots.Length}  ·  bot: {bots} satılacak, {throws} atılacak";
         TextRenderer.DrawText(g, line, small, Rectangle.Round(new RectangleF(x + 18 * s, y, w - 18 * s, 17 * s)),
             bag.Free <= 0 ? Theme.Red : bag.Free <= 2 ? Theme.Yellow : Theme.Text, flags);

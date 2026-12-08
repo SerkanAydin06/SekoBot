@@ -203,6 +203,13 @@ internal sealed partial class BotEngine
                     && (r + 1 >= ScreenInventory.Rows || ScreenInventory.Empty(frame, r + 1, c)))
                     name = null;
                 _bagMap.Named(page, r, c, name, ScreenPotions.Count(frame, r, c));
+                // The bot's item known by its picture: shown as what will be done with it at once (it showed "to sell"
+                // till the bag was emptied: the user taught a spear and a bell worth little, both shown blue). Only when
+                // every upgrade of it is judged alike (the picture doesn't tell its "+N"); one to keep is left to the bag.
+                if (name != null && ScreenPotions.Inventory(frame, r, c).Kind == PotionKind.None && _bagMap.IsBot(page, r, c)
+                    && !_bagMap.LowerHalf(page, r, c)
+                    && SekoBot.Bot.VisionItems.JudgeBase(VisionIconBook.Base(name), Profile, VisionMarket) is { Stay: false } verdict)
+                    _bagMap.Judged(page, r, c, verdict.Throw);
             }
     }
 

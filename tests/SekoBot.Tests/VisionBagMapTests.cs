@@ -96,6 +96,27 @@ public class VisionBagMapTests
     }
 
     [Fact]
+    public void A_tall_item_named_before_its_slots_were_seen_is_joined_once_they_are()
+    {
+        // After a start the slots' names come before the slots themselves are known (the side panel showed a spear as
+        // two half items).
+        ItemBook.Learn(new ItemInfo(3990, "Deneme Mızrağı+0", "ITEM_WEAPON", "WEAPON_TWO_HANDED", 400));
+        var map = new VisionBagMap();
+        map.Named(0, 1, 2, "Deneme Mızrağı", null);
+        Assert.False(map.Items()[8].Tall);
+        map.Seen(0, Page(20));
+        map.Seen(1, Page(0));
+        map.Lock(2);
+        map.Lock(3);
+        var items = map.Items();
+        Assert.True(items[8].Tall);
+        Assert.Equal("Deneme Mızrağı", items[14].Name);
+        Assert.False(items[14].Tall);
+        Assert.True(map.LowerHalf(0, 2, 2));
+        Assert.False(map.LowerHalf(0, 1, 2));
+    }
+
+    [Fact]
     public void A_stack_seen_in_the_bag_is_picked_onto()
     {
         // The user's own stack known by its picture at a look (slot 3, 120 of them): the next one joins it.
