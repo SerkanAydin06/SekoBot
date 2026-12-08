@@ -53,7 +53,7 @@ internal static class ScreenPotions
     /// The potion in a box: its kind and its bottle's width as a share of the box (small ~0.25, medium ~0.4, jar
     /// ~0.8). A potion's colour fills its bottle well (weapons and armour with red / blue parts are spread out).
     /// </summary>
-    public static (PotionKind Kind, double Wide) Look(Frame frame, Rectangle box)
+    public static (PotionKind Kind, double Wide) Look(Frame frame, Rectangle box, double mostSparse = 0.15)
     {
         int x0 = Math.Max(0, box.X), y0 = Math.Max(0, box.Y), x1 = Math.Min(frame.Width, box.Right), y1 = Math.Min(frame.Height, box.Bottom);
         if (x1 - x0 < 8 || y1 - y0 < 8)
@@ -84,7 +84,7 @@ internal static class ScreenPotions
         if (n < area * 0.025 || other > n / 4 || w <= 0 || h <= 0)
             return (PotionKind.None, 0);
         double dense = (double)n / (w * h);
-        if (dense < 0.15 || h < (y1 - y0) * 0.35)
+        if (dense < mostSparse || h < (y1 - y0) * 0.35)
             return (PotionKind.None, 0);
         // A bottle stands in the middle of its slot, its cap over the colour (weapons and armour with red / blue parts
         // are off the middle, or reach the slot's top: the part of a tall one in the slot over).
@@ -126,7 +126,9 @@ internal static class ScreenPotions
         double s = frame.Height / 1000.0;
         var corner = ScreenInventory.Corner(frame.Width, frame.Height, row, column);
         int pad = (int)Math.Round(4 * s), size = (int)Math.Round(58 * s);
-        var (kind, _) = Look(frame, new Rectangle(corner.X + pad, corner.Y + pad, size - 2 * pad, size - 2 * pad));
+        // In the bag a bottle's colour fills it (~0.4 and more); a round thing with red strokes over its whole slot (seen
+        // 2026-12-08: a red-orange orb at 0.16, counted as one HP potion: the bot went to buy with 186 in the bag) is none.
+        var (kind, _) = Look(frame, new Rectangle(corner.X + pad, corner.Y + pad, size - 2 * pad, size - 2 * pad), mostSparse: 0.25);
         if (kind == PotionKind.None)
             return (kind, null);
         var (count, plus) = Number(frame, new Rectangle(corner.X + (int)Math.Round(14 * s), corner.Y + (int)Math.Round(30 * s),
@@ -234,18 +236,21 @@ internal static class ScreenPotions
     private static (int? Count, bool Plus) Number(Frame frame, Rectangle at, (char Digit, string[] Rows)[] font, double s)
     {
         // Lit, else dimmer without the shimmer's grey, else dimmer with it.
-        (int? Count, bool Plus) read = (null, false);
-        for (int pass = 0; pass < 3 && read is { Count: null, Plus: false }; pass++)
-            read = Number(frame, at, font, s, pass);
-        return read;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            var (count, isPlus, _) = Number(frame, at, font, s, pass);
+            if (count != null || isPlus)
+                return (count, isPlus);
+        }
+        return (null, false);
     }
 
-    private static (int? Count, bool Plus) Number(Frame frame, Rectangle at, (char Digit, string[] Rows)[] font, double s, int pass)
+    private static (int? Count, bool Plus, int Digits) Number(Frame frame, Rectangle at, (char Digit, string[] Rows)[] font, double s, int pass)
     {
         int x0 = Math.Max(0, at.X), y0 = Math.Max(0, at.Y), x1 = Math.Min(frame.Width, at.Right), y1 = Math.Min(frame.Height, at.Bottom);
         int w = x1 - x0, h = y1 - y0;
         if (w <= 0 || h <= 0)
-            return (1, false);
+            return (1, false, 0);
         var lit = new bool[h, w];
         var d = frame.Data;
         for (int y = 0; y < h; y++)
@@ -258,17 +263,24 @@ internal static class ScreenPotions
         int rows = font[0].Rows.Length, tall = Math.Max(rows - 1, (int)Math.Round(rows * s));
         // The band of rows the number fills: from the lowest lit row up, the first read for sure (a new item's
         // shimmer lights pixels under the number: the bands over them tried then).
-        (int? Count, bool Plus)? first = null;
+        // A "+" read in one band, a number in another: the number (seen 2026-12-08: a shining stack of 186 potions,
+        // the shimmer's light under the number read as a "+": the stack taken for no potion, the bot went to buy).
+        // The band reading the most digits wins (seen 2026-12-08: the shimmer's light under "186" read alone as no
+        // number — one potion — first, the bot went to buy; the band of the digits themselves reads all three).
+        (int? Count, bool Plus, int Digits)? first = null, plus = null, best = null;
+        int most = 0;
         for (int y = h - 1; y >= 0; y--)
         {
             if (!AnyRow(lit, y, w))
                 continue;
-            var read = Band(lit, w, Math.Max(0, y - tall + 1), y, font, s, rows);
-            if (read is not { Count: null, Plus: false })
-                return read;
-            first ??= read;
+            var (count, isPlus, digits) = Band(lit, w, Math.Max(0, y - tall + 1), y, font, s, rows);
+            if (count != null && !isPlus && digits > most)
+                (best, most) = ((count, false, digits), digits);
+            if (isPlus)
+                plus ??= (count, true, 0);
+            first ??= (count, isPlus, digits);
         }
-        return first ?? (1, false);
+        return best ?? plus ?? first ?? (1, false, 0);
     }
 
     private static bool AnyRow(bool[,] lit, int y, int w)
@@ -280,7 +292,7 @@ internal static class ScreenPotions
     }
 
     /// <summary>The number read in a band of rows (null count: a digit not known for sure).</summary>
-    private static (int? Count, bool Plus) Band(bool[,] lit, int w, int top, int bottom, (char Digit, string[] Rows)[] font, double s, int rows)
+    private static (int? Count, bool Plus, int Digits) Band(bool[,] lit, int w, int top, int bottom, (char Digit, string[] Rows)[] font, double s, int rows)
     {
         // Columns with something lit in the band: groups of them are the digits.
         string digits = "";
@@ -316,6 +328,10 @@ internal static class ScreenPotions
                     (best, which) = (miss, digit);
             }
             int cells = rows * font[0].Rows[0].Length;
+            // After the digits a narrow speck (a "+" only comes before them): the shimmer's sparkle at the slot's corner,
+            // not read (seen 2026-12-08: the sparkle right of "186" read as a "+", the stack of potions taken for none).
+            if (digits.Length > 0 && x - start < font[0].Rows[0].Length * 0.7 * s)
+                break;
             if (best > cells / 6)
                 unsure = true;
             else if (which == '+')
@@ -323,11 +339,12 @@ internal static class ScreenPotions
             else
                 digits += which;
         }
+        // A "+" always has its upgrade's digit after it; alone it is a shimmer's sparkle (not read).
         if (plus)
-            return (null, true);
+            return digits.Length > 0 ? (null, true, 0) : (null, false, 0);
         if (unsure || digits.Length == 0 || !int.TryParse(digits, out int n))
-            return (digits.Length == 0 && !unsure ? 1 : null, false);
-        return (n, false);
+            return (digits.Length == 0 && !unsure ? 1 : null, false, 0);
+        return (n, false, digits.Length);
     }
 
     private static bool Any(bool[,] lit, int x, int top, int bottom)
