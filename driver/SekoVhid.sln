@@ -1,0 +1,42 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "SekoVhid", "SekoVhid\SekoVhid.vcxproj", "{939B42FD-C25E-4A4C-8F39-4F5392CAA2E1}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "SekoVhidClient", "client\SekoVhidClient.vcxproj", "{5E1F0C8A-7B2D-4C3E-9A6F-2D8B4E1C7A90}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+		Debug|ARM64 = Debug|ARM64
+		Release|ARM64 = Release|ARM64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{939B42FD-C25E-4A4C-8F39-4F5392CAA2E1}.Debug|x64.ActiveCfg = Debug|x64
+		{939B42FD-C25E-4A4C-8F39-4F5392CAA2E1}.Debug|x64.Build.0 = Debug|x64
+		{939B42FD-C25E-4A4C-8F39-4F5392CAA2E1}.Debug|x64.Deploy.0 = Debug|x64
+		{939B42FD-C25E-4A4C-8F39-4F5392CAA2E1}.Release|x64.ActiveCfg = Release|x64
+		{939B42FD-C25E-4A4C-8F39-4F5392CAA2E1}.Release|x64.Build.0 = Release|x64
+		{939B42FD-C25E-4A4C-8F39-4F5392CAA2E1}.Release|x64.Deploy.0 = Release|x64
+		{939B42FD-C25E-4A4C-8F39-4F5392CAA2E1}.Debug|ARM64.ActiveCfg = Debug|ARM64
+		{939B42FD-C25E-4A4C-8F39-4F5392CAA2E1}.Debug|ARM64.Build.0 = Debug|ARM64
+		{939B42FD-C25E-4A4C-8F39-4F5392CAA2E1}.Debug|ARM64.Deploy.0 = Debug|ARM64
+		{939B42FD-C25E-4A4C-8F39-4F5392CAA2E1}.Release|ARM64.ActiveCfg = Release|ARM64
+		{939B42FD-C25E-4A4C-8F39-4F5392CAA2E1}.Release|ARM64.Build.0 = Release|ARM64
+		{939B42FD-C25E-4A4C-8F39-4F5392CAA2E1}.Release|ARM64.Deploy.0 = Release|ARM64
+		{5E1F0C8A-7B2D-4C3E-9A6F-2D8B4E1C7A90}.Debug|x64.ActiveCfg = Debug|x64
+		{5E1F0C8A-7B2D-4C3E-9A6F-2D8B4E1C7A90}.Debug|x64.Build.0 = Debug|x64
+		{5E1F0C8A-7B2D-4C3E-9A6F-2D8B4E1C7A90}.Release|x64.ActiveCfg = Release|x64
+		{5E1F0C8A-7B2D-4C3E-9A6F-2D8B4E1C7A90}.Release|x64.Build.0 = Release|x64
+		{5E1F0C8A-7B2D-4C3E-9A6F-2D8B4E1C7A90}.Debug|ARM64.ActiveCfg = Debug|ARM64
+		{5E1F0C8A-7B2D-4C3E-9A6F-2D8B4E1C7A90}.Debug|ARM64.Build.0 = Debug|ARM64
+		{5E1F0C8A-7B2D-4C3E-9A6F-2D8B4E1C7A90}.Release|ARM64.ActiveCfg = Release|ARM64
+		{5E1F0C8A-7B2D-4C3E-9A6F-2D8B4E1C7A90}.Release|ARM64.Build.0 = Release|ARM64
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

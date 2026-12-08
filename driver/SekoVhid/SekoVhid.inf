@@ -1,0 +1,80 @@
+;
+; SekoVhid.inf - root-enumerated KMDF HID source driver on top of the Virtual HID Framework (vhf.sys).
+;
+; Install (elevated, test-signed build, see driver/README.md):
+;     devcon install SekoVhid.inf Root\SekoVhid
+; Remove:
+;     devcon remove Root\SekoVhid
+;     pnputil /delete-driver oemNN.inf /uninstall
+;
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = System
+ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider    = %ProviderName%
+CatalogFile = SekoVhid.cat
+DriverVer   =                       ; filled in by stampinf at build time
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13                 ; 13 = run the driver from the driver store (DCH / Universal)
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+SekoVhid.sys = 1,,
+
+[Manufacturer]
+%ManufacturerName% = Standard, NT$ARCH$.10.0...16299
+
+[Standard.NT$ARCH$.10.0...16299]
+%DeviceDesc% = SekoVhid_Inst, Root\SekoVhid
+
+; ---------------------------------------------------------------- install
+
+[SekoVhid_Inst.NT]
+CopyFiles = SekoVhid_CopyFiles
+
+[SekoVhid_CopyFiles]
+SekoVhid.sys
+
+; Hardware key of the device node.
+[SekoVhid_Inst.NT.HW]
+AddReg = SekoVhid_HW_AddReg
+
+[SekoVhid_HW_AddReg]
+; vhf.sys (inbox since Windows 10) must sit BELOW the HID source driver as a lower filter.
+HKR,,"LowerFilters",0x00010000,"vhf"
+; Only LocalSystem and Administrators may open the device: a handle to it can type into any window.
+HKR,,"Security",,"D:P(A;;GA;;;SY)(A;;GA;;;BA)"
+; FILE_DEVICE_SECURE_OPEN (0x100): apply that check to every open of the device namespace.
+HKR,,"DeviceCharacteristics",0x10001,0x100
+
+[SekoVhid_Inst.NT.Services]
+AddService = SekoVhid, 0x00000002, SekoVhid_Service   ; 0x2 = SPSVCINST_ASSOCSERVICE (function driver)
+
+[SekoVhid_Service]
+DisplayName   = %ServiceDesc%
+ServiceType   = 1                   ; SERVICE_KERNEL_DRIVER
+StartType     = 3                   ; SERVICE_DEMAND_START (PnP loads it when the device appears)
+ErrorControl  = 1                   ; SERVICE_ERROR_NORMAL
+ServiceBinary = %13%\SekoVhid.sys
+
+; ---------------------------------------------------------------- KMDF
+
+[SekoVhid_Inst.NT.Wdf]
+KmdfService = SekoVhid, SekoVhid_WdfSect
+
+[SekoVhid_WdfSect]
+KmdfLibraryVersion = $KMDFVERSION$
+
+; ---------------------------------------------------------------- strings
+
+[Strings]
+ProviderName     = "SekoBot"
+ManufacturerName = "SekoBot"
+DiskName         = "SekoVhid Installation Disk"
+DeviceDesc       = "SekoVhid Virtual HID Keyboard and Mouse"
+ServiceDesc      = "SekoVhid Virtual HID Source Driver"
