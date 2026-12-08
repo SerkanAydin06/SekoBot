@@ -42,6 +42,32 @@ internal sealed class VisionIconBook(string path)
     /// <summary>How far a kept picture is from a slot's (its prints a pixel off each way: the nearest counts).</summary>
     private static double Apart(float[] kept, float[][] prints) => prints.Min(p => ScreenItemIcon.Apart(kept, p));
 
+    /// <summary>
+    /// Not known as a whole: compared again on the item alone (a new item glowing: its background lit), surer than the
+    /// whole picture must be: near and nothing else near (<see cref="ScreenItemIcon.ApartOnItem"/>).
+    /// </summary>
+    private string? FindOnItem(float[][] prints)
+    {
+        string? best = null;
+        double bestApart = double.MaxValue, otherApart = double.MaxValue;
+        foreach (var e in Entries())
+        {
+            double d = prints.Min(p => ScreenItemIcon.ApartOnItem(e.Print, p));
+            if (d < bestApart)
+            {
+                if (best != null && best != e.Name)
+                    otherApart = bestApart;
+                (best, bestApart) = (e.Name, d);
+            }
+            else if (e.Name != best && d < otherApart)
+                otherApart = d;
+        }
+        return bestApart <= OnItemAlike && otherApart > bestApart + 0.08 ? best : null;
+    }
+
+    /// <summary>The item alone this far apart at most (the glow tints it a little).</summary>
+    internal const double OnItemAlike = 0.15;
+
     /// <summary>The item this picture shows (its name without "+N"; null: not known, or two names alike).</summary>
     public string? Find(float[] print) => Find([print]);
 
@@ -65,7 +91,9 @@ internal sealed class VisionIconBook(string path)
                     otherApart = d;
             }
             // Sure only when nothing else is nearly as alike.
-            return bestApart <= ScreenItemIcon.Alike && otherApart > bestApart + 0.04 ? best : null;
+            if (bestApart <= ScreenItemIcon.Alike && otherApart > bestApart + 0.04)
+                return best;
+            return FindOnItem(prints);
         }
     }
 
