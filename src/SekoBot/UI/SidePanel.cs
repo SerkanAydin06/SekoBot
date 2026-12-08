@@ -1319,7 +1319,7 @@ internal sealed class SidePanel : Form
     /// <summary>The bag card's height (logical pixels).</summary>
     private const float BagHeight = 132;
     /// <summary>With the slots' pictures: taller, the items big enough to tell apart.</summary>
-    private const float BagPicturesHeight = 268;
+    private const float BagPicturesHeight = 285;
     private static float BagHeightOf(Bag bag) => bag.Pictures != null ? BagPicturesHeight : BagHeight;
 
     /// <summary>The last hour's EXP, 5 minutes a bar (the newest on the right, gold; the others dimmer).</summary>
@@ -1446,7 +1446,19 @@ internal sealed class SidePanel : Form
         string line = $"{bag.Free} boş / {bag.Slots.Length}  ·  bot: {bots} satılacak, {throws} atılacak";
         TextRenderer.DrawText(g, line, small, Rectangle.Round(new RectangleF(x + 18 * s, y, w - 18 * s, 17 * s)),
             bag.Free <= 0 ? Theme.Red : bag.Free <= 2 ? Theme.Yellow : Theme.Text, flags);
-        y += 24 * s;
+        y += 21 * s;
+        // What the colours mean (the user: "hangi renk ne anlama geliyo onu da yaz oraya"): a square for an item of the
+        // bot's whose picture isn't kept yet, the frame round every item of the bot's.
+        float lx = x;
+        foreach (var (color, text) in new[] { (bot, "satılacak"), (junk, "atılacak"), (own, "senin eşyan") })
+        {
+            using (var mark = new SolidBrush(color))
+                g.FillRectangle(mark, lx, y + 4 * s, 9 * s, 9 * s);
+            int tw = TextRenderer.MeasureText(g, text, tiny, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
+            TextRenderer.DrawText(g, text, tiny, Rectangle.Round(new RectangleF(lx + 12 * s, y, tw + 4, 17 * s)), Theme.Muted, flags);
+            lx += 12 * s + tw + 12 * s;
+        }
+        y += 20 * s;
         int pages = Math.Max(1, (bag.Slots.Length + cols * rows - 1) / (cols * rows));
         float pageGap = 6 * s;
         float cell = Math.Min((card.Bottom - 8 * s - y) / rows, (w - pageGap * (pages - 1)) / (pages * cols));
