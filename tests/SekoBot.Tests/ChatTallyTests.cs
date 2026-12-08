@@ -116,4 +116,32 @@ public class ChatTallyTests
         Assert.Equal(6, tally.ItemCount);
         Assert.Equal(5, tally.Items["Azap Yelpazesi+0"]);
     }
+    [Fact]
+    public void An_item_line_read_again_otherwise_or_after_a_missed_read_is_counted_once()
+    {
+        var chat = new ChatTally();
+        chat.Feed(["9 Yang Kazandın.", "12 Yang Kazandın."]);
+        Assert.Single(chat.Feed(["9 Yang Kazandın.", "12 Yang Kazandın.", "Büyük Balta+0 Kazandın."]));
+        // Read with letters otherwise (not lined up with the last read): the same line.
+        Assert.Empty(chat.Feed(["9 Yang Kazandın.", "12 Yang Kazandın.", "Büyük Baita+0 Kazandin."]));
+        // Missed one read, then read again.
+        Assert.Empty(chat.Feed(["9 Yang Kazandın.", "12 Yang Kazandın."]));
+        Assert.Empty(chat.Feed(["9 Yang Kazandın.", "12 Yang Kazandın.", "Büyük Balta+0 Kazandın."]));
+        Assert.Equal(1, chat.Items["Büyük Balta+0"]);
+    }
+
+    [Fact]
+    public void The_same_item_taken_twice_in_a_row_is_counted_twice()
+    {
+        var chat = new ChatTally();
+        chat.Feed(["9 Yang Kazandın."]);
+        chat.Feed(["9 Yang Kazandın.", "Büyük Balta+0 Kazandın."]);
+        chat.Feed(["9 Yang Kazandın.", "Büyük Balta+0 Kazandın.", "Büyük Balta+0 Kazandın."]);
+        Assert.Equal(2, chat.Items["Büyük Balta+0"]);
+        // Later, under another yang line like the first one's: counted (long after).
+        for (int k = 0; k < ChatTally.RecountReads + 1; k++)
+            chat.Feed([$"{k + 100} Yang Kazandın."]);
+        chat.Feed(["9 Yang Kazandın.", "Büyük Balta+0 Kazandın."]);
+        Assert.Equal(3, chat.Items["Büyük Balta+0"]);
+    }
 }

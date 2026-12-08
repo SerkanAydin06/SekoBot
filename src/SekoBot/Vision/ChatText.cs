@@ -102,6 +102,13 @@ internal static class ChatText
 internal sealed class ChatTally
 {
     private List<string> _shown = [];
+    /// <summary>The item lines counted lately, with the line over each and the read they were counted at: the same
+    /// line read again a moment later (a letter read otherwise, or missed one read) not counted again (seen: one
+    /// "Büyük Balta+0" counted three times in three seconds; the bag had one).</summary>
+    private readonly List<(string Item, string Over, int Read)> _counted = [];
+    private int _reads;
+    /// <summary>A line counted is remembered for this many reads (about a second each).</summary>
+    internal const int RecountReads = 15;
     /// <summary>The first read only learns what the chat already showed (won before this session).</summary>
     private bool _primed;
 
@@ -180,6 +187,8 @@ internal sealed class ChatTally
         _primed = true;
         _shown = [.. lines];
         Others.Clear();
+        _reads++;
+        _counted.RemoveAll(c => _reads - c.Read > RecountReads);
         var items = new List<(string, int)>();
         for (int i = from; i < lines.Count; i++)
         {
@@ -188,6 +197,17 @@ internal sealed class ChatTally
                 if (!lines[i].Contains(':') && lines[i].Length >= 6)
                     Others.Add(lines[i]);
                 continue;
+            }
+            if (item != null && i > 0)
+            {
+                // Under the same line as one counted lately: that one read again (a line over it that is the same
+                // item, two taken one after another, still counted).
+                string over = lines[i - 1];
+                bool again = _counted.Any(c => Same(c.Item, item) && Same(c.Over, over))
+                             && !(Parse(over) is (_, { } overItem, _) && Same(overItem, item));
+                if (again)
+                    continue;
+                _counted.Add((item, over, _reads));
             }
             Yang += yang;
             if (item != null)
