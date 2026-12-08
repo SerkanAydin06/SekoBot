@@ -79,7 +79,7 @@ internal sealed partial class BotEngine
             _onSlot[(int)kind] = on;
             _quickEmpty[(int)kind] = on ? 0 : _quickEmpty[(int)kind] + 1;
         }
-        if (brain.Dead || brain.Looking || _sellTrip == SellTrip.Selling || _mapLook != MapLook.None || brain.Starting != VisionBrain.StartStep.Done)
+        if (brain.Dead || brain.Looking || _sellTrip is SellTrip.Selling or SellTrip.Ready || _mapLook != MapLook.None || brain.Starting != VisionBrain.StartStep.Done)
             return false;
         foreach (var (kind, slot) in PotionSlots(p))
         {
@@ -112,11 +112,12 @@ internal sealed partial class BotEngine
         {
             if (potions.Left(kind) is not int have)
                 continue;
-            bool used = kind == PotionKind.Hp ? potions.HpUsed : potions.MpUsed;
-            if (!used && have > 0)
+            // MP only once the character drinks them (its slot may be left empty on purpose); HP always.
+            if (kind == PotionKind.Mp && !potions.MpUsed && have > 0)
                 continue;
             int want = Math.Max(1, p.BuyPotionsUpTo);
-            if (have < (topUp ? want * TopUpShare : p.BuyPotionsBelow))
+            // At the seller anyway: filled up to the number set (the user: "Pot 500 e tamamla dediysek 500e tamamlasın").
+            if (have < (topUp ? want : p.BuyPotionsBelow))
                 needs.Add((kind, kind == PotionKind.Hp ? p.BuyHpPotionSize : p.BuyMpPotionSize, have, want));
         }
         return needs;

@@ -73,4 +73,27 @@ public class VisionSellTests
         Assert.Contains(all.OfType<ClickAction>(), c => Math.Abs(c.Client.X - 700) <= 5 && Math.Abs(c.Client.Y - 136) <= 5);
         Assert.Contains(said, s => s.Contains("80 can (HP) iksiri alındı; şimdi 110"));
     }
+
+    [Fact]
+    public void Potions_still_short_after_the_count_are_bought_again()
+    {
+        var p = new BotProfile();
+        var said = new List<string>();
+        int? left = 30;
+        var sell = new VisionSell(() => p, said.Add, _ => null, (_, _, _) => false, (_, _, _, _) => { }, new bool[] { false, true, true, true },
+            potionNeeds: () => left < 100 ? [(PotionKind.Hp, 0, left!.Value, 100)] : [], potionsLeft: _ => left);
+        using var shop = ScreenWindowTests.Screen(("satici-dukkan-2.png", 0, 0));
+        sell.Start(TimeSpan.Zero);
+        for (double t = 0; t < 60 && sell.Active; t += 0.25)
+        {
+            var acts = sell.Tick(shop, TimeSpan.FromSeconds(t));
+            // Each pack bought gives only 10 (one taken short): still under 100 after the count.
+            if (acts.Any(a => a is ClickAction { Right: true }))
+                left += 10;
+            if (said.Count(s => s.Contains("alındı;")) >= 2)
+                break;
+        }
+        Assert.Contains(said, s => s.Contains("hâlâ eksik"));
+        Assert.True(said.Count(s => s.Contains("alınıyor:")) >= 2, string.Join(" / ", said));
+    }
 }
