@@ -1286,8 +1286,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
 
     private static Point Feet(GameState state) => new(state.Width / 2, state.Height * 52 / 100);
 
-    /// <summary>Where the character stands on the ground (its feet; seen: its name over its head at the middle).</summary>
-    private static Point Stands(GameState state) => new(state.Width / 2, state.Height * 54 / 100);
+    /// <summary>Where the character stands on the ground: the middle of the ring under it (seen on the farm screens at
+    /// 50,4 % of the height, its name at 49,7 %; 54 % before made it go past the items and the key take others).</summary>
+    private static Point Stands(GameState state) => new(state.Width / 2, (int)Math.Round(state.Height * StandsAt));
+    internal const double StandsAt = 0.505;
 
     private static Point? Nearest(IEnumerable<Point> spots, GameState state)
     {
