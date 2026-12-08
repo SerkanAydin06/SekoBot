@@ -76,6 +76,11 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     internal const double PressNear = 0.05;
     /// <summary>A junk item this near the wanted one (of the height) makes it gone to from its own side.</summary>
     internal const double JunkBy = 0.06;
+    /// <summary>A wanted item with junk by it this near (of the height): the character stopped and its name clicked
+    /// (the user: "dip dibe olursa direk mouse ile doğru itemi tıklasa, ama hareketi bırakıp tıklaması lazım").</summary>
+    internal const double ClickNear = 0.2;
+    /// <summary>Stood still this long before the click (a click while walking went to wrong places).</summary>
+    internal static readonly TimeSpan StopBeforeClick = TimeSpan.FromMilliseconds(350);
     /// <summary>Nearer than this to the item: at most <see cref="ItemNearMost"/> spent there.</summary>
     internal const double StepReach = 0.08;
     /// <summary>An item not reached in this long is left a while.</summary>
@@ -175,6 +180,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     private TimeSpan? _emptySince, _noBarsSince, _stillSince;
     private double _targetLow;
     private int _pickupTaps, _roams, _itemTries;
+    /// <summary>Since when the character stands to click a crowded item (null: not yet stopped for it).</summary>
+    private TimeSpan? _clickStop;
     private Point? _lastItem;
     /// <summary>When the item walked to was lost from sight (not taken) lately.</summary>
     private readonly List<TimeSpan> _itemSwitches = [];
@@ -798,6 +805,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _itemTries = 0;
             _itemNearSince = null;
             _stillSince = null;
+            _clickStop = null;
             if (item.Value is { Important: true, Name: { } name })
                 actions.Add(new NoteAction($"⭐ Yerde önemli eşya: {name} → alınıyor" + (fight ? " (dövüş bir an bırakıldı)." : ".")));
             else if (fight)
@@ -808,7 +816,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         // The keys held back (the game not in front): nothing reached the game, so no time or press counts against the
         // item (it was left as "someone else's" though the pickup key never got there).
         if (view.KeysHeldBack)
-            (_itemSince, _itemNearSince, _itemTries, _stillSince) = (now, null, 0, null);
+            (_itemSince, _itemNearSince, _itemTries, _stillSince, _clickStop) = (now, null, 0, null, null);
         // The important ones: more time and more tries before giving up (the user: "kaçırırsa").
         var walkMost = it.Important ? ImportantWalkMost : ItemWalkMost;
         var nearMost = it.Important ? ImportantNearMost : ItemNearMost;
@@ -870,6 +878,39 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             }
             return true;
         }
+        // Junk right by it: the character stopped, then the wanted one's name clicked (the game walks there and takes
+        // that very one, not the junk nearest). A point of the name no other name covers; none: gone to from its side.
+        if (junkAt != null && Distance(Lies(it, h), me) <= h * ClickNear && FreePoint(it, view) is Point click)
+        {
+            SetMoves([], actions);
+            int clicksMost = it.Owned ? 2 : it.Important ? 5 : 3;
+            if (now - _itemSince >= walkMost || _itemTries >= clicksMost && now >= _nextPickup)
+            {
+                _clickStop = null;
+                LeaveItem(it, now, actions, it.Owned
+                    ? "👁 Sahipli eşya alınamadı (başkasının); sahiplik kalkınca tekrar denenecek."
+                    : "👁 Dip dibe eşyalar arasındaki eşya tıklandığı hâlde alınamadı; bir süre bırakıldı.");
+                return true;
+            }
+            if (_clickStop == null)
+            {
+                _clickStop = now;
+                if (_nextPickup < now + StopBeforeClick)
+                    _nextPickup = now + StopBeforeClick;
+                return true;
+            }
+            if (now >= _nextPickup && now - _clickStop.Value >= StopBeforeClick)
+            {
+                actions.Add(new ClickAction(click));
+                NotePickup(view, $"{(it.Name ?? "adı okunamayan")} eşyanın adına tıklandı (dip dibe eşyalar; önce durdu){(it.Owned ? " (sahipli)" : "")}");
+                _itemTries++;
+                _pickedAt = now;
+                _pickedOff = new Point((int)dx, (int)dy);
+                _nextPickup = now + TimeSpan.FromMilliseconds(Math.Clamp(600 + d * 4, 900, 2500));
+            }
+            return true;
+        }
+        _clickStop = null;
         // Near it a short while and not taken: left (no long fine-tuning; the user: "milimetrelik ayar yapmaya
         // çalışıyor, çok oyalanıyor").
         if (d <= h * StepReach)
@@ -954,6 +995,20 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
 
     /// <summary>Walking to an item (nothing else that uses the game started meanwhile: a window, a skill).</summary>
     public bool Picking => _lastItem != null;
+
+    /// <summary>A point of the item's name no other name on the ground covers (its middle first, then towards its ends).</summary>
+    internal static Point? FreePoint(ScreenItem it, VisionView view)
+    {
+        var r = it.Label;
+        int y = r.Top + r.Height / 2;
+        foreach (double f in new[] { 0.5, 0.3, 0.7, 0.15, 0.85 })
+        {
+            var pt = new Point(r.Left + (int)Math.Round(r.Width * f), y);
+            if (!view.Items.Any(i => i.Label != r && i.Label.Contains(pt)))
+                return pt;
+        }
+        return null;
+    }
 
     private void LeaveItem(ScreenItem it, TimeSpan now, List<BotAction> actions, string note)
     {
