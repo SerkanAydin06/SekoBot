@@ -121,6 +121,7 @@ internal sealed class VisionBagMap
             return;
         bool changed = false;
         lock (_gate)
+        {
             for (int r = 0; r < Rows; r++)
                 for (int c = 0; c < Columns; c++)
                 {
@@ -138,6 +139,18 @@ internal sealed class VisionBagMap
                         changed = true;
                     }
                 }
+            // The slots under the named ones known now: a tall item joined with its lower half. At the first look after
+            // a start the names came before the slots were known (seen: a spear and a sword shown as two half items, the
+            // lower half counted as one more to throw; the user: "yan panelde yanlış gözüküyor").
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Columns; c++)
+                {
+                    int i = page * PerPage + r * Columns + c;
+                    if (r > 0 && _tallTop.Contains(i - Columns))
+                        continue;
+                    changed |= MarkTall(i, r);
+                }
+        }
         if (changed)
             BotChanged?.Invoke();
     }
@@ -192,13 +205,23 @@ internal sealed class VisionBagMap
             int i = page * PerPage + row * Columns + column;
             if (!_bot.Contains(i))
                 return;
-            if (junk) _junk.Add(i); else _junk.Remove(i);
+            bool changed = junk ? _junk.Add(i) : _junk.Remove(i);
             if (row + 1 < Rows && _bot.Contains(i + Columns) && _junk.Contains(i + Columns) != junk)
             {
                 if (junk) _junk.Add(i + Columns); else _junk.Remove(i + Columns);
+                changed = true;
             }
+            if (!changed)
+                return;
         }
         BotChanged?.Invoke();
+    }
+
+    /// <summary>Whether this slot is the lower half of a tall item over it.</summary>
+    public bool LowerHalf(int page, int row, int column)
+    {
+        lock (_gate)
+            return row > 0 && _tallTop.Contains(page * PerPage + (row - 1) * Columns + column);
     }
 
     /// <summary>An item to be left in the bag: its slot (and the one under a tall item) no longer the bot's — never
@@ -457,15 +480,30 @@ internal sealed class VisionBagMap
                 _names[i] = name;
             if (count is int n)
                 _counts[i] = n;
-            var known = _names[i];
-            if (known != null && row + 1 < Rows && _cells[i + Columns] == true && TallName(known))
-            {
-                _tallTop.Add(i);
-                (_names[i + Columns], _counts[i + Columns]) = (known, 1);
-            }
-            else
-                _tallTop.Remove(i);
+            MarkTall(i, row);
         }
+    }
+
+    /// <summary>A slot's item, as known now, marked as filling the slot under it too (a tall one) or not. True when
+    /// the bot's slots changed (a bot's tall item's lower half made the same as its upper one).</summary>
+    private bool MarkTall(int i, int row)
+    {
+        var known = _cells[i] == true ? _names[i] : null;
+        if (known != null && row + 1 < Rows && _cells[i + Columns] == true && TallName(known))
+        {
+            _tallTop.Add(i);
+            (_names[i + Columns], _counts[i + Columns]) = (known, 1);
+            // The lower half is the same item: the bot's as its upper one, to be thrown or sold as it is (as when picked).
+            if (_bot.Contains(i))
+            {
+                bool changed = _bot.Add(i + Columns);
+                changed |= _junk.Contains(i) ? _junk.Add(i + Columns) : _junk.Remove(i + Columns);
+                return changed;
+            }
+        }
+        else
+            _tallTop.Remove(i);
+        return false;
     }
 
     /// <summary>The open pages' slots' items (as <see cref="Slots"/>): name (null: not known) and how many.</summary>
