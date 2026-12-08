@@ -17,6 +17,8 @@ public class VisionItemsTests
         ItemBook.Learn(new ItemInfo(910013, "Ağıt Plaka Zırh+0", "ITEM_ARMOR", "ARMOR_BODY", 2000));
         ItemBook.Learn(new ItemInfo(910014, "Ruh Taşı", "ITEM_MATERIAL", "MATERIAL_LEATHER", 100));
         ItemBook.Learn(new ItemInfo(910015, "Kış Etkinlik Kutusu", "ITEM_GIFTBOX", "", 10));
+        ItemBook.Learn(new ItemInfo(910016, "Siyah Kaplan Yelpazesi+0", "ITEM_WEAPON", "WEAPON_FAN", 600));
+        ItemBook.Learn(new ItemInfo(910017, "Yılan yelpazesi+0", "ITEM_WEAPON", "WEAPON_FAN", 360000));
     }
 
     private static BotProfile P(string keep = "", string thrown = "") =>
@@ -28,6 +30,15 @@ public class VisionItemsTests
         Assert.Equal(910010, VisionItems.Find("C) Hilal kılÇ+0")?.Vnum);
         Assert.Equal(910010, VisionItems.Find("O i Hilal Kılıç+0")?.Vnum);
         Assert.Null(VisionItems.Find("C) Hilal Kılıç+7"));
+    }
+
+    [Fact]
+    public void A_name_with_its_start_cut_off_is_not_taken_for_a_like_dear_one()
+    {
+        // "Siyah Kap" hidden behind another label: not the 72.000 yang "Yılan yelpazesi+0".
+        Assert.Null(VisionItems.Find("lan Yelpazesi+0"));
+        Assert.Equal(910017, VisionItems.Find("Yılan Yelpazesi+0")?.Vnum);
+        Assert.Equal(910016, VisionItems.Find("Siyah Kaplan Yelpazesi+0")?.Vnum);
     }
 
     [Fact]
