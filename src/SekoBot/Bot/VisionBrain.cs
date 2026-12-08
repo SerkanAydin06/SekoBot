@@ -62,9 +62,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// An item this near where the character stands (of the height): the pickup key is pressed. Small: the item
     /// right under the character (the user: "eşyayı tam ortaya getirmesi lazım ki z ile alabilsin").
     /// </summary>
-    internal const double PickReach = 0.04;
+    internal const double PickReach = 0.02; // the user: "iyice yaklaşsın öyle alsın z ile" (was 0.04)
     /// <summary>Two presses from <see cref="PickReach"/> didn't take it: tried from this near.</summary>
-    internal const double PickReachClose = 0.02;
+    internal const double PickReachClose = 0.014;
     /// <summary>A junk item within this much further than the one walked to counts as as near (the pickup key may take it).</summary>
     internal const double JunkMargin = 0.012;
     /// <summary>The pickup key takes what lies this near the character too (seen: one 30 px off taken with the one at 15 px,
@@ -77,7 +77,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// <summary>An item not reached in this long is left a while.</summary>
     internal static readonly TimeSpan ItemWalkMost = TimeSpan.FromSeconds(10);
     /// <summary>Near an item this long and not taken: left.</summary>
-    internal static readonly TimeSpan ItemNearMost = TimeSpan.FromSeconds(3.5);
+    internal static readonly TimeSpan ItemNearMost = TimeSpan.FromSeconds(5);
     /// <summary>The same for an important item (its name read): longer.</summary>
     internal static readonly TimeSpan ImportantWalkMost = TimeSpan.FromSeconds(25), ImportantNearMost = TimeSpan.FromSeconds(8);
     private TimeSpan _bagFullImportantToldAt = TimeSpan.FromDays(-1);
