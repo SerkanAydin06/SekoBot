@@ -101,11 +101,15 @@ internal sealed partial class BotEngine
             {
                 List<(string Item, int Count)> items;
                 List<string> others;
+                string? doubt;
                 lock (_chatGate)
                 {
                     items = _chat.Feed(done.Result);
                     others = [.. _chat.Others];
+                    doubt = _chat.Doubt;
                 }
+                if (doubt != null)
+                    _log($"🔍 Sohbet: {doubt}");
                 // The bag looked at: the item menus' names lie over the chat (not the game's lines).
                 if (_bag?.Active == true || _visionBrain?.Looking == true)
                     others.Clear();
