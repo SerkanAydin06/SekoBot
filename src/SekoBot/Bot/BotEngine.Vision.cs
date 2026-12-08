@@ -732,6 +732,10 @@ internal sealed partial class BotEngine
     /// </summary>
     private TimeSpan _menuClosedAt = TimeSpan.FromDays(-1), _menuToldAt = TimeSpan.FromDays(-1);
 
+    private TimeSpan _deathKeptAt = TimeSpan.FromDays(-1);
+    private int _visionDeathKept;
+
+
     private void VisionTick(Frame frame, TimeSpan now, BotProfile profile)
     {
         var bars = ScreenBars.Read(frame);
@@ -910,8 +914,18 @@ internal sealed partial class BotEngine
             items.RemoveAll(i => bigMap.IntersectsWith(i.Label));
         }
         items = ReadGround(frame, items, now, profile);
+        var death = ScreenDeath.Read(frame);
+        // The death window's first picture of a while kept (one picture was once taken for it while farming).
+        if (death != DeathWindow.None && now - _deathKeptAt > TimeSpan.FromMinutes(2) && _visionDeathKept < 5)
+        {
+            _deathKeptAt = now;
+            _visionDeathKept++;
+            _framesKept--; // not counted with the wrong readings
+            if (KeepFrame(frame, "olum-penceresi") == null)
+                _framesKept++;
+        }
         var view = new VisionView(state, mobs, items, _playSlide,
-            _bagFullSeenAt != null || _freeNow == 0, ScreenDeath.Read(frame), _popupClose, _mapFix, ReadSkills(frame, now), _leafy,
+            _bagFullSeenAt != null || _freeNow == 0, death, _popupClose, _mapFix, ReadSkills(frame, now), _leafy,
             ScreenInventory.Open(frame), bars.HpNow, bars.HpMost, _input?.HeldBackLately == true);
         int deaths = Vision.Deaths;
         string? stopReason = null;

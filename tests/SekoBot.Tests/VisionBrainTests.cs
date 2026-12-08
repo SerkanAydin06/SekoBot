@@ -198,6 +198,7 @@ public class VisionBrainTests
     {
         var p = new BotProfile { SkillEverySec = [60, 0, 90, 0, 0] };
         var brain = Started(p);
+        brain.Tick(View(0, death: DeathWindow.Ready));
         brain.Tick(View(1, death: DeathWindow.Ready));
         // Up with little HP: an HP potion at once (over the set limit too), no attack.
         var up = brain.Tick(View(2, hp: 0.9, mobs: [Mob(800, 540)]));
@@ -218,6 +219,7 @@ public class VisionBrainTests
     public void Hit_while_the_hp_fills_it_does_not_attack_and_drinks_on()
     {
         var brain = Started();
+        brain.Tick(View(0, death: DeathWindow.Ready));
         brain.Tick(View(1, death: DeathWindow.Ready));
         Assert.False(Down(brain.Tick(View(2, hp: 0.6, mobs: [Mob(800, 540)])), Profile.Keys.Attack));
         // The HP goes down: hit; no attack (the user: "canı dolmadan saldırmasın"), the potions on.
@@ -231,6 +233,7 @@ public class VisionBrainTests
     public void Back_up_with_2_hp_it_is_alive_and_drinks()
     {
         var brain = Started();
+        brain.Tick(View(0, death: DeathWindow.Ready));
         brain.Tick(View(1, death: DeathWindow.Ready));
         // "Burada yeniden başla" gives 2/1196: the bar looks empty, the number says alive (it was taken for dead).
         var up = Run(brain, 2, 6, t => View(t, hp: 2 / 1196.0, hpNow: 2, hpMost: 1196, mobs: [Mob(800, 540)]));
@@ -247,6 +250,7 @@ public class VisionBrainTests
     public void Back_up_the_full_bar_is_checked_on_the_character_window()
     {
         var brain = Started();
+        brain.Tick(View(0, death: DeathWindow.Ready));
         brain.Tick(View(1, death: DeathWindow.Ready));
         // The windows looked at while it fills.
         Run(brain, 2, 15, t => View(t, hp: 0.3, hpNow: 360, hpMost: 1196));
@@ -264,6 +268,38 @@ public class VisionBrainTests
         brain.CharacterHp(1190);
         var on = Run(brain, 26, 32, t => View(t, hp: 1, hpNow: 1196, hpMost: 1196, mobs: [Mob(800, 540)]));
         Assert.True(Down(on, Profile.Keys.Attack), string.Join(" | ", again.Concat(on).Select(a => a.ToString())));
+    }
+
+    [Fact]
+    public void Back_up_a_window_hp_read_low_again_and_again_the_full_bar_is_believed()
+    {
+        var brain = Started();
+        brain.Tick(View(0, death: DeathWindow.Ready));
+        brain.Tick(View(1, death: DeathWindow.Ready));
+        Run(brain, 2, 15, t => View(t, hp: 0.3, hpNow: 520, hpMost: 1736));
+        // The bar full, C read 736 (1.736 misread) each time: asked at most three times, then the bar believed.
+        var all = new List<BotAction>();
+        for (double t = 15; t < 50; t += 0.5)
+        {
+            var acts = brain.Tick(View(t, hp: 1, hpNow: 1736, hpMost: 1736, mobs: [Mob(800, 540)]));
+            if (acts.Any(a => a is ShotAction { Name: "karakter-penceresi" }))
+                brain.CharacterHp(736);
+            all.AddRange(acts);
+        }
+        Assert.Equal(3, all.Count(a => a is ShotAction { Name: "karakter-penceresi" }));
+        Assert.Contains(all, a => a is NoteAction n && n.Text.Contains("can barına güveniliyor"));
+        Assert.True(Down(all, Profile.Keys.Attack));
+    }
+
+    [Fact]
+    public void A_death_window_seen_one_moment_is_no_death()
+    {
+        var brain = Started();
+        brain.Tick(View(1, mobs: [Mob(800, 540)], death: DeathWindow.Ready));
+        var after = Run(brain, 1.5, 6, t => View(t, mobs: [Mob(800, 540)]));
+        Assert.Equal(0, brain.Deaths);
+        Assert.DoesNotContain(after, a => a is ClickAction c && c.Client == ScreenDeath.HereButton(W, H));
+        Assert.True(Down(after, Profile.Keys.Attack));
     }
 
     [Fact]

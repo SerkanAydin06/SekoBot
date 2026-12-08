@@ -104,6 +104,14 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// <summary>Back up: C and I looked at once while the HP fills; the HP checked on C when the bar says full.</summary>
     private bool _reviveLooked, _windowLow;
     private enum HpCheck { None, Asked, Done }
+    /// <summary>The C window's HP read lower than the full bar this many times in a row: the bar believed (seen: 1.736
+    /// read 736, C pressed every few seconds for a minute).</summary>
+    private int _windowLowTimes;
+    private const int WindowLowMost = 2;
+    /// <summary>The death window seen this long before the character is taken for dead (seen: one picture taken for it
+    /// while farming, the death told and the HP filled for a minute).</summary>
+    internal static readonly TimeSpan DeathWindowSeen = TimeSpan.FromSeconds(1);
+    private TimeSpan? _deathWindowSince;
     private HpCheck _hpCheck;
     private TimeSpan _hpCheckAt;
     /// <summary>The most HP last read over the bar (the C window shows only what it has).</summary>
@@ -244,6 +252,16 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         NoteSeen(view);
         NoteMobs(view, now);
         Census(view, now, p, actions);
+        if (view.Death == DeathWindow.None)
+            _deathWindowSince = null;
+        else
+            _deathWindowSince ??= now;
+        // Seen a moment only: nothing done till it is sure (one picture taken for it while farming).
+        if (view.Death != DeathWindow.None && !_dead && now - _deathWindowSince < DeathWindowSeen)
+        {
+            Release(actions, p);
+            return actions;
+        }
         if (view.Death != DeathWindow.None)
         {
             _emptySince = now; // dead a while longer: the stop after minutes counted from the window
@@ -333,7 +351,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _dead = false;
             _recoverSince = now;
             _revived = Revived.Filling;
-            (_reviveLooked, _windowLow, _hpCheck) = (false, false, HpCheck.None);
+            (_reviveLooked, _windowLow, _hpCheck, _windowLowTimes) = (false, false, HpCheck.None, 0);
             _lastHp = null;
             _hitAt = Never;
             _toldHit = false;
@@ -542,6 +560,12 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 }
                 _hpCheck = HpCheck.Done;
                 _hpCheckAt = now;
+                if (seen < most * FullHp && ++_windowLowTimes > WindowLowMost)
+                {
+                    _windowLow = false;
+                    actions.Add(new NoteAction($"💀 C penceresinde can {WindowLowMost + 1} kez üst üste {seen:N0}/{most:N0} okundu ama can barı dolu; can barına güveniliyor."));
+                    return false;
+                }
                 if (seen < most * FullHp)
                 {
                     if (!_windowLow)
