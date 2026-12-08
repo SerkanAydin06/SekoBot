@@ -97,6 +97,43 @@ internal static class ScreenItemIcon
         return ink < 1e-3 ? 0 : diff / ink;
     }
 
+    /// <summary>
+    /// As <see cref="Apart"/>, only over the cells where the kept picture has the item (its background left out): a new
+    /// item's glow (the game lights a fresh item's slot purple, with sparkles, till the pointer goes over it) changes the
+    /// background, the item much less (the user: "itemleri parlasa da tanıması lazım").
+    /// </summary>
+    public static double ApartOnItem(float[] kept, float[] seen)
+    {
+        if (kept.Length != seen.Length)
+            return 1;
+        var empty = _empty ?? EmptyGuess;
+        double diff = 0, ink = 0;
+        int cells = 0;
+        for (int j = 0; j < Cells; j++)
+            for (int i = 0; i < Cells; i++)
+            {
+                if (Masked(i, j))
+                    continue;
+                int k = (j * Cells + i) * 3;
+                double own = Math.Abs(kept[k] - empty[k]) + Math.Abs(kept[k + 1] - empty[k + 1]) + Math.Abs(kept[k + 2] - empty[k + 2]);
+                if (own < ItemInk)
+                    continue;
+                cells++;
+                for (int ch = 0; ch < 3; ch++)
+                {
+                    double fa = kept[k + ch] - empty[k + ch], fb = seen[k + ch] - empty[k + ch];
+                    diff += Math.Abs(fa - fb);
+                    ink += Math.Abs(fa) + Math.Abs(fb);
+                }
+            }
+        // Too little of the item to tell it by (a small ring…): not compared so.
+        return cells < MinItemCells || ink < 1e-3 ? 1 : diff / ink;
+    }
+
+    /// <summary>A cell is the item's when it differs from an empty slot's this much (r + g + b).</summary>
+    private const double ItemInk = 60;
+    private const int MinItemCells = 12;
+
     /// <summary>An empty slot's picture before one is seen (dark: its usual colour).</summary>
     private static readonly float[] EmptyGuess = Enumerable.Repeat(22f, Cells * Cells * 3).ToArray();
 }

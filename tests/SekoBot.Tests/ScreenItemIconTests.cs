@@ -95,4 +95,32 @@ public class ScreenItemIconTests
         using var relabelled = SekoBot.Bot.BotEngine.Relabel(picture, "+7");
         Assert.Equal(picture.Size, relabelled.Size);
     }
+
+    [Fact]
+    public void A_glowing_new_item_is_known_by_the_item_itself()
+    {
+        // Seen 2026-12-08: the game lights a fresh item's slot purple with sparkles; the whole picture then differs
+        // from the kept one, the item itself hardly.
+        using var frame = ScreenWindowTests.Screen(("envanter-parlak-esyalar.png", 0, 0));
+        string path = Path.Combine(Path.GetTempPath(), $"ikon-{Guid.NewGuid():N}.json");
+        try
+        {
+            var book = new VisionIconBook(path);
+            // Learnt from the one not glowing (row 0, column 1), read twice.
+            book.Learn("Kayısı Ağacı Çan+0", ScreenItemIcon.Prints(frame, 0, 1));
+            Assert.True(book.Learn("Kayısı Ağacı Çan+0", ScreenItemIcon.Prints(frame, 0, 1)));
+            // The two glowing ones: known.
+            Assert.Equal("Kayısı Ağacı Çan", book.Find(ScreenItemIcon.Prints(frame, 0, 0)));
+            Assert.Equal("Kayısı Ağacı Çan", book.Find(ScreenItemIcon.Prints(frame, 0, 3)));
+            // Others not taken for it: a potion, a fan, a glowing spear.
+            Assert.Null(book.Find(ScreenItemIcon.Prints(frame, 0, 2)));
+            Assert.Null(book.Find(ScreenItemIcon.Prints(frame, 0, 4)));
+            Assert.Null(book.Find(ScreenItemIcon.Prints(frame, 2, 3)));
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(Path.ChangeExtension(path, null) + "-bekleyen.json");
+        }
+    }
 }
