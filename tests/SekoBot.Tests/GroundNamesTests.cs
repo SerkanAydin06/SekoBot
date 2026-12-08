@@ -22,6 +22,7 @@ public class GroundNamesTests
     [InlineData("Taş Yelpaze+l", "Taş Yelpaze+1")]
     [InlineData("  Taş Yelpaze+O. ", "Taş Yelpaze+0")]
     [InlineData("Kaplan Postu", "Kaplan Postu")]
+    [InlineData("Demir Yelpaze+ü", "Demir Yelpaze+0")]
     public void The_upgrade_read_wrong_is_made_a_digit_again(string read, string tidy) =>
         Assert.Equal(tidy, ScreenGroundNames.Tidy(read));
 

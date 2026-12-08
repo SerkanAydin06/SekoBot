@@ -101,6 +101,21 @@ public class VisionFarmTests
     }
 
     [Fact]
+    public void Walking_out_stuck_it_tries_another_way()
+    {
+        var p = Plain(leash: 10);
+        var brain = Started(p);
+        brain.Tick(View(1, map: At(1, 0, 0)));
+        brain.HoldPull = brain.GoOutside = true;
+        var actions = new List<BotAction>();
+        // Not getting further out (a tree in the way).
+        for (double t = 2; t < 40 && !Note(actions, "başka yönden"); t += 0.5)
+            actions.AddRange(brain.Tick(View(t, map: At(t, 5, 0))));
+        Assert.True(Note(actions, "başka yönden"));
+        Assert.False(brain.Outside);
+    }
+
+    [Fact]
     public void The_bag_due_with_no_area_known_it_is_emptied_where_it_stands()
     {
         var p = Plain(leash: 0);

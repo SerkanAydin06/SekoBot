@@ -659,6 +659,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             if (now >= _nextPickup)
             {
                 actions.Add(new KeyTapAction(p.Keys.Pickup));
+                NotePickup(view, "kesimden sonra Z'ye basıldı");
                 _pickupTaps++;
                 _nextPickup = now + TimeSpan.FromMilliseconds(450);
             }
@@ -786,12 +787,27 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 return true;
             }
             actions.Add(new KeyTapAction(p.Keys.Pickup));
+            NotePickup(view, $"{(it.Name ?? (it.Reading ? "adı okunan" : "adı okunamayan"))} eşyaya gidilip Z'ye basıldı{(it.Owned ? " (sahipli)" : "")}");
             _itemTries++;
             _pickedAt = now;
             _pickedOff = new Point((int)dx, (int)dy);
             _nextPickup = now + TimeSpan.FromMilliseconds(400);
         }
         return true;
+    }
+
+    /// <summary>Why the pickup key was pressed last and what lay near then (told when something to throw comes into the
+    /// bag: what to fix next).</summary>
+    public (string Text, DateTime At)? LastPickup { get; private set; }
+
+    private void NotePickup(VisionView view, string why)
+    {
+        int h = view.State.Height;
+        var me = Stands(view.State);
+        var near = view.Items.Select(i => (Item: i, D: Distance(Lies(i, h), me))).Where(x => x.D <= h * 0.15).OrderBy(x => x.D).Take(5)
+            .Select(x => $"{x.Item.Name ?? (x.Item.Reading ? "adı okunuyor" : "adı okunamadı")}{(x.Item.Skip ? " (bırakılacak)" : "")} {x.D:0} px")
+            .ToList();
+        LastPickup = ($"{why}; o an yakındaki yazılar: {(near.Count > 0 ? string.Join(", ", near) : "hiç yok")}", DateTime.Now);
     }
 
     /// <summary>The chat said an item tried isn't the character's (taken at the next look at the items).</summary>

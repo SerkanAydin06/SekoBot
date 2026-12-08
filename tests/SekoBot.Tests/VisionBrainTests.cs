@@ -354,6 +354,16 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void The_pickup_key_pressed_tells_why_and_what_lay_near()
+    {
+        var brain = Started();
+        var wanted = Item(790, 556) with { Name = "Yay+0" };
+        Run(brain, 1, 3, t => View(t, items: [wanted]));
+        Assert.NotNull(brain.LastPickup);
+        Assert.Contains("Yay+0", brain.LastPickup!.Value.Text);
+    }
+
+    [Fact]
     public void An_important_item_is_tried_longer_before_it_is_left()
     {
         var brain = Started();
