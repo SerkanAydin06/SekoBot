@@ -274,7 +274,8 @@ internal sealed partial class MainForm
         Check(page, "Atılacakları at", L, 24, ColW, () => _profile.VisionCleanBag, v => _profile.VisionCleanBag = v);
         NumberRow(page, "Atmaya başla: boş yer en az", R, 24, 0, 40, () => _profile.VisionCleanAtFree, 0, 1,
             v => _profile.VisionCleanAtFree = (int)v);
-        Section(page, "EŞYALAR NE OLSUN", 72);
+        Check(page, "Eşyaları fareyle tıklayarak al", L, 50, ColW, () => _profile.VisionPickByClick, v => _profile.VisionPickByClick = v);
+        Section(page, "EŞYALAR NE OLSUN", 76);
         Check(page, "Malzeme ve ruh taşlarını hep sat", L, 96, ColW, () => _profile.VisionKeepMaterials, v => _profile.VisionKeepMaterials = v);
         NumberRow(page, "Silah / zırh: bundan ucuzu at", R, 96, 0, 100_000_000, () => _profile.VisionKeepMinValue, 0, 1000,
             v => _profile.VisionKeepMinValue = (int)v);

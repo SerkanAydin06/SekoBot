@@ -732,9 +732,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                             && Distance(i.Spot, last) <= h * 0.08)
                 .OrderBy(i => Distance(i.Spot, last)).Cast<ScreenItem?>().FirstOrDefault();
             // Gone right after the pickup key: taken (how far it was told, to learn the pickup's reach).
-            if (item == null && now - _pickedAt <= TimeSpan.FromSeconds(1.5))
+            if (item == null && now - _pickedAt <= (p.VisionPickByClick ? TimeSpan.FromSeconds(3) : TimeSpan.FromSeconds(1.5)))
             {
-                actions.Add(new NoteAction($"👁 Eşya Z ile alındı (karaktere uzaklığı: yatay {_pickedOff.X} px, dikey {_pickedOff.Y} px)."));
+                actions.Add(new NoteAction(p.VisionPickByClick ? "👁 Eşya tıklanarak alındı."
+                    : $"👁 Eşya Z ile alındı (karaktere uzaklığı: yatay {_pickedOff.X} px, dikey {_pickedOff.Y} px)."));
                 _itemSwitches.Clear();
             }
             // Lost from sight without being taken: another one is gone to. Often within a short while: going to and fro
@@ -796,6 +797,31 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         {
             actions.Add(new KeyUpAction(p.Keys.Attack));
             _attackHeld = false;
+        }
+        // Clicked on its name (the user: "mouse ile de tıklayabilir alınması gereken eşyalara"): the game walks there and
+        // takes that very one (not the junk nearest the character); clicked again a moment later while it lies there.
+        if (p.VisionPickByClick)
+        {
+            SetMoves([], actions);
+            int clicksMost = it.Owned ? 2 : it.Important ? 8 : 5;
+            if (now - _itemSince >= walkMost || _itemTries >= clicksMost && now >= _nextPickup)
+            {
+                LeaveItem(it, now, actions, it.Owned
+                    ? "👁 Sahipli eşya alınamadı (başkasının); sahiplik kalkınca tekrar denenecek."
+                    : "👁 Eşya tıklandığı hâlde alınamadı; bir süre bırakıldı.");
+                return true;
+            }
+            if (now >= _nextPickup)
+            {
+                actions.Add(new ClickAction(it.Spot));
+                NotePickup(view, $"{(it.Name ?? "adı okunamayan")} eşyanın adına tıklandı{(it.Owned ? " (sahipli)" : "")}");
+                _itemTries++;
+                _pickedAt = now;
+                _pickedOff = new Point((int)dx, (int)dy);
+                // Walking there takes a while when it is far.
+                _nextPickup = now + TimeSpan.FromMilliseconds(Math.Clamp(600 + d * 4, 900, 2500));
+            }
+            return true;
         }
         // Near it a short while and not taken: left (no long fine-tuning; the user: "milimetrelik ayar yapmaya
         // çalışıyor, çok oyalanıyor").
