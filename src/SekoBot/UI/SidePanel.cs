@@ -168,52 +168,153 @@ internal sealed class SidePanel : Form
     /// <summary>The quick controls show: the farm (not the market watch or fishing).</summary>
     private bool QuickRow => _info.Market == null && PullBy != null && !_now.Vision;
 
-    /// <summary>The failures shown on the card at most.</summary>
-    private const int FailuresShown = 4;
+    /// <summary>The notifications list is open (the "!" in the header clicked).</summary>
+    private bool _notesOpen;
+    private RectangleF _bellArea, _notesBox;
+    private readonly List<(RectangleF Area, Action Do)> _noteClicks = [];
 
-    /// <summary>The failures card's height (unscaled; 0: none).</summary>
-    private float FailuresHeight => _now.Failures.Count == 0 ? 0 : 34 + 18 * Math.Min(FailuresShown, _now.Failures.Count) + 8 + 8;
+    /// <summary>How many notifications: the failures and the warnings.</summary>
+    private int NoteCount => _now.Failures.Count + _now.Alerts.Count;
 
     /// <summary>
-    /// The failures card: how many, the newest few (when, how often), "tıkla: görüldü" (the user: "1 saat sonra bota
-    /// bakınca hemen hata varmış diye görsem"). Returns the y under it.
+    /// The "!" button in the header (the user: the failures took much room on DURUM; "ünlem işareti gibi bişey
+    /// yapalım basınca açılsın hataları göstersin bildirim gibi"): red with failures, amber with only warnings,
+    /// faint with none; a badge with how many.
     /// </summary>
-    private float DrawFailures(Graphics g, RectangleF area, float y, Font bold, Font small, Font tiny)
+    private void DrawBell(Graphics g, RectangleF r, Font tiny)
     {
-        var all = _now.Failures;
-        if (all.Count == 0)
-            return y;
         float s = S;
-        var card = new RectangleF(area.X, y, area.Width, (FailuresHeight - 8) * s);
-        if (ClearFailures is { } clear)
-            _clicks.Add((card, clear));
-        var red = Tones.Of(Tone.Red);
-        using (var path = Theme.RoundRect(card, 8 * s))
+        int n = NoteCount;
+        var c = _now.Failures.Count > 0 ? Tones.Of(Tone.Red) : n > 0 ? Tones.Of(Tone.Amber) : Theme.Faint;
+        using (var path = Theme.RoundRect(r, r.Height / 2))
         {
-            using var fill = new SolidBrush(Color.FromArgb(46, red));
+            using var fill = new SolidBrush(Color.FromArgb(_notesOpen ? 90 : n > 0 ? 50 : 20, c));
             g.FillPath(fill, path);
-            using var pen = new Pen(Color.FromArgb(190, red), 1.4f * s);
+            using var pen = new Pen(Color.FromArgb(n > 0 ? 200 : 90, c), 1.2f * s);
             g.DrawPath(pen, path);
         }
-        var left = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
-        var right = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
-        var head = new RectangleF(card.X + 10 * s, card.Y + 4 * s, card.Width - 20 * s, 24 * s);
-        Icons.Draw(g, "alert", new RectangleF(head.X, head.Y + 5 * s, 14 * s, 14 * s), red, 1.7f);
-        int times = all.Sum(f => f.Count);
-        TextRenderer.DrawText(g, $"{all.Count} HATA" + (times > all.Count ? $" ({times} kez)" : ""), bold,
-            Rectangle.Round(head with { X = head.X + 20 * s, Width = head.Width - 20 * s }), red, left);
-        TextRenderer.DrawText(g, "tıkla: görüldü", tiny, Rectangle.Round(head), Theme.Faint, right);
-        float ly = head.Bottom + 2 * s;
-        foreach (var f in all.Take(FailuresShown))
+        Icons.Draw(g, "alert", RectangleF.Inflate(r, -4.5f * s, -4.5f * s), n > 0 ? c : Theme.Muted, 1.7f);
+        if (n > 0)
         {
-            var row = new RectangleF(head.X, ly, head.Width, 18 * s);
-            string when = f.Last.ToString("HH:mm") + (f.Count > 1 ? $" ×{f.Count}" : "");
-            float whenW = TextRenderer.MeasureText(g, when, tiny).Width + 4 * s;
-            TextRenderer.DrawText(g, when, tiny, Rectangle.Round(row with { Width = whenW }), Theme.Muted, left);
-            TextRenderer.DrawText(g, f.Text, small, Rectangle.Round(row with { X = row.X + whenW, Width = row.Width - whenW }), Theme.Text, left);
-            ly += 18 * s;
+            string count = n > 9 ? "9+" : n.ToString();
+            float bw = Math.Max(14 * s, TextRenderer.MeasureText(g, count, tiny, Size.Empty, TextFormatFlags.NoPrefix).Width + 4 * s);
+            var badge = new RectangleF(r.Right - bw + 5 * s, r.Y - 5 * s, bw, 14 * s);
+            using (var path = Theme.RoundRect(badge, 7 * s))
+            using (var fill = new SolidBrush(c))
+                g.FillPath(fill, path);
+            TextRenderer.DrawText(g, count, tiny, Rectangle.Round(badge), Color.White,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
         }
-        return y + FailuresHeight * s;
+    }
+
+    /// <summary>
+    /// The notifications list over the page (under the header): the warnings first (a click opens their settings
+    /// page), then the failures, newest first, each with when and how often; "Temizle" marks them seen.
+    /// </summary>
+    private void DrawNotes(Graphics g, float top)
+    {
+        _noteClicks.Clear();
+        if (!_notesOpen)
+        {
+            _notesBox = RectangleF.Empty;
+            return;
+        }
+        float s = S, pad = Pad;
+        using var bold = PanelFont(9f, FontStyle.Bold);
+        using var small = PanelFont(8f);
+        using var tiny = PanelFont(7.5f, FontStyle.Bold);
+        var left = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        var right = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        var wrap = TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+        float w = Width - 2 * pad, inner = w - 24 * s, textX = 30 * s, textW = inner - textX + 12 * s - 12 * s;
+        float most = Height - top - pad;
+
+        // The rows and their heights (a failure's text on up to 3 lines).
+        var rows = new List<(string When, string Text, Color Color, string Icon, Action? Do, float H)>();
+        foreach (var (text, tone, tab) in _now.Alerts)
+        {
+            Action? open = tab >= 0 && OpenSettings is { } os ? () => { _notesOpen = false; os(tab); } : null;
+            float h = Math.Min(3 * 15 * s, TextRenderer.MeasureText(g, text, bold, new Size((int)textW, 0), wrap).Height) + 12 * s;
+            rows.Add(("", text, Tones.Of(tone), tone == Tone.Red ? "alert" : "bell", open, Math.Max(30 * s, h)));
+        }
+        foreach (var f in _now.Failures.OrderByDescending(f => f.Last))
+        {
+            string when = f.Last.ToString("HH:mm") + (f.Count > 1 ? $"  ·  {f.Count} kez" : "")
+                + (f.Last.Date != DateTime.Today ? "  ·  " + f.Last.ToString("d MMM") : "");
+            float h = Math.Min(3 * 14 * s, TextRenderer.MeasureText(g, f.Text, small, new Size((int)textW, 0), wrap).Height) + 26 * s;
+            rows.Add((when, f.Text, Tones.Of(Tone.Red), "alert", null, h));
+        }
+        float headH = 34 * s, footH = rows.Count == 0 ? 40 * s : 8 * s;
+        float h0 = headH + footH + rows.Sum(r => r.H);
+        var box = new RectangleF(pad, top, w, Math.Min(most, h0));
+        _notesBox = box;
+        // A shadow, then the card.
+        using (var path = Theme.RoundRect(RectangleF.Inflate(box, 3 * s, 3 * s) with { Y = box.Y + 1 * s }, 12 * s))
+        using (var shade = new SolidBrush(Color.FromArgb(120, 0, 0, 0)))
+            g.FillPath(shade, path);
+        using (var path = Theme.RoundRect(box, 10 * s))
+        {
+            using var fill = new SolidBrush(Blend(Theme.Background, Theme.Surface, 0.7f));
+            g.FillPath(fill, path);
+            using var pen = new Pen(Theme.Border, 1.2f * s);
+            g.DrawPath(pen, path);
+        }
+        float x = box.X + 12 * s, y = box.Y;
+        var head = new RectangleF(x, y + 6 * s, inner, 22 * s);
+        TextRenderer.DrawText(g, "BİLDİRİMLER", tiny, Rectangle.Round(head), Theme.GoldLight, left);
+        // "Temizle" (the failures seen) and "×" (closed).
+        var closeR = new RectangleF(head.Right - 20 * s, head.Y + 1 * s, 20 * s, 20 * s);
+        Icons.Draw(g, "x", RectangleF.Inflate(closeR, -5 * s, -5 * s), Theme.Muted, 1.6f);
+        _noteClicks.Add((closeR, () => _notesOpen = false));
+        if (_now.Failures.Count > 0 && ClearFailures is { } clear)
+        {
+            string label = "Hataları temizle";
+            float lw = TextRenderer.MeasureText(g, label, tiny, Size.Empty, TextFormatFlags.NoPrefix).Width + 16 * s;
+            var clean = new RectangleF(closeR.Left - 8 * s - lw, head.Y, lw, head.Height);
+            using (var path = Theme.RoundRect(clean, 6 * s))
+            using (var pen = new Pen(Theme.Border, 1f * s))
+                g.DrawPath(pen, path);
+            TextRenderer.DrawText(g, label, tiny, Rectangle.Round(clean), Theme.Text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            _noteClicks.Add((clean, clear));
+        }
+        y += headH;
+        using var line = new Pen(Color.FromArgb(70, Theme.Border));
+        g.DrawLine(line, box.X, y - 2 * s, box.Right, y - 2 * s);
+        if (rows.Count == 0)
+        {
+            TextRenderer.DrawText(g, "Hata ya da uyarı yok.", small, Rectangle.Round(new RectangleF(x, y, inner, 32 * s)), Theme.Muted, left);
+            return;
+        }
+        var clip = g.Clip;
+        g.SetClip(box);
+        foreach (var (when, text, color, icon, act, h) in rows)
+        {
+            if (y + 20 * s > box.Bottom)
+            {
+                break;
+            }
+            var row = new RectangleF(x, y, inner, h);
+            Icons.Draw(g, icon, new RectangleF(x + 2 * s, y + 7 * s, 15 * s, 15 * s), color, 1.7f);
+            if (when.Length > 0)
+            {
+                TextRenderer.DrawText(g, when, tiny, Rectangle.Round(new RectangleF(x + textX - 12 * s, y + 5 * s, textW, 16 * s)), Theme.Muted, left);
+                TextRenderer.DrawText(g, text, small, Rectangle.Round(new RectangleF(x + textX - 12 * s, y + 21 * s, textW, h - 26 * s)), Theme.Text, wrap);
+            }
+            else
+            {
+                TextRenderer.DrawText(g, text, bold, Rectangle.Round(new RectangleF(x + textX - 12 * s, y + 6 * s, textW, h - 12 * s)), Theme.Text, wrap);
+                if (act != null)
+                {
+                    TextRenderer.DrawText(g, "›", bold, Rectangle.Round(row), Theme.Muted, right);
+                    _noteClicks.Add((row, act));
+                }
+            }
+            y += h;
+            if (y < box.Bottom - 10 * s)
+                g.DrawLine(line, x, y, x + inner, y);
+        }
+        g.Clip = clip;
     }
 
     /// <summary>The fixed part (header, tabs, gaps, buttons), with the quick row when shown.</summary>
@@ -430,8 +531,7 @@ internal sealed class SidePanel : Form
         }
         var (tiles, slim) = StatusTiles();
         int tileRows = (tiles.Count + 1) / 2;
-        return FailuresHeight + _now.Alerts.Take(2).Count() * 34
-            + (_now.Run is { Count: > 0 } ? (Spark ? 136 : 108) : 0)
+        return (_now.Run is { Count: > 0 } ? (Spark ? 136 : 108) : 0)
             + (_info.Market == null && _info.Events is { } events ? EventHeight(events) + 8 : 0)
             + (_now.BagView is { } bagView ? BagHeightOf(bagView) + 8 : 0)
             + tileRows * 80 + Math.Max(0, tileRows - 1) * 8
@@ -472,7 +572,7 @@ internal sealed class SidePanel : Form
     {
         base.OnMouseMove(e);
         // Over an item of the bag: its name and price shown.
-        var over = _page == PageStatus ? _bagCells.FirstOrDefault(c => c.Area.Contains(e.Location)) : default;
+        var over = _page == PageStatus && !_notesOpen ? _bagCells.FirstOrDefault(c => c.Area.Contains(e.Location)) : default;
         (int, Point)? tip = over.Area.IsEmpty ? null : (over.Slot, e.Location);
         if (tip?.Item1 != _bagTip?.Slot)
         {
@@ -482,7 +582,8 @@ internal sealed class SidePanel : Form
         else if (tip != null)
             _bagTip = tip;
         int hover = HitTest(e.Location);
-        bool clickable = _page == PageStatus && _clicks.Any(c => c.Area.Contains(e.Location))
+        bool clickable = _bellArea.Contains(e.Location) || _notesOpen && _noteClicks.Any(c => c.Area.Contains(e.Location))
+                         || !_notesOpen && _page == PageStatus && _clicks.Any(c => c.Area.Contains(e.Location))
                          || _page == PageLog && (_filterAll.Contains(e.Location) || _filterImportant.Contains(e.Location));
         Cursor = hover >= 0 || clickable || _previousPage.Contains(e.Location) || _nextPage.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
         if (hover != _hover)
@@ -521,6 +622,18 @@ internal sealed class SidePanel : Form
         base.OnMouseClick(e);
         if (e.Button != MouseButtons.Left)
             return;
+        if (_bellArea.Contains(e.Location) || _notesOpen)
+        {
+            if (_bellArea.Contains(e.Location))
+                _notesOpen = !_notesOpen;
+            else if (_notesBox.Contains(e.Location))
+                _noteClicks.LastOrDefault(c => c.Area.Contains(e.Location)).Do?.Invoke();
+            else
+                _notesOpen = false; // a click beside the list: closed
+            if (!IsDisposed && !Disposing)
+                Pull();
+            return;
+        }
         if (_previousPage.Contains(e.Location) || _nextPage.Contains(e.Location))
         {
             int offset = _previousPage.Contains(e.Location) ? _previousOffset : _nextOffset;
@@ -575,7 +688,13 @@ internal sealed class SidePanel : Form
     {
         _bagCells.Clear();
         PaintAll(e);
-        DrawBagTip(e.Graphics);
+        if (_notesOpen)
+            DrawNotes(e.Graphics, Pad + 44 * S + 4 * S);
+        else
+        {
+            _notesBox = RectangleF.Empty;
+            DrawBagTip(e.Graphics);
+        }
     }
 
     /// <summary>The item the pointer is over: its name, how many, the seller's price (over everything else).</summary>
@@ -667,7 +786,9 @@ internal sealed class SidePanel : Form
         string version = "v" + BuildInfo.Version;
         int versionWidth = TextRenderer.MeasureText(g, version, small, Size.Empty, right).Width;
         var versionBounds = new RectangleF(Width - pad - versionWidth, y, versionWidth, 24 * s);
-        var nameBounds = new RectangleF(tx, y, Math.Max(0, versionBounds.Left - tx - 6 * s), versionBounds.Height);
+        _bellArea = new RectangleF(versionBounds.Left - 10 * s - 24 * s, y + 1 * s, 24 * s, 22 * s);
+        DrawBell(g, _bellArea, tiny);
+        var nameBounds = new RectangleF(tx, y, Math.Max(0, _bellArea.Left - tx - 8 * s), versionBounds.Height);
         TextRenderer.DrawText(g, _info.Name.Length > 0 ? _info.Name : _info.GameWindow != 0 ? "Karakter okunuyor…" : "Oyun bağlı değil", title, Rectangle.Round(nameBounds), Theme.Text, left);
         TextRenderer.DrawText(g, version, small, Rectangle.Round(versionBounds), Theme.Muted, right);
         string sub = string.Join("  ·  ", new[] { _info.Level > 0 ? $"Sv {_info.Level}" : "", _info.Place, _info.Elapsed }.Where(t => t.Length > 0));
@@ -1084,24 +1205,6 @@ internal sealed class SidePanel : Form
         using var value = PanelFont(11f, FontStyle.Bold);
 
         var (tiles, slim) = StatusTiles();
-        y = DrawFailures(g, area, y, bold, small, tiny);
-        // ── What needs the user's eye (nothing when all is well) ──
-        foreach (var (text, tone, tab) in _now.Alerts.Take(2))
-        {
-            var row = new RectangleF(area.X, y, area.Width, 28 * s);
-            Clickable(row, tab);
-            var c = Tones.Of(tone);
-            using (var path = Theme.RoundRect(row, 8 * s))
-            {
-                using var fill = new SolidBrush(Color.FromArgb(40, c));
-                g.FillPath(fill, path);
-                using var pen = new Pen(Color.FromArgb(150, c));
-                g.DrawPath(pen, path);
-            }
-            Icons.Draw(g, tone == Tone.Red ? "alert" : "bell", new RectangleF(row.X + 10 * s, row.Y + 7 * s, 14 * s, 14 * s), c, 1.7f);
-            TextRenderer.DrawText(g, text, bold, Rectangle.Round(new RectangleF(row.X + 30 * s, row.Y, row.Width - 38 * s, row.Height)), Theme.Text, flags);
-            y += 34 * s;
-        }
         // ── This run ──
         if (_now.Run is { Count: > 0 } run)
         {
