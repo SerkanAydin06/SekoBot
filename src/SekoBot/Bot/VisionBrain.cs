@@ -241,6 +241,52 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
 
     public List<BotAction> Tick(VisionView view)
     {
+        var actions = TickCore(view);
+        WatchIdle(view, actions);
+        return actions;
+    }
+
+    /// <summary>Since when nothing was done (no key held or pressed, no click) while farming; told once a stretch.</summary>
+    private TimeSpan? _idleSince;
+    private bool _idleTold;
+    private TimeSpan _idleSeenAt;
+    internal static readonly TimeSpan IdleTell = TimeSpan.FromSeconds(8);
+
+    /// <summary>Standing still a while with nothing to do (only the camera turned, a step now and then: looking round):
+    /// why told (seen standing 20 s with mobs at the screen's edge, nothing in the log to tell why).</summary>
+    private void WatchIdle(VisionView view, List<BotAction> actions)
+    {
+        var now = view.State.Time;
+        // Not looked at a while (the engine busy with a window, the bag): that time not counted as standing.
+        bool gap = now - _idleSeenAt > TimeSpan.FromSeconds(2);
+        _idleSeenAt = now;
+        bool busy = gap || _moves.Count > 0 || _attackHeld || actions.Any(a => a is not NoteAction and not ShotAction and not KeyHoldAction)
+                    || Phase == BotPhase.Stopped || OnBreak || _dead || _start != StartStep.Done || _trip != null;
+        if (busy)
+        {
+            (_idleSince, _idleTold) = (null, false);
+            return;
+        }
+        _idleSince ??= now;
+        if (_idleTold || now - _idleSince.Value < IdleTell)
+            return;
+        _idleTold = true;
+        var p = profile();
+        int h = view.State.Height;
+        var me = Feet(view.State);
+        int inside = view.Mobs.Count(m => InArea(m.Body, view, p));
+        int go = Gatherable(view, me, h, now, p, any: true).Count();
+        string why = HoldPull ? "çanta/gezi sırası bekleniyor (mob toplanmıyor)"
+            : view.KeysHeldBack ? "tuşlar oyuna gitmiyor (oyun önde değil)"
+            : view.Mobs.Count == 0 ? "ekranda mob yok"
+            : go == 0 ? $"ekrandaki {view.Mobs.Count} mobun hiçbirine gidilemiyor ({inside} tanesi alanın içinde)"
+            : $"{go} moba gidilebilirken";
+        actions.Add(new NoteAction($"🔍 {(now - _idleSince.Value).TotalSeconds:0} sn boş duruldu (yalnız etrafa bakıldı): {why} · aşama {Phase}"
+            + (view.Map is null ? " · küçük harita okunmuyor" : "") + (_lastItem != null ? " · bir eşya bekleniyor" : "") + "."));
+    }
+
+    private List<BotAction> TickCore(VisionView view)
+    {
         view = LeaveDumped(view);
         var p = profile();
         var state = view.State;
@@ -747,6 +793,21 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         var me = Stands(view.State);
         // The important ones wherever on the screen, the others only near; the important first.
         var near = Takeable(view);
+        // Mobs all round in a fight: no walking through them (it couldn't, stood pushing at them); only what the pickup
+        // key takes from here (and the important ones), the rest once the fight is over.
+        bool crowd = fight && Surrounded(view);
+        if (crowd)
+        {
+            int all = near.Count;
+            near = near.Where(i => i.Important || Distance(Lies(i, h), me) <= h * PressNear).ToList();
+            if (near.Count < all && !_crowdTold)
+            {
+                _crowdTold = true;
+                actions.Add(new NoteAction("👁 Moblar etrafı sarmış: uzaktaki eşya dövüş bitince alınacak."));
+            }
+        }
+        if (!crowd)
+            _crowdTold = false;
         // The same item followed while walking to it (it moves on screen as the character walks).
         ScreenItem? item = null;
         if (_lastItem is Point last)
@@ -812,6 +873,13 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 actions.Add(new NoteAction($"👁 Dövüş sırasında yerde alınacak eşya: {item.Value.Name ?? "adı okunamayan"} → alınıyor, sonra dövüşe dönülecek."));
         }
         var it = item.Value;
+        if (crowd && !it.Important && Distance(Lies(it, h), me) > h * PressNear)
+        {
+            _lastItem = null;
+            _stillSince = null;
+            SetMoves([], actions);
+            return false;
+        }
         _itemSeenAt = now;
         // The keys held back (the game not in front): nothing reached the game, so no time or press counts against the
         // item (it was left as "someone else's" though the pickup key never got there).
@@ -932,14 +1000,27 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             // pressed while walking on (it went to and fro by its spot, never right on it, and never pressed).
             var lies = Lies(it, h);
             double dItem = Distance(lies, me);
+            bool pressed = false;
             if (dItem <= h * PressNear && now >= _nextPickup
                 && !view.Items.Any(i => (i.Skip || i.Reading) && i.Spot != it.Spot && Distance(Lies(i, h), me) <= dItem + h * 0.005))
             {
+                pressed = true;
                 actions.Add(new KeyTapAction(p.Keys.Pickup));
                 NotePickup(view, $"{(it.Name ?? "adı okunamayan")} eşyaya yaklaşırken Z'ye basıldı ({dItem:0} px){(it.Owned ? " (sahipli)" : "")}");
                 _pickedAt = now;
                 _pickedOff = new Point(lies.X - me.X, lies.Y - me.Y);
                 _nextPickup = now + TimeSpan.FromMilliseconds(400);
+            }
+            // In a crowd: no walking, a few presses from here, then the fight (taken after it).
+            if (crowd && !it.Important)
+            {
+                SetMoves([], actions);
+                if (pressed && ++_itemTries >= CrowdPresses || !pressed && now >= _nextPickup)
+                {
+                    _lastItem = null;
+                    return false;
+                }
+                return true;
             }
             // Walked straight at it (the keys kept a moment: no shaking), let go once inside the reach.
             SetMoves(Towards(dx, dy, Math.Max(h * 0.012, d * 0.38), p), actions);
@@ -1018,6 +1099,18 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// <summary>Where the pointer is put after a click on an item: left over the items the game showed one's box (owner,
     /// name) for a minute over the names by it (seen: a yang by it not taken all that while). The top edge's middle.</summary>
     internal static Point Aside(GameState state) => new(state.Width / 2, Math.Max(3, state.Height / 100));
+
+    /// <summary>This many mobs round the character (<see cref="NearRing"/>) in a fight: a crowd.</summary>
+    internal const int CrowdMobs = 3;
+    /// <summary>In a crowd: the pickup key pressed this often for an item within its reach, then the fight.</summary>
+    internal const int CrowdPresses = 2;
+    private bool _crowdTold;
+
+    private static bool Surrounded(VisionView view)
+    {
+        var feet = Feet(view.State);
+        return view.Mobs.Count(m => Distance(m.Body, feet) <= view.State.Height * NearRing) >= CrowdMobs;
+    }
 
     /// <summary>No click this near a mob's body (of the height).</summary>
     internal const double MobClear = 0.07;
