@@ -898,6 +898,9 @@ internal sealed partial class BotEngine
                         _input.Enqueue(action);
             return;
         }
+        // A window left open (a missed key turned the closing press into an opening one): closed.
+        if (_visionBrain is { } watcher)
+            WindowWatchTick(frame, now, profile, blurred, watcher);
         // The M map open on the way: what is read inside its window is no mob nor item.
         var mobs = ScreenMobs.Find(frame, bars.TargetArea);
         var items = ScreenItems.Find(frame, bars.TargetArea);
