@@ -105,4 +105,15 @@ public class ChatTallyTests
         items = chat.Feed(["Zincir Kapşarl+0 Kazandın.", "Zincir Kapşon+0 Kazandın."]);
         Assert.Single(items);
     }
+
+    [Fact]
+    public void A_count_kept_before_a_restart_is_added_back()
+    {
+        var tally = new ChatTally();
+        tally.Restore(1500, new Dictionary<string, int> { ["Azap Yelpazesi+0"] = 3, ["Leylak"] = 1 });
+        tally.Restore(500, new Dictionary<string, int> { ["azap yelpazesi+0"] = 2 });
+        Assert.Equal(2000, tally.Yang);
+        Assert.Equal(6, tally.ItemCount);
+        Assert.Equal(5, tally.Items["Azap Yelpazesi+0"]);
+    }
 }

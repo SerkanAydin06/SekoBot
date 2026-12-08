@@ -578,6 +578,7 @@ internal sealed partial class BotEngine : IDisposable
                 if (!goOn)
                 {
                     lock (_chatGate) _chat = new ChatTally();
+                    lock (_chatGate) _thrownNow.Clear();
                     VisionExp.Reset();
                 }
             }
