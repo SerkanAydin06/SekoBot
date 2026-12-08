@@ -9,7 +9,7 @@ namespace SekoBot.Tests;
 public class VisionBrainTests
 {
     private const int W = 1558, H = 1000;
-    private static readonly BotProfile Profile = new() { SkillEverySec = [0, 0, 0, 0, 0], PullGroups = false };
+    private static readonly BotProfile Profile = new() { SkillEverySec = [0, 0, 0, 0, 0], PullGroups = false, VisionPickByClick = false };
 
     /// <summary>Started 10 s ago, the camera set since (its keys held at the start).</summary>
     private static VisionBrain Started(BotProfile? p = null)
@@ -73,6 +73,33 @@ public class VisionBrainTests
         Assert.Contains(looked, a => a is ShotAction { Name: "envanter" });
         Assert.True(Down(looked, Profile.Keys.Attack));
         Assert.Equal(1, brain.Deaths);
+    }
+
+    [Fact]
+    public void An_item_is_clicked_on_its_name_the_junk_by_it_no_matter_then_taken()
+    {
+        var p = new BotProfile { SkillEverySec = [0, 0, 0, 0, 0], PullGroups = false, VisionPickByClick = true };
+        var brain = Started(p);
+        var item = Item(900, 400);
+        var junk = Item(905, 430) with { Skip = true, Name = "Kılıç+0" };
+        var walking = Run(brain, 1, 2, t => View(t, items: [item, junk]));
+        Assert.Contains(walking, a => a is ClickAction c && c.Client == item.Spot);
+        Assert.DoesNotContain(walking, a => a is ClickAction c && c.Client == junk.Spot);
+        Assert.False(Down(walking, p.Keys.MoveForward) || Down(walking, p.Keys.MoveBack) || Down(walking, p.Keys.MoveLeft) || Down(walking, p.Keys.MoveRight));
+        // Gone: taken.
+        var after = Run(brain, 2, 3, t => View(t, items: [junk]));
+        Assert.Contains(after, a => a is NoteAction n && n.Text.Contains("tıklanarak alındı"));
+    }
+
+    [Fact]
+    public void An_item_clicked_and_never_taken_is_left()
+    {
+        var p = new BotProfile { SkillEverySec = [0, 0, 0, 0, 0], PullGroups = false, VisionPickByClick = true };
+        var brain = Started(p);
+        var item = Item(900, 400);
+        var all = Run(brain, 1, 16, t => View(t, items: [item]));
+        Assert.InRange(all.Count(a => a is ClickAction), 2, 5);
+        Assert.Contains(all, a => a is NoteAction n && n.Text.Contains("tıklandığı hâlde alınamadı"));
     }
 
     [Fact]
