@@ -349,7 +349,7 @@ public class VisionBrainTests
         Assert.Contains(actions, a => a is NoteAction n && n.Text.Contains("bırakıldı"));
         // The junk further than the wanted one: pressed.
         var other = Started();
-        var far = Item(860, 556) with { Name = "Savaş Tırpanı+0", Skip = true };
+        var far = Item(920, 556) with { Name = "Savaş Tırpanı+0", Skip = true };
         Assert.True(Pickups(Run(other, 1, 3, t => View(t, items: [Item(790, 556) with { Name = "Yay+0" }, far]))) > 0);
     }
 
