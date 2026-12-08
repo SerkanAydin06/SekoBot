@@ -430,6 +430,9 @@ public class VisionBrainTests
         Assert.False(Down(first, Profile.Keys.MoveForward));
         var then = Run(brain, 1.5, 2.5, t => View(t, items: [yang, junk]));
         Assert.Contains(then, a => a is ClickAction c && c.Client == yang.Spot);
+        // The pointer then put off the ground (its box over the names by it otherwise).
+        int clickAt = then.FindIndex(a => a is ClickAction);
+        Assert.Contains(then.Skip(clickAt).OfType<HoverAction>(), hv => hv.Client.Y < H / 20);
         Assert.DoesNotContain(then, a => a is ClickAction c && c.Client == junk.Spot);
         Assert.False(Down(then, Profile.Keys.MoveForward));
         Assert.Equal(0, Pickups(first.Concat(then).ToList()));
