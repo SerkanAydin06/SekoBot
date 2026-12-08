@@ -500,6 +500,20 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void The_pickup_key_is_pressed_on_the_way_once_the_item_is_in_its_reach()
+    {
+        // 30 px off (the key takes from further than the bot walks in): pressed while still walking in.
+        var brain = Started();
+        var go = brain.Tick(View(1, items: [Item(809, 556) with { Name = "Yang" }]));
+        Assert.Equal(1, Pickups(go));
+        Assert.True(Down(go, Profile.Keys.MoveRight));
+        // One to be left lying nearer the character: not pressed (the key would take that one).
+        var other = Started();
+        var junk = Item(795, 556) with { Name = "Ayı Safrası+0", Skip = true };
+        Assert.Equal(0, Pickups(other.Tick(View(1, items: [Item(809, 556) with { Name = "Yang" }, junk]))));
+    }
+
+    [Fact]
     public void An_item_is_not_given_up_while_the_keys_are_held_back()
     {
         // The game not in front: the pickup key never reaches it, so no press counts (it was left as "someone else's").

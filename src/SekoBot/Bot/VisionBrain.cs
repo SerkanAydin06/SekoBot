@@ -71,6 +71,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// <summary>A junk item lying by the wanted one: stood this far past the wanted one, on its side away from the junk
     /// (of the height), so the pickup key finds the wanted one nearest.</summary>
     internal const double SideStep = 0.015;
+    /// <summary>The pickup key takes from this far (of the height; seen taking from 75 px): pressed on the way in once the
+    /// item is this near and nothing to be left lies as near (the user: "gidip geliyor alamıyor, ben z ye bastım aldı").</summary>
+    internal const double PressNear = 0.05;
     /// <summary>A junk item this near the wanted one (of the height) makes it gone to from its own side.</summary>
     internal const double JunkBy = 0.06;
     /// <summary>Nearer than this to the item: at most <see cref="ItemNearMost"/> spent there.</summary>
@@ -883,6 +886,19 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         double reach = junkAt != null ? PickReachClose : _itemTries < 2 ? PickReach : PickReachClose;
         if (d > h * reach)
         {
+            // Within the key's reach on the way and the nearest of what lies around (nothing to be left as near): the key
+            // pressed while walking on (it went to and fro by its spot, never right on it, and never pressed).
+            var lies = Lies(it, h);
+            double dItem = Distance(lies, me);
+            if (dItem <= h * PressNear && now >= _nextPickup
+                && !view.Items.Any(i => (i.Skip || i.Reading) && i.Spot != it.Spot && Distance(Lies(i, h), me) <= dItem + h * 0.005))
+            {
+                actions.Add(new KeyTapAction(p.Keys.Pickup));
+                NotePickup(view, $"{(it.Name ?? "adı okunamayan")} eşyaya yaklaşırken Z'ye basıldı ({dItem:0} px){(it.Owned ? " (sahipli)" : "")}");
+                _pickedAt = now;
+                _pickedOff = new Point(lies.X - me.X, lies.Y - me.Y);
+                _nextPickup = now + TimeSpan.FromMilliseconds(400);
+            }
             // Walked straight at it (the keys kept a moment: no shaking), let go once inside the reach.
             SetMoves(Towards(dx, dy, Math.Max(h * 0.012, d * 0.38), p), actions);
             if (view.Slide == 0)
