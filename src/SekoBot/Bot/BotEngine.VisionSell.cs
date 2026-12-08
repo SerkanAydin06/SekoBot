@@ -29,6 +29,8 @@ internal sealed partial class BotEngine
     /// and back at the farm area. Low: tilted down now; the brain waits until the key is let go.
     /// </summary>
     private bool _cameraLow;
+    /// <summary>How long T is held on the way (ms).</summary>
+    internal const int CameraDownMs = 500;
     private TimeSpan _cameraWaitUntil;
 
     private void Camera(TimeSpan now, bool down)
@@ -37,10 +39,12 @@ internal sealed partial class BotEngine
             return;
         _cameraLow = down;
         var p = Profile;
-        _cameraWaitUntil = now + TimeSpan.FromMilliseconds(p.CameraSetupHoldMs + 300);
-        _log(down ? "📷 Yolda kamera takılmasın diye yere doğru indiriliyor (T basılı)."
+        // Down only a little (the user: all the way down it catches on things too): T held half a second.
+        int hold = down ? CameraDownMs : p.CameraSetupHoldMs;
+        _cameraWaitUntil = now + TimeSpan.FromMilliseconds(hold + 300);
+        _log(down ? $"📷 Yolda kamera takılmasın diye biraz aşağı indiriliyor (T {hold / 1000.0:0.#} sn basılı)."
                   : "📷 Kamera yeniden kuş bakışına alınıyor (G basılı).");
-        Enqueue([new KeyHoldAction(down ? p.Keys.CameraDown : p.Keys.CameraTop, p.CameraSetupHoldMs)]);
+        Enqueue([new KeyHoldAction(down ? p.Keys.CameraDown : p.Keys.CameraTop, hold)]);
     }
 
     /// <summary>Before going back: the windows still open closed one at a time (the user: "farma dönmeye hazır mı diye

@@ -24,6 +24,18 @@ public class ScreenPotionsTests
     }
 
     [Fact]
+    public void A_shining_stack_is_read_with_its_whole_number()
+    {
+        // Seen 2026-12-08: the red stack of 186 shining (just moved by the game) read as 1: the bot went to buy and,
+        // the same read after buying, took it for not bought.
+        using var frame = ScreenWindowTests.Screen(("envanter-parlak-186.png", 0, 0));
+        Assert.Equal((PotionKind.Hp, (int?)186), ScreenPotions.Inventory(frame, 0, 0));
+        // The red-orange orb lower down is no potion.
+        Assert.Equal(PotionKind.None, ScreenPotions.Inventory(frame, 6, 1).Kind);
+        Assert.Equal(((int?)186, (int?)496), ScreenPotions.InventoryPage(frame));
+    }
+
+    [Fact]
     public void Armour_with_red_or_blue_parts_is_no_potion()
     {
         // Seen: a blue robe "+1", a red one "+3" taken for potions by their colour alone.
