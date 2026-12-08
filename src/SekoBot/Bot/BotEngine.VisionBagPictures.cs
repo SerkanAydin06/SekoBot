@@ -166,6 +166,9 @@ internal sealed partial class BotEngine
     {
         if (page is < 0 or >= ScreenInventory.Pages || !ScreenInventory.Open(frame) || ScreenShop.Open(frame))
             return;
+        // Every slot where the map has it: the items picked up lie where the map put them; their pictures learnt by the
+        // names the chat gave (a second look with the same picture makes it sure).
+        bool sure = _bagMap.Agrees(page, (r, c) => ScreenInventory.Empty(frame, r, c));
         for (int r = 0; r < ScreenInventory.Rows; r++)
             for (int c = 0; c < ScreenInventory.Columns; c++)
             {
@@ -178,6 +181,22 @@ internal sealed partial class BotEngine
                     PotionKind.Mp => "Mavi İksir",
                     _ => Icons.Find(ScreenItemIcon.Prints(frame, r, c)),
                 };
+                // An item the bot picked up here: its picture learnt by the chat's name (once known, not again).
+                if (_bagMap.PlacedName(page, r, c) is { } placed)
+                {
+                    if (name != null)
+                        _bagMap.Learnt(page, r, c);
+                    else if (sure && ScreenPotions.Inventory(frame, r, c).Kind == PotionKind.None)
+                    {
+                        var prints = ScreenItemIcon.Prints(frame, r, c);
+                        if (Icons.Learn(placed, prints))
+                        {
+                            _bagMap.Learnt(page, r, c);
+                            _log($"🖼 {VisionIconBook.Base(placed)} artık resminden tanınıyor (toplandığı yerden öğrenildi).");
+                        }
+                        name = Icons.Find(prints);
+                    }
+                }
                 // A two slots high item (armour…) known in a slot whose lower one is empty, or the last row: not it.
                 if (name != null && ScreenPotions.Inventory(frame, r, c).Kind == PotionKind.None
                     && (SekoBot.Bot.VisionItems.Find(name + "+0") ?? SekoBot.Bot.VisionItems.Find(name)) is { } info && SekoBot.Memory.CharacterProgress.TwoSlots(info.Vnum)
