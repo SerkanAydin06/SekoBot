@@ -364,6 +364,31 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void The_item_walked_to_is_kept_while_its_name_is_read_again()
+    {
+        var brain = Started();
+        // Two wanted ones, the right one nearer: walked to; its name read again on the way (Reading): still that one.
+        var right = Item(900, 556) with { Name = "Yay+0" };
+        var left = Item(620, 556) with { Name = "Kılıç+0" };
+        Run(brain, 1, 2, t => View(t, items: [right, left]));
+        var actions = Run(brain, 2.1, 3, t => View(t, items: [right with { Name = null, Reading = true }, left]));
+        Assert.False(Down(actions, Profile.Keys.MoveLeft));
+    }
+
+    [Fact]
+    public void Going_to_and_fro_between_items_leaves_them_for_a_while()
+    {
+        var brain = Started();
+        var a = Item(900, 556) with { Name = "Yay+0" };
+        var b = Item(640, 556) with { Name = "Kılıç+0" };
+        var actions = new List<BotAction>();
+        // The one walked to keeps going out of sight while the other is seen: to and fro.
+        for (int k = 0; k < 8; k++)
+            actions.AddRange(Run(brain, 1 + k, 1.9 + k, t => View(t, items: k % 2 == 0 ? [a] : [b])));
+        Assert.Contains(actions, x => x is NoteAction n && n.Text.Contains("gidip geliyordu"));
+    }
+
+    [Fact]
     public void The_pickup_key_pressed_tells_why_and_what_lay_near()
     {
         var brain = Started();
