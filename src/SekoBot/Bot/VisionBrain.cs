@@ -428,7 +428,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             Enter(BotPhase.Searching, now);
         }
         // At the start the windows are looked at first, the buffs pressed after (the user's order).
-        if (_revived == Revived.No && _start is not (StartStep.Look or StartStep.Map))
+        // Walking to an item: no skill pressed meanwhile (a buff's cast stops the walk; the user: "eşyaya giderken
+        // … karıştırmaması lazım işleri"); pressed once it is taken or left.
+        if (_revived == Revived.No && _start is not (StartStep.Look or StartStep.Map) && (_lastItem == null || hit))
         {
             if (ScreenSkillsOn(view, p))
                 AutoSkills(view, now, p, actions);
@@ -740,6 +742,12 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             }
             // Lost from sight without being taken: another one is gone to. Often within a short while: going to and fro
             // between the items; the ones near left for a while (no endless walking about).
+            // Its name gone a moment (a mob or a number over it): waited for where the character is, not off to the mobs.
+            else if (item == null && near.Count == 0 && now - _itemSeenAt < ItemLostWait)
+            {
+                SetMoves([], actions);
+                return true;
+            }
             else if (item == null && (_itemSwitches.Count == 0 || now - _itemSwitches[^1] >= TimeSpan.FromSeconds(1)))
             {
                 // (Counted at most once a second: a label flickering in one place is not a walk to and fro.)
@@ -777,6 +785,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 actions.Add(new NoteAction($"⭐ Yerde önemli eşya: {name} → alınıyor" + (view.State.HasTarget || _attackHeld ? " (dövüş bir an bırakıldı)." : ".")));
         }
         var it = item.Value;
+        _itemSeenAt = now;
         // The important ones: more time and more tries before giving up (the user: "kaçırırsa").
         var walkMost = it.Important ? ImportantWalkMost : ItemWalkMost;
         var nearMost = it.Important ? ImportantNearMost : ItemNearMost;
@@ -903,6 +912,13 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// <summary>The chat said an item tried isn't the character's (taken at the next look at the items).</summary>
     private volatile bool _notMine;
     internal void NotMine() => _notMine = true;
+
+    /// <summary>The item walked to last seen then; its name gone a moment is waited for this long.</summary>
+    private TimeSpan _itemSeenAt;
+    internal static readonly TimeSpan ItemLostWait = TimeSpan.FromSeconds(1);
+
+    /// <summary>Walking to an item (nothing else that uses the game started meanwhile: a window, a skill).</summary>
+    public bool Picking => _lastItem != null;
 
     private void LeaveItem(ScreenItem it, TimeSpan now, List<BotAction> actions, string note)
     {

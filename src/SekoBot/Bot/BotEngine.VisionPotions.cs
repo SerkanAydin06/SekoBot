@@ -79,7 +79,7 @@ internal sealed partial class BotEngine
             _onSlot[(int)kind] = on;
             _quickEmpty[(int)kind] = on ? 0 : _quickEmpty[(int)kind] + 1;
         }
-        if (brain.Dead || brain.Looking || _sellTrip is SellTrip.Selling or SellTrip.Ready || _mapLook != MapLook.None || brain.Starting != VisionBrain.StartStep.Done)
+        if (brain.Dead || brain.Looking || brain.Picking || _sellTrip is SellTrip.Selling or SellTrip.Ready || _mapLook != MapLook.None || brain.Starting != VisionBrain.StartStep.Done)
             return false;
         foreach (var (kind, slot) in PotionSlots(p))
         {

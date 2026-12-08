@@ -103,6 +103,24 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void Walking_to_an_item_no_skill_is_pressed_and_its_name_gone_a_moment_is_waited_for()
+    {
+        var p = new BotProfile { SkillEverySec = [5, 0, 0, 0, 0], PullGroups = false };
+        var brain = Started(p);
+        Run(brain, -4, 0, t => View(t)); // the skill pressed once before
+        // An item far off (walked to a while): the skill due meanwhile is not pressed.
+        var item = Item(1000, 400);
+        brain.Tick(View(0, items: [item]));
+        Assert.Equal(BotPhase.Looting, brain.Phase);
+        var walking = Run(brain, 0.5, 8, t => View(t, items: [item]));
+        Assert.DoesNotContain(walking, a => a is KeyTapAction { Key: var k } && k == p.Keys.Skills[0]);
+        // Its name gone a moment, a mob in sight: not gone to.
+        var lost = brain.Tick(View(8, mobs: [Mob(500, 300)]));
+        Assert.False(Down(lost, p.Keys.Attack) || Down(lost, p.Keys.MoveLeft) || Down(lost, p.Keys.MoveForward));
+        Assert.Equal(BotPhase.Looting, brain.Phase);
+    }
+
+    [Fact]
     public void With_the_bag_full_items_are_not_gone_for()
     {
         var brain = Started();
