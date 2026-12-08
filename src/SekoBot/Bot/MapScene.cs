@@ -8,10 +8,12 @@ namespace SekoBot.Bot;
 /// <param name="Yaw">Which way the camera looks (degrees, 0 east, 90 south); null: not known yet.</param>
 /// <param name="Caught">Spots the bot got caught in (trees, rocks): kept away from (GÖRÜNTÜ).</param>
 /// <param name="Screen">From the screen: the legend tells what the screen can show.</param>
+/// <param name="Saved">A saved map looked at while the bot doesn't play (no character on it): picked by hand, its
+/// obstacles edited.</param>
 internal sealed record MapScene(string Map, string Head, string Sub, double X, double Y, double? Yaw,
     IReadOnlyList<MapScene.Mob> Mobs, IReadOnlyList<(double X, double Y)> Drops, IReadOnlyList<MapScene.Player> Players,
     IReadOnlyList<(double X, double Y)>? Way, (double X, double Y, double Metres)? Farm,
-    IReadOnlyList<(double X, double Y, double Metres)> Caught, string Counts, bool Screen = false)
+    IReadOnlyList<(double X, double Y, double Metres)> Caught, string Counts, bool Screen = false, bool Saved = false)
 {
     internal readonly record struct Mob(double X, double Y, bool Hits = false, bool Metin = false, bool Target = false);
     internal readonly record struct Player(double X, double Y, string Name, bool Enemy, bool Gm);
