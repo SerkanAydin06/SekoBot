@@ -123,9 +123,12 @@ internal sealed class LiveMap : Drawn
         (double X, double Y) middle = farm != null && farm.Map == map ? (farm.X, farm.Y)
             : roads != null ? (roads.StartX + roads.Columns * RoadMap.Cell / 2, roads.StartY + roads.Rows * RoadMap.Cell / 2) : (0, 0);
         (double X, double Y, double Metres)? area = farm != null && farm.Map == map && profile.LeashMeters > 0 ? (farm.X, farm.Y, profile.LeashMeters) : null;
-        var caught = VisionObstacles.On(map).Where(s => s.Sure).Select(s => (s.X, s.Y, VisionObstacles.Reach / 100)).ToList();
+        var caught = VisionObstacles.On(map).Where(s => s.Sure).Select(s => (s.X, s.Y, s.Size / 100)).ToList();
         return new MapScene(map, MapNames.Full(map) + "  ·  kayıtlı harita", "Bot çalışmıyor: engelleri buradan düzenleyebilirsin",
-            middle.X, middle.Y, null, [], [], [], null, area, caught, caught.Count > 0 ? $"{caught.Count} engel" : "engel yok", Screen: true, Saved: true);
+            middle.X, middle.Y, null, [], [], [], null, area, caught, caught.Count > 0 ? $"{caught.Count} engel" : "engel yok", Screen: true, Saved: true)
+        {
+            Shapes = VisionObstacles.On(map).Where(s => s.Sure).ToList(),
+        };
     }
 
     /// <summary>Another saved map picked (from the button on the map).</summary>
@@ -232,13 +235,49 @@ internal sealed class LiveMap : Drawn
     /// koyucam burda?").</summary>
     private RectangleF _obstacleButton;
     private bool OnButton(Point p) => !_centerButton.IsEmpty && _centerButton.Contains(p) || !_obstacleButton.IsEmpty && _obstacleButton.Contains(p)
-                                      || !_pickButton.IsEmpty && _pickButton.Contains(p);
+                                      || !_pickButton.IsEmpty && _pickButton.Contains(p) || _toolButtons.Any(b => !b.IsEmpty && b.Contains(p));
 
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
+        // Editing, on an obstacle: it grows or shrinks (the user: "boyutları değiştirilebilse"); elsewhere the map zooms.
+        if (_editObstacles && _editMap.Length > 0 && _scale > 0)
+        {
+            var (x, y) = World(e.Location);
+            if (VisionObstacles.Grow(_editMap, x, y, e.Delta > 0 ? 1.15 : 1 / 1.15))
+            {
+                Invalidate();
+                return;
+            }
+        }
         ZoomBy(e.Delta > 0 ? 0.8 : 1.25);
     }
+
+    /// <summary>The shape a drag draws while editing the obstacles.</summary>
+    public ObstacleShape Tool { get => _tool; set { _tool = value; Invalidate(); } }
+    private ObstacleShape _tool = ObstacleShape.Circle;
+    /// <summary>The tool buttons (circle, line, box) while editing.</summary>
+    private readonly RectangleF[] _toolButtons = new RectangleF[3];
+    /// <summary>A shape being drawn (world units): where the drag began, where the mouse is.</summary>
+    private (double X, double Y)? _drawFrom;
+    private (double X, double Y) _drawTo;
+    /// <summary>Where the mouse is on the map (world units): the obstacle under it is lit.</summary>
+    private (double X, double Y)? _mouseWorld;
+
+    /// <summary>A screen point on the map (world units; as At() puts the map on the screen).</summary>
+    private (double X, double Y) World(Point p) => (_cx + (p.X - Width / 2.0) / _scale, _cy + (p.Y - Height / 2.0) / _scale);
+
+    /// <summary>The shape a drag from <paramref name="from"/> to <paramref name="to"/> draws with the tool (world units).</summary>
+    internal static VisionObstacles.Spot ShapeOf(ObstacleShape tool, (double X, double Y) from, (double X, double Y) to) => tool switch
+    {
+        ObstacleShape.Line => new() { Shape = ObstacleShape.Line, X = from.X, Y = from.Y, X2 = to.X, Y2 = to.Y },
+        ObstacleShape.Box => new() { Shape = ObstacleShape.Box, X = from.X, Y = from.Y, X2 = to.X, Y2 = to.Y },
+        _ => new()
+        {
+            X = from.X, Y = from.Y,
+            R = Math.Clamp(Math.Sqrt(Math.Pow(to.X - from.X, 2) + Math.Pow(to.Y - from.Y, 2)), VisionObstacles.MinSize, VisionObstacles.MaxSize),
+        },
+    };
 
     /// <summary>The map hidden (its window closed, another page shown): the editing ends, the bot goes on.</summary>
     protected override void OnVisibleChanged(EventArgs e)
@@ -251,13 +290,25 @@ internal sealed class LiveMap : Drawn
     protected override void OnMouseDoubleClick(MouseEventArgs e)
     {
         base.OnMouseDoubleClick(e);
-        ToggleWhole();
+        // Not while editing (two quick clicks put and take away obstacles there).
+        if (!_editObstacles)
+            ToggleWhole();
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (e.Button != MouseButtons.Left || _scale <= 0)
+        if (_scale <= 0)
+            return;
+        // Editing: the left button draws a shape, the right one moves the map; else the left one moves it.
+        bool draw = _editObstacles && e.Button == MouseButtons.Left && _editMap.Length > 0 && !OnButton(e.Location);
+        if (draw)
+        {
+            _drawFrom = _drawTo = World(e.Location);
+            _dragFrom = e.Location;
+            return;
+        }
+        if (e.Button != (_editObstacles ? MouseButtons.Right : MouseButtons.Left))
             return;
         _dragFrom = e.Location;
         _dragCentre = (_cx, _cy);
@@ -269,8 +320,19 @@ internal sealed class LiveMap : Drawn
         var cursor = OnButton(e.Location) ? Cursors.Hand : _editObstacles ? Cursors.Cross : Cursors.Default;
         if (Cursor != cursor)
             Cursor = cursor;
+        if (_editObstacles && _scale > 0)
+        {
+            _mouseWorld = World(e.Location);
+            Invalidate();
+        }
         if (_dragFrom is not { } from || _scale <= 0)
             return;
+        if (_drawFrom != null)
+        {
+            _drawTo = World(e.Location);
+            Invalidate();
+            return;
+        }
         if (Math.Abs(e.X - from.X) + Math.Abs(e.Y - from.Y) < 3 && _pan == null)
             return;
         _whole = false;
@@ -283,7 +345,23 @@ internal sealed class LiveMap : Drawn
         base.OnMouseUp(e);
         bool click = _dragFrom is { } from && Math.Abs(e.X - from.X) + Math.Abs(e.Y - from.Y) < 3;
         _dragFrom = null;
-        if (click && !_pickButton.IsEmpty && _pickButton.Contains(e.Location))
+        var drawn = _drawFrom;
+        _drawFrom = null;
+        int tool = Array.FindIndex(_toolButtons, b => !b.IsEmpty && b.Contains(e.Location));
+        if (drawn is { } start && !click && _editMap.Length > 0)
+        {
+            // A shape drawn by dragging: kept (a line or a box a metre at least).
+            var spot = ShapeOf(_tool, start, World(e.Location));
+            if (spot.Shape == ObstacleShape.Circle || Math.Max(Math.Abs(spot.X2 - spot.X), Math.Abs(spot.Y2 - spot.Y)) >= VisionObstacles.MinSize)
+            {
+                VisionObstacles.Add(_editMap, spot);
+                ObstacleEdited?.Invoke(true);
+            }
+            Invalidate();
+        }
+        else if (click && tool >= 0)
+            Tool = (ObstacleShape)tool;
+        else if (click && !_pickButton.IsEmpty && _pickButton.Contains(e.Location))
             ShowMapMenu();
         else if (click && !_centerButton.IsEmpty && _centerButton.Contains(e.Location))
             CenterOnMe();
@@ -291,10 +369,15 @@ internal sealed class LiveMap : Drawn
             EditObstacles = !EditObstacles;
         else if (click && _editObstacles && e.Button == MouseButtons.Left && _editMap.Length > 0 && _scale > 0)
         {
-            // The screen point back on the map (as At() puts the map on the screen).
-            double x = _cx + (e.X - Width / 2.0) / _scale, y = _cy + (e.Y - Height / 2.0) / _scale;
-            bool put = VisionObstacles.Toggle(_editMap, x, y);
-            ObstacleEdited?.Invoke(put);
+            // A click: the obstacle under it taken away; on the ground a circle put (the circle tool; the others draw by dragging).
+            var (x, y) = World(e.Location);
+            if (VisionObstacles.Remove(_editMap, x, y))
+                ObstacleEdited?.Invoke(false);
+            else if (_tool == ObstacleShape.Circle)
+            {
+                VisionObstacles.Add(_editMap, new VisionObstacles.Spot { X = x, Y = y });
+                ObstacleEdited?.Invoke(true);
+            }
             Invalidate();
         }
     }
@@ -484,6 +567,47 @@ internal sealed class LiveMap : Drawn
         return big;
     }
 
+    /// <summary>One obstacle on the map: a circle, a thick line with round ends, or a box.</summary>
+    private static void DrawObstacle(Graphics g, VisionObstacles.Spot spot, Func<double, double, PointF> at, double scale, float u, Brush fill, Pen edge)
+    {
+        switch (spot.Shape)
+        {
+            case ObstacleShape.Line:
+            {
+                var a = at(spot.X, spot.Y);
+                var b = at(spot.X2, spot.Y2);
+                float w = Math.Max(4f * u, (float)(spot.Size * 2 * scale));
+                using var path = new GraphicsPath();
+                path.AddLine(a, b);
+                if (a == b)
+                    path.AddEllipse(a.X - w / 2, a.Y - w / 2, w, w);
+                else
+                    using (var widen = new Pen(Color.Black, w) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                        path.Widen(widen);
+                g.FillPath(fill, path);
+                g.DrawPath(edge, path);
+                break;
+            }
+            case ObstacleShape.Box:
+            {
+                var a = at(Math.Min(spot.X, spot.X2), Math.Min(spot.Y, spot.Y2));
+                var b = at(Math.Max(spot.X, spot.X2), Math.Max(spot.Y, spot.Y2));
+                var r = RectangleF.FromLTRB(a.X, a.Y, Math.Max(b.X, a.X + 3 * u), Math.Max(b.Y, a.Y + 3 * u));
+                g.FillRectangle(fill, r);
+                g.DrawRectangle(edge, r.X, r.Y, r.Width, r.Height);
+                break;
+            }
+            default:
+            {
+                var c = at(spot.X, spot.Y);
+                float r = Math.Max(3f * u, (float)(spot.Size * scale));
+                g.FillEllipse(fill, c.X - r, c.Y - r, 2 * r, 2 * r);
+                g.DrawEllipse(edge, c.X - r, c.Y - r, 2 * r, 2 * r);
+                break;
+            }
+        }
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
@@ -587,7 +711,25 @@ internal sealed class LiveMap : Drawn
             }
         }
 
-        // The obstacles the user put (GÖRÜNTÜ): red hatched rings, kept away from.
+        // The obstacles the user put (GÖRÜNTÜ): red hatched shapes (circles, lines, boxes), kept away from; the one under
+        // the mouse lit gold while editing (a click takes it away, the wheel grows it); the one being drawn dashed gold.
+        if (scene.Shapes is { } shapes)
+        {
+            var lit = _editObstacles && _mouseWorld is { } mouse && _drawFrom == null ? VisionObstacles.Under(shapes, mouse.X, mouse.Y) : null;
+            using var fill = new HatchBrush(HatchStyle.BackwardDiagonal, Color.FromArgb(110, Theme.Red), Color.FromArgb(30, Theme.Red));
+            using var edge = new Pen(Color.FromArgb(170, Theme.Red), 1.2f * u);
+            using var litFill = new HatchBrush(HatchStyle.BackwardDiagonal, Color.FromArgb(150, Theme.Gold), Color.FromArgb(40, Theme.Gold));
+            using var litEdge = new Pen(Theme.GoldLight, 1.8f * u);
+            foreach (var shape in shapes)
+                DrawObstacle(g, shape, At, scale, u, shape == lit ? litFill : fill, shape == lit ? litEdge : edge);
+            if (_drawFrom is { } start)
+            {
+                using var preview = new SolidBrush(Color.FromArgb(50, Theme.Gold));
+                using var dashed = new Pen(Theme.GoldLight, 1.6f * u) { DashStyle = DashStyle.Dash };
+                DrawObstacle(g, ShapeOf(_tool, start, _drawTo), At, scale, u, preview, dashed);
+            }
+        }
+        else
         using (var caughtFill = new System.Drawing.Drawing2D.HatchBrush(HatchStyle.BackwardDiagonal, Color.FromArgb(110, Theme.Red), Color.FromArgb(30, Theme.Red)))
         using (var caughtEdge = new Pen(Color.FromArgb(170, Theme.Red), 1.2f * u))
             foreach (var (x, y, metres) in scene.Caught)
@@ -824,8 +966,9 @@ internal sealed class LiveMap : Drawn
             using var bold = Sized(0.9f, FontStyle.Bold);
             string text = !scene.Screen ? "Engeller sadece görüntü modunda kullanılır."
                 : _editMap.Length == 0 ? "Haritanın yeri henüz bilinmiyor: bot M haritasına bakınca engel koyabilirsin."
-                : scene.Saved ? "Boş yere tıkla → engel koy  ·  engelin üstüne tıkla → sil  ·  bitince \"Bitir\""
-                : "Bot duraklatıldı.  Boş yere tıkla → engel koy  ·  engelin üstüne tıkla → sil  ·  bitince \"Bitir\"";
+                : (scene.Saved ? "" : "Bot duraklatıldı.  ")
+                  + (_tool == ObstacleShape.Circle ? "Tıkla ya da sürükle → daire" : _tool == ObstacleShape.Line ? "Sürükle → çizgi" : "Sürükle → kare alan")
+                  + "  ·  engele tıkla → sil  ·  engelin üstünde tekerlek → büyüt / küçült  ·  sağ tuşla sürükle → haritayı kaydır";
             // Broken into lines on a narrow map (the side panel's).
             int most = Math.Max(120, (int)(Width - 40 * u));
             var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
@@ -836,7 +979,32 @@ internal sealed class LiveMap : Drawn
             var b = new RectangleF((Width - sz.Width) / 2f - 14 * u, top, sz.Width + 28 * u, sz.Height + 14 * u);
             Glass(b);
             TextRenderer.DrawText(g, text, bold, Rectangle.Round(b), _editMap.Length > 0 ? Theme.GoldLight : Theme.Yellow, flags);
+            // The shapes to draw, a row under it: the chosen one gold.
+            Array.Clear(_toolButtons);
+            if (_editMap.Length > 0)
+            {
+                string[] names = ["◯  Daire", "╱  Çizgi", "▭  Kare"];
+                float bw = Math.Min(86 * u, (Width - 24 * u - 2 * 6 * u) / 3), bh = 26 * u, x0 = (Width - 3 * bw - 2 * 6 * u) / 2;
+                for (int i = 0; i < 3; i++)
+                {
+                    var r = new RectangleF(x0 + i * (bw + 6 * u), b.Bottom + 6 * u, bw, bh);
+                    bool on = (int)_tool == i;
+                    if (on)
+                    {
+                        using var path = Theme.RoundRect(r, 8 * u);
+                        using var back = new SolidBrush(Color.FromArgb(230, Theme.Gold));
+                        g.FillPath(back, path);
+                    }
+                    else
+                        Glass(r);
+                    TextRenderer.DrawText(g, names[i], bold, Rectangle.Round(r), on ? Color.FromArgb(20, 16, 8) : Theme.Text,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                    _toolButtons[i] = r;
+                }
+            }
         }
+        else
+            Array.Clear(_toolButtons);
         DrawLegend(g, small, u, Glass, scene.Screen);
         {
             double metres = Math.Pow(10, Math.Floor(Math.Log10(Math.Max(1, 80 * u / (scale * 100)))));

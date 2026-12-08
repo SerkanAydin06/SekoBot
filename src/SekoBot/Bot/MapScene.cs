@@ -15,6 +15,9 @@ internal sealed record MapScene(string Map, string Head, string Sub, double X, d
     IReadOnlyList<(double X, double Y)>? Way, (double X, double Y, double Metres)? Farm,
     IReadOnlyList<(double X, double Y, double Metres)> Caught, string Counts, bool Screen = false, bool Saved = false)
 {
+    /// <summary>The user's obstacles with their shapes (circles, lines, boxes); null: <see cref="Caught"/>'s circles drawn.</summary>
+    public IReadOnlyList<VisionObstacles.Spot>? Shapes { get; init; }
+
     internal readonly record struct Mob(double X, double Y, bool Hits = false, bool Metin = false, bool Target = false);
     internal readonly record struct Player(double X, double Y, string Name, bool Enemy, bool Gm);
 }

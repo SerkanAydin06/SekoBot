@@ -383,7 +383,7 @@ internal sealed partial class BotEngine
             .Select(b => (fix.X + (b.X - fix.MapX) / perUnit, fix.Y + (b.Y - fix.MapY) / perUnit, VisionBrain.BadReach / perUnit))
             .ToList();
         // And the obstacles kept on this map (caught twice, or a tree), by every PARDUS.
-        caught.AddRange(VisionObstacles.On(map).Where(s => s.Sure).Select(s => (s.X, s.Y, VisionObstacles.Reach)));
+        caught.AddRange(VisionObstacles.On(map).Where(s => s.Sure).SelectMany(s => s.Discs(VisionObstacles.Reach)));
         return roads.TripWay(from, to, caught);
     }
 
