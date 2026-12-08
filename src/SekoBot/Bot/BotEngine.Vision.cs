@@ -423,6 +423,9 @@ internal sealed partial class BotEngine
     /// reached: nothing thrown, all sold instead.</summary>
     private bool BagSellInstead(int free, int throwRoom)
     {
+        // "Satıcıya sat" off: the items thrown as before, no trip for them.
+        if (!Profile.SellToNpc)
+            return false;
         if (free + throwRoom >= SellBelowFree || _bagMap.BotCount == 0 || _clock.Elapsed < _sellNext)
             return false;
         if (!Directory.Exists(_terrain.Folder) || Directory.GetFiles(_terrain.Folder, "*.yollar.png").Length == 0)
@@ -511,7 +514,11 @@ internal sealed partial class BotEngine
         if (!BotRunning || _exp.Add(sheet, DateTime.Now) is not { } step)
             return;
         if (step.LevelUp)
+        {
             _log($"🎉 Seviye atlandı: {sheet.Level}. seviye! (kazanılan EXP doğru sayılmaya devam ediyor)");
+            if (Profile.NotifyLevelUp)
+                Notify($"⭐ Seviye atladın: Sv {sheet.Level}");
+        }
         string rate = _exp.PerHour is double perHour ? $" · ortalama saatte {perHour:N0} EXP" : "";
         string eta = _exp.ToLevel is { } left ? $" (bu hızla yaklaşık {VisionExpMeter.Span(left)})" : "";
         _log($"📈 EXP: son bakıştan beri +{step.Gained:N0} · bu oturumda {_exp.Gained:N0}{rate} · seviye atlamaya {sheet.Needed:N0} EXP{eta}.");
@@ -946,14 +953,29 @@ internal sealed partial class BotEngine
         {
             FeedObstacles(now, Vision);
             StartHomeTripIfDue(now, Vision);
+            VisionStuckTick(now);
+            VisionPotionsOutTick(now);
         }
         if (Vision.Deaths > deaths)
             Notify("💀 Karakter öldü (görüntü modu); \"Burada yeniden başla\" açılınca basılıp can dolunca farma devam edilecek.");
+        // A stop asked in a fight (Telegram, the goal, "all bots"): once the fight is over (a minute at most).
+        bool userAsked = false;
+        if (stopReason == null && _stopAfterFight is { } later
+            && (Vision.Dead || !Vision.InFight || _clock.Elapsed - _stopAfterFightAt >= StopAfterFightMost))
+        {
+            stopReason = later;
+            userAsked = true;
+        }
+        stopReason ??= _visionStop;
         if (stopReason != null)
         {
+            _visionStop = null;
             StopBot(stopReason);
             BotStopped?.Invoke(stopReason);
-            Notify("⏹ Bot durdu: " + stopReason);
+            if (userAsked)
+                _log("⏹ Dövüş bitti; bot durduruldu.");
+            else
+                Notify("⏹ Bot durdu: " + stopReason);
         }
     }
 }

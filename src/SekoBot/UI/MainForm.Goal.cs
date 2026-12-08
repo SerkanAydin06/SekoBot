@@ -62,13 +62,14 @@ internal sealed partial class MainForm
             _profile.GoalSavedAt = now;
             SaveProfile();
         }
-        int level = e.World?.Level ?? 0;
-        if (level <= 0 || e.StoppingAfterFight)
+        // GÖRÜNTÜ: the level from the character window (C), never memory; the hours goal needs no level.
+        int level = _profile.ScreenPlay ? e.VisionCharacter?.Level ?? 0 : e.World?.Level ?? 0;
+        if (e.StoppingAfterFight)
             return;
-        if (_goalFromLevel == 0)
+        if (_goalFromLevel == 0 && level > 0)
             _goalFromLevel = level;
         string? why = null;
-        if (_profile.StopAtLevel > 0 && _goalFromLevel < _profile.StopAtLevel && level >= _profile.StopAtLevel)
+        if (level > 0 && _profile.StopAtLevel > 0 && _goalFromLevel < _profile.StopAtLevel && level >= _profile.StopAtLevel)
             why = $"hedef seviyeye ulaşıldı (Sv {level})";
         else if (_profile.StopAfterHours > 0 && _goalPlayed.TotalHours >= _profile.StopAfterHours)
             why = $"hedef süre doldu ({Duration(_goalPlayed)})";

@@ -633,7 +633,8 @@ internal sealed partial class BotEngine : IDisposable
         lock (_botGate)
         {
             if (_input != null && _stopAfterFight == null && State is { } state && !state.Dead
-                && (_brain.Phase == BotPhase.Fighting || state.Attackers.Count > 0 || state.Targets.Any(t => t.AttacksMe)))
+                && (Profile.ScreenPlay ? _visionBrain is { InFight: true }
+                    : _brain.Phase == BotPhase.Fighting || state.Attackers.Count > 0 || state.Targets.Any(t => t.AttacksMe)))
             {
                 _stopAfterFight = reason;
                 _stopAfterFightAt = _clock.Elapsed;
