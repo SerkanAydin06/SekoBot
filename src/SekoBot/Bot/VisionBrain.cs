@@ -159,6 +159,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     private double _targetLow;
     private int _pickupTaps, _roams, _itemTries;
     private Point? _lastItem;
+    /// <summary>When the item walked to was lost from sight (not taken) lately.</summary>
+    private readonly List<TimeSpan> _itemSwitches = [];
+    internal static readonly TimeSpan SwitchWindow = TimeSpan.FromSeconds(15);
+    internal const int SwitchesMost = 3;
     /// <summary>The target's bar was showing (its going: killed).</summary>
     private bool _barSeen;
     private TimeSpan[] _skillAt = [];
@@ -691,10 +695,37 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         ScreenItem? item = null;
         if (_lastItem is Point last)
         {
-            item = near.Where(i => Distance(i.Spot, last) <= h * 0.08).OrderBy(i => Distance(i.Spot, last)).Cast<ScreenItem?>().FirstOrDefault();
+            // Followed while its name is read again too (it moves on screen as the character walks: read anew; it was
+            // dropped then and another one taken, then back: the user "3 eşyanın arasında bi oraya bi buraya gidip duruyor").
+            item = view.Items
+                .Where(i => !i.Skip && (!importantOnly || i.Important) && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04)
+                            && Distance(i.Spot, last) <= h * 0.08)
+                .OrderBy(i => Distance(i.Spot, last)).Cast<ScreenItem?>().FirstOrDefault();
             // Gone right after the pickup key: taken (how far it was told, to learn the pickup's reach).
             if (item == null && now - _pickedAt <= TimeSpan.FromSeconds(1.5))
+            {
                 actions.Add(new NoteAction($"👁 Eşya Z ile alındı (karaktere uzaklığı: yatay {_pickedOff.X} px, dikey {_pickedOff.Y} px)."));
+                _itemSwitches.Clear();
+            }
+            // Lost from sight without being taken: another one is gone to. Often within a short while: going to and fro
+            // between the items; the ones near left for a while (no endless walking about).
+            else if (item == null && (_itemSwitches.Count == 0 || now - _itemSwitches[^1] >= TimeSpan.FromSeconds(1)))
+            {
+                // (Counted at most once a second: a label flickering in one place is not a walk to and fro.)
+                _itemSwitches.Add(now);
+                _itemSwitches.RemoveAll(t => now - t > SwitchWindow);
+                if (_itemSwitches.Count >= SwitchesMost)
+                {
+                    _itemSwitches.Clear();
+                    foreach (var i in near.Where(i => !i.Important))
+                        _leftItems.Add((i.Spot, now + TimeSpan.FromSeconds(45)));
+                    _lastItem = null;
+                    _stillSince = null;
+                    SetMoves([], actions);
+                    actions.Add(new NoteAction("👁 Eşyalar arasında gidip geliyordu (hiçbiri alınamadı); yakındakiler bir süre bırakıldı."));
+                    return false;
+                }
+            }
         }
         // An important one seen while walking to another: that one first.
         if (item is { Important: false } && near.FirstOrDefault(i => i.Important) is { Important: true } first)
