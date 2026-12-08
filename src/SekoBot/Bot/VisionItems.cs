@@ -100,6 +100,15 @@ internal static class VisionItems
         return bestDistance <= most ? best : null;
     }
 
+    /// <summary>Whether another saved item's name starts with this whole name and goes on with another word.</summary>
+    internal static bool StartOfLonger(string name)
+    {
+        string want = Plain(name);
+        string spaced = name.Trim().ToLower(new CultureInfo("tr-TR")) + " ";
+        return ItemBook.All().Any(i => i.Name.Length > name.Length + 1 && i.Name.ToLower(new CultureInfo("tr-TR")).StartsWith(spaced, StringComparison.Ordinal)
+                                       && Plain(i.Name) != want);
+    }
+
     private static string UpgradeOf(string plain)
     {
         int i = plain.LastIndexOf('+');
