@@ -354,6 +354,16 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void The_pickup_key_is_not_pressed_with_a_junk_item_within_its_reach()
+    {
+        var brain = Started();
+        // The wanted one 15 px off, a junk one 30 px off (further, but the key takes it too).
+        var wanted = Item(794, 556) with { Name = "Yay+0" };
+        var junk = Item(809, 556) with { Name = "Savaş Tırpanı+0", Skip = true };
+        Assert.Equal(0, Pickups(Run(brain, 1, 6, t => View(t, items: [wanted, junk]))));
+    }
+
+    [Fact]
     public void The_pickup_key_pressed_tells_why_and_what_lay_near()
     {
         var brain = Started();

@@ -67,6 +67,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     internal const double PickReachClose = 0.02;
     /// <summary>A junk item within this much further than the one walked to counts as as near (the pickup key may take it).</summary>
     internal const double JunkMargin = 0.012;
+    /// <summary>The pickup key takes what lies this near the character too (seen: one 30 px off taken with the one at 15 px).</summary>
+    internal const double JunkRadius = 0.045;
     /// <summary>Standing right on the item (of the height).</summary>
     internal const double OntoItem = 0.008;
     /// <summary>Nearer than this to the item: at most <see cref="ItemNearMost"/> spent there.</summary>
@@ -765,7 +767,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         // one: stepped right onto this one; still as near there: this one left (an important one taken anyway).
         double junkNear = view.Items.Where(i => (i.Skip || i.Reading) && i.Spot != it.Spot)
             .Select(i => Distance(Lies(i, h), me)).DefaultIfEmpty(double.MaxValue).Min();
-        if (!it.Important && junkNear <= d + h * JunkMargin)
+        if (!it.Important && junkNear <= Math.Max(d + h * JunkMargin, h * JunkRadius))
         {
             if (d > h * OntoItem)
             {

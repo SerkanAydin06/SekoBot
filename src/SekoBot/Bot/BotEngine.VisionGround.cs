@@ -94,7 +94,8 @@ internal sealed partial class BotEngine
                     // Not read: tried again a few times before it counts as unreadable (seen: an unread junk item picked up).
                     if (item == null && ++seen.Failed < GroundTries)
                         continue;
-                    seen.Name = item?.Info != null ? item.Value.Name : "";
+                    // Yang kept by its name (picked up); "" = not read after the tries, or the game's own writing.
+                    seen.Name = item?.Info != null || item?.Name == "Yang" ? item!.Value.Name : "";
                     seen.Why = item is { Info: not null } known && profile.VisionGrabImportant
                         ? SekoBot.Bot.VisionItems.Important(known.Name, profile, VisionMarket, known.Sure) : null;
                     seen.Skip = skip && seen.Why == null;
@@ -138,7 +139,7 @@ internal sealed partial class BotEngine
         }
         // A name read kept a few seconds while its box isn't seen (seen: a junk item lost a moment, read again, not read
         // that time: picked up as unread); the others dropped at once.
-        _groundSeen.RemoveAll(s => now - s.Seen > (s.Name is { Length: > 0 } ? GroundKept : GroundLost));
+        _groundSeen.RemoveAll(s => now - s.Seen > (s.Name != null ? GroundKept : GroundLost));
         // The new boxes followed from now on (their names read next).
         if (reading)
             for (int j = 0; j < items.Count; j++)
@@ -151,7 +152,9 @@ internal sealed partial class BotEngine
                 {
                     Name = seen.Name is { Length: > 0 } name ? name : null,
                     Important = seen.Why != null,
-                    Skip = seen.Skip && profile.VisionSkipThrown,
+                    // Its name not read after the tries: left too (the user: only what was asked for is taken; seen every
+                    // night: the unread ones picked up were junk, 12 of 12).
+                    Skip = (seen.Skip || seen.Name == "") && profile.VisionSkipThrown,
                     Reading = seen.Name == null && profile.VisionSkipThrown && now - seen.First < GroundWait,
                 };
         bool important = _groundSeen.Any(s => s.Why != null), fresh = _groundSeen.Any(s => !s.Asked || s.Name == null);
