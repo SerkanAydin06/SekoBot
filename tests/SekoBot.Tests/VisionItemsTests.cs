@@ -19,6 +19,9 @@ public class VisionItemsTests
         ItemBook.Learn(new ItemInfo(910015, "Kış Etkinlik Kutusu", "ITEM_GIFTBOX", "", 10));
         ItemBook.Learn(new ItemInfo(910016, "Siyah Kaplan Yelpazesi+0", "ITEM_WEAPON", "WEAPON_FAN", 600));
         ItemBook.Learn(new ItemInfo(910017, "Yılan yelpazesi+0", "ITEM_WEAPON", "WEAPON_FAN", 360000));
+        ItemBook.Learn(new ItemInfo(910018, "Kaplanca", "ITEM_COSTUME", "", 0));
+        ItemBook.Learn(new ItemInfo(910019, "Kaplanca Plaka Zırh+0", "ITEM_ARMOR", "ARMOR_BODY", 8000));
+        ItemBook.Learn(new ItemInfo(910020, "Bambino", "ITEM_PET", "", 0));
     }
 
     private static BotProfile P(string keep = "", string thrown = "") =>
@@ -39,6 +42,15 @@ public class VisionItemsTests
         Assert.Null(VisionItems.Find("lan Yelpazesi+0"));
         Assert.Equal(910017, VisionItems.Find("Yılan Yelpazesi+0")?.Vnum);
         Assert.Equal(910016, VisionItems.Find("Siyah Kaplan Yelpazesi+0")?.Vnum);
+    }
+
+    [Fact]
+    public void A_pets_name_that_starts_a_longer_items_name_is_not_taken_from_the_ground()
+    {
+        Assert.Null(BotEngine.GroundItem("Kaplanca"));
+        Assert.Equal("Kaplanca Plaka Zırh+0", BotEngine.GroundItem("Kaplanca Plaka Zırh+0")?.Name);
+        // A pet with no longer name like it: read as it is.
+        Assert.Equal("Bambino", BotEngine.GroundItem("Bambino")?.Name);
     }
 
     [Fact]

@@ -38,7 +38,13 @@ internal sealed partial class BotEngine
         if (words.Any(w => SekoBot.Bot.VisionItems.Plain(w) == "yang") && words.All(w => SekoBot.Bot.VisionItems.Plain(w) == "yang" || w.All(c => char.IsDigit(c) || c is '.' or ',')))
             return ("Yang", null, true);
         if (SekoBot.Bot.VisionItems.Find(t) is { } info)
+        {
+            // A pet's or a costume's name that is only the start of a longer item's ("Kaplan" of "Kaplan Plaka Zırh+0",
+            // "Hilal" of "Hilal kılıç+0"): the end of the label cut off (a mob over it), not a pet on the ground.
+            if (info.Type is "ITEM_PET" or "ITEM_COSTUME" && SekoBot.Bot.VisionItems.StartOfLonger(info.Name))
+                return null;
             return (info.Name, info, true);
+        }
         // The upgrade read wrong: the item by its name alone.
         int plus = t.LastIndexOf('+');
         if (plus > 2 && SekoBot.Bot.VisionItems.Find(t[..plus].Trim() + "+0") is { } any)
