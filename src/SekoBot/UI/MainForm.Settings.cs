@@ -259,7 +259,9 @@ internal sealed partial class MainForm
             v => _profile.PullMaxMobs = (int)v);
         NumberRow(page, "Alan skili: etrafta en az mob", L, 130, 1, 15, () => _profile.VisionAreaSkillMobs, 0, 1,
             v => _profile.VisionAreaSkillMobs = (int)v);
-        Hint(page, "Alan, botun başladığı yer merkez alınarak kaydedilir; sonraki açılışlarda küçük haritadan tanınır. Bot kendisi engel " +
+        Check(page, "Oyunu hep önde tut", R, 130, ColW, () => _profile.KeepGameInFront, v => _profile.KeepGameInFront = v);
+        Hint(page, "Oyunu hep önde tut: bot çalışırken başka bir pencere öne gelirse oyun 1 saniye içinde yeniden öne alınır " +
+            "(PARDUS'un kendi pencereleri hariç). Bilgisayarı kullanmak için botu durdur (F11). Alan, botun başladığı yer merkez alınarak kaydedilir; sonraki açılışlarda küçük haritadan tanınır. Bot kendisi engel " +
             "işaretlemez: girilmesin istediğin yerleri (ağaç, kaya, uçurum) Canlı harita penceresinde \"Engel düzenle\" ile sen koyarsın, bot oralara girmez. " +
             "Takılırsa sadece geri çekilip başka yöne döner. 0 = sınır yok. Toplanan mob sayısı 3'ten başlar, can iyi giderse 2'şer artar. " +
             "Skiller resminden tanınır: buff sol üstte simgesi gidince, saldırı/alan skili etrafta bu kadar mob varken basılır.", 164);

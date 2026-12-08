@@ -819,6 +819,9 @@ internal sealed partial class BotEngine
         }
         var state = new GameState(now, frame.Width, frame.Height, bars.Hp, bars.Mp, bars.Target, 0);
         Volatile.Write(ref _state, state);
+        // The game kept in front while the bot plays (each tick: the setting may change).
+        if (_input != null)
+            _input.KeepFront = BotRunning && Profile.KeepGameInFront;
         ReadMap(frame, now);
         ReadLeaves(frame, now);
         // Emptying the bag: the brain waits (its keys let go when it began); hit meanwhile: stopped, fought, again later.

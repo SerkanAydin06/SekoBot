@@ -44,6 +44,35 @@ internal sealed class InputExecutor : IDisposable
     /// Paused by the user (obstacles edited on the map; the user: "çalışınca da mouse ile oynuyo bot"): no key, click
     /// or move goes to the game, the held keys let go; the screen is still read (the map stays live).
     /// </summary>
+    /// <summary>
+    /// The game brought back to the front whenever something else comes forward while the bot plays (the user: "bot
+    /// otomatik sürekli ön plana alsın"); not over PARDUS's own windows (its settings, its map), not while paused.
+    /// </summary>
+    public bool KeepFront { get; set; }
+    private DateTime _frontTriedAt, _frontToldAt;
+
+    /// <summary>The game put in front again (<see cref="KeepFront"/>): true when it now is.</summary>
+    private bool FrontAgain()
+    {
+        if (!KeepFront || _driverMode || _paused || !Win32.IsWindow(_window.Handle))
+            return false;
+        nint front = Win32.GetForegroundWindow();
+        if (front != 0 && Win32.GetWindowThreadProcessId(front, out uint pid) != 0 && pid == (uint)Environment.ProcessId)
+            return false;
+        var now = DateTime.UtcNow;
+        if (now - _frontTriedAt < TimeSpan.FromSeconds(1))
+            return false;
+        _frontTriedAt = now;
+        if (!BringGameToFront())
+            return false;
+        if (now - _frontToldAt >= TimeSpan.FromMinutes(5))
+        {
+            _frontToldAt = now;
+            _log("Oyun penceresi arkada kalmıştı; öne alındı, devam ediliyor.");
+        }
+        return true;
+    }
+
     public bool Paused
     {
         get => _paused;
@@ -300,7 +329,7 @@ internal sealed class InputExecutor : IDisposable
                     _heldBackAt = DateTime.UtcNow;
                     continue;
                 }
-                if ((!_background || _driverMode) && Win32.GetForegroundWindow() != _window.Handle)
+                if ((!_background || _driverMode) && Win32.GetForegroundWindow() != _window.Handle && !FrontAgain())
                 {
                     if (!_warnedFocus)
                     {

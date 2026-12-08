@@ -265,6 +265,9 @@ internal sealed class BotProfile
     /// <summary>The bag emptied out of the farm area (past its limit), the spot kept: what was thrown isn't picked up
     /// again (the user: "eşya boşaltımı sırasında farm alanının dışına çıkıp boşaltsın").</summary>
     public bool VisionThrowOutside { get; set; } = true;
+    /// <summary>While the bot plays the game is brought back to the front whenever something else comes forward (the
+    /// user: "sürekli ön plana alsın"); PARDUS's own windows excepted.</summary>
+    public bool KeepGameInFront { get; set; } = true;
     /// <summary>0: automatic — the biggest 16:9 picture the screen holds beside the side panel (each computer its own).</summary>
     public int SingleGameWidth { get; set; }
     public int SingleGameHeight { get; set; } = 0;
