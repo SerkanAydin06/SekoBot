@@ -70,7 +70,76 @@ internal sealed class LiveMap : Drawn
 
     /// <param name="screen">GÖRÜNTÜ mode now: the scene from the screen alone, the memory never read.</param>
     public LiveMap(Func<BotEngine?> engine, Func<BotProfile> profile, Func<bool> screen)
-        : this(() => SceneNow(engine(), profile(), screen()), map => engine()?.RoadsOf(map), profile) { }
+        : this(() => SceneNow(engine(), profile(), screen()), map => engine()?.RoadsOf(map) ?? SavedRoads(map), profile)
+    {
+        _saved = () => screen() && engine() is not { BotRunning: true } ? SavedScene(profile()) : null;
+    }
+
+    /// <summary>
+    /// GÖRÜNTÜ while the bot doesn't play (the user: "bot çalışmıyorken de yan paneldeki haritadan haritayı seçsek, üzerine
+    /// engel ekleme yapılsa"): a saved map, picked on the map, with its obstacles and the farm area.
+    /// </summary>
+    private readonly Func<MapScene?>? _saved;
+
+    /// <summary>The saved map picked (its code, "c2"); empty: the farm area's map, else the first one saved.</summary>
+    private string _picked = "";
+
+    /// <summary>The maps whose roads are kept (read off the game's M map): their codes.</summary>
+    internal static IReadOnlyList<string> SavedMaps()
+    {
+        try
+        {
+            return [.. Directory.GetFiles(MapTerrain.Folder, "*.yollar.json")
+                .Select(f => Path.GetFileName(f)[..^".yollar.json".Length])
+                .Where(m => m.Length > 0 && !BotEngine.IsLoginScreen(m))
+                .OrderBy(m => MapNames.Full(m), StringComparer.CurrentCulture)];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    private static readonly Dictionary<string, (DateTime At, RoadMap? Roads)> SavedRoadsRead = [];
+
+    /// <summary>A map's roads from disk (no game open); read again after a minute.</summary>
+    private static RoadMap? SavedRoads(string map)
+    {
+        if (SavedRoadsRead.TryGetValue(map, out var read) && DateTime.Now - read.At < TimeSpan.FromMinutes(1))
+            return read.Roads;
+        RoadMap? roads;
+        try { roads = RoadMap.Load(MapTerrain.Folder, map); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { roads = null; }
+        SavedRoadsRead[map] = (DateTime.Now, roads);
+        return roads;
+    }
+
+    /// <summary>The saved map picked (or the farm area's) with its obstacles; null: no map saved.</summary>
+    private MapScene? SavedScene(BotProfile profile)
+    {
+        var maps = SavedMaps();
+        if (maps.Count == 0)
+            return null;
+        var farm = BotEngine.SavedFarmPlace();
+        string map = maps.Contains(_picked) ? _picked : farm != null && maps.Contains(farm.Map) ? farm.Map : maps[0];
+        var roads = _roadsOf(map);
+        (double X, double Y) middle = farm != null && farm.Map == map ? (farm.X, farm.Y)
+            : roads != null ? (roads.StartX + roads.Columns * RoadMap.Cell / 2, roads.StartY + roads.Rows * RoadMap.Cell / 2) : (0, 0);
+        (double X, double Y, double Metres)? area = farm != null && farm.Map == map && profile.LeashMeters > 0 ? (farm.X, farm.Y, profile.LeashMeters) : null;
+        var caught = VisionObstacles.On(map).Where(s => s.Sure).Select(s => (s.X, s.Y, VisionObstacles.Reach / 100)).ToList();
+        return new MapScene(map, MapNames.Full(map) + "  ·  kayıtlı harita", "Bot çalışmıyor: engelleri buradan düzenleyebilirsin",
+            middle.X, middle.Y, null, [], [], [], null, area, caught, caught.Count > 0 ? $"{caught.Count} engel" : "engel yok", Screen: true, Saved: true);
+    }
+
+    /// <summary>Another saved map picked (from the button on the map).</summary>
+    private void Pick(string map)
+    {
+        if (map == _picked)
+            return;
+        _picked = map;
+        _pan = null;
+        _whole = false;
+        Invalidate();
+    }
+
+    private RectangleF _pickButton;
 
     internal LiveMap(Func<(MapScene? Scene, string Empty)> scene, Func<string, RoadMap?> roadsOf, Func<BotProfile> profile)
     {
@@ -125,6 +194,26 @@ internal sealed class LiveMap : Drawn
         Invalidate();
     }
 
+    /// <summary>The saved maps to pick from (a menu under the button); the one shown ticked.</summary>
+    private void ShowMapMenu()
+    {
+        var menu = new ContextMenuStrip { Font = Font };
+        DarkMenu.Use(menu);
+        string shown = _saved?.Invoke()?.Map ?? "";
+        foreach (var map in SavedMaps())
+        {
+            int count = VisionObstacles.On(map).Count(o => o.Sure);
+            var item = new ToolStripMenuItem((map == shown ? "✓  " : "     ") + MapNames.Full(map) + (count > 0 ? $"   ·   {count} engel" : ""));
+            string code = map;
+            item.Click += (_, _) => Pick(code);
+            menu.Items.Add(item);
+        }
+        if (menu.Items.Count == 0)
+            menu.Items.Add(new ToolStripMenuItem("Kayıtlı harita yok (bot M haritasına bakınca kaydedilir)") { Enabled = false });
+        menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
+        menu.Show(this, Point.Round(new PointF(_pickButton.Left, _pickButton.Bottom + 2)));
+    }
+
     public void CenterOnMe()
     {
         _pan = null;
@@ -142,7 +231,8 @@ internal sealed class LiveMap : Drawn
     /// <summary>"Engel koy" on the map itself (the small mode has no tool row; the user: "bot çalışırken ben nasıl engel
     /// koyucam burda?").</summary>
     private RectangleF _obstacleButton;
-    private bool OnButton(Point p) => !_centerButton.IsEmpty && _centerButton.Contains(p) || !_obstacleButton.IsEmpty && _obstacleButton.Contains(p);
+    private bool OnButton(Point p) => !_centerButton.IsEmpty && _centerButton.Contains(p) || !_obstacleButton.IsEmpty && _obstacleButton.Contains(p)
+                                      || !_pickButton.IsEmpty && _pickButton.Contains(p);
 
     protected override void OnMouseWheel(MouseEventArgs e)
     {
@@ -193,7 +283,9 @@ internal sealed class LiveMap : Drawn
         base.OnMouseUp(e);
         bool click = _dragFrom is { } from && Math.Abs(e.X - from.X) + Math.Abs(e.Y - from.Y) < 3;
         _dragFrom = null;
-        if (click && !_centerButton.IsEmpty && _centerButton.Contains(e.Location))
+        if (click && !_pickButton.IsEmpty && _pickButton.Contains(e.Location))
+            ShowMapMenu();
+        else if (click && !_centerButton.IsEmpty && _centerButton.Contains(e.Location))
             CenterOnMe();
         else if (click && !_obstacleButton.IsEmpty && _obstacleButton.Contains(e.Location))
             EditObstacles = !EditObstacles;
@@ -399,6 +491,9 @@ internal sealed class LiveMap : Drawn
         g.SmoothingMode = SmoothingMode.AntiAlias;
         float u = Math.Max(1f, Font.Height / 15f);
         var (scene, empty) = _scene();
+        // The bot not playing (GÖRÜNTÜ): the saved map, picked by hand (the last live picture would stand still).
+        if (_saved?.Invoke() is { } saved)
+            scene = saved;
         if (scene == null)
         {
             using var big = Sized(1.2f, FontStyle.Bold);
@@ -618,7 +713,8 @@ internal sealed class LiveMap : Drawn
                 Tag(pl.Gm ? "GM " + pl.Name : pl.Name, c, color, s + 3 * u);
         }
 
-        // The character: where the camera looks (a soft cone), a white arrow with a blue glow.
+        // The character: where the camera looks (a soft cone), a white arrow with a blue glow (none on a saved map).
+        if (!scene.Saved)
         {
             var c = At(me.X, me.Y);
             double yaw = (scene.Yaw ?? -90) * Math.PI / 180;
@@ -663,6 +759,21 @@ internal sealed class LiveMap : Drawn
             Glass(box);
             TextRenderer.DrawText(g, head, title, new Point((int)(box.X + 11 * u), (int)(box.Y + 6 * u)), Theme.Text, TextFormatFlags.NoPrefix);
             TextRenderer.DrawText(g, sub, small, new Point((int)(box.X + 11 * u), (int)(box.Y + 8 * u + title.Height)), Theme.Muted, TextFormatFlags.NoPrefix);
+            // A saved map: another one picked under the title (the maps whose roads are kept).
+            _pickButton = RectangleF.Empty;
+            if (scene.Saved)
+            {
+                using var bold = Sized(0.85f, FontStyle.Bold);
+                string text = "🗺  Harita seç  ▾";
+                var b = new RectangleF(box.X, box.Bottom + 6 * u, TextRenderer.MeasureText(text, bold).Width + 22 * u, 26 * u);
+                Glass(b);
+                using (var path = Theme.RoundRect(b, 8 * u))
+                using (var pen = new Pen(Color.FromArgb(150, Theme.Gold)))
+                    g.DrawPath(pen, path);
+                TextRenderer.DrawText(g, text, bold, Rectangle.Round(b), Theme.GoldLight,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                _pickButton = b;
+            }
         }
         {
             float r = 18 * u;
@@ -713,6 +824,7 @@ internal sealed class LiveMap : Drawn
             using var bold = Sized(0.9f, FontStyle.Bold);
             string text = !scene.Screen ? "Engeller sadece görüntü modunda kullanılır."
                 : _editMap.Length == 0 ? "Haritanın yeri henüz bilinmiyor: bot M haritasına bakınca engel koyabilirsin."
+                : scene.Saved ? "Boş yere tıkla → engel koy  ·  engelin üstüne tıkla → sil  ·  bitince \"Bitir\""
                 : "Bot duraklatıldı.  Boş yere tıkla → engel koy  ·  engelin üstüne tıkla → sil  ·  bitince \"Bitir\"";
             // Broken into lines on a narrow map (the side panel's).
             int most = Math.Max(120, (int)(Width - 40 * u));

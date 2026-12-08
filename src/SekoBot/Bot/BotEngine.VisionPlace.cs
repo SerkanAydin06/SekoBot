@@ -20,6 +20,16 @@ internal sealed partial class BotEngine
     /// <summary>Learnt only this near the farm area's middle (the little map's place is surest there: its marks).</summary>
     private const double FarmPlaceNear = 60;
 
+    /// <summary>The farm area's place last learnt (from its file; also with no game open): the live map shows it on its map.</summary>
+    internal static FarmPlace? SavedFarmPlace()
+    {
+        try
+        {
+            return File.Exists(FarmPlacePath) ? JsonSerializer.Deserialize<FarmPlace>(File.ReadAllText(FarmPlacePath)) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
     /// <summary>The farm area's place on the map, when known for the area in use.</summary>
     private FarmPlace? FarmPlaceNow()
     {
