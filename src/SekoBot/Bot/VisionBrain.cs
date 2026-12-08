@@ -471,11 +471,12 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         bool pulling = _pull == PullState.Pulling || GatherThoughHit(view, now, p, hp, hit, bar, actions);
         // Walking to an item: finished first (it turned to the mobs and back each half second, zigzagging, never
         // reaching it: the user "yere eşya düşünce çok değişik davranıyor"), unless the HP falls under the potion limit.
-        // An important item on the ground (its name read: the item list's "Tut" / "Sat", or worth much): gone for even in a
-        // fight, the HP above the potion limit (the user: "önemli bi item var ise mutlaka alınması gereken … mob keserken").
-        if (p.PickUpDrops && hp >= p.PotionHpBelow && view.Items.Any(i => i.Important) && Loot(view, now, p, actions, importantOnly: true))
-            return actions;
-        if (_lastItem != null && !pulling && p.PickUpDrops && hp >= p.PotionHpBelow && Loot(view, now, p, actions))
+        // An item to be taken on the ground: gone for even in a fight (the user: "savaşıyor isek bile o eşyanın yanına
+        // gidip alacağız"; before only the important ones were), the HP above the potion limit; the fight goes on after.
+        // The important ones wherever on the screen, the others near.
+        bool fighting = bar || hit || pulling;
+        if (p.PickUpDrops && hp >= p.PotionHpBelow && (_lastItem != null || fighting && Takeable(view).Count > 0)
+            && Loot(view, now, p, actions, fight: fighting))
             return actions;
         if (bar)
         {
@@ -683,10 +684,23 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// After a kill: the pickup key a few times; then the items near by their names, walked to with the direction
     /// keys and taken with the pickup key next to them (no mouse).
     /// </summary>
-    private bool Loot(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool importantOnly = false)
+    /// <summary>The items to go to and take: not to be left lying, their name read, not given up a while, not behind an
+    /// obstacle; the important ones wherever on the screen, the others near the character. The important first.</summary>
+    private List<ScreenItem> Takeable(VisionView view)
     {
         int h = view.State.Height;
-        if (importantOnly && _lastItem == null)
+        var me = Stands(view.State);
+        return view.Items
+            .Where(i => !i.Skip && !i.Reading && (i.Important || Distance(Lies(i, h), me) <= h * ItemReach)
+                        && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04) && !TowardsBad(Lies(i, h), view))
+            .OrderByDescending(i => i.Important)
+            .ToList();
+    }
+
+    private bool Loot(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool fight = false)
+    {
+        int h = view.State.Height;
+        if (fight && _lastItem == null)
             _pickupTaps = 3; // no pickup taps in a fight: straight to the item
         // No item's name near: no pickup taps (it stood still pressing the key after every kill: the user "boş
         // dururken çok sık eşya topluyor yazıyor").
@@ -721,11 +735,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         }
         var me = Stands(view.State);
         // The important ones wherever on the screen, the others only near; the important first.
-        var near = view.Items
-            .Where(i => !i.Skip && !i.Reading && (i.Important || !importantOnly && Distance(Lies(i, h), me) <= h * ItemReach)
-                        && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04) && !TowardsBad(Lies(i, h), view))
-            .OrderByDescending(i => i.Important)
-            .ToList();
+        var near = Takeable(view);
         // The same item followed while walking to it (it moves on screen as the character walks).
         ScreenItem? item = null;
         if (_lastItem is Point last)
@@ -733,7 +743,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             // Followed while its name is read again too (it moves on screen as the character walks: read anew; it was
             // dropped then and another one taken, then back: the user "3 eşyanın arasında bi oraya bi buraya gidip duruyor").
             item = view.Items
-                .Where(i => !i.Skip && (!importantOnly || i.Important) && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04)
+                .Where(i => !i.Skip && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04)
                             && Distance(i.Spot, last) <= h * 0.08)
                 .OrderBy(i => Distance(i.Spot, last)).Cast<ScreenItem?>().FirstOrDefault();
             // Gone right after the pickup key: taken (how far it was told, to learn the pickup's reach).
@@ -785,7 +795,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _itemNearSince = null;
             _stillSince = null;
             if (item.Value is { Important: true, Name: { } name })
-                actions.Add(new NoteAction($"⭐ Yerde önemli eşya: {name} → alınıyor" + (view.State.HasTarget || _attackHeld ? " (dövüş bir an bırakıldı)." : ".")));
+                actions.Add(new NoteAction($"⭐ Yerde önemli eşya: {name} → alınıyor" + (fight ? " (dövüş bir an bırakıldı)." : ".")));
+            else if (fight)
+                actions.Add(new NoteAction($"👁 Dövüş sırasında yerde alınacak eşya: {item.Value.Name ?? "adı okunamayan"} → alınıyor, sonra dövüşe dönülecek."));
         }
         var it = item.Value;
         _itemSeenAt = now;

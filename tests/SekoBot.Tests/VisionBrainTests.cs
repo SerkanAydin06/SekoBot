@@ -582,17 +582,47 @@ public class VisionBrainTests
     }
 
     [Fact]
-    public void With_a_mob_hitting_items_wait_till_the_mobs_are_done()
+    public void With_a_mob_hitting_an_item_to_take_is_gone_for_all_the_same()
     {
         var brain = Started();
-        // Hit (the HP going down), no bar: the item not started; the mob next to it gone for.
+        // Hit (the HP going down), no bar: the item near is gone for (the user: "savaşıyor isek bile o eşyanın yanına
+        // gidip alacağız").
         brain.Tick(View(1, hp: 0.95, mobs: [Mob(640, 505)]));
-        var fight = Run(brain, 1.5, 3, t => View(t, hp: 0.95 - (t - 1) * 0.05, mobs: [Mob(640, 505)], items: [Item(1000, 505)]));
-        Assert.NotEqual(BotPhase.Looting, brain.Phase);
+        var fight = Run(brain, 1.5, 3, t => View(t, hp: 0.95 - (t - 1) * 0.05, mobs: [Mob(640, 505)], items: [Item(1000, 505) with { Name = "Yay+0" }]));
+        Assert.Equal(BotPhase.Looting, brain.Phase);
+        Assert.True(Down(fight, Profile.Keys.MoveRight));
+        Assert.Contains(fight, a => a is NoteAction n && n.Text.Contains("Dövüş sırasında") && n.Text.Contains("Yay+0"));
+    }
+
+    [Fact]
+    public void In_a_fight_a_near_item_is_taken_then_the_fight_goes_on()
+    {
+        var brain = Started();
+        brain.Tick(View(1, mobs: [Mob(800, 540)]));
+        brain.Tick(View(1.5, target: 1, mobs: [Mob(800, 540)]));
+        // A plain item near, the mob's bar showing: the attack let go, walked to.
+        var go = brain.Tick(View(2, target: 0.9, mobs: [Mob(800, 540)], items: [Item(1000, 505) with { Name = "Yay+0" }]));
+        Assert.True(Up(go, Profile.Keys.Attack));
+        Assert.True(Down(go, Profile.Keys.MoveRight));
+        // Next to it: Z.
+        var take = Run(brain, 2.5, 4, t => View(t, target: 0.9, mobs: [Mob(800, 540)], items: [Item(779, 556) with { Name = "Yay+0" }]));
+        Assert.True(Pickups(take) >= 1);
+        // Taken (gone): the mob hit again.
+        var back = Run(brain, 4, 6, t => View(t, target: 0.9, mobs: [Mob(800, 540)]));
+        Assert.True(Down(back, Profile.Keys.Attack));
+    }
+
+    [Fact]
+    public void In_a_fight_items_to_leave_or_not_read_yet_are_not_gone_for()
+    {
+        var brain = Started();
+        brain.Tick(View(1, mobs: [Mob(800, 540)]));
+        brain.Tick(View(1.5, target: 1, mobs: [Mob(800, 540)]));
+        var junk = Item(1000, 505) with { Name = "Savaş Tırpanı+0", Skip = true };
+        var unread = Item(1050, 520) with { Reading = true };
+        var fight = Run(brain, 2, 4, t => View(t, target: 0.9, mobs: [Mob(800, 540)], items: [junk, unread]));
         Assert.False(Down(fight, Profile.Keys.MoveRight));
-        // Calm again (not hit for a while): the item gone for.
-        var calm = Run(brain, 3, 9, t => View(t, hp: 0.9, items: [Item(1000, 505)]));
-        Assert.True(Down(calm, Profile.Keys.MoveRight));
+        Assert.NotEqual(BotPhase.Looting, brain.Phase);
     }
 
     [Fact]
