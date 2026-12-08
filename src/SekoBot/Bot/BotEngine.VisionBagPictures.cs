@@ -26,6 +26,24 @@ internal sealed partial class BotEngine
             for (int k = 0; k < open.Count; k++)
                 for (int i = 0; i < PerBagPage; i++)
                     any |= (all[k * PerBagPage + i] = _slotPictures[open[k] * PerBagPage + i]) != null;
+            // The bot's items whose picture isn't kept yet: no cut of the inventory, the panel's colour instead (blue:
+            // to sell, red: to throw; the user: "resmi yok ise atılacak ya da satılacak ne ise o şekilde … renklerle").
+            if (any && _bagMap.Slots() is { } kinds && kinds.Length == all.Length)
+            {
+                var items = _bagMap.Items();
+                // A tall item's lower slot goes with its upper one (it has no name of its own).
+                var lowers = Enumerable.Range(0, items.Length).Where(i => items[i].Tall).Select(i => i + ScreenInventory.Columns).ToHashSet();
+                for (int i = 0; i < all.Length && i < items.Length; i++)
+                {
+                    if (all[i] == null || lowers.Contains(i) || kinds[i] is not (SlotKind.Bot or SlotKind.Sell or SlotKind.Throw))
+                        continue;
+                    if (items[i].Name is { } name && Icons.Picture(name) != null)
+                        continue;
+                    all[i] = null;
+                    if (items[i].Tall && i + ScreenInventory.Columns < all.Length)
+                        all[i + ScreenInventory.Columns] = null;
+                }
+            }
             return any ? all : null;
         }
     }
