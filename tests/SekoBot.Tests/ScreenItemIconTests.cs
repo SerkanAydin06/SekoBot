@@ -22,6 +22,31 @@ public class ScreenItemIconTests
     }
 
     [Fact]
+    public void An_item_taught_by_hand_is_known_at_once_and_a_wrong_name_replaced()
+    {
+        using var frame = ScreenWindowTests.Screen(("envanter-iksirler.png", 0, 0));
+        string folder = Path.Combine(Path.GetTempPath(), $"ikon-{Guid.NewGuid():N}");
+        string path = Path.Combine(folder, "resimler.json");
+        try
+        {
+            var book = new VisionIconBook(path);
+            using var picture = new System.Drawing.Bitmap(20, 20);
+            // Taught once: known at once (no second read waited for), its picture kept.
+            book.Teach("Demir Plaka Zırh+0", ScreenItemIcon.Prints(frame, 0, 1), picture);
+            Assert.Equal("Demir Plaka Zırh", new VisionIconBook(path).Find(ScreenItemIcon.Prints(frame, 0, 2)));
+            Assert.True(File.Exists(Path.Combine(folder, "gorunum-esya-gorselleri", VisionItems.Plain("Demir Plaka Zırh") + ".png")));
+            // Taught again with the right name: the wrong one gone.
+            book.Teach("Kırmızı İksir (B)", ScreenItemIcon.Prints(frame, 0, 1), picture);
+            Assert.Equal("Kırmızı İksir (B)", book.Find(ScreenItemIcon.Prints(frame, 0, 2)));
+            Assert.DoesNotContain(book.Learnt(), l => l.Name == "Demir Plaka Zırh" && l.Prints > 0);
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
     public void An_item_learnt_is_known_by_its_picture()
     {
         using var frame = ScreenWindowTests.Screen(("envanter-iksirler.png", 0, 0));

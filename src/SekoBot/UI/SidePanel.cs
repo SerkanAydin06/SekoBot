@@ -53,6 +53,9 @@ internal sealed class SidePanel : Form
     public Action? CleanNow { get; set; }
     /// <summary>GÖRÜNTÜ: "Satışa şimdi git" on DURUM.</summary>
     public Action? SellNow { get; set; }
+    /// <summary>GÖRÜNTÜ: an item's picture taught by hand (EŞYALAR's "Eşya tanıt").</summary>
+    public Action? TeachItem { get; set; }
+    private RectangleF _teachButton;
     public Action? ToggleAttack { get; set; }
     /// <summary>"Alanı kaydet": where the character stands becomes the farm area.</summary>
     public Action? SaveSpot { get; set; }
@@ -585,7 +588,7 @@ internal sealed class SidePanel : Form
         bool clickable = _bellArea.Contains(e.Location) || _notesOpen && _noteClicks.Any(c => c.Area.Contains(e.Location))
                          || !_notesOpen && _page == PageStatus && _clicks.Any(c => c.Area.Contains(e.Location))
                          || _page == PageLog && (_filterAll.Contains(e.Location) || _filterImportant.Contains(e.Location));
-        Cursor = hover >= 0 || clickable || _previousPage.Contains(e.Location) || _nextPage.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+        Cursor = hover >= 0 || clickable || _page == PageItems && _teachButton.Contains(e.Location) || _previousPage.Contains(e.Location) || _nextPage.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
         if (hover != _hover)
         {
             _hover = hover;
@@ -632,6 +635,11 @@ internal sealed class SidePanel : Form
                 _notesOpen = false; // a click beside the list: closed
             if (!IsDisposed && !Disposing)
                 Pull();
+            return;
+        }
+        if (_page == PageItems && _teachButton.Contains(e.Location))
+        {
+            TeachItem?.Invoke();
             return;
         }
         if (_previousPage.Contains(e.Location) || _nextPage.Contains(e.Location))
@@ -957,12 +965,16 @@ internal sealed class SidePanel : Form
 
         // ── The page ──
         var content = ContentRect;
-        _previousPage = _nextPage = RectangleF.Empty;
+        _previousPage = _nextPage = _teachButton = RectangleF.Empty;
         var pageState = g.Save();
         switch (_page)
         {
             case PageStatus when _info.Board is { } board: DrawMarket(g, content, board, bold, small, tiny); break;
             case PageStatus: DrawStatus(g, content, bold, small, tiny); break;
+            case PageItems when _now.Vision && TeachItem != null && _info.Market == null:
+                DrawItems(g, new RectangleF(content.X, content.Y, content.Width, content.Height - 42 * S), bold, small, tiny);
+                DrawTeachButton(g, new RectangleF(content.X, content.Bottom - 34 * S, content.Width, 34 * S), bold);
+                break;
             case PageItems: DrawItems(g, content, bold, small, tiny); break;
             case PageLog: DrawLog(g, content, tiny); break;
         }
@@ -1829,6 +1841,23 @@ internal sealed class SidePanel : Form
         TextRenderer.DrawText(g, "‹ Geri", font, Rectangle.Round(_previousPage), Theme.GoldLight, flags);
         TextRenderer.DrawText(g, range, font, Rectangle.Round(footer), Theme.Muted, flags);
         TextRenderer.DrawText(g, "İleri ›", font, Rectangle.Round(_nextPage), Theme.GoldLight, flags);
+    }
+
+    /// <summary>EŞYALAR's button under the table: an item's picture taught by hand.</summary>
+    private void DrawTeachButton(Graphics g, RectangleF button, Font bold)
+    {
+        float s = S;
+        _teachButton = button;
+        bool over = button.Contains(PointToClient(Cursor.Position));
+        using (var path = Theme.RoundRect(button, 9 * s))
+        {
+            using var fill = new SolidBrush(over ? Theme.SecondaryHover : Theme.Secondary);
+            g.FillPath(fill, path);
+            using var pen = new Pen(Color.FromArgb(over ? 200 : 120, Theme.Gold));
+            g.DrawPath(pen, path);
+        }
+        TextRenderer.DrawText(g, "🔍  Eşya tanıt (resminden öğret)", bold, Rectangle.Round(button), Theme.GoldLight,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
     }
 
     private void DrawItems(Graphics g, RectangleF area, Font bold, Font small, Font tiny)
