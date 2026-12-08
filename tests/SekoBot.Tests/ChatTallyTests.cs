@@ -144,4 +144,17 @@ public class ChatTallyTests
         chat.Feed(["9 Yang Kazandın.", "Büyük Balta+0 Kazandın."]);
         Assert.Equal(3, chat.Items["Büyük Balta+0"]);
     }
+    [Fact]
+    public void An_item_line_under_players_lines_read_otherwise_is_counted_once()
+    {
+        var chat = new ChatTally();
+        chat.Feed(["Lv.67 Kuzeyy61: 3000 adt zından parcası satılır", "Lv.72 SmiLeee: golllllllllll"]);
+        chat.Feed(["Lv.67 Kuzeyy61: 3000 adt zından parcası satılır", "Lv.72 SmiLeee: golllllllllll", "Büyük Balta+0 Kazandın."]);
+        // The line right over it read quite otherwise, the one over that alike; the chat moved on a line.
+        var again = chat.Feed(["Lv.67 Kuzeyy61: 3000 adt zından parcası satılır", "Lv.72 SmiLeee: go||I|||||", "Büyük Balta+0 Kazandın.",
+            "Lv.43 Canoo66: ÇOK ŞÜKÜR"]);
+        Assert.Empty(again);
+        Assert.Equal(1, chat.Items["Büyük Balta+0"]);
+        Assert.Null(chat.Doubt);
+    }
 }

@@ -105,8 +105,14 @@ internal sealed class ChatTally
     /// <summary>The item lines counted lately, with the line over each and the read they were counted at: the same
     /// line read again a moment later (a letter read otherwise, or missed one read) not counted again (seen: one
     /// "Büyük Balta+0" counted three times in three seconds; the bag had one).</summary>
-    private readonly List<(string Item, string Over, int Read)> _counted = [];
+    private readonly List<(string Item, string[] Over, int Read)> _counted = [];
+    /// <summary>Lines over an item line looked at to tell it again (the players' lines in between are read otherwise
+    /// at times: one line alike is enough).</summary>
+    internal const int OverLines = 3;
+    /// <summary>The same item counted twice within a few reads: both reads of the chat (written to the log, to see why).</summary>
+    public string? Doubt { get; private set; }
     private int _reads;
+    private List<string> _last = [];
     /// <summary>A line counted is remembered for this many reads (about a second each).</summary>
     internal const int RecountReads = 15;
     /// <summary>The first read only learns what the chat already showed (won before this session).</summary>
@@ -187,6 +193,9 @@ internal sealed class ChatTally
         _primed = true;
         _shown = [.. lines];
         Others.Clear();
+        Doubt = null;
+        var before = _last;
+        _last = [.. lines];
         _reads++;
         _counted.RemoveAll(c => _reads - c.Read > RecountReads);
         var items = new List<(string, int)>();
@@ -198,15 +207,24 @@ internal sealed class ChatTally
                     Others.Add(lines[i]);
                 continue;
             }
-            if (item != null && i > 0)
+            if (item != null)
             {
-                // Under the same line as one counted lately: that one read again (a line over it that is the same
-                // item, two taken one after another, still counted).
-                string over = lines[i - 1];
-                bool again = _counted.Any(c => Same(c.Item, item) && Same(c.Over, over))
-                             && !(Parse(over) is (_, { } overItem, _) && Same(overItem, item));
+                // Under the same lines as one counted lately (one of the few over it alike; the same item's lines
+                // not looked at: two taken one after another still counted): that one read again. At the top (nothing
+                // over it): read again if counted a moment ago.
+                var over = Enumerable.Range(Math.Max(0, i - OverLines), Math.Min(i, OverLines)).Select(k => lines[k])
+                    .Where(l => !(Parse(l) is (_, { } o, _) && Same(o, item))).ToArray();
+                var lately = _counted.Where(c => Same(c.Item, item)).ToList();
+                // Right under the same item's line: one more taken if that run of lines is longer than the last read had.
+                int run = Run(lines, i, item);
+                bool again = run > 1
+                    ? run <= Enumerable.Range(0, before.Count).Select(k => Run(before, k, item)).DefaultIfEmpty(0).Max()
+                    : lately.Any(c => over.Any(l => c.Over.Any(o => Same(o, l))))
+                      || i == 0 && lately.Any(c => _reads - c.Read <= 3);
                 if (again)
                     continue;
+                if (lately.Count > 0)
+                    Doubt = $"{item} kısa sürede yine sayıldı. Önceki okuma: [{string.Join(" | ", before)}] · şimdiki: [{string.Join(" | ", lines)}]";
                 _counted.Add((item, over, _reads));
             }
             Yang += yang;
@@ -218,6 +236,15 @@ internal sealed class ChatTally
             }
         }
         return items;
+    }
+
+    /// <summary>How many lines in a row end at this one telling the same item.</summary>
+    private static int Run(IReadOnlyList<string> lines, int at, string item)
+    {
+        int n = 0;
+        for (int k = at; k >= 0 && Parse(lines[k]) is (_, { } o, _) && Same(o, item); k--)
+            n++;
+        return n;
     }
 
     /// <summary>
