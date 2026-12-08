@@ -35,10 +35,16 @@ internal sealed class VisionExpMeter(Func<string, VisionExpMeter.Kept?>? load = 
     /// <summary>What one look added (null: the first look, or not counted).</summary>
     public readonly record struct Step(long Gained, bool LevelUp);
 
-    public void Reset()
+    /// <summary>The count kept on disk not gone on with (the bot started by the user: a new run from 0).</summary>
+    private bool _fresh;
+
+    /// <param name="goOnFromDisk">A restart of its own (an update, back in the game): the count kept on disk gone on
+    /// with; started by the user: from 0 (the user: "her durdurup başlattığımızda oturum bilgileri de sıfırlansın").</param>
+    public void Reset(bool goOnFromDisk = true)
     {
         lock (_gate)
         {
+            _fresh = !goOnFromDisk;
             _last = null;
             _gained = 0;
             _levels = 0;
@@ -51,7 +57,7 @@ internal sealed class VisionExpMeter(Func<string, VisionExpMeter.Kept?>? load = 
         {
             if (sheet.Level <= 0 || sheet.Exp < 0 || sheet.Needed < 0)
                 return null;
-            if (_last == null && load?.Invoke(sheet.Name) is { } kept && at - kept.LastAt is var gap
+            if (_last == null && !_fresh && load?.Invoke(sheet.Name) is { } kept && at - kept.LastAt is var gap
                 && gap >= TimeSpan.Zero && gap <= GoOnWithin && kept.Level > 0)
                 (_last, _firstAt, _lastAt, _gained, _levels) =
                     (new CharacterSheet(kept.Name, kept.Level, kept.Exp, kept.Needed), kept.FirstAt, kept.LastAt, kept.Gained, kept.Levels);
