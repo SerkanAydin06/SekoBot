@@ -117,7 +117,7 @@ internal abstract class Drawn : Control
     /// <summary>Pixels per design unit (the window is laid out on a 96-dpi grid, then made smaller and scaled).</summary>
     protected float U => Font.Height / 15f;
 
-    protected void Clear(Graphics g) => g.Clear(Parent?.BackColor ?? Theme.Background);
+    protected void Clear(Graphics g) => Fx.Behind(g, this);
 
     protected static readonly TextFormatFlags LeftMid = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
     protected static readonly TextFormatFlags RightMid = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
@@ -141,7 +141,7 @@ internal sealed class Pill : Label
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Parent?.BackColor ?? Theme.Surface);
+        Fx.Behind(g, this);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var tone = Tones.From(ForeColor);
         var c = tone == Tone.Neutral ? Theme.Muted : ForeColor;
@@ -186,7 +186,7 @@ internal sealed class Chip : Label
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Parent?.BackColor ?? Theme.Background);
+        Fx.Behind(g, this);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         string text = Text.TrimStart('●', '○', ' ');
         bool off = Text.StartsWith('○');
@@ -228,10 +228,12 @@ internal enum ButtonKind { Gold, Ghost, Danger, Quiet, Amber }
 /// </summary>
 internal sealed class ProButton : Button
 {
-    private bool _over, _down;
+    private bool _down;
+    private readonly Fader _hover;
 
     public ProButton()
     {
+        _hover = new Fader(this);
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
@@ -260,8 +262,8 @@ internal sealed class ProButton : Button
     public string Icon { get => _icon; set { _icon = value; Invalidate(); } }
     private string _icon = "";
 
-    protected override void OnMouseEnter(EventArgs e) { _over = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { _over = _down = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseEnter(EventArgs e) { _hover.On = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _down = false; _hover.On = false; Invalidate(); base.OnMouseLeave(e); }
     protected override void OnMouseDown(MouseEventArgs e) { _down = true; Invalidate(); base.OnMouseDown(e); }
     protected override void OnMouseUp(MouseEventArgs e) { _down = false; Invalidate(); base.OnMouseUp(e); }
     protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Invalidate(); }
@@ -270,58 +272,63 @@ internal sealed class ProButton : Button
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Parent?.BackColor ?? Theme.Surface);
+        Fx.Behind(g, this);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
         float radius = Math.Min(Height * 0.22f, 9 * DeviceDpi / 96f);
         Color text;
+        float t = _hover.Eased;
         using (var path = Theme.RoundRect(r, radius))
         {
             switch (_kind)
             {
                 case ButtonKind.Gold:
                 {
-                    var top = _over ? Color.FromArgb(247, 214, 120) : Color.FromArgb(243, 201, 104);
-                    var bottom = _down ? Color.FromArgb(200, 140, 40) : Color.FromArgb(216, 158, 49);
-                    using var fill = new LinearGradientBrush(new RectangleF(0, 0, Width, Height + 1), top, bottom, 90f);
-                    g.FillPath(fill, path);
+                    // Gold: a deep gradient, a shine on top, a brighter rim under the mouse.
+                    var top = Fx.Mix(Color.FromArgb(245, 205, 110), Color.FromArgb(252, 222, 140), t);
+                    var bottom = _down ? Color.FromArgb(190, 132, 36) : Fx.Mix(Color.FromArgb(212, 152, 46), Color.FromArgb(226, 166, 58), t);
+                    using (var fill = new LinearGradientBrush(new RectangleF(0, -1, Width, Height + 2), top, bottom, 90f))
+                        g.FillPath(fill, path);
+                    Fx.Shine(g, path, r, 70 + (int)(40 * t));
+                    using var pen = new Pen(Color.FromArgb(150 + (int)(80 * t), 255, 236, 180), 1f);
+                    g.DrawPath(pen, path);
                     text = Color.FromArgb(35, 20, 0);
                     break;
                 }
                 case ButtonKind.Danger:
                 {
-                    using var fill = new SolidBrush(Tones.Soft(Theme.Red, _over ? 46 : 30));
-                    g.FillPath(fill, path);
-                    using var pen = new Pen(Tones.Soft(Theme.Red, 90));
+                    var c = Theme.Red;
+                    using (var fill = new LinearGradientBrush(new RectangleF(0, -1, Width, Height + 2), Tones.Soft(c, 40 + (int)(24 * t)), Tones.Soft(c, 22 + (int)(20 * t)), 90f))
+                        g.FillPath(fill, path);
+                    using var pen = new Pen(Tones.Soft(c, 90 + (int)(70 * t)));
                     g.DrawPath(pen, path);
-                    text = Color.FromArgb(255, 141, 152);
+                    text = Fx.Mix(Color.FromArgb(255, 141, 152), Color.FromArgb(255, 186, 192), t);
                     break;
                 }
                 case ButtonKind.Amber:
                 {
-                    using var fill = new SolidBrush(Tones.Soft(Theme.Yellow, _over ? 46 : 30));
-                    g.FillPath(fill, path);
-                    using var pen = new Pen(Tones.Soft(Theme.Yellow, 100));
+                    var c = Theme.Yellow;
+                    using (var fill = new LinearGradientBrush(new RectangleF(0, -1, Width, Height + 2), Tones.Soft(c, 40 + (int)(24 * t)), Tones.Soft(c, 22 + (int)(20 * t)), 90f))
+                        g.FillPath(fill, path);
+                    using var pen = new Pen(Tones.Soft(c, 100 + (int)(70 * t)));
                     g.DrawPath(pen, path);
                     text = Theme.Yellow;
                     break;
                 }
                 case ButtonKind.Quiet:
                 {
-                    if (_over)
+                    if (t > 0.01f)
                     {
-                        using var fill = new SolidBrush(Theme.Secondary);
+                        using var fill = new SolidBrush(Color.FromArgb((int)(255 * t), Theme.Secondary));
                         g.FillPath(fill, path);
                     }
-                    text = _over ? Theme.Text : Theme.Muted;
+                    text = Fx.Mix(Theme.Muted, Theme.Text, t);
                     break;
                 }
                 default:
                 {
-                    using var fill = new SolidBrush(_over ? Theme.SecondaryHover : Theme.Secondary);
-                    g.FillPath(fill, path);
-                    using var pen = new Pen(_over ? Color.FromArgb(54, 65, 90) : Theme.BorderStrong);
-                    g.DrawPath(pen, path);
+                    var fill = Fx.Mix(Theme.Secondary, Color.FromArgb(32, 39, 54), t);
+                    Fx.Surface(g, path, r, fill, t > 0.05f ? Color.FromArgb((int)(255 * t), Theme.Gold) : null, 0.05f);
                     text = Theme.Text;
                     break;
                 }
@@ -365,10 +372,11 @@ internal sealed class ProButton : Button
 /// <summary>A small square button with an icon (the window's corner: mini, menu, minimize, close).</summary>
 internal sealed class IconButton : Button
 {
-    private bool _over;
+    private readonly Fader _hover;
 
     public IconButton()
     {
+        _hover = new Fader(this);
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
@@ -385,42 +393,50 @@ internal sealed class IconButton : Button
     public bool On { get => _on; set { _on = value; Invalidate(); } }
     private bool _on;
 
-    protected override void OnMouseEnter(EventArgs e) { _over = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { _over = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseEnter(EventArgs e) { _hover.On = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hover.On = false; Invalidate(); base.OnMouseLeave(e); }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Parent?.BackColor ?? Theme.Background);
+        Fx.Behind(g, this);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
+        float t = Math.Max(_hover.Eased, _on ? 1 : 0);
         using (var path = Theme.RoundRect(r, Height * 0.25f))
         {
-            if (Danger && _over)
+            if (Danger && t > 0.01f)
             {
-                using var fill = new SolidBrush(Theme.Red);
+                using var fill = new LinearGradientBrush(new RectangleF(0, -1, Width, Height + 2), Color.FromArgb((int)(255 * t), 255, 112, 124), Color.FromArgb((int)(255 * t), 214, 62, 78), 90f);
                 g.FillPath(fill, path);
             }
-            else if (Boxed || _over || _on)
+            else if (Boxed || t > 0.01f)
             {
-                using var fill = new SolidBrush(_over || _on ? Theme.Secondary : Theme.Surface);
-                g.FillPath(fill, path);
-                using var pen = new Pen(_over || _on ? Theme.BorderStrong : Theme.Border);
-                g.DrawPath(pen, path);
+                var fill = Fx.Mix(Boxed ? Theme.Surface : Color.FromArgb(0, Theme.Secondary), Theme.Secondary, t);
+                if (fill.A > 250)
+                    Fx.Surface(g, path, r, fill, t > 0.05f ? Color.FromArgb((int)(200 * t), Theme.Gold) : null, 0.05f);
+                else
+                {
+                    using var brush = new SolidBrush(fill);
+                    g.FillPath(brush, path);
+                }
             }
         }
         float s = Height * 0.46f;
-        Icons.Draw(g, Icon, new RectangleF((Width - s) / 2, (Height - s) / 2, s, s), Danger && _over ? Color.White : _over || _on ? Theme.Text : Theme.Muted);
+        var color = Danger ? Fx.Mix(Theme.Muted, Color.White, t) : Fx.Mix(Theme.Muted, Theme.Text, t);
+        Icons.Draw(g, Icon, new RectangleF((Width - s) / 2, (Height - s) / 2, s, s), color);
     }
 }
 
 /// <summary>A menu line on the left (an icon, the text) or a tab of the mode switch on top; the chosen one lit.</summary>
 internal sealed class NavButton : Button
 {
-    private bool _over;
+    private readonly Fader _hover, _pick;
 
     public NavButton()
     {
+        _hover = new Fader(this);
+        _pick = new Fader(this, 0.18f);
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
@@ -429,7 +445,7 @@ internal sealed class NavButton : Button
     }
 
     public string Icon { get; set; } = "";
-    public bool Selected { get => _selected; set { if (_selected == value) return; _selected = value; Invalidate(); } }
+    public bool Selected { get => _selected; set { if (_selected == value) return; _selected = value; _pick.On = value; Invalidate(); } }
     private bool _selected;
     /// <summary>A tab of the mode switch (the chosen one raised) instead of a menu line (the chosen one gold).</summary>
     public bool Segment { get; set; }
@@ -437,40 +453,55 @@ internal sealed class NavButton : Button
     public string Badge { get => _badge; set { if (_badge == value) return; _badge = value; Invalidate(); } }
     private string _badge = "";
 
-    protected override void OnMouseEnter(EventArgs e) { _over = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { _over = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseEnter(EventArgs e) { _hover.On = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hover.On = false; Invalidate(); base.OnMouseLeave(e); }
     protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Invalidate(); }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Parent?.BackColor ?? Theme.Rail);
+        Fx.Behind(g, this);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
-        Color text = Theme.Muted, icon = Theme.Muted;
+        float hover = _hover.Eased, pick = _pick.Eased;
+        var text = Fx.Mix(Fx.Mix(Theme.Muted, Theme.Text, hover), Segment ? Theme.Text : Theme.GoldLight, pick);
+        var icon = Fx.Mix(Fx.Mix(Theme.Muted, Theme.Text, hover), Theme.Gold, pick);
         using (var path = Theme.RoundRect(r, Height * (Segment ? 0.22f : 0.2f)))
         {
-            if (_selected && Segment)
+            if (hover > 0.01f && pick < 0.99f)
             {
-                using var fill = new SolidBrush(Theme.Secondary);
+                using var fill = new SolidBrush(Color.FromArgb((int)(255 * hover * (1 - pick)), Segment ? Theme.Secondary : Theme.Surface));
                 g.FillPath(fill, path);
-                using var pen = new Pen(Theme.BorderStrong);
-                g.DrawPath(pen, path);
-                text = Theme.Text;
-                icon = Theme.Gold;
             }
-            else if (_selected)
+            if (pick > 0.01f && Segment)
             {
-                using var fill = new SolidBrush(Tones.Soft(Theme.Gold, 30));
-                g.FillPath(fill, path);
-                text = Theme.GoldLight;
-                icon = Theme.Gold;
+                // The chosen mode: raised, its top edge gold, a gold line glowing under it.
+                var fill = Color.FromArgb((int)(255 * pick), Fx.Lift(Theme.Secondary, 0.02f));
+                using (var brush = new LinearGradientBrush(new RectangleF(0, -1, Width, Height + 2), Color.FromArgb(fill.A, Fx.Lift(fill, 0.05f)), fill, 90f))
+                    g.FillPath(brush, path);
+                using (var pen = new Pen(Color.FromArgb((int)(150 * pick), Theme.Gold)))
+                    g.DrawPath(pen, path);
+                float lw = Width * 0.34f * pick, lh = Math.Max(2f, Height * 0.06f);
+                var line = new RectangleF((Width - lw) / 2, Height - lh - Height * 0.08f, lw, lh);
+                using var glow = new LinearGradientBrush(new RectangleF(line.X - 1, line.Y, line.Width + 2, line.Height), Color.FromArgb(0, Theme.Gold), Theme.GoldLight, 0f)
+                {
+                    InterpolationColors = new ColorBlend { Colors = [Color.FromArgb(0, Theme.Gold), Theme.GoldLight, Color.FromArgb(0, Theme.Gold)], Positions = [0f, 0.5f, 1f] },
+                };
+                using var linePath = Theme.RoundRect(line, lh / 2);
+                g.FillPath(glow, linePath);
             }
-            else if (_over)
+            else if (pick > 0.01f)
             {
-                using var fill = new SolidBrush(Segment ? Tones.Soft(Theme.Secondary, 160) : Theme.Surface);
-                g.FillPath(fill, path);
-                text = icon = Theme.Text;
+                // The chosen menu line: a gold light from the left, a gold bar at its edge.
+                using (var brush = new LinearGradientBrush(new RectangleF(-1, 0, Width + 2, Height), Color.FromArgb((int)(64 * pick), Theme.Gold), Color.FromArgb((int)(14 * pick), Theme.Gold), 0f))
+                    g.FillPath(brush, path);
+                using (var pen = new Pen(Color.FromArgb((int)(60 * pick), Theme.Gold)))
+                    g.DrawPath(pen, path);
+                float bh = Height * 0.5f * pick, bw = Math.Max(3f, Height * 0.08f);
+                var bar = new RectangleF(1.5f, (Height - bh) / 2, bw, bh);
+                using var barPath = Theme.RoundRect(bar, bw / 2);
+                using var gold = new LinearGradientBrush(new RectangleF(bar.X, bar.Y - 1, bar.Width, bar.Height + 2), Theme.GoldLight, Theme.Gold, 90f);
+                g.FillPath(gold, barPath);
             }
         }
         using var font = new Font(Font, _selected ? FontStyle.Bold : FontStyle.Regular);
@@ -631,13 +662,8 @@ internal sealed class StatCard : Drawn
         Clear(g);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
-        using (var path = Theme.RoundRect(r, Theme.CardRadius * DeviceDpi / 96f))
-        {
-            using var fill = new SolidBrush(Theme.Surface);
-            g.FillPath(fill, path);
-            using var pen = new Pen(Theme.Border);
-            g.DrawPath(pen, path);
-        }
+        using (var path = Theme.RoundRect(r, Theme.CardRadius * DeviceDpi / 96f * 0.84f))
+            Fx.Surface(g, path, r, Theme.Surface);
         float pad = Height * 0.15f;
         using var cap = Sized(0.42f, FontStyle.Bold);
         using var unit = Sized(0.5f);
@@ -882,9 +908,11 @@ internal sealed class DarkMenu : ToolStripProfessionalRenderer
 internal sealed class Toggle : CheckBox
 {
     private bool _over;
+    private readonly Fader _slide;
 
     public Toggle()
     {
+        _slide = new Fader(this, 0.16f);
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         Cursor = Cursors.Hand;
         AutoSize = false;
@@ -892,24 +920,30 @@ internal sealed class Toggle : CheckBox
 
     protected override void OnMouseEnter(EventArgs e) { _over = true; Invalidate(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { _over = false; Invalidate(); base.OnMouseLeave(e); }
-    protected override void OnCheckedChanged(EventArgs e) { base.OnCheckedChanged(e); Invalidate(); }
+    protected override void OnCheckedChanged(EventArgs e) { base.OnCheckedChanged(e); _slide.On = Checked; Invalidate(); }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Parent?.BackColor ?? Theme.Surface);
+        Fx.Behind(g, this);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         // Small enough for the old check boxes' places (short words beside them).
         float h = Math.Min(Height - 6, Font.Height * 0.9f), w = h * 1.7f, y = (Height - h) / 2f;
         var track = new RectangleF(1, y, w, h);
+        float on = _slide.Eased;
         using (var path = Theme.RoundRect(track, h / 2))
         {
-            using var fill = new SolidBrush(Checked ? (_over ? Theme.PrimaryHover : Theme.Gold) : (_over ? Color.FromArgb(52, 62, 84) : Theme.BorderStrong));
+            var off = _over ? Color.FromArgb(52, 62, 84) : Theme.BorderStrong;
+            var top = Fx.Mix(off, _over ? Color.FromArgb(252, 222, 140) : Color.FromArgb(245, 205, 110), on);
+            var bottom = Fx.Mix(Fx.Mix(off, Color.Black, 0.12f), Color.FromArgb(212, 152, 46), on);
+            using var fill = new LinearGradientBrush(new RectangleF(track.X, track.Y - 1, track.Width, track.Height + 2), top, bottom, 90f);
             g.FillPath(fill, path);
         }
         float inset = Math.Max(2, h * 0.16f), knob = h - 2 * inset;
-        float kx = Checked ? track.Right - knob - inset : track.X + inset;
-        using (var k = new SolidBrush(Checked ? Theme.OnGold : Color.FromArgb(201, 209, 222)))
+        float kx = track.X + inset + (track.Width - knob - 2 * inset) * on;
+        using (var shadow = new SolidBrush(Color.FromArgb(60, 0, 0, 0)))
+            g.FillEllipse(shadow, kx, y + inset + 1, knob, knob);
+        using (var k = new SolidBrush(Fx.Mix(Color.FromArgb(214, 221, 232), Color.FromArgb(255, 250, 238), on)))
             g.FillEllipse(k, kx, y + inset, knob, knob);
         int gap = (int)(w + h * 0.4f + 1);
         var text = new Rectangle(gap, 0, Width - gap, Height);
@@ -1084,7 +1118,7 @@ internal sealed class Slider : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Parent?.BackColor ?? Theme.Surface);
+        Fx.Behind(g, this);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var t = Track;
         using (var path = Theme.RoundRect(t, t.Height / 2))
@@ -1156,7 +1190,7 @@ internal sealed class Field : Panel
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Parent?.BackColor ?? Theme.Surface);
+        Fx.Behind(g, this);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using var path = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Height * 0.22f);
         using var fill = new SolidBrush(Theme.Inset);

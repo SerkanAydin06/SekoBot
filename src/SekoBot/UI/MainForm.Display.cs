@@ -74,8 +74,11 @@ internal sealed partial class MainForm
     private Size Need()
     {
         int gap = Gap;
-        int contentBottom = _body.Controls.Cast<Control>().Max(c => c.Bottom) - _body.AutoScrollPosition.Y;
-        int contentRight = _body.Controls.Cast<Control>().Max(c => c.Right) - _body.AutoScrollPosition.X;
+        // Only what shows (a hidden page, the hidden BELLEK / GÖRÜNTÜ chooser, made the window taller than its content:
+        // an empty band at the bottom).
+        var shown = _body.Controls.Cast<Control>().Where(c => c.Visible).DefaultIfEmpty(_side).ToList();
+        int contentBottom = shown.Max(c => c.Bottom) - _body.AutoScrollPosition.Y;
+        int contentRight = shown.Max(c => c.Right) - _body.AutoScrollPosition.X;
         return new Size(Math.Max(_header.Right, contentRight) + gap, _body.Top + contentBottom + gap);
     }
 
@@ -100,7 +103,7 @@ internal sealed partial class MainForm
                 WriteLog("Pencere zaten ekranı dolduruyor; daha fazla büyütülemez.");
                 return;
             }
-            ZoomTo(k);
+            ZoomTo(_zoom * k);
             _big = true;
             // The height fills the screen; the width too: the content right of the menu drawn wider (the user: full
             // screen didn't fill the screen — bands left at the sides).
@@ -109,7 +112,7 @@ internal sealed partial class MainForm
         else
         {
             Unstretch();
-            ZoomTo(1f);
+            ZoomTo(_homeZoom);
             _big = false;
         }
         _bigButton.Icon = _big ? "shrink" : "expand";
@@ -222,7 +225,44 @@ internal sealed partial class MainForm
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
+        AutoFit();
         FitToScreen();
+    }
+
+    /// <summary>The size the window has when it isn't in full screen (set by <see cref="AutoFit"/> for the screen).</summary>
+    private float _homeZoom = 1f;
+
+    /// <summary>
+    /// The window sized for the screen it is on (every resolution): on a big screen it grows so the text is easy to
+    /// read (about three quarters of the screen's height), on a small one it shrinks so all of it shows without
+    /// scrolling. The layout stays the same, only scaled.
+    /// </summary>
+    private void AutoFit()
+    {
+        if (IsDisposed || _body == null || _big || WindowState != FormWindowState.Normal)
+            return;
+        var work = Screen.FromControl(this).WorkingArea;
+        var need = Need();
+        float zoom = ComfortZoom(new SizeF(need.Width / _zoom, need.Height / _zoom), work.Size);
+        ZoomTo(zoom);
+        _homeZoom = zoom;
+    }
+
+    /// <summary>
+    /// How much the window (<paramref name="need"/> at its normal size) is scaled on a screen of <paramref name="work"/>:
+    /// filling about 74% of the height and 70% of the width at most, never past 1.6 times, and shrunk to fit (not below
+    /// 0.6) when it is bigger than the screen; a small change is left out (1).
+    /// </summary>
+    internal static float ComfortZoom(SizeF need, Size work)
+    {
+        if (need.Width <= 0 || need.Height <= 0 || work.Width <= 0 || work.Height <= 0)
+            return 1f;
+        float fit = Math.Min(work.Width / need.Width, work.Height / need.Height);
+        if (fit < 1f)
+            return Math.Max(0.6f, fit * 0.98f);
+        float comfort = Math.Min(work.Height * 0.74f / need.Height, work.Width * 0.7f / need.Width);
+        comfort = Math.Clamp(comfort, 1f, 1.6f);
+        return comfort < 1.08f ? 1f : (float)Math.Round(comfort, 2);
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
@@ -231,13 +271,15 @@ internal sealed partial class MainForm
         if (_big)
         {
             Unstretch();
-            ZoomTo(1f);
+            ZoomTo(_homeZoom);
             _big = false;
             _bigButton.Icon = "expand";
         }
+        ZoomTo(1f);
+        _homeZoom = 1f;
         _baseFont.Clear();
         base.OnDpiChanged(e);
-        BeginInvoke(FitToScreen);
+        BeginInvoke(() => { AutoFit(); FitToScreen(); });
     }
 
     /// <summary>

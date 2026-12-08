@@ -28,6 +28,7 @@ internal sealed class ItemListForm : Form
         ClientSize = new Size(820, 600);
         MinimumSize = new Size(640, 400);
         BackColor = Theme.Background;
+        Load += (_, _) => Fx.Polish(this);
         ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 9f);
 

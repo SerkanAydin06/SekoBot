@@ -25,6 +25,7 @@ internal sealed class LootPresetForm : Form
         MaximizeBox = MinimizeBox = false;
         ClientSize = new Size(520, 400);
         BackColor = Theme.Background;
+        Load += (_, _) => Fx.Polish(this);
         ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 9f);
 

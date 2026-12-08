@@ -27,6 +27,7 @@ internal sealed class VisionLearntForm : Form
         ClientSize = new Size(640, 620);
         MinimumSize = new Size(520, 400);
         BackColor = Theme.Background;
+        Load += (_, _) => Fx.Polish(this);
         ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 9f);
 

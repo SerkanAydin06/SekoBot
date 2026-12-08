@@ -195,7 +195,7 @@ internal sealed partial class MainForm
             button.Visible = true;
         }
         _dashButton.Visible = !_inSettings;
-        _search.Visible = _inSettings;
+        _searchField.Visible = _inSettings;
         if (!_inSettings && _search.Text.Length > 0)
             _search.Text = "";
         _railCaption.Text = only != null ? (only.Count == 0 ? "SONUÇ  YOK" : "BULUNANLAR") : _inSettings ? "GENEL  AYARLAR" : "FARM  AYARLARI";

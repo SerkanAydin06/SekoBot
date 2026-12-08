@@ -47,6 +47,7 @@ internal sealed class BonusListForm : Form
         ClientSize = new Size(860, 620);
         MinimumSize = new Size(760, 480);
         BackColor = Theme.Background;
+        Load += (_, _) => Fx.Polish(this);
         ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 9f);
 

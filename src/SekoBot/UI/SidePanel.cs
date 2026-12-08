@@ -814,9 +814,12 @@ internal sealed class SidePanel : Form
         var tone = _now.NowTone == Tone.Neutral ? Theme.Muted : Tones.Of(_now.NowTone);
         using (var path = Theme.RoundRect(strip, 8 * s))
         {
+            // Tinted by what it does (green: working, amber: waiting, red: trouble), the colour fading to the right.
             using var fill = new SolidBrush(Theme.Inset);
             g.FillPath(fill, path);
-            using var pen = new Pen(Color.FromArgb(70, tone));
+            using (var tint = new LinearGradientBrush(new RectangleF(strip.X - 1, strip.Y, strip.Width + 2, strip.Height), Color.FromArgb(46, tone), Color.FromArgb(0, tone), 0f))
+                g.FillPath(tint, path);
+            using var pen = new Pen(Color.FromArgb(90, tone));
             g.DrawPath(pen, path);
         }
         float d = 8 * s;
@@ -925,12 +928,7 @@ internal sealed class SidePanel : Form
         {
             var r = new RectangleF(pad + i * (cw + 8 * s), y, cw, ch);
             using (var path = Theme.RoundRect(r, 8 * s))
-            {
-                using var fill = new SolidBrush(Theme.Surface);
-                g.FillPath(fill, path);
-                using var pen = new Pen(Theme.Border);
-                g.DrawPath(pen, path);
-            }
+                Fx.Surface(g, path, r, Theme.Surface);
             TextRenderer.DrawText(g, chips[i].Caption, tiny, Rectangle.Round(new RectangleF(r.X + 8 * s, r.Y + 4 * s, r.Width - 12 * s, 14 * s)), Theme.Faint, left);
             TextRenderer.DrawText(g, chips[i].Value, bold, Rectangle.Round(new RectangleF(r.X + 8 * s, r.Y + 18 * s, r.Width - 12 * s, 18 * s)), Theme.Text, left);
         }
@@ -944,16 +942,25 @@ internal sealed class SidePanel : Form
         {
             var r = TabRect(i);
             bool on = _page == PageIds[i], over = _hover == TabBase + i;
-            if (on || over)
+            if (on)
+            {
+                // The open page: raised, its edge gold, a gold line glowing under it.
+                using var path = Theme.RoundRect(r, 7 * s);
+                Fx.Surface(g, path, r, Theme.Secondary, Theme.Gold, 0.05f);
+                float lw = r.Width * 0.4f, lh = Math.Max(2f, 2 * s);
+                var line = new RectangleF(r.X + (r.Width - lw) / 2, r.Bottom - lh - 2 * s, lw, lh);
+                using var glow = new LinearGradientBrush(new RectangleF(line.X - 1, line.Y, line.Width + 2, line.Height), Theme.Gold, Theme.Gold, 0f)
+                {
+                    InterpolationColors = new ColorBlend { Colors = [Color.FromArgb(0, Theme.Gold), Theme.GoldLight, Color.FromArgb(0, Theme.Gold)], Positions = [0f, 0.5f, 1f] },
+                };
+                using var linePath = Theme.RoundRect(line, lh / 2);
+                g.FillPath(glow, linePath);
+            }
+            else if (over)
             {
                 using var path = Theme.RoundRect(r, 7 * s);
-                using var fill = new SolidBrush(on ? Theme.Secondary : Color.FromArgb(120, Theme.Secondary));
+                using var fill = new SolidBrush(Color.FromArgb(140, Theme.Secondary));
                 g.FillPath(fill, path);
-                if (on)
-                {
-                    using var pen = new Pen(Theme.BorderStrong);
-                    g.DrawPath(pen, path);
-                }
             }
             var color = on ? Theme.GoldLight : over ? Theme.Text : Theme.Muted;
             float isz = 13 * s;
@@ -1007,19 +1014,23 @@ internal sealed class SidePanel : Form
             {
                 if (gold)
                 {
-                    using var fill = new LinearGradientBrush(r, over ? Theme.GoldLight : Theme.PrimaryHover, Theme.Gold, 90f);
-                    g.FillPath(fill, path);
-                }
-                else
-                {
-                    using var fill = new SolidBrush(back);
-                    g.FillPath(fill, path);
-                }
-                if (!gold && !danger)
-                {
-                    using var pen = new Pen(over ? Theme.BorderStrong : Theme.Border);
+                    // The main action: deep gold, a shine on top, a light rim (as the main window's).
+                    using (var fill = new LinearGradientBrush(new RectangleF(r.X, r.Y - 1, r.Width, r.Height + 2),
+                               over ? Color.FromArgb(252, 222, 140) : Color.FromArgb(245, 205, 110), over ? Color.FromArgb(226, 166, 58) : Color.FromArgb(212, 152, 46), 90f))
+                        g.FillPath(fill, path);
+                    Fx.Shine(g, path, r, over ? 110 : 70);
+                    using var pen = new Pen(Color.FromArgb(over ? 230 : 150, 255, 236, 180));
                     g.DrawPath(pen, path);
                 }
+                else if (danger)
+                {
+                    using (var fill = new LinearGradientBrush(new RectangleF(r.X, r.Y - 1, r.Width, r.Height + 2), Tones.Soft(Theme.Red, over ? 64 : 42), Tones.Soft(Theme.Red, over ? 42 : 24), 90f))
+                        g.FillPath(fill, path);
+                    using var pen = new Pen(Tones.Soft(Theme.Red, over ? 160 : 100));
+                    g.DrawPath(pen, path);
+                }
+                else
+                    Fx.Surface(g, path, r, back, over ? Theme.Gold : null, 0.05f);
             }
             float isz = 14 * s;
             var textSize = TextRenderer.MeasureText(text, bold);
@@ -1148,9 +1159,17 @@ internal sealed class SidePanel : Form
     private void Card(Graphics g, RectangleF r)
     {
         using var path = Theme.RoundRect(r, 9 * S);
-        using var fill = new SolidBrush(Theme.Surface);
-        g.FillPath(fill, path);
-        using var pen = new Pen(Theme.Border);
+        Fx.Surface(g, path, r, Theme.Surface);
+    }
+
+    /// <summary>A button outlined in gold (an action of the page: to the seller, teach an item), lit under the mouse.</summary>
+    private void GoldOutline(Graphics g, RectangleF r, bool over)
+    {
+        using var path = Theme.RoundRect(r, 9 * S);
+        Fx.Surface(g, path, r, over ? Theme.SecondaryHover : Theme.Secondary, Theme.Gold, 0.05f);
+        using (var tint = new LinearGradientBrush(new RectangleF(r.X - 1, r.Y, r.Width + 2, r.Height), Color.FromArgb(over ? 40 : 22, Theme.Gold), Color.FromArgb(0, Theme.Gold), 0f))
+            g.FillPath(tint, path);
+        using var pen = new Pen(Color.FromArgb(over ? 220 : 130, Theme.Gold));
         g.DrawPath(pen, path);
     }
 
@@ -1276,13 +1295,7 @@ internal sealed class SidePanel : Form
             var button = new RectangleF(area.X, y, area.Width, 32 * s);
             _clicks.Add((button, sellNow));
             bool over = button.Contains(PointToClient(Cursor.Position));
-            using (var path = Theme.RoundRect(button, 9 * s))
-            {
-                using var fill = new SolidBrush(over ? Theme.SecondaryHover : Theme.Secondary);
-                g.FillPath(fill, path);
-                using var pen = new Pen(Color.FromArgb(over ? 200 : 120, Theme.Gold));
-                g.DrawPath(pen, path);
-            }
+            GoldOutline(g, button, over);
             const string text = "Satışa şimdi git";
             float isz = 14 * s;
             var size = TextRenderer.MeasureText(text, bold);
@@ -1776,10 +1789,12 @@ internal sealed class SidePanel : Form
         void Pill(RectangleF r, bool over, Color? edge = null)
         {
             using var path = Theme.RoundRect(r, 8 * s);
-            using var fill = new SolidBrush(over ? Theme.SecondaryHover : Theme.Secondary);
-            g.FillPath(fill, path);
-            using var pen = new Pen(edge ?? (over ? Theme.BorderStrong : Theme.Border));
-            g.DrawPath(pen, path);
+            Fx.Surface(g, path, r, over ? Theme.SecondaryHover : Theme.Secondary, over ? Theme.Gold : null, 0.05f);
+            if (edge is { } line)
+            {
+                using var pen = new Pen(line);
+                g.DrawPath(pen, path);
+            }
         }
         // The mob count: one pill, − and + at its ends.
         var less = QuickPart(QuickLess);
@@ -1849,13 +1864,7 @@ internal sealed class SidePanel : Form
         float s = S;
         _teachButton = button;
         bool over = button.Contains(PointToClient(Cursor.Position));
-        using (var path = Theme.RoundRect(button, 9 * s))
-        {
-            using var fill = new SolidBrush(over ? Theme.SecondaryHover : Theme.Secondary);
-            g.FillPath(fill, path);
-            using var pen = new Pen(Color.FromArgb(over ? 200 : 120, Theme.Gold));
-            g.DrawPath(pen, path);
-        }
+        GoldOutline(g, button, over);
         TextRenderer.DrawText(g, "🔍  Eşya tanıt (resminden öğret)", bold, Rectangle.Round(button), Theme.GoldLight,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
     }

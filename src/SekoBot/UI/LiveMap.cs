@@ -800,6 +800,7 @@ internal sealed class SideWindow : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = size;
         BackColor = Theme.Background;
+        Load += (_, _) => Fx.Polish(this);
         ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 9f);
         StartPosition = FormStartPosition.CenterScreen;
