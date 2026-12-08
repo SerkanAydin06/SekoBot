@@ -996,19 +996,26 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// <summary>Walking to an item (nothing else that uses the game started meanwhile: a window, a skill).</summary>
     public bool Picking => _lastItem != null;
 
-    /// <summary>A point of the item's name no other name on the ground covers (its middle first, then towards its ends).</summary>
+    /// <summary>A point of the item's name no other name on the ground covers and no mob is by (its middle first, then
+    /// towards its ends): a click on a mob there goes for the mob (the user: "tıkladığı anda ters yöne hareket ediyor").</summary>
     internal static Point? FreePoint(ScreenItem it, VisionView view)
     {
         var r = it.Label;
-        int y = r.Top + r.Height / 2;
+        int y = r.Top + r.Height / 2, h = view.State.Height, pad = Math.Max(2, h / 200);
         foreach (double f in new[] { 0.5, 0.3, 0.7, 0.15, 0.85 })
         {
             var pt = new Point(r.Left + (int)Math.Round(r.Width * f), y);
-            if (!view.Items.Any(i => i.Label != r && i.Label.Contains(pt)))
-                return pt;
+            if (view.Items.Any(i => i.Label != r && i.Label.Contains(pt)))
+                continue;
+            if (view.Mobs.Any(m => Rectangle.Inflate(m.Label, pad, pad).Contains(pt) || Distance(m.Body, pt) <= h * MobClear))
+                continue;
+            return pt;
         }
         return null;
     }
+
+    /// <summary>No click this near a mob's body (of the height).</summary>
+    internal const double MobClear = 0.07;
 
     private void LeaveItem(ScreenItem it, TimeSpan now, List<BotAction> actions, string note)
     {
