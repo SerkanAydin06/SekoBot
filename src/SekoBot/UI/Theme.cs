@@ -74,7 +74,7 @@ internal static class Theme
             AutoSize = false,
             Font = new Font("Segoe UI", size, style),
             ForeColor = color,
-            BackColor = parent.BackColor,
+            BackColor = parent is Card ? Color.Transparent : parent.BackColor,
             AutoEllipsis = true,
             TextAlign = align
         };
@@ -242,37 +242,46 @@ internal sealed class Card : Panel
     /// <summary>A faint gold light from the right (the main card at the top).</summary>
     public bool Glow { get; set; }
 
-    protected override void OnPaintBackground(PaintEventArgs e)
+    protected override void OnPaintBackground(PaintEventArgs e) => DrawSurface(e.Graphics);
+
+    /// <summary>The card's shaded surface, its border and caption (also drawn behind a control on it: <see cref="Fx.Behind"/>).</summary>
+    internal void DrawSurface(Graphics g, bool caption = true)
     {
-        var g = e.Graphics;
-        g.Clear(Parent?.BackColor ?? Theme.Background);
+        using (var back = new SolidBrush(Parent?.BackColor ?? Theme.Background))
+            g.FillRectangle(back, 0, 0, Width, Height);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         float radius = Theme.CardRadius * DeviceDpi / 96f * 0.84f;
         using var path = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), radius);
+        var box = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
+        // Inset (dark) boxes stay flat; the cards get the raised look (a light from above, the top edge lit).
+        bool flat = BackColor.ToArgb() == Theme.Inset.ToArgb();
+        if (flat)
+        {
+            using var fill = new SolidBrush(BackColor);
+            g.FillPath(fill, path);
+            using var pen = new Pen(Theme.Border, 1f);
+            g.DrawPath(pen, path);
+        }
+        else
+            Fx.Surface(g, path, box, BackColor, Glow ? Theme.Gold : null);
         if (Glow)
         {
-            using var fill = new LinearGradientBrush(new Rectangle(0, 0, Width, Height), Color.FromArgb(21, 27, 38), BackColor, 0f);
-            g.FillPath(fill, path);
             using var light = new GraphicsPath();
-            light.AddEllipse(Width * 0.62f, -Height * 1.1f, Width * 0.5f, Height * 2.2f);
-            using var glow = new PathGradientBrush(light) { CenterColor = Color.FromArgb(22, Theme.Gold), SurroundColors = [Color.FromArgb(0, Theme.Gold)] };
+            light.AddEllipse(Width * 0.55f, -Height * 1.1f, Width * 0.6f, Height * 2.2f);
+            using var glow = new PathGradientBrush(light) { CenterColor = Color.FromArgb(26, Theme.Gold), SurroundColors = [Color.FromArgb(0, Theme.Gold)] };
             var clip = g.Clip;
             g.SetClip(path);
             g.FillPath(glow, light);
             g.Clip = clip;
         }
-        else
-        {
-            using var fill = new SolidBrush(BackColor);
-            g.FillPath(fill, path);
-        }
-        using var pen = new Pen(Theme.Border, 1f);
-        g.DrawPath(pen, path);
-        if (Caption.Length > 0)
+        if (caption && Caption.Length > 0)
         {
             using var font = new Font("Segoe UI", Math.Max(6f, Font.Size * 0.82f), FontStyle.Bold);
             var row = CaptionRow;
-            TextRenderer.DrawText(g, Caption, font, row, Theme.Faint, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            float markH = font.Height * 0.78f;
+            Fx.CaptionMark(g, row.X, row.Y + row.Height / 2f, markH);
+            int shift = (int)Math.Ceiling(markH * 0.22f + font.Height * 0.45f);
+            TextRenderer.DrawText(g, Caption, font, row with { X = row.X + shift, Width = row.Width - shift }, Theme.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
             if (_captionRight.Length > 0)
             {
                 using var right = new Font("Segoe UI", Math.Max(6f, Font.Size * 0.86f));
@@ -326,7 +335,7 @@ internal sealed class Meter : Control
     {
         // The caption and the value on a line, a slim rounded bar under them.
         var g = e.Graphics;
-        g.Clear(Parent?.BackColor ?? Theme.Surface);
+        Fx.Behind(g, this);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using var font = new Font(Font.FontFamily, Math.Max(6f, Font.Size), FontStyle.Bold);
         using var light = new Font(Font.FontFamily, Math.Max(6f, Font.Size));

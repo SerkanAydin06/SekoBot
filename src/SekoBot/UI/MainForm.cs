@@ -52,6 +52,7 @@ internal sealed partial class MainForm : Form
     private const int NotifyTab = 6, SystemTab = 8, MarketTab = 9, VisionAreaTab = 11, VisionBagTab = 12;
     private Label _railCaption = null!;
     private TextBox _search = null!;
+    private Field _searchField = null!;
     private readonly NavButton[] _modeButtons;
     private readonly Panel _side;
     // ── The new panel: the card at the top (who, what, how long, start / stop), the numbers, what just happened ──
@@ -225,11 +226,13 @@ internal sealed partial class MainForm : Form
         // On the Ayarlar page: a search over every setting (its page opens, the setting scrolled into view).
         _search = new TextBox
         {
-            Bounds = new Rectangle(10, 20, 172, 28), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
-            Font = new Font("Segoe UI", 9.5f), PlaceholderText = "🔍  Ayar ara…", Visible = false,
+            BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None,
+            Font = new Font("Segoe UI", 9.5f), PlaceholderText = "🔍  Ayar ara…",
         };
         _search.TextChanged += (_, _) => SearchSettings();
-        side.Controls.Add(_search);
+        // In a rounded dark box (the native one was a light square); shown on the Ayarlar page only.
+        _searchField = new Field(_search) { Bounds = new Rectangle(10, 16, 172, 34), Visible = false };
+        side.Controls.Add(_searchField);
         (string Name, string Icon)[] tabNames = [("Saldırı", "sword"), ("Hedef", "target"), ("Eşya", "bag"), ("İksir · Beceri", "flask"), ("Alan", "pin"),
                              ("Güvenlik · Mola", "shield"), ("Bildirim", "bell"), ("Tuşlar", "key"), ("Sistem", "cog"), ("Pazar", "cart"),
                              ("Pencere · Açılış", "layers"), ("Alan", "pin"), ("Çanta", "bag")];
@@ -712,6 +715,7 @@ internal sealed partial class MainForm : Form
         // The market settings page lives in the PAZAR tab now.
         _tabButtons[MarketTab].Visible = false;
         ResumeLayout(false);
+        Fx.Polish(this);
         SetMode(Math.Clamp(_profile.UiMode, FarmMode, FishingMode), save: false);
         UpdateControls();
         UpdateStats();
@@ -747,6 +751,8 @@ internal sealed partial class MainForm : Form
             // The page's card on the left; on the right its list above, the log under it.
             var dash = market ? _marketDash : _fishingDash;
             dash.Height = _dashBottomFarm.Bottom - dash.Top;
+            // Both columns end on one line (the page's card as tall as its list and the log beside it).
+            dash.Controls[0].Height = dash.Height;
             int gap = _dashBottomFarm.Left - _side.Right;
             var list = dash.Controls[1];
             int logHeight = Math.Min(_dashBottomFarm.Height, dash.Height / 2);

@@ -34,6 +34,7 @@ internal sealed class VisionTeachForm : Form
         MaximizeBox = MinimizeBox = false;
         ClientSize = new Size(460, 470);
         BackColor = Theme.Background;
+        Load += (_, _) => Fx.Polish(this);
         ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 9f);
 

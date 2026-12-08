@@ -22,6 +22,7 @@ internal sealed class MobInfoForm : Form
         ClientSize = new Size(900, 600);
         MinimumSize = new Size(700, 400);
         BackColor = Theme.Background;
+        Load += (_, _) => Fx.Polish(this);
         ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 9f);
 

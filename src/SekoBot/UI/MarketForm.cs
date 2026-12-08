@@ -68,6 +68,7 @@ internal sealed class MarketForm : Form
         ClientSize = new Size(1320, 780);
         MinimumSize = new Size(1080, 620);
         BackColor = Theme.Background;
+        Load += (_, _) => Fx.Polish(this);
         ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 9f);
         KeyPreview = true;
