@@ -418,30 +418,31 @@ public class VisionBrainTests
     }
 
     [Fact]
-    public void The_pickup_key_is_not_pressed_while_a_junk_item_lies_nearer()
+    public void With_junk_under_the_wanted_item_it_is_gone_to_from_above()
     {
+        // The character stands at (779, 540); an item lies 16 px over its label's middle. Yang right over the character,
+        // junk under it (the user: "yang üstte ise yukarı taraftan z ye basar").
         var brain = Started();
-        // The wanted one a little right, a junk one between it and the character: the key would take the junk.
-        var wanted = Item(800, 556) with { Name = "Yay+0" };
-        var junk = Item(790, 556) with { Name = "Savaş Tırpanı+0", Skip = true };
-        var actions = Run(brain, 1, 8, t => View(t, items: [wanted, junk]));
-        Assert.Equal(0, Pickups(actions));
-        Assert.True(Down(actions, Profile.Keys.MoveRight));
-        Assert.Contains(actions, a => a is NoteAction n && n.Text.Contains("bırakıldı"));
-        // The junk further than the wanted one: pressed.
-        var other = Started();
-        var far = Item(920, 556) with { Name = "Savaş Tırpanı+0", Skip = true };
-        Assert.True(Pickups(Run(other, 1, 3, t => View(t, items: [Item(790, 556) with { Name = "Yay+0" }, far]))) > 0);
+        var yang = Item(779, 540) with { Name = "Yang" };
+        var junk = Item(779, 573) with { Name = "Giyotin Pala+0", Skip = true };
+        var go = brain.Tick(View(1, items: [yang, junk]));
+        Assert.True(Down(go, Profile.Keys.MoveForward));
+        Assert.False(Down(go, Profile.Keys.MoveBack));
+        Assert.Equal(0, Pickups(go));
+        Assert.DoesNotContain(go, a => a is NoteAction n && n.Text.Contains("bırakıldı"));
     }
 
     [Fact]
-    public void The_pickup_key_is_not_pressed_with_a_junk_item_within_its_reach()
+    public void With_junk_over_the_wanted_item_it_is_taken_from_below()
     {
+        // The wanted one under the junk; the character already on its lower side: the key pressed, nothing left.
         var brain = Started();
-        // The wanted one 15 px off, a junk one 30 px off (further, but the key takes it too).
-        var wanted = Item(794, 556) with { Name = "Yay+0" };
-        var junk = Item(809, 556) with { Name = "Savaş Tırpanı+0", Skip = true };
-        Assert.Equal(0, Pickups(Run(brain, 1, 6, t => View(t, items: [wanted, junk]))));
+        var junk = Item(779, 508) with { Name = "Giyotin Pala+0", Skip = true };
+        var wanted = Item(779, 541) with { Name = "Yay+0" };
+        var actions = Run(brain, 1, 3, t => View(t, items: [junk, wanted]));
+        Assert.True(Pickups(actions) > 0);
+        Assert.False(Down(actions, Profile.Keys.MoveForward));
+        Assert.DoesNotContain(actions, a => a is NoteAction n && n.Text.Contains("dibinde"));
     }
 
     [Fact]

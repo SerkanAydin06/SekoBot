@@ -78,6 +78,11 @@ internal static class VisionItems
         var byName = ByName();
         if (byName.TryGetValue(want, out var exact))
             return exact;
+        // The start of a longer name cut off (half hidden behind another label): not taken for a like one. Seen: "lan
+        // Yelpazesi+0" of "Siyah Kaplan Yelpazesi+0" (120 yang) found as "Yılan yelpazesi+0" (72.000 yang) and chased as
+        // important while it was junk. Read again instead.
+        if (byName.Keys.Any(n => n.Length >= want.Length + 3 && n.EndsWith(want, StringComparison.Ordinal)))
+            return null;
         // The upgrade at the end must match exactly ("+0" ≠ "+3": another price).
         string plus = UpgradeOf(want);
         ItemInfo? best = null;

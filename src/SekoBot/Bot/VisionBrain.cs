@@ -65,13 +65,12 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     internal const double PickReach = 0.02; // the user: "iyice yaklaşsın öyle alsın z ile" (was 0.04)
     /// <summary>Two presses from <see cref="PickReach"/> didn't take it: tried from this near.</summary>
     internal const double PickReachClose = 0.014;
-    /// <summary>A junk item within this much further than the one walked to counts as as near (the pickup key may take it).</summary>
-    internal const double JunkMargin = 0.012;
     /// <summary>The pickup key takes what lies this near the character too (seen: one 30 px off taken with the one at 15 px,
     /// one 75 px off taken with a yang at 13 px).</summary>
     internal const double JunkRadius = 0.1;
-    /// <summary>Standing right on the item (of the height).</summary>
-    internal const double OntoItem = 0.008;
+    /// <summary>A junk item lying by the wanted one: stood this far past the wanted one, on its side away from the junk
+    /// (of the height), so the pickup key finds the wanted one nearest.</summary>
+    internal const double SideStep = 0.015;
     /// <summary>Nearer than this to the item: at most <see cref="ItemNearMost"/> spent there.</summary>
     internal const double StepReach = 0.08;
     /// <summary>An item not reached in this long is left a while.</summary>
@@ -816,6 +815,21 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         _lastItem = it.Spot;
         Enter(BotPhase.Looting, now);
         var at = Lies(it, h);
+        // One to be left lying (or still being read) by it: the pickup key takes the nearest, so the wanted one is gone to
+        // from its own side, away from the junk (the user: "yang üstte ise yukarı taraftan z ye basar, alt eşya ise alt
+        // taraftan basar"); before it was left lying then, and the farm ground filled with what could never be taken.
+        Point? junkAt = it.Important ? null : view.Items
+            .Where(i => (i.Skip || i.Reading) && i.Spot != it.Spot)
+            .Select(i => Lies(i, h))
+            .Where(j => Distance(j, at) <= h * JunkRadius)
+            .OrderBy(j => Distance(j, at)).Cast<Point?>().FirstOrDefault();
+        if (junkAt is Point junk)
+        {
+            double jx = at.X - junk.X, jy = at.Y - junk.Y, jd = Math.Sqrt(jx * jx + jy * jy);
+            if (jd < 1)
+                (jx, jy, jd) = (0, -1, 1); // right on top of each other: from above
+            at = new Point((int)Math.Round(at.X + jx / jd * h * SideStep), (int)Math.Round(at.Y + jy / jd * h * SideStep));
+        }
         double dx = at.X - me.X, dy = at.Y - me.Y, d = Math.Sqrt(dx * dx + dy * dy);
         if (_attackHeld)
         {
@@ -859,9 +873,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             return true;
         }
         // Close enough for the pickup key (seen: it takes from ~25 px; at first tried from further, then closer). One to be
-        // left lying right by it: from right over it at once (the key takes the nearest: seen taking the junk instead).
-        bool junkBy = view.Items.Any(i => i.Skip && Distance(Lies(i, h), at) <= h * 0.06);
-        double reach = _itemTries < 2 && !junkBy ? PickReach : PickReachClose;
+        // left lying by it: right on the spot on the wanted one's side.
+        double reach = junkAt != null ? PickReachClose : _itemTries < 2 ? PickReach : PickReachClose;
         if (d > h * reach)
         {
             // Walked straight at it (the keys kept a moment: no shaking), let go once inside the reach.
@@ -872,21 +885,6 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 _stillSince = null;
             if (_stillSince is { } still && now - still >= StuckAfter)
                 LeaveItem(it, now, actions, "👁 Eşya alınamadı (yanına gidilemiyor); bir süre bırakıldı.");
-            return true;
-        }
-        // The pickup key takes the item nearest the character, not the one walked to (seen: a junk one lying nearer
-        // taken instead; the user: "attıklarını tekrar alıyor"). One to be left (or still being read) as near as this
-        // one: stepped right onto this one; still as near there: this one left (an important one taken anyway).
-        double junkNear = view.Items.Where(i => (i.Skip || i.Reading) && i.Spot != it.Spot)
-            .Select(i => Distance(Lies(i, h), me)).DefaultIfEmpty(double.MaxValue).Min();
-        if (!it.Important && junkNear <= Math.Max(d + h * JunkMargin, h * JunkRadius))
-        {
-            if (d > h * OntoItem)
-            {
-                SetMoves(Towards(dx, dy, Math.Max(h * 0.012, d * 0.38), p), actions);
-                return true;
-            }
-            LeaveItem(it, now, actions, "👁 Eşyanın dibinde atılacak bir eşya var (Z önce onu alırdı); bu eşya bırakıldı.");
             return true;
         }
         // Next to it: the pickup key.
