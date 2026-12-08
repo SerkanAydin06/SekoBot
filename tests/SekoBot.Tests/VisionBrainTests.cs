@@ -500,6 +500,19 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void An_item_is_not_given_up_while_the_keys_are_held_back()
+    {
+        // The game not in front: the pickup key never reaches it, so no press counts (it was left as "someone else's").
+        var brain = Started();
+        var item = Item(779, 556) with { Name = "Yay+0" };
+        var held = Run(brain, 1, 9, t => View(t, items: [item]) with { KeysHeldBack = true });
+        Assert.DoesNotContain(held, a => a is NoteAction n && n.Text.Contains("alınamadı"));
+        // In front again: tried, then left as before.
+        var after = Run(brain, 9, 14, t => View(t, items: [item]));
+        Assert.Contains(after, a => a is NoteAction n && n.Text.Contains("alınamadı"));
+    }
+
+    [Fact]
     public void An_important_item_is_tried_longer_before_it_is_left()
     {
         var brain = Started();

@@ -42,6 +42,16 @@ public class VisionItemsTests
     }
 
     [Fact]
+    public void A_name_much_shorter_than_its_label_is_part_of_two_labels()
+    {
+        Assert.True(BotEngine.PartOfWider("Hilal", 118, 1000));
+        Assert.False(BotEngine.PartOfWider("Hilal kılıç+0", 118, 1000));
+        Assert.False(BotEngine.PartOfWider("Kurt Postu", 60, 1000));
+        Assert.False(BotEngine.PartOfWider("Yang", 33, 1000));
+        Assert.False(BotEngine.PartOfWider("Siyah Kaplan Yelpazesi+0", 143, 1000));
+    }
+
+    [Fact]
     public void The_upgrade_read_as_a_sign_is_zero()
     {
         Assert.Equal("Hilal Kılıç+0", ChatTally.Parse("Hilal Kılıç+(j Kazandın.")?.Item);

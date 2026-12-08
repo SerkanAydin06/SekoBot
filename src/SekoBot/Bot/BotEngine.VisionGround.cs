@@ -87,7 +87,10 @@ internal sealed partial class BotEngine
                 for (int i = 0; i < done.Result.Count && i < _groundAsked.Count; i++)
                 {
                     var seen = _groundAsked[i];
-                    var (item, skip) = TellGround(done.Result[i], now, profile);
+                    // A name much shorter than its box: part of two labels over each other read (seen: "Hilal" of "Hilal
+                    // kılıç+0" under another one, taken for the pet "Hilal" and gone to): not a name; read again.
+                    string read = PartOfWider(done.Result[i], seen.Label.Width, h) ? "" : done.Result[i];
+                    var (item, skip) = TellGround(read, now, profile);
                     // Read again and not read this time (half hidden, a mob over it): what was read before kept.
                     if (item == null && seen.Name is { Length: > 0 })
                         continue;
@@ -188,6 +191,19 @@ internal sealed partial class BotEngine
     }
 
     private static Point Middle(Rectangle r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
+
+    /// <summary>
+    /// Whether a name read is much shorter than its label's box (two labels over each other, only part read). A letter is
+    /// about 6.5 px wide at a 1000 px high screen, the box's edges about 12 px ("Kurt Postu" 60 px, "Yang" 33 px).
+    /// </summary>
+    internal static bool PartOfWider(string read, int labelWidth, int height)
+    {
+        int letters = ScreenGroundNames.Tidy(read).Length;
+        if (letters < 3)
+            return false;
+        double expected = letters * height * 0.0065 + height * 0.012;
+        return labelWidth > expected * 1.6 + height * 0.01;
+    }
 
     /// <summary>A name read: told in the log when new (what is done with it); the item it is (null: none), and whether
     /// it would be thrown once picked up (then left lying).</summary>
