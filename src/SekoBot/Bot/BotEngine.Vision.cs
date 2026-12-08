@@ -951,6 +951,7 @@ internal sealed partial class BotEngine
         StartBagIfDue(now, profile, bars.Hp);
         if (BotRunning)
         {
+            KeepRunTick(now);
             FeedObstacles(now, Vision);
             StartHomeTripIfDue(now, Vision);
             VisionStuckTick(now);

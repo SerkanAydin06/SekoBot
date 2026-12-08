@@ -109,6 +109,14 @@ internal sealed class ChatTally
     public Dictionary<string, int> Items { get; } = new(StringComparer.OrdinalIgnoreCase);
     public int ItemCount => Items.Values.Sum();
 
+    /// <summary>What was counted before PARDUS restarted (an update) added back.</summary>
+    public void Restore(long yang, IReadOnlyDictionary<string, int> items)
+    {
+        Yang += yang;
+        foreach (var (name, count) in items)
+            Items[name] = Items.GetValueOrDefault(name) + count;
+    }
+
     /// <summary>"… Kazandın." (the reader may read ı as i).</summary>
     private static readonly Regex Won = new(@"^(?<what>.+?)\s+[Kk]azand[ıi1l]n\s*[.,]?\s*$", RegexOptions.CultureInvariant);
     private static readonly Regex YangWon = new(@"^(?<n>\d{1,3}(?:[.,]\d{3})+|\d+)\s*[Yy]ang$", RegexOptions.CultureInvariant);
