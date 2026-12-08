@@ -46,6 +46,25 @@ public class VisionExpMeterTests
         Assert.Equal(0, m.Gained);
     }
     [Fact]
+    public void Started_by_the_user_the_count_kept_on_disk_is_not_gone_on_with()
+    {
+        VisionExpMeter.Kept? file = null;
+        var t = new DateTime(2026, 12, 7, 12, 0, 0);
+        var m = new VisionExpMeter(_ => file, k => file = k);
+        m.Add(new CharacterSheet("HaViTi", 19, 100_000, 740_000), t);
+        m.Add(new CharacterSheet("HaViTi", 19, 106_000, 734_000), t.AddMinutes(1));
+        // Stopped and started again by the user: from 0.
+        m.Reset(goOnFromDisk: false);
+        Assert.Null(m.Add(new CharacterSheet("HaViTi", 19, 110_000, 730_000), t.AddMinutes(3)));
+        Assert.Equal(0, m.Gained);
+        // A restart of its own (back in the game): the kept count gone on with.
+        m.Add(new CharacterSheet("HaViTi", 19, 112_000, 728_000), t.AddMinutes(4));
+        m.Reset(goOnFromDisk: true);
+        Assert.Equal(1_000, m.Add(new CharacterSheet("HaViTi", 19, 113_000, 727_000), t.AddMinutes(5))?.Gained);
+        Assert.Equal(3_000, m.Gained);
+    }
+
+    [Fact]
     public void A_restart_for_an_update_goes_on_with_the_kept_count()
     {
         VisionExpMeter.Kept? file = null;

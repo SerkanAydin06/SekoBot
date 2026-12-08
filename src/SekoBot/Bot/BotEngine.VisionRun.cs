@@ -20,6 +20,20 @@ internal sealed partial class BotEngine
 
     private static string RunFile => Path.Combine(Config.ProfileStore.Directory, "gorunum-oturum.json");
     private string? _runRestoredFor;
+    /// <summary>The count kept on disk may be gone on with (a restart of its own, or PARDUS just opened by an update).</summary>
+    private bool _runMayRestore;
+
+    /// <summary>The next start is a restart of its own (an update, back in the game after a break or a disconnect): the
+    /// counts kept on disk are gone on with. Set by the UI right before such a start; a start by the user begins from 0.</summary>
+    public bool GoOnFromDisk { get; set; }
+
+    /// <summary>A new run (the counts already emptied): whether the one kept on disk is gone on with.</summary>
+    private void FreshRun(bool fromDisk)
+    {
+        _runMayRestore = fromDisk;
+        _runRestoredFor = null;
+        _runSaved = (-1, -1, -1);
+    }
     private TimeSpan _runSavedAt = TimeSpan.FromDays(-1);
     private (long Yang, int Picked, int Thrown) _runSaved = (-1, -1, -1);
     private TimeSpan _runWrittenAt = TimeSpan.FromDays(-1);
@@ -39,7 +53,7 @@ internal sealed partial class BotEngine
         {
             _runRestoredFor = key;
             var all = SharedFile.Update<Dictionary<string, KeptRun>>(RunFile, _ => { });
-            if (all?.GetValueOrDefault(key) is { } kept && DateTime.Now - kept.At is var gap && gap >= TimeSpan.Zero && gap <= VisionExpMeter.GoOnWithin)
+            if (_runMayRestore && all?.GetValueOrDefault(key) is { } kept && DateTime.Now - kept.At is var gap && gap >= TimeSpan.Zero && gap <= VisionExpMeter.GoOnWithin)
             {
                 lock (_chatGate)
                 {

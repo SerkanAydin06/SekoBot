@@ -579,8 +579,14 @@ internal sealed partial class BotEngine : IDisposable
                 {
                     lock (_chatGate) _chat = new ChatTally();
                     lock (_chatGate) _thrownNow.Clear();
-                    VisionExp.Reset();
+                    // Started by the user: a new run from 0; a restart of its own goes on with what was kept on disk.
+                    bool fromDisk = GoOnFromDisk;
+                    VisionExp.Reset(goOnFromDisk: fromDisk);
+                    if (!fromDisk)
+                        Vision.ResetCounts();
+                    FreshRun(fromDisk);
                 }
+                GoOnFromDisk = false;
             }
             _cleaner.Abort(null, Profile, "");
             _refill.Reset();

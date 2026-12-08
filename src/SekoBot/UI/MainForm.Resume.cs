@@ -380,7 +380,10 @@ internal sealed partial class MainForm
         // Going on by itself: the "how to play" question (shown on opening) answered with the last choice.
         if (_chooser.Visible)
             Choose(Vision);
+        // Going on by itself: the run's counts kept on disk gone on with (a start by the user begins from 0).
+        e.GoOnFromDisk = true;
         bool ok = TryStartMode(e, mode, false, out string error);
+        e.GoOnFromDisk = false;
         string text = ok ? $"🟢 {why}; kaldığı yerden devam ediliyor ({ModeName(mode)})."
                          : $"{why} ama iş başlatılamadı: {error}";
         WriteLog(text);
