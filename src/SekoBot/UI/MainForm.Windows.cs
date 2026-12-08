@@ -47,6 +47,21 @@ internal sealed partial class MainForm
         _sidePanel.CleanNow ??= () => WriteLog(_engine?.CleanNow() ?? "Önce oyunu bağla.");
         _sidePanel.SellNow ??= () => WriteLog(_engine?.SellTripNow() ?? "💰 Önce oyuna bağlan ve botu başlat.");
         _sidePanel.ToggleAttack ??= ToggleAttack;
+        // GÖRÜNTÜ: an item's picture taught by hand (the user picks the slot and the name; the bot looks, the user confirms).
+        _sidePanel.TeachItem ??= () =>
+        {
+            if (_engine?.BotRunning == true)
+            {
+                WriteLog("🔍 Eşya tanıtmak için önce botu durdur.");
+                return;
+            }
+            using var form = new VisionTeachForm(() => _engine,
+                _engine?.IconBook ?? new SekoBot.Bot.VisionIconBook(Path.Combine(SekoBot.Config.ProfileStore.Directory, SekoBot.Bot.BotEngine.IconBookFile)))
+            {
+                Taught = name => WriteLog($"🖼 \"{name}\" elle tanıtıldı; bot bu eşyayı artık resminden tanıyor."),
+            };
+            form.ShowDialog(this);
+        };
         _sidePanel.OpenSettings ??= OpenSettingsTab;
         _sidePanel.ClearFailures ??= _failures.Clear;
         // GÜNLÜK's "Önemliler": deaths, sales, warnings, levels, channels, the bot starting / stopping, goals, saved areas.

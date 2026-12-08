@@ -267,6 +267,38 @@ internal sealed class VisionIconBook(string path)
         }
     }
 
+    /// <summary>
+    /// Taught by the user (a slot pointed at, its name picked, the picture confirmed): learnt at once, no second read
+    /// waited for; another name with the same picture forgotten; the picture kept for the side panel (replacing one).
+    /// </summary>
+    public void Teach(string name, float[][] prints, Bitmap picture)
+    {
+        string key = Base(name);
+        if (key.Length == 0 || prints.Length == 0)
+            return;
+        lock (_gate)
+        {
+            var all = Entries();
+            all.RemoveAll(e => Apart(e.Print, prints) <= ScreenItemIcon.Alike / 2);
+            all.Add(new Entry(key, prints[0]));
+            if (all.Count > Most)
+                all.RemoveAt(0);
+            _once.Remove(key);
+            _waiting.Remove(key);
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, JsonSerializer.Serialize(all));
+                SaveOnce();
+                Directory.CreateDirectory(PictureFolder);
+                var copy = new Bitmap(picture);
+                copy.Save(PictureFile(key), System.Drawing.Imaging.ImageFormat.Png);
+                _pictures[key] = copy;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException) { }
+        }
+    }
+
     /// <summary>An item's name read with its slot's picture: kept (true: new).</summary>
     public bool Learn(string name, float[] print) => Learn(name, [print]);
 
