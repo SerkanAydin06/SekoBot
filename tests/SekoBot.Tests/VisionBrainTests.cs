@@ -418,31 +418,55 @@ public class VisionBrainTests
     }
 
     [Fact]
-    public void With_junk_under_the_wanted_item_it_is_gone_to_from_above()
+    public void With_junk_by_the_wanted_item_it_stops_then_clicks_its_name()
     {
-        // The character stands at (779, 540); an item lies 16 px over its label's middle. Yang right over the character,
-        // junk under it (the user: "yang üstte ise yukarı taraftan z ye basar").
+        // The character stands at (779, 540); an item lies 16 px over its label's middle. Yang near, junk right under it
+        // (the user: "dip dibe olursa direk mouse ile doğru itemi tıklasa, ama hareketi bırakıp tıklaması lazım").
         var brain = Started();
-        var yang = Item(779, 540) with { Name = "Yang" };
-        var junk = Item(779, 573) with { Name = "Giyotin Pala+0", Skip = true };
-        var go = brain.Tick(View(1, items: [yang, junk]));
-        Assert.True(Down(go, Profile.Keys.MoveForward));
-        Assert.False(Down(go, Profile.Keys.MoveBack));
-        Assert.Equal(0, Pickups(go));
-        Assert.DoesNotContain(go, a => a is NoteAction n && n.Text.Contains("bırakıldı"));
+        var yang = Item(779, 500) with { Name = "Yang" };
+        var junk = Item(779, 533) with { Name = "Giyotin Pala+0", Skip = true };
+        var first = brain.Tick(View(1, items: [yang, junk]));
+        Assert.DoesNotContain(first, a => a is ClickAction);
+        Assert.False(Down(first, Profile.Keys.MoveForward));
+        var then = Run(brain, 1.5, 2.5, t => View(t, items: [yang, junk]));
+        Assert.Contains(then, a => a is ClickAction c && c.Client == yang.Spot);
+        Assert.DoesNotContain(then, a => a is ClickAction c && c.Client == junk.Spot);
+        Assert.False(Down(then, Profile.Keys.MoveForward));
+        Assert.Equal(0, Pickups(first.Concat(then).ToList()));
     }
 
     [Fact]
-    public void With_junk_over_the_wanted_item_it_is_taken_from_below()
+    public void A_crowded_item_is_clicked_where_no_other_name_covers_it()
     {
-        // The wanted one under the junk; the character already on its lower side: the key pressed, nothing left.
         var brain = Started();
-        var junk = Item(779, 508) with { Name = "Giyotin Pala+0", Skip = true };
         var wanted = Item(779, 541) with { Name = "Yay+0" };
-        var actions = Run(brain, 1, 3, t => View(t, items: [junk, wanted]));
-        Assert.True(Pickups(actions) > 0);
-        Assert.False(Down(actions, Profile.Keys.MoveForward));
-        Assert.DoesNotContain(actions, a => a is NoteAction n && n.Text.Contains("dibinde"));
+        var junk = Item(800, 541) with { Name = "Giyotin Pala+0", Skip = true };
+        var actions = Run(brain, 1, 2.5, t => View(t, items: [wanted, junk]));
+        var click = Assert.Single(actions.OfType<ClickAction>());
+        Assert.True(wanted.Label.Contains(click.Client));
+        Assert.False(junk.Label.Contains(click.Client));
+    }
+
+    [Fact]
+    public void A_crowded_item_not_taken_after_a_few_clicks_is_left()
+    {
+        var brain = Started();
+        var yang = Item(779, 500) with { Name = "Yang" };
+        var junk = Item(779, 533) with { Name = "Giyotin Pala+0", Skip = true };
+        var actions = Run(brain, 1, 12, t => View(t, items: [yang, junk]));
+        Assert.Equal(3, actions.Count(a => a is ClickAction));
+        Assert.Contains(actions, a => a is NoteAction n && n.Text.Contains("Dip dibe eşyalar"));
+    }
+
+    [Fact]
+    public void A_crowded_item_far_off_is_walked_to_first()
+    {
+        var brain = Started();
+        var yang = Item(779, 300) with { Name = "Yang" };
+        var junk = Item(779, 333) with { Name = "Giyotin Pala+0", Skip = true };
+        var go = Run(brain, 1, 2, t => View(t, items: [yang, junk]));
+        Assert.True(Down(go, Profile.Keys.MoveForward));
+        Assert.DoesNotContain(go, a => a is ClickAction);
     }
 
     [Fact]
