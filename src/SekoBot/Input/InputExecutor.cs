@@ -55,7 +55,9 @@ internal sealed class InputExecutor : IDisposable
     /// <summary>The game put in front again (<see cref="KeepFront"/>): true when it now is.</summary>
     private bool FrontAgain()
     {
-        if (!KeepFront || _driverMode || _paused || !Win32.IsWindow(_window.Handle))
+        // With Interception too (it was left out there: the game stayed behind, the pickup key never reached it and
+        // the items were left as "someone else's"; the user: "z ye basmıyor gibi, ben basıyorum alınıyor").
+        if (!KeepFront || _paused || !Win32.IsWindow(_window.Handle))
             return false;
         nint front = Win32.GetForegroundWindow();
         // PARDUS's own window in front: left while it is being used; nobody at it a while (seen: in front after an
@@ -831,12 +833,30 @@ internal sealed class InputExecutor : IDisposable
     /// a key event, hence the Alt tap first.</summary>
     private bool BringGameToFront()
     {
-        if (_driverMode) return Win32.GetForegroundWindow() == _window.Handle;
-        var alt = new Win32.INPUT { type = Win32.INPUT_KEYBOARD };
-        alt.u.ki.wVk = 0x12; // VK_MENU
-        var altUp = alt;
-        altUp.u.ki.dwFlags = Win32.KEYEVENTF_KEYUP;
-        Win32.SendInput(2, [alt, altUp], Marshal.SizeOf<Win32.INPUT>());
+        if (Win32.GetForegroundWindow() == _window.Handle)
+            return true;
+        if (_driverMode)
+        {
+            // The Alt tap through the driver too (nothing goes past Interception).
+            try
+            {
+                if (_driver != null)
+                {
+                    nint layout = InterceptionKeyboard.Layout(_window.Handle);
+                    _driver.Send(Keys.Menu, true, layout);
+                    _driver.Send(Keys.Menu, false, layout);
+                }
+            }
+            catch (InvalidOperationException) { }
+        }
+        else
+        {
+            var alt = new Win32.INPUT { type = Win32.INPUT_KEYBOARD };
+            alt.u.ki.wVk = 0x12; // VK_MENU
+            var altUp = alt;
+            altUp.u.ki.dwFlags = Win32.KEYEVENTF_KEYUP;
+            Win32.SendInput(2, [alt, altUp], Marshal.SizeOf<Win32.INPUT>());
+        }
         Win32.SetForegroundWindow(_window.Handle);
         if (Win32.GetForegroundWindow() == _window.Handle)
             return true;

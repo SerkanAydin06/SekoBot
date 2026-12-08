@@ -71,6 +71,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// <summary>A junk item lying by the wanted one: stood this far past the wanted one, on its side away from the junk
     /// (of the height), so the pickup key finds the wanted one nearest.</summary>
     internal const double SideStep = 0.015;
+    /// <summary>A junk item this near the wanted one (of the height) makes it gone to from its own side.</summary>
+    internal const double JunkBy = 0.06;
     /// <summary>Nearer than this to the item: at most <see cref="ItemNearMost"/> spent there.</summary>
     internal const double StepReach = 0.08;
     /// <summary>An item not reached in this long is left a while.</summary>
@@ -800,6 +802,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         }
         var it = item.Value;
         _itemSeenAt = now;
+        // The keys held back (the game not in front): nothing reached the game, so no time or press counts against the
+        // item (it was left as "someone else's" though the pickup key never got there).
+        if (view.KeysHeldBack)
+            (_itemSince, _itemNearSince, _itemTries, _stillSince) = (now, null, 0, null);
         // The important ones: more time and more tries before giving up (the user: "kaçırırsa").
         var walkMost = it.Important ? ImportantWalkMost : ItemWalkMost;
         var nearMost = it.Important ? ImportantNearMost : ItemNearMost;
@@ -821,7 +827,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         Point? junkAt = it.Important ? null : view.Items
             .Where(i => (i.Skip || i.Reading) && i.Spot != it.Spot)
             .Select(i => Lies(i, h))
-            .Where(j => Distance(j, at) <= h * JunkRadius)
+            .Where(j => Distance(j, at) <= h * JunkBy)
             .OrderBy(j => Distance(j, at)).Cast<Point?>().FirstOrDefault();
         if (junkAt is Point junk)
         {
