@@ -49,7 +49,8 @@ internal sealed class InputExecutor : IDisposable
     /// otomatik sürekli ön plana alsın"); not over PARDUS's own windows (its settings, its map), not while paused.
     /// </summary>
     public bool KeepFront { get; set; }
-    private DateTime _frontTriedAt, _frontToldAt;
+    private DateTime _frontTriedAt, _frontToldAt, _frontFailToldAt;
+    private static readonly TimeSpan OwnWindowIdle = TimeSpan.FromSeconds(15);
 
     /// <summary>The game put in front again (<see cref="KeepFront"/>): true when it now is.</summary>
     private bool FrontAgain()
@@ -57,14 +58,32 @@ internal sealed class InputExecutor : IDisposable
         if (!KeepFront || _driverMode || _paused || !Win32.IsWindow(_window.Handle))
             return false;
         nint front = Win32.GetForegroundWindow();
-        if (front != 0 && Win32.GetWindowThreadProcessId(front, out uint pid) != 0 && pid == (uint)Environment.ProcessId)
+        // PARDUS's own window in front: left while it is being used; nobody at it a while (seen: in front after an
+        // update's restart, the bot waiting): the game brought forward too.
+        if (front != 0 && Win32.GetWindowThreadProcessId(front, out uint pid) != 0 && pid == (uint)Environment.ProcessId
+            && Win32.Idle() < OwnWindowIdle)
             return false;
         var now = DateTime.UtcNow;
         if (now - _frontTriedAt < TimeSpan.FromSeconds(1))
             return false;
         _frontTriedAt = now;
         if (!BringGameToFront())
+        {
+            // Told what holds the front (to see why: another program refusing, PARDUS's own window…).
+            if (now - _frontFailToldAt >= TimeSpan.FromMinutes(5))
+            {
+                _frontFailToldAt = now;
+                string who = "bilinmiyor";
+                try
+                {
+                    if (front != 0 && Win32.GetWindowThreadProcessId(front, out uint frontPid) != 0)
+                        who = System.Diagnostics.Process.GetProcessById((int)frontPid).ProcessName;
+                }
+                catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                _log($"Oyun penceresi öne alınamadı (öndeki program: {who}); tekrar denenecek.");
+            }
             return false;
+        }
         if (now - _frontToldAt >= TimeSpan.FromMinutes(5))
         {
             _frontToldAt = now;

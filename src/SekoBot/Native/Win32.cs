@@ -141,6 +141,20 @@ internal static class Win32
     [DllImport("user32.dll")]
     internal static extern uint GetWindowThreadProcessId(nint hwnd, out uint processId);
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
+
+    /// <summary>How long no key or mouse was used (anyone's, the bot's own included).</summary>
+    internal static TimeSpan Idle()
+    {
+        var info = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf<LASTINPUTINFO>() };
+        return GetLastInputInfo(ref info) ? TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - info.dwTime)) : TimeSpan.Zero;
+    }
+
     [DllImport("user32.dll")]
     internal static extern nint GetForegroundWindow();
 
