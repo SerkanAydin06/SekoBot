@@ -142,6 +142,11 @@ public class VisionBrainTests
         var first = brain.Tick(View(1, hp: 0.3, mp: 0.1));
         Assert.Contains(first, a => a is KeyTapAction { Key: var k } && k == Profile.Keys.HpPotion);
         Assert.Contains(first, a => a is KeyTapAction { Key: var k } && k == Profile.Keys.MpPotion);
+        // The HP potion pressed twice (the game sometimes misses it), the second not counted as one more drunk.
+        var hpTaps = first.OfType<KeyTapAction>().Where(t => t.Key == Profile.Keys.HpPotion).ToList();
+        Assert.Equal(2, hpTaps.Count);
+        Assert.Equal(1, hpTaps.Count(t => !t.Again));
+        Assert.Single(first.OfType<KeyTapAction>(), t => t.Key == Profile.Keys.MpPotion);
         Assert.DoesNotContain(brain.Tick(View(1.2, hp: 0.3, mp: 0.1)), a => a is KeyTapAction);
     }
 

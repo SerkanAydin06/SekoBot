@@ -448,6 +448,8 @@ public class VisionFarmTests
         brain.Tick(View(1, map: At(1, 0, 0)));
         brain.StartTrip([new Point(0, 0), new Point(0, -20), new Point(0, -40), new Point(0, -60)], "satıcıya");
         Assert.True(brain.Tripping);
+        // The side panel's status line says so (its phase alone said "Mob arıyor").
+        Assert.Equal("🚶 Satıcıya yoldan gidiliyor", brain.DoingText);
         var all = new List<BotAction>();
         double t = 1.5;
         for (int y = 0; y >= -60 && !brain.TripDone; y -= 4, t += 0.4)
@@ -457,6 +459,7 @@ public class VisionFarmTests
         Assert.False(brain.Tripping);
         Assert.True(Note(all, "Satıcıya gidiliyor"));
         Assert.True(Note(all, "Satıcıya varıldı"));
+        Assert.StartsWith("👁 ", brain.DoingText);
         // Never pulled back to the farm area on the way.
         Assert.False(Note(all, "Farm alanının dışına"));
         // Arrived: the keys let go.
