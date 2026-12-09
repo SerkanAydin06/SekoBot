@@ -20,6 +20,8 @@ internal static class Program
             UI.WindowLayout.TellAll(UI.WindowLayout.ShowYourself);
             return;
         }
+        // The item list changes asked for in chat, put in before the settings are read.
+        Config.ListFixes.Apply(Config.ProfileStore.Directory);
         // An error ends PARDUS (noted) instead of leaving it on an error box: the watcher then opens it again.
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => UI.Watchdog.NoteCrash(e.ExceptionObject);
