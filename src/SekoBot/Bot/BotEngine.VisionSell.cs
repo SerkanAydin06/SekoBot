@@ -35,6 +35,10 @@ internal sealed partial class BotEngine
 
     private void Camera(TimeSpan now, bool down)
     {
+        // Not tilted down any more (the user, 2026-12-09: "kamerayı biraz indiriyorduk ya onu iptal edelim artık normal
+        // kuşbakışında kalsın"): the bird's-eye view kept all the way.
+        if (down)
+            return;
         if (_cameraLow == down)
             return;
         _cameraLow = down;
