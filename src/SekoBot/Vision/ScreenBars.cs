@@ -126,22 +126,27 @@ internal static class ScreenBars
         }
         if (rows.Count == 0)
             return null;
-        // The bar: the tallest band of such rows lying over each other (a bar is a few px to ~20 px tall).
+        // The bar: the heaviest band of such rows lying over each other (a bar is a few px to ~20 px tall). A row or
+        // two cut short by the numbers written over it ("1623/1623": their dark outlines) don't split it; a band too
+        // thin or too tall to be a bar (the chat box's lower edge, 3 rows over the bars) is never taken for it.
+        int fewest = Math.Max(4, frame.Height / 220), most = Math.Max(30, frame.Height / 30);
+        bool Fits(List<(int Y, int Left, int Right)> b) =>
+            b.Count >= fewest && b[^1].Y - b[0].Y + 1 <= most;
         List<(int Y, int Left, int Right)> best = [], band = [];
         foreach (var r in rows)
         {
-            if (band.Count > 0 && (r.Y != band[^1].Y + 1 || Math.Abs(r.Left - band[^1].Left) > gapMost * 2 && Math.Abs(r.Right - band[^1].Right) > gapMost * 2))
+            if (band.Count > 0 && (r.Y > band[^1].Y + 3 || Math.Abs(r.Left - band[^1].Left) > gapMost * 2 && Math.Abs(r.Right - band[^1].Right) > gapMost * 2))
             {
-                if (Weight(band) > Weight(best))
+                if (Fits(band) && Weight(band) > Weight(best))
                     best = band;
                 band = [];
             }
             band.Add(r);
         }
-        if (Weight(band) > Weight(best))
+        if (Fits(band) && Weight(band) > Weight(best))
             best = band;
         // At least 4 rows (1000 tall): the thin EXP line over the skill bar is no bar to read.
-        if (best.Count < Math.Max(4, frame.Height / 220) || best.Count > Math.Max(30, frame.Height / 30))
+        if (best.Count == 0)
             return null;
         // The rows' middle ends (a rounded end or the frame's shading cuts a row or two short).
         int left = best.Select(r => r.Left).OrderBy(v => v).ElementAt(best.Count / 2);

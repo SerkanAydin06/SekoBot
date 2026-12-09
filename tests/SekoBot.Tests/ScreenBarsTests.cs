@@ -121,4 +121,17 @@ public class ScreenBarsTests
         Assert.InRange(bars.Mp ?? 0, 0.95, 1.0);
         Assert.True(bars.MpArea!.Value.Top > 950, bars.MpArea.ToString());
     }
+
+    [Fact]
+    public void A_full_bar_cut_by_its_long_numbers_is_found_under_the_chat_boxs_red_edge()
+    {
+        // A live screen (2026-12-09, the user: "hp gidip geliyor"): "1623/1623" over the HP bar cuts a few of its rows
+        // short, and the chat box's lower edge 3 rows over it was taken for the bar (too thin: read as no HP bar).
+        using var frame = ScreenWindowTests.Screen(("can-sayi-1623.png", 0, 930));
+        var bars = ScreenBars.Read(frame);
+        Assert.InRange(bars.Hp ?? -1, 0.98, 1.0);
+        Assert.Equal(1623, bars.HpNow);
+        Assert.InRange(bars.Mp ?? -1, 0.98, 1.0);
+        Assert.InRange(bars.HpArea!.Value.Top, 958, 962);
+    }
 }
