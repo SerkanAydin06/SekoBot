@@ -67,10 +67,9 @@ public class VisionBrainTests
         // Up again, HP low: no farming till it is full.
         Assert.False(Down(brain.Tick(View(8, hp: 0.5, mobs: [Mob(800, 540)])), Profile.Keys.Attack));
         Assert.Equal(BotPhase.Recovering, brain.Phase);
-        // While waiting the character window (C) and the inventory (I) looked at.
+        // While waiting the character window (C) and the inventory (I) not looked at (nothing changes there by dying).
         var looked = Run(brain, 8.5, 30, t => View(t, hp: t < 15 ? 0.5 : 1, mobs: [Mob(800, 540)]));
-        Assert.Contains(looked, a => a is ShotAction { Name: "karakter-penceresi-1" });
-        Assert.Contains(looked, a => a is ShotAction { Name: "envanter" });
+        Assert.DoesNotContain(looked, a => a is ShotAction);
         Assert.True(Down(looked, Profile.Keys.Attack));
         Assert.Equal(1, brain.Deaths);
     }
@@ -331,48 +330,25 @@ public class VisionBrainTests
     }
 
     [Fact]
-    public void Back_up_the_full_bar_is_checked_on_the_character_window()
+    public void Back_up_at_the_farm_it_walks_away_from_the_mobs_while_the_hp_fills_then_farms_on()
     {
+        // The user (2026-12-09): no standing still after dying, away from the danger while the potions fill the HP; the C
+        // and I windows not looked at any more.
         var brain = Started();
         brain.Tick(View(0, death: DeathWindow.Ready));
         brain.Tick(View(1, death: DeathWindow.Ready));
-        // The windows looked at while it fills.
-        Run(brain, 2, 15, t => View(t, hp: 0.3, hpNow: 360, hpMost: 1196));
-        // The bar full: C opened, its HP lower: potions on, no attack.
-        var asked = Run(brain, 15, 18, t => View(t, hp: 1, hpNow: 1196, hpMost: 1196, mobs: [Mob(800, 540)]));
-        Assert.Contains(asked, a => a is ShotAction { Name: "karakter-penceresi" });
-        brain.CharacterHp(500);
-        var low = Run(brain, 18, 21, t => View(t, hp: 1, hpNow: 1196, hpMost: 1196, mobs: [Mob(800, 540)]));
-        Assert.Contains(low, a => a is NoteAction n && n.Text.Contains($"500/{1196:N0}"));
-        Assert.Contains(low, a => a is KeyTapAction { Key: var k } && k == Profile.Keys.HpPotion);
-        Assert.False(Down(low, Profile.Keys.Attack));
-        // Asked again: full now; farming.
-        var again = Run(brain, 21, 26, t => View(t, hp: 1, hpNow: 1196, hpMost: 1196, mobs: [Mob(800, 540)]));
-        Assert.Contains(again, a => a is ShotAction { Name: "karakter-penceresi" });
-        brain.CharacterHp(1190);
-        var on = Run(brain, 26, 32, t => View(t, hp: 1, hpNow: 1196, hpMost: 1196, mobs: [Mob(800, 540)]));
-        Assert.True(Down(on, Profile.Keys.Attack), string.Join(" | ", again.Concat(on).Select(a => a.ToString())));
-    }
-
-    [Fact]
-    public void Back_up_a_window_hp_read_low_again_and_again_the_full_bar_is_believed()
-    {
-        var brain = Started();
-        brain.Tick(View(0, death: DeathWindow.Ready));
-        brain.Tick(View(1, death: DeathWindow.Ready));
-        Run(brain, 2, 15, t => View(t, hp: 0.3, hpNow: 520, hpMost: 1736));
-        // The bar full, C read 736 (1.736 misread) each time: asked at most three times, then the bar believed.
-        var all = new List<BotAction>();
-        for (double t = 15; t < 50; t += 0.5)
-        {
-            var acts = brain.Tick(View(t, hp: 1, hpNow: 1736, hpMost: 1736, mobs: [Mob(800, 540)]));
-            if (acts.Any(a => a is ShotAction { Name: "karakter-penceresi" }))
-                brain.CharacterHp(736);
-            all.AddRange(acts);
-        }
-        Assert.Equal(3, all.Count(a => a is ShotAction { Name: "karakter-penceresi" }));
-        Assert.Contains(all, a => a is NoteAction n && n.Text.Contains("can barına güveniliyor"));
-        Assert.True(Down(all, Profile.Keys.Attack));
+        // A mob down right of the character: walked up left, the potions on, no attack.
+        var filling = Run(brain, 2, 10, t => View(t, hp: 0.3, mobs: [Mob(850, 600)], slide: 3));
+        Assert.True(Down(filling, Profile.Keys.MoveForward) && Down(filling, Profile.Keys.MoveLeft));
+        Assert.False(Down(filling, Profile.Keys.MoveBack) || Down(filling, Profile.Keys.MoveRight));
+        Assert.Contains(filling, a => a is NoteAction n && n.Text.Contains("moblardan uzaklaşılıyor"));
+        Assert.Contains(filling, a => a is KeyTapAction { Key: var k } && k == Profile.Keys.HpPotion);
+        Assert.False(Down(filling, Profile.Keys.Attack));
+        Assert.DoesNotContain(filling, a => a is ShotAction);
+        // Full: farming on, no C window asked.
+        var on = Run(brain, 10, 20, t => View(t, hp: 1, mobs: [Mob(800, 540)]));
+        Assert.DoesNotContain(on, a => a is ShotAction);
+        Assert.True(Down(on, Profile.Keys.Attack));
     }
 
     [Fact]

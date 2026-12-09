@@ -434,7 +434,14 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             if (now - _recoverSince < RecoverMost)
             {
                 // Not attacking till the HP is full (the user: "canı dolmadan saldırmasın"); hit meanwhile: the potions go on.
-                Release(actions, p);
+                // The walking keys are let go below only where it stands (held on while walking away or on the way).
+                if (_attackHeld)
+                {
+                    actions.Add(new KeyUpAction(p.Keys.Attack));
+                    _attackHeld = false;
+                }
+                if (hp >= FullHp)
+                    SetMoves([], actions);
                 Enter(BotPhase.Recovering, now);
                 if (hit && !_toldHit)
                 {
@@ -443,21 +450,24 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 }
                 if (hp < FullHp)
                 {
-                    // Waiting: the character window and the inventory looked at once (the user: "beklerken c ve i açıp baksın").
-                    // Not on a trip: the M map open over the screen hid the inventory (left open, over the little map).
-                    if (!_reviveLooked && !hit && _trip == null)
+                    // Not standing still meanwhile (the user, 2026-12-09: "boş boş dümdüz beklemesin kaçmış olsun
+                    // tehlikeden"): on the way to the seller or the area the walk goes on, at the farm it walks away
+                    // from the mobs; the C and I windows not looked at any more (nothing changes there by dying).
+                    if (_trip != null)
                     {
-                        _reviveLooked = true;
-                        Look(view, now, p, actions, hit, force: true);
+                        if (!Trip(view, now, p, actions, hit))
+                            Release(actions, p);
+                        Enter(BotPhase.Recovering, now);
                     }
+                    else
+                        Flee(view, now, p, actions);
                     return actions;
                 }
-                // C said lower than the bar: asked again a few seconds later.
-                if (_windowLow && _hpCheck == HpCheck.Done && now - _hpCheckAt > TimeSpan.FromSeconds(4))
-                    _hpCheck = HpCheck.None;
-                // The bar full: the HP checked on the character window too (the bar may be misread).
-                if (_trip == null && CheckHp(view, now, p, actions, hit))
-                    return actions;
+                if (_fleeing)
+                {
+                    _fleeing = false;
+                    SetMoves([], actions);
+                }
             }
             else
             {
