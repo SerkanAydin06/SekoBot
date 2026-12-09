@@ -146,14 +146,20 @@ internal sealed class ChatTally
             return long.TryParse(y.Groups["n"].Value.Replace(".", "").Replace(",", ""), out long amount) ? (amount, null, 0) : null;
         // The upgrade the reader reads as a letter: "+O" is +0, "+l" is +1.
         // Seen 2026-12-06/07 too: "+(j", "+ü", "+û" for +0.
-        what = Regex.Replace(what, @"\+\s*\(j$", "+0");
-        what = Regex.Replace(what, @"\+\s*([0-9OoQDlIi|üûÜÛøØ]+)$", m => "+" + m.Groups[1].Value
-            .Replace('O', '0').Replace('o', '0').Replace('Q', '0').Replace('D', '0').Replace('ü', '0').Replace('û', '0').Replace('Ü', '0')
-            .Replace('Û', '0').Replace('ø', '0').Replace('Ø', '0').Replace('l', '1').Replace('I', '1').Replace('i', '1').Replace('|', '1'));
+        what = Upgrade(what, "$");
         int count = 1;
         if (Many.Match(what) is { Success: true } m && int.TryParse(m.Groups["n"].Value, out int n) && n > 0)
             (what, count) = (m.Groups["name"].Value.Trim(), n);
         return what.Length >= 2 ? (0, what, count) : null;
+    }
+
+    /// <summary>The upgrade the reader read as a letter ("+O" → "+0", "+l" → "+1") where <paramref name="end"/> follows it.</summary>
+    private static string Upgrade(string s, string end)
+    {
+        s = Regex.Replace(s, @"\+\s*\(j(?=" + end + ")", "+0");
+        return Regex.Replace(s, @"\+\s*([0-9OoQDlIi|üûÜÛøØ]+)(?=" + end + ")", m => "+" + m.Groups[1].Value
+            .Replace('O', '0').Replace('o', '0').Replace('Q', '0').Replace('D', '0').Replace('ü', '0').Replace('û', '0').Replace('Ü', '0')
+            .Replace('Û', '0').Replace('ø', '0').Replace('Ø', '0').Replace('l', '1').Replace('I', '1').Replace('i', '1').Replace('|', '1'));
     }
 
     /// <summary>The game's other new lines of the last read (not yang or an item won; not a player's).</summary>
@@ -285,8 +291,9 @@ internal sealed class ChatTally
     /// <summary>The same line read twice (the reader may get a letter or two otherwise).</summary>
     internal static bool Alike(string a, string b)
     {
-        a = Plain(a);
-        b = Plain(b);
+        // "Büyük Balta+0" and "Büyük Balta+O" one line (seen 2026-12-09: the same line counted again, 15 times a night).
+        a = Plain(Upgrade(a, @"\s|$"));
+        b = Plain(Upgrade(b, @"\s|$"));
         if (a == b)
             return true;
         // "18 Yang" and "19 Yang" are two lines: the numbers must be the same.
@@ -304,8 +311,8 @@ internal sealed class ChatTally
     {
         if (Alike(a, b))
             return true;
-        a = Plain(a);
-        b = Plain(b);
+        a = Plain(Upgrade(a, @"\s|$"));
+        b = Plain(Upgrade(b, @"\s|$"));
         if (!a.Where(char.IsDigit).SequenceEqual(b.Where(char.IsDigit)))
             return false;
         int longest = Math.Max(a.Length, b.Length);
