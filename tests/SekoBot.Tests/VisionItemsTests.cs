@@ -109,6 +109,29 @@ public class VisionItemsTests
     }
 
     [Fact]
+    public void Event_items_are_always_picked_kept_and_important()
+    {
+        // The user (2026-12-09): the event items the memory mode learnt are to be picked for sure, never sold or thrown.
+        ItemBook.Learn(new ItemInfo(910021, "Deneme Etkinlik Kartı", "ITEM_USE", "", 10));
+        var before = Loot.AllEventItems;
+        Loot.AllEventItems = [.. before, 910021];
+        try
+        {
+            var thrown = new BotProfile { VisionOtherItems = VisionItems.OtherItemsThrow, VisionImportantValue = 20000 };
+            var verdict = VisionItems.Judge("Deneme Etkinlik Kartı", thrown);
+            Assert.True(verdict.Stay);
+            Assert.False(verdict.Throw);
+            Assert.Equal("etkinlik eşyası", VisionItems.Important("Deneme Etkinlik Kartı", thrown));
+            // Not an event item: as the setting says.
+            Assert.True(VisionItems.Judge("Kış Etkinlik Kutusu", thrown).Throw);
+        }
+        finally
+        {
+            Loot.AllEventItems = before;
+        }
+    }
+
+    [Fact]
     public void The_stay_list_comes_before_everything()
     {
         var p = new BotProfile { VisionKeepMinValue = 5000, VisionStayNames = "etkinlik, hilal", VisionThrowNames = "Hilal", VisionOtherItems = VisionItems.OtherItemsThrow };

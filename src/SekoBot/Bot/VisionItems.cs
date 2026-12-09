@@ -148,6 +148,31 @@ internal static class VisionItems
     public static int Worth(ItemInfo info, Func<string, double?>? market) =>
         (int)Math.Max(VisionPriceBook.Price(info.Name) ?? info.Sell, market?.Invoke(info.Name) ?? 0);
 
+    /// <summary>One of the game's event items (the list the memory mode learnt from the event notices).</summary>
+    public static bool IsEvent(ItemInfo? info) => info != null && Array.IndexOf(EventVnums(), info.Vnum) >= 0;
+
+    private static int[]? _eventFile;
+    /// <summary>The event items: as the memory mode keeps them now, else read once from its file (the screen mode
+    /// never reads the game's memory, so it may not have loaded them).</summary>
+    private static int[] EventVnums()
+    {
+        var live = SekoBot.Memory.Loot.AllEventItems;
+        if (live.Length > 0)
+            return live;
+        if (_eventFile != null)
+            return _eventFile;
+        try
+        {
+            string file = Path.Combine(SekoBot.Config.ProfileStore.Directory, "etkinlik-esyalari.json");
+            _eventFile = File.Exists(file) ? System.Text.Json.JsonSerializer.Deserialize<int[]>(File.ReadAllText(file)) ?? [] : [];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            _eventFile = [];
+        }
+        return _eventFile;
+    }
+
     /// <summary>A potion (HP / MP…): picked up by the bot it is drunk, not sold.</summary>
     public static bool IsPotion(ItemInfo? info) => info?.SubType.Contains("POTION") == true;
 
@@ -168,6 +193,10 @@ internal static class VisionItems
             return new(false, $"{name}: listede \"Sat\" seçili, satılacak", info);
         if (Listed(p.VisionThrowItems))
             return new(true, $"{name}: listede \"At\" seçili", info);
+        // The game's event items (learnt from its event notices, kept in etkinlik-esyalari.json): always picked, never
+        // sold or thrown (the user, 2026-12-09: "kesinlikle toplanacak etkinlik itemleri").
+        if (IsEvent(info))
+            return new(false, $"{name}: etkinlik eşyası, tutulacak", info) { Stay = true };
         if (Names(p.VisionStayNames).Any(plain.Contains))
             return new(false, $"{name}: \"tut\" listesinde, tutulacak", info) { Stay = true };
         if (Names(p.VisionKeepNames).Any(plain.Contains))
@@ -215,7 +244,11 @@ internal static class VisionItems
             return "listede \"Tut\" seçili";
         if (p.VisionSellItems.Any(n => Plain(n) == kind))
             return "listede \"Sat\" seçili";
-        if (p.VisionThrowItems.Any(n => Plain(n) == kind) || p.VisionImportantValue <= 0)
+        if (p.VisionThrowItems.Any(n => Plain(n) == kind))
+            return null;
+        if (IsEvent(info))
+            return "etkinlik eşyası";
+        if (p.VisionImportantValue <= 0)
             return null;
         var v = Judge(info.Name, p, market);
         if (v.Throw)
