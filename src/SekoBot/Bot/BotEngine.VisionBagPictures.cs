@@ -35,7 +35,19 @@ internal sealed partial class BotEngine
                 var lowers = Enumerable.Range(0, items.Length).Where(i => items[i].Tall).Select(i => i + ScreenInventory.Columns).ToHashSet();
                 for (int i = 0; i < all.Length && i < items.Length; i++)
                 {
-                    if (all[i] == null || lowers.Contains(i) || kinds[i] is not (SlotKind.Bot or SlotKind.Sell or SlotKind.Throw))
+                    if (all[i] == null || lowers.Contains(i))
+                        continue;
+                    // Known by name and its picture kept: the kept picture (its "+N" written), not the inventory's cut: an
+                    // item new in the bag glows there till pointed at (2026-12-09: the panel showed the glow, the kept
+                    // pictures never do). A stack keeps its cut (the number on it is its own).
+                    if (items[i].Name is { } known && items[i].Count <= 1 && KeptSlotPicture(known, items[i].Tall) is var (upper, under))
+                    {
+                        all[i] = upper;
+                        if (under != null && i + ScreenInventory.Columns < all.Length)
+                            all[i + ScreenInventory.Columns] = under;
+                        continue;
+                    }
+                    if (kinds[i] is not (SlotKind.Bot or SlotKind.Sell or SlotKind.Throw))
                         continue;
                     if (items[i].Name is { } name && Icons.Picture(name) != null)
                         continue;
@@ -45,6 +57,35 @@ internal sealed partial class BotEngine
                 }
             }
             return any ? all : null;
+        }
+    }
+
+    /// <summary>The kept pictures as shown in a slot (by the item's whole name, its "+N" written), made once.</summary>
+    private readonly Dictionary<string, (Bitmap Upper, Bitmap? Under)?> _keptSlotPictures = [];
+
+    /// <summary>An item's kept picture cut for its slot (a tall one: its two halves), null: none kept.</summary>
+    private (Bitmap Upper, Bitmap? Under)? KeptSlotPicture(string name, bool tall)
+    {
+        string key = name + (tall ? "|2" : "");
+        lock (_keptSlotPictures)
+        {
+            if (_keptSlotPictures.TryGetValue(key, out var made))
+                return made;
+            (Bitmap, Bitmap?)? cut = null;
+            if (Icons.Picture(name) is { } kept)
+                try
+                {
+                    using var picture = Relabel(kept, Plus(name));
+                    int w = picture.Width, h = picture.Height;
+                    cut = tall && h >= 2 * w * 9 / 10
+                        ? (picture.Clone(new Rectangle(0, 0, w, h / 2), picture.PixelFormat), picture.Clone(new Rectangle(0, h / 2, w, h - h / 2), picture.PixelFormat))
+                        : (picture.Clone(new Rectangle(0, 0, w, Math.Min(h, w)), picture.PixelFormat), null);
+                }
+                catch (Exception e) when (e is ArgumentException or OutOfMemoryException or InvalidOperationException) { }
+            // A picture not kept yet isn't remembered as missing (it may be learnt meanwhile).
+            if (cut != null)
+                _keptSlotPictures[key] = cut;
+            return cut;
         }
     }
 
