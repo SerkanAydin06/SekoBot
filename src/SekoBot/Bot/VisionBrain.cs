@@ -827,6 +827,11 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             }
             // Lost from sight without being taken: another one is gone to. Often within a short while: going to and fro
             // between the items; the ones near left for a while (no endless walking about).
+            // Lost right by the character: its name under the character's own or a mob's (seen 2026-12-09: the item at
+            // the character's feet left as "to and fro" 26 times a night, taken a few seconds later). Waited for there a
+            // little longer (the keys held as they were), not counted as a switch to another.
+            else if (item == null && Distance(last, me) <= h * HiddenNear && now - _itemSeenAt < HiddenWait)
+                return true;
             // Its name gone a moment (a mob or a number over it): waited for where the character is, not off to the mobs.
             else if (item == null && near.Count == 0 && now - _itemSeenAt < ItemLostWait)
             {
@@ -1074,6 +1079,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// <summary>The item walked to last seen then; its name gone a moment is waited for this long.</summary>
     private TimeSpan _itemSeenAt;
     internal static readonly TimeSpan ItemLostWait = TimeSpan.FromSeconds(1);
+    /// <summary>An item followed lost this near the character (of the height): its name likely under another; waited for
+    /// <see cref="HiddenWait"/>.</summary>
+    internal const double HiddenNear = 0.1;
+    internal static readonly TimeSpan HiddenWait = TimeSpan.FromSeconds(1.5);
 
     /// <summary>Walking to an item (nothing else that uses the game started meanwhile: a window, a skill).</summary>
     public bool Picking => _lastItem != null;

@@ -30,7 +30,9 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
     private const int BuyRoundsMost = 2;
     /// <summary>The most packs bought of one kind a visit.</summary>
     private const int MostPacks = 10;
-    private static readonly TimeSpan BuyShows = TimeSpan.FromMilliseconds(700);
+    /// <summary>Between two packs bought. 700 ms lost one pack of 200 most visits (2026-12-09: 5 packs planned, ~270 bought;
+    /// two clicks on the same pack that close taken as one).</summary>
+    internal static readonly TimeSpan BuyShows = TimeSpan.FromMilliseconds(1400);
 
     public static readonly TimeSpan Most = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan ShopShows = TimeSpan.FromSeconds(3), WindowShows = TimeSpan.FromMilliseconds(1200),
@@ -57,11 +59,14 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
     public long Yang { get; private set; }
     /// <summary>The shop opened this run (false: the NPC wasn't found / didn't open).</summary>
     public bool ShopOpened { get; private set; }
+    /// <summary>The selling broken off this run (the character hit).</summary>
+    public bool Broken { get; private set; }
 
-    public void Start(TimeSpan now)
+    /// <summary>Started (after <paramref name="wait"/>: a try again).</summary>
+    public void Start(TimeSpan now, TimeSpan wait = default)
     {
         Active = true;
-        ShopOpened = false;
+        ShopOpened = Broken = false;
         Sold = 0;
         Yang = 0;
         _started = now;
@@ -74,7 +79,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
         _cells.Clear();
         _names = null;
         _question = null;
-        Go(Step.FindNpc, now, TimeSpan.Zero);
+        Go(Step.FindNpc, now, wait);
     }
 
     /// <summary>
@@ -94,6 +99,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
             return blurredNow ? [new KeyTapAction(k.CloseWindow)] : [];
         }
         _failed = true;
+        Broken = true;
         _step = Step.Close;
         _waitUntil = TimeSpan.Zero;
         return asked ? [new KeyTapAction(k.CloseWindow)] : [];
