@@ -76,6 +76,21 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void Revived_on_a_trip_the_c_and_i_windows_are_not_opened_behind_the_open_m_map()
+    {
+        // 2026-12-09: dead on the way back, the M map open; the inventory opened behind it, not read, left open over
+        // the little map (the place stood still, the farm area "moved along").
+        var brain = Started();
+        brain.StartTrip([new Point(0, -40), new Point(0, -80)], "farm alanına");
+        for (double t = 1; t < 6; t += 0.5)
+            brain.Tick(View(t, death: DeathWindow.Waiting));
+        brain.Tick(View(6, death: DeathWindow.Ready));
+        var up = Run(brain, 8, 20, t => View(t, hp: t < 15 ? 0.5 : 1));
+        Assert.DoesNotContain(up, a => a is KeyTapAction { Key: var k } && (k == Profile.Keys.Inventory || k == Profile.Keys.Character));
+        Assert.DoesNotContain(up, a => a is ShotAction);
+    }
+
+    [Fact]
     public void An_item_is_clicked_on_its_name_the_junk_by_it_no_matter_then_taken()
     {
         var p = new BotProfile { SkillEverySec = [0, 0, 0, 0, 0], PullGroups = false, VisionPickByClick = true };

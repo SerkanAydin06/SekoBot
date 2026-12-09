@@ -188,6 +188,9 @@ internal sealed partial class BotEngine
     /// when it was last written.</summary>
     private VisionAreaFile? _savedArea;
     private bool _areaChecked;
+    /// <summary>The kept area looked for since (not found at the first look: tried a few seconds more before a new one).</summary>
+    private TimeSpan? _areaLookFrom;
+    internal static readonly TimeSpan AreaLookFor = TimeSpan.FromSeconds(6);
     private Point _areaHome;
     private TimeSpan _areaSavedAt;
     private Task? _areaSaving;
@@ -206,6 +209,7 @@ internal sealed partial class BotEngine
         _savedArea = VisionAreaFile.Load();
         _obstaclesFedMap = "";
         _areaChecked = false;
+        _areaLookFrom = null;
         _areaHome = Point.Empty;
         _areaSavedAt = _clock.Elapsed;
         _leafy = false;
@@ -222,16 +226,25 @@ internal sealed partial class BotEngine
         if (now - _mapReadAt < TimeSpan.FromMilliseconds(400))
             return;
         _mapReadAt = now;
-        if (ScreenMinimap.Read(frame) is not { } disk)
+        // The inventory open lies over the little map's lower part: the part still under it was taken for ground not
+        // sliding, the place stood still while the character walked on (2026-12-09, the farm area "moving along").
+        if (ScreenMinimap.Read(frame) is not { } disk || ScreenInventory.Open(frame))
         {
             _mapFix = null;
             return;
         }
         if (!_areaChecked && BotRunning)
         {
-            // The first look: the farm area kept from before known again (its middle and bad spots kept), else a new one here.
+            // The first look: the farm area kept from before known again (its middle and bad spots kept), else a new one here
+            // (not found at once: looked for a few seconds more; a window over the little map at the start lost it once).
+            bool found = _savedArea is { Marks.Count: > 0 } kept && _mapTracker.Recognize(disk, kept.Marks);
+            if (!found && _savedArea is { Marks.Count: > 0 } && now - (_areaLookFrom ??= now) < AreaLookFor)
+            {
+                _mapFix = null;
+                return;
+            }
             _areaChecked = true;
-            if (_savedArea is { Marks.Count: > 0 } saved && _mapTracker.Recognize(disk, saved.Marks))
+            if (found && _savedArea is { } saved)
             {
                 _areaHome = saved.Home;
                 // The bad spots kept before aren't used (most were mobs holding the character, not trees: every mob
