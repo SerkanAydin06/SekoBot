@@ -134,6 +134,10 @@ internal sealed partial class VisionBrain
             Release(actions, p);
             PlanLook(p);
             _lookWait = now;
+            // The look opens the character window too (its EXP read): the minute's EXP look not done right after it
+            // (seen: C, I, then C again a few seconds later for the same EXP).
+            if (_expNext < now + ExpEvery)
+                _expNext = now + ExpEvery;
         }
         Release(actions, p);
         // Hit meanwhile: the window closed, looked at again later.

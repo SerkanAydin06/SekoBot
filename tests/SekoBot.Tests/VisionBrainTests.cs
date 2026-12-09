@@ -22,6 +22,23 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void After_the_start_look_the_character_window_is_not_opened_again_at_once_for_the_exp()
+    {
+        // Seen (2026-12-09 21:51): C and I looked at, then C again three seconds later for the minute's EXP look.
+        var brain = new VisionBrain(() => Profile) { LookAtStart = true, PeekExp = true };
+        brain.Start(TimeSpan.Zero);
+        var opens = new List<double>();
+        for (double t = 0; t < 90; t += 0.25)
+            if (brain.Tick(View(t)).OfType<KeyTapAction>().Any(k => k.Key == Profile.Keys.Character))
+                opens.Add(t);
+        // Taps two by two (opened, closed): each window's opening at least half a minute after the one before.
+        var firsts = opens.Where((_, i) => i % 2 == 0).ToList();
+        Assert.True(firsts.Count >= 2, string.Join(", ", opens));
+        for (int i = 1; i < firsts.Count; i++)
+            Assert.True(firsts[i] - firsts[i - 1] >= 30, string.Join(", ", opens));
+    }
+
+    [Fact]
     public void Before_farming_the_camera_is_set_with_G_then_F()
     {
         var brain = new VisionBrain(() => Profile);
