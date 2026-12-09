@@ -598,7 +598,8 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
             // The three chips: what the cards below don't show (the run card has the EXP, the bag card the slots).
             Chips = [("ÇANTA", e == null || e.VisionBagFree < 0 ? "—" : e.VisionBagFull ? "Dolu" : $"{e.VisionBagFree} boş"),
                      ("İKSİR HP · MP", e?.VisionPotionsLeft is (int chipHp, var chipMp) ? $"{chipHp:N0} · " + (chipMp is int m2 ? m2.ToString("N0") : "—") : "—"),
-                     ("YANG", e != null ? e.VisionYang.ToString("N0") : "—")],
+                     // Not the yang the character has: what this run picked up (the chat's "… Yang Kazandın").
+                     ("KAZANILAN YANG", e != null ? e.VisionYang.ToString("N0") : "—")],
             Alerts = alerts,
             Failures = _failures.Items(),
             Vision = true,

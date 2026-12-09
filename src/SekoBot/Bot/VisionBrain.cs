@@ -105,6 +105,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// <summary>A new run: the mobs killed and the deaths counted from 0.</summary>
     public void ResetCounts() => (Kills, Deaths) = (0, 0);
 
+    /// <summary>The counts kept on disk before a restart of its own (an update) added back.</summary>
+    public void AddCounts(int kills, int deaths) => (Kills, Deaths) = (Kills + Math.Max(0, kills), Deaths + Math.Max(0, deaths));
+
     /// <summary>Back up after dying: the HP bar this full, or this long, before farming on.</summary>
     internal const double FullHp = 0.95;
     /// <summary>Back up the HP doesn't fill by itself (seen: 2/1196 after "Burada yeniden başla"): HP potions until
