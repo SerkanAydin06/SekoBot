@@ -11,7 +11,8 @@ internal sealed record VisionAreaFile(Point Home, List<(ScreenMinimap.Disk Disk,
     /// <summary>At most this many marks kept (the oldest: round the middle).</summary>
     internal const int MostMarks = 150;
 
-    public static string FilePath => Path.Combine(Config.ProfileStore.Directory, "gorunum-alan.bin");
+    /// <summary>The chosen area's file (<see cref="VisionAreas"/>).</summary>
+    public static string FilePath => VisionAreas.BinPath(VisionAreas.Selected);
 
     public static VisionAreaFile? Load(string? path = null)
     {
@@ -79,9 +80,4 @@ internal sealed record VisionAreaFile(Point Home, List<(ScreenMinimap.Disk Disk,
         File.Move(temp, path, overwrite: true);
     }
 
-    public static void Delete()
-    {
-        try { File.Delete(FilePath); }
-        catch (IOException) { }
-    }
 }

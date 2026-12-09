@@ -191,6 +191,9 @@ internal sealed partial class BotEngine
     /// <summary>The kept area looked for since (not found at the first look: tried a few seconds more before a new one).</summary>
     private TimeSpan? _areaLookFrom;
     internal static readonly TimeSpan AreaLookFor = TimeSpan.FromSeconds(6);
+    /// <summary>The kept area in use (by name: <see cref="VisionAreas"/>); not known here (looked for in vain): walked to.</summary>
+    private string _areaName = VisionAreas.FirstName;
+    private bool _areaMissing;
     private Point _areaHome;
     private TimeSpan _areaSavedAt;
     private Task? _areaSaving;
@@ -206,7 +209,13 @@ internal sealed partial class BotEngine
         _mapFix = null;
         _mapLostTold = false;
         _bagMap.ForgetSeen();
-        _savedArea = VisionAreaFile.Load();
+        _areaName = VisionAreas.Selected;
+        _savedArea = VisionAreaFile.Load(VisionAreas.BinPath(_areaName));
+        _farmPlaceRead = false;
+        _farmPlace = null;
+        _areaMissing = false;
+        _areaGoNext = TimeSpan.Zero;
+        _areaGoFails = 0;
         _obstaclesFedMap = "";
         _areaChecked = false;
         _areaLookFrom = null;
@@ -226,6 +235,9 @@ internal sealed partial class BotEngine
         if (now - _mapReadAt < TimeSpan.FromMilliseconds(400))
             return;
         _mapReadAt = now;
+        // Another area chosen meanwhile (the settings): this one kept, that one looked for (not on a trip).
+        if (BotRunning && _sellTrip == SellTrip.None && !string.Equals(VisionAreas.Selected, _areaName, StringComparison.Ordinal))
+            SwitchArea(now);
         // The inventory open lies over the little map's lower part: the part still under it was taken for ground not
         // sliding, the place stood still while the character walked on (2026-12-09, the farm area "moving along").
         if (ScreenMinimap.Read(frame) is not { } disk || ScreenInventory.Open(frame))
@@ -238,20 +250,28 @@ internal sealed partial class BotEngine
             // The first look: the farm area kept from before known again (its middle and bad spots kept), else a new one here
             // (not found at once: looked for a few seconds more; a window over the little map at the start lost it once).
             bool found = _savedArea is { Marks.Count: > 0 } kept && _mapTracker.Recognize(disk, kept.Marks);
-            if (!found && _savedArea is { Marks.Count: > 0 } && now - (_areaLookFrom ??= now) < AreaLookFor)
+            if (!found && _savedArea is { Marks.Count: > 0 })
             {
+                // Not here: a kept area is never made anew somewhere else (the user: "o alan sürekli kayıtlı kalmalı");
+                // walked to by the M map (GoToAreaIfDue), looked for on the way.
+                if (now - (_areaLookFrom ??= now) >= AreaLookFor && !_areaMissing)
+                {
+                    _areaMissing = true;
+                    _log($"🧭 Seçili farm alanı ({_areaName}) burada değil; M haritasından yolu bulunup oraya gidilecek.");
+                }
                 _mapFix = null;
                 return;
             }
             _areaChecked = true;
             if (found && _savedArea is { } saved)
             {
+                _areaMissing = false;
                 _areaHome = saved.Home;
                 // The bad spots kept before aren't used (most were mobs holding the character, not trees: every mob
                 // in the area's middle was left for them); learned again.
                 double metres = Math.Sqrt(Math.Pow(_mapTracker.X - saved.Home.X, 2) + Math.Pow(_mapTracker.Y - saved.Home.Y, 2))
                                 / MinimapTracker.PixelsPerMetre(frame.Height);
-                _log($"🧭 Kayıtlı farm alanı tanındı: merkezine {metres:0} m uzakta; eski takılma noktaları silindi.");
+                _log($"🧭 Kayıtlı farm alanı ({_areaName}) tanındı: merkezine {metres:0} m uzakta; eski takılma noktaları silindi.");
             }
             else
             {
@@ -259,7 +279,7 @@ internal sealed partial class BotEngine
                 _mapTracker.Feed(disk);
                 _areaHome = new Point(_mapTracker.X, _mapTracker.Y);
                 _savedArea = null;
-                _log("🧭 Farm alanı burası olarak kaydediliyor (merkezi: botun başladığı yer). Sonraki açılışlarda küçük haritadan tanınacak.");
+                _log($"🧭 Farm alanı \"{_areaName}\" burası olarak kaydediliyor (merkezi: karakterin şu anki yeri). Sonraki açılışlarda küçük haritadan tanınacak.");
                 SaveVisionArea(now);
             }
         }
@@ -290,9 +310,10 @@ internal sealed partial class BotEngine
         if (!_areaChecked || _areaSaving is { IsCompleted: false })
             return;
         var area = new VisionAreaFile(_areaHome, [.. _mapTracker.Marks], [.. _visionBrain?.BadSpots ?? []]);
+        string path = VisionAreas.BinPath(_areaName);
         _areaSaving = Task.Run(() =>
         {
-            try { area.Save(); }
+            try { area.Save(path); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         });
     }
@@ -1031,6 +1052,7 @@ internal sealed partial class BotEngine
             KeepRunTick(now);
             FeedObstacles(now, Vision);
             StartHomeTripIfDue(now, Vision);
+            GoToAreaIfDue(now, Vision);
             VisionStuckTick(now);
             VisionPotionsOutTick(now);
         }

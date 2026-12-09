@@ -16,7 +16,8 @@ internal sealed partial class BotEngine
     internal sealed record FarmPlace(string Map, double X, double Y, int HomeX, int HomeY);
     private FarmPlace? _farmPlace;
     private bool _farmPlaceRead;
-    private static string FarmPlacePath => Path.Combine(Config.ProfileStore.Directory, "gorunum-alan-yeri.json");
+    /// <summary>The place's file of the area in use (the one chosen when the bot started, or switched to since).</summary>
+    private string FarmPlacePath => VisionAreas.PlacePath(_areaName);
     /// <summary>Learnt only this near the farm area's middle (the little map's place is surest there: its marks).</summary>
     private const double FarmPlaceNear = 60;
 
@@ -25,7 +26,8 @@ internal sealed partial class BotEngine
     {
         try
         {
-            return File.Exists(FarmPlacePath) ? JsonSerializer.Deserialize<FarmPlace>(File.ReadAllText(FarmPlacePath)) : null;
+            string path = VisionAreas.PlacePath(VisionAreas.Selected);
+            return File.Exists(path) ? JsonSerializer.Deserialize<FarmPlace>(File.ReadAllText(path)) : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }

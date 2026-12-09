@@ -226,25 +226,97 @@ internal sealed partial class MainForm
             "devam eder); can %60'ı geçince ya da 2 sn kimse saldırmayınca (en çok 20 sn) dövüşe döner. 0 = kapalı.", 400);
     }
 
+    /// <summary>The farm areas kept by name: one chosen (the bot goes there), a new one recorded where the character is,
+    /// the chosen one deleted (the user, 2026-12-09: "birden fazla alan kaydedebilelim … seçip … o alana gidip farma başlamalı").</summary>
+    private void AreaRow(Control page, int y)
+    {
+        Theme.Label(page, "Farm alanı", new Rectangle(L, y, 80, 26), 9f, Theme.Muted);
+        var areas = new ComboBox
+        {
+            Bounds = new Rectangle(L + 84, y, 210, 26),
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            BackColor = Theme.Inset,
+            ForeColor = Theme.Text,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 9f),
+        };
+        bool filling = false;
+        void Fill()
+        {
+            filling = true;
+            string chosen = SekoBot.Vision.VisionAreas.Selected;
+            areas.Items.Clear();
+            foreach (var name in SekoBot.Vision.VisionAreas.Names())
+                areas.Items.Add(name);
+            areas.SelectedItem = chosen;
+            filling = false;
+        }
+        Fill();
+        areas.DropDown += (_, _) => Fill();
+        areas.SelectedIndexChanged += (_, _) =>
+        {
+            if (filling || areas.SelectedItem is not string name || name == SekoBot.Vision.VisionAreas.Selected)
+                return;
+            SekoBot.Vision.VisionAreas.Select(name);
+            bool running = _engine?.BotRunning == true;
+            WriteLog(SekoBot.Vision.VisionAreas.Recorded(name)
+                ? $"🧭 Farm alanı seçildi: \"{name}\". " + (running ? "Bot oraya gidip farma başlayacak." : "Bot başlatınca oraya gidip farma başlayacak.")
+                : $"🧭 Farm alanı seçildi: \"{name}\" (henüz kaydedilmemiş): karakterin " + (running ? "şu anki yeri" : "botu başlattığın yer") + " bu alan olarak kaydedilecek.");
+        };
+        page.Controls.Add(areas);
+        var delete = Theme.Button(page, "Sil", new Rectangle(L + 300, y, 60, 26), Theme.Inset, Theme.Surface);
+        delete.Click += (_, _) =>
+        {
+            string name = SekoBot.Vision.VisionAreas.Selected;
+            if (_engine?.BotRunning == true)
+            {
+                WriteLog("Bir farm alanını silmek için önce botu durdur.");
+                return;
+            }
+            if (MessageBox.Show(this, $"\"{name}\" farm alanı silinsin mi? Bu geri alınamaz.", "Farm alanını sil",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+            SekoBot.Vision.VisionAreas.Delete(name);
+            Fill();
+            WriteLog($"🧭 \"{name}\" farm alanı silindi. Seçili alan: \"{SekoBot.Vision.VisionAreas.Selected}\".");
+        };
+        var newName = new TextBox
+        {
+            Bounds = new Rectangle(R, y + 1, 200, 24), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
+            PlaceholderText = "Yeni alanın adı",
+        };
+        page.Controls.Add(newName);
+        var save = Theme.Button(page, "Burayı kaydet", new Rectangle(R + 208, y, 150, 26), Theme.Inset, Theme.Surface);
+        save.Click += (_, _) =>
+        {
+            if (SekoBot.Vision.VisionAreas.Clean(newName.Text) is not { } name)
+            {
+                WriteLog("🧭 Yeni farm alanı için bir ad yaz.");
+                return;
+            }
+            if (SekoBot.Vision.VisionAreas.Names().Any(n => string.Equals(n, name, StringComparison.CurrentCultureIgnoreCase)))
+            {
+                WriteLog($"🧭 \"{name}\" adında bir farm alanı zaten var; başka bir ad yaz.");
+                return;
+            }
+            SekoBot.Vision.VisionAreas.Select(name);
+            newName.Text = "";
+            Fill();
+            WriteLog(_engine?.BotRunning == true
+                ? $"🧭 Karakterin şu anki yeri \"{name}\" farm alanı olarak kaydediliyor; bundan sonra burada farm yapılacak."
+                : $"🧭 Yeni farm alanı \"{name}\": botu karakter bu alandayken başlat, orası kaydedilecek.");
+        };
+    }
+
     /// <summary>GÖRÜNTÜ mode's Alan page (its memory Alan page is hidden): the farm area kept by the little map, the groups.</summary>
     private void BuildVisionAreaPage(Panel page)
     {
         Section(page, "FARM ALANI", 0);
         NumberRow(page, "Alan sınırı (metre)", L, 24, 0, 500, () => Math.Round(_profile.LeashMeters), 0, 5,
             v => _profile.LeashMeters = v);
-        var resetArea = Theme.Button(page, "Kayıtlı alanı sil", new Rectangle(R, 24, 160, 26), Theme.Inset, Theme.Surface);
-        resetArea.Click += (_, _) =>
-        {
-            if (_engine?.BotRunning == true)
-            {
-                WriteLog("Kayıtlı alanı silmek için önce botu durdur.");
-                return;
-            }
-            SekoBot.Vision.VisionAreaFile.Delete();
-            WriteLog("🧭 Kayıtlı farm alanı silindi; bot bir sonraki başlatmada başladığı yeri yeni alan olarak kaydedecek.");
-        };
+        AreaRow(page, 58);
         // The obstacles put on the live map (red rings) all taken away at once.
-        var forget = Theme.Button(page, "Tüm engelleri sil", new Rectangle(R + 172, 24, 188, 26), Theme.Inset, Theme.Surface);
+        var forget = Theme.Button(page, "Tüm engelleri sil", new Rectangle(R, 24, 188, 26), Theme.Inset, Theme.Surface);
         forget.Click += (_, _) =>
         {
             if (_engine != null)
@@ -253,18 +325,20 @@ internal sealed partial class MainForm
                 SekoBot.Bot.VisionObstacles.Clear();
             WriteLog("🧱 Haritadaki bütün engeller silindi.");
         };
-        Section(page, "MOB TOPLAMA", 72);
-        Check(page, "Mobları toplayıp birden kes", L, 96, ColW, () => _profile.PullGroups, v => _profile.PullGroups = v);
-        NumberRow(page, "Toplanacak en fazla mob", R, 96, 3, 30, () => _profile.PullMaxMobs, 0, 1,
+        Section(page, "MOB TOPLAMA", 106);
+        Check(page, "Mobları toplayıp birden kes", L, 130, ColW, () => _profile.PullGroups, v => _profile.PullGroups = v);
+        NumberRow(page, "Toplanacak en fazla mob", R, 130, 3, 30, () => _profile.PullMaxMobs, 0, 1,
             v => _profile.PullMaxMobs = (int)v);
-        NumberRow(page, "Alan skili: etrafta en az mob", L, 130, 1, 15, () => _profile.VisionAreaSkillMobs, 0, 1,
+        NumberRow(page, "Alan skili: etrafta en az mob", L, 164, 1, 15, () => _profile.VisionAreaSkillMobs, 0, 1,
             v => _profile.VisionAreaSkillMobs = (int)v);
-        Check(page, "Oyunu hep önde tut", R, 130, ColW, () => _profile.KeepGameInFront, v => _profile.KeepGameInFront = v);
+        Check(page, "Oyunu hep önde tut", R, 164, ColW, () => _profile.KeepGameInFront, v => _profile.KeepGameInFront = v);
         Hint(page, "Oyunu hep önde tut: bot çalışırken başka bir pencere öne gelirse oyun 1 saniye içinde yeniden öne alınır " +
-            "(PARDUS'un kendi pencereleri hariç). Bilgisayarı kullanmak için botu durdur (F11). Alan, botun başladığı yer merkez alınarak kaydedilir; sonraki açılışlarda küçük haritadan tanınır. Bot kendisi engel " +
+            "(PARDUS'un kendi pencereleri hariç). Bilgisayarı kullanmak için botu durdur (F11). Farm alanları: karakteri alana götür, ad yazıp " +
+            "\"Burayı kaydet\"e bas (bot çalışıyorsa hemen, değilse başlatınca karakterin yeri merkez olur). Listeden bir alan seçince bot " +
+            "nerede olursa olsun M haritasından yolu bulup oraya gider (aynı haritada olmalı); alan kendiliğinden değişmez. Bot kendisi engel " +
             "işaretlemez: girilmesin istediğin yerleri (ağaç, kaya, uçurum) Canlı harita penceresinde \"Engel düzenle\" ile sen koyarsın, bot oralara girmez. " +
             "Takılırsa sadece geri çekilip başka yöne döner. 0 = sınır yok. Toplanan mob sayısı 3'ten başlar, can iyi giderse 2'şer artar. " +
-            "Skiller resminden tanınır: buff sol üstte simgesi gidince, saldırı/alan skili etrafta bu kadar mob varken basılır.", 164);
+            "Skiller resminden tanınır: buff sol üstte simgesi gidince, saldırı/alan skili etrafta bu kadar mob varken basılır.", 198);
     }
 
     /// <summary>GÖRÜNTÜ mode's Çanta page: what is thrown when the bag fills (the saved item data and market prices; never memory).</summary>
