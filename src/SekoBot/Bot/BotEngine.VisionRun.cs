@@ -16,6 +16,11 @@ internal sealed partial class BotEngine
         public long Yang { get; set; }
         public Dictionary<string, int> Picked { get; set; } = [];
         public Dictionary<string, int> Thrown { get; set; } = [];
+        /// <summary>How long the bot had run, and its mobs and deaths: the panel's time and counts go on after an update
+        /// as its EXP, items and yang do (the time started from 0 again, "9 dk" by EXP gained in 25).</summary>
+        public double Minutes { get; set; }
+        public int Kills { get; set; }
+        public int Deaths { get; set; }
     }
 
     private static string RunFile => Path.Combine(Config.ProfileStore.Directory, "gorunum-oturum.json");
@@ -32,10 +37,10 @@ internal sealed partial class BotEngine
     {
         _runMayRestore = fromDisk;
         _runRestoredFor = null;
-        _runSaved = (-1, -1, -1);
+        _runSaved = (-1, -1, -1, -1, -1);
     }
     private TimeSpan _runSavedAt = TimeSpan.FromDays(-1);
-    private (long Yang, int Picked, int Thrown) _runSaved = (-1, -1, -1);
+    private (long Yang, int Picked, int Thrown, int Kills, int Deaths) _runSaved = (-1, -1, -1, -1, -1);
     private TimeSpan _runWrittenAt = TimeSpan.FromDays(-1);
     private static readonly TimeSpan RunSaveEvery = TimeSpan.FromSeconds(30);
 
@@ -61,6 +66,9 @@ internal sealed partial class BotEngine
                     foreach (var (item, count) in kept.Thrown)
                         _thrownNow[item] = _thrownNow.GetValueOrDefault(item) + count;
                 }
+                if (kept.Minutes > 0)
+                    _botStarted -= TimeSpan.FromMinutes(kept.Minutes);
+                _visionBrain?.AddCounts(kept.Kills, kept.Deaths);
                 if (kept.Picked.Count > 0)
                     _log($"🎒 Güncellemeden önce toplanan eşyalar sayıma eklendi ({kept.Picked.Values.Sum()} eşya, {kept.Picked.Count} çeşit).");
             }
@@ -73,9 +81,9 @@ internal sealed partial class BotEngine
         KeptRun run;
         lock (_chatGate)
         {
-            var count = (_chat.Yang, _chat.ItemCount, _thrownNow.Values.Sum());
-            // Unchanged: the time written again now and then only (a quiet spell before an update still goes on).
-            if (count == _runSaved && now - _runWrittenAt < TimeSpan.FromMinutes(5))
+            var count = (_chat.Yang, _chat.ItemCount, _thrownNow.Values.Sum(), VisionKills, VisionDeaths);
+            // Unchanged: the time written again each minute only (a quiet spell before an update still goes on).
+            if (count == _runSaved && now - _runWrittenAt < TimeSpan.FromMinutes(1))
                 return;
             _runWrittenAt = now;
             _runSaved = count;
@@ -85,6 +93,9 @@ internal sealed partial class BotEngine
                 Yang = _chat.Yang,
                 Picked = new(_chat.Items, StringComparer.OrdinalIgnoreCase),
                 Thrown = new(_thrownNow, StringComparer.CurrentCultureIgnoreCase),
+                Minutes = Math.Max(0, (now - _botStarted).TotalMinutes),
+                Kills = VisionKills,
+                Deaths = VisionDeaths,
             };
         }
         Background.Forget(Task.Run(() => SharedFile.Update<Dictionary<string, KeptRun>>(RunFile, all => all[key] = run)), "Oturum eşya kaydı");
