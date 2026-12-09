@@ -1046,6 +1046,10 @@ internal sealed partial class BotEngine
                 _input.Enqueue(action);
             }
         }
+        // Told before the counts of before an update are put back (KeepRunTick): those deaths aren't new (2026-12-09
+        // 23:24: "öldü" sent on Telegram right after an update, the two deaths of before counted again).
+        if (Vision.Deaths > deaths)
+            Notify("💀 Karakter öldü (görüntü modu); \"Burada yeniden başla\" açılınca basılıp can dolunca farma devam edilecek.");
         StartBagIfDue(now, profile, bars.Hp);
         if (BotRunning)
         {
@@ -1056,8 +1060,6 @@ internal sealed partial class BotEngine
             VisionStuckTick(now);
             VisionPotionsOutTick(now);
         }
-        if (Vision.Deaths > deaths)
-            Notify("💀 Karakter öldü (görüntü modu); \"Burada yeniden başla\" açılınca basılıp can dolunca farma devam edilecek.");
         // A stop asked in a fight (Telegram, the goal, "all bots"): once the fight is over (a minute at most).
         bool userAsked = false;
         if (stopReason == null && _stopAfterFight is { } later
