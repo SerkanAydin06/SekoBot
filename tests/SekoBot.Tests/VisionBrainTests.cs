@@ -136,6 +136,25 @@ public class VisionBrainTests
     private static ScreenItem Item(int x, int y, bool owned = false) => new(new Rectangle(x - 30, y - 8, 60, 16), owned);
 
     [Fact]
+    public void A_mob_standing_in_the_way_is_gone_around_on_its_other_side()
+    {
+        // The user: "önünde mob doğuyor farketmiyor yürümeye çalışıyor hala eşyaya … yanından dolanması lazım".
+        var brain = Started();
+        var me = new Point(W / 2, (int)Math.Round(H * VisionBrain.StandsAt));
+        var goal = new Point(me.X, me.Y - 250);
+        var notes = new List<BotAction>();
+        // Nothing in the way: straight on.
+        Assert.Equal((0.0, -250.0), brain.AroundMobs(0, -250, View(1), goal, notes));
+        // A mob a little right of the line, 80 px ahead: passed on the left, still going up.
+        var (x, y) = brain.AroundMobs(0, -250, View(1.1, mobs: [Mob(me.X + 12, me.Y - 80)]), goal, notes);
+        Assert.True(x < -100 && y < -100, $"{x}, {y}");
+        Assert.Contains(notes, a => a is NoteAction { Text: var t } && t.Contains("yanından dolanılıyor"));
+        // The mob walked to, one by the goal, one off to the side or behind: no one in the way.
+        Assert.Equal((0.0, -250.0), brain.AroundMobs(0, -250, View(3, mobs: [Mob(goal.X + 5, goal.Y + 10)]), goal, notes));
+        Assert.Equal((0.0, -250.0), brain.AroundMobs(0, -250, View(3.1, mobs: [Mob(me.X + 120, me.Y - 60), Mob(me.X, me.Y + 60)]), goal, notes));
+    }
+
+    [Fact]
     public void Low_bars_drink_potions_not_too_often()
     {
         var brain = Started();

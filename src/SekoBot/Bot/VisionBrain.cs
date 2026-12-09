@@ -1034,7 +1034,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 return true;
             }
             // Walked straight at it (the keys kept a moment: no shaking), let go once inside the reach.
-            SetMoves(Towards(dx, dy, Math.Max(h * 0.012, d * 0.38), p), actions);
+            var (wx, wy) = AroundMobs(dx, dy, view, lies, actions);
+            SetMoves(Towards(wx, wy, Math.Max(h * 0.012, Math.Sqrt(wx * wx + wy * wy) * 0.38), p), actions);
             if (view.Slide == 0)
                 _stillSince ??= now;
             else if (view.Slide > 0)
@@ -1187,7 +1188,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 actions.Add(new KeyUpAction(p.Keys.Attack));
                 _attackHeld = false;
             }
-            SetMoves(Towards(dx, dy, h * 0.03, p), actions);
+            var (wx, wy) = AroundMobs(dx, dy, view, at, actions);
+            SetMoves(Towards(wx, wy, h * 0.03, p), actions);
             Enter(pulling ? BotPhase.Gathering : BotPhase.Moving, now);
             if (view.Slide == 0)
                 _stillSince ??= now;
