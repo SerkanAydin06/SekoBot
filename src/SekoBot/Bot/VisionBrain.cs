@@ -112,6 +112,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
 
     /// <summary>Back up after dying: the HP bar this full, or this long, before farming on.</summary>
     internal const double FullHp = 0.95;
+    /// <summary>Back up: the HP read full this long, and this long at least after coming back, before fighting on.</summary>
+    internal static readonly TimeSpan FullFor = TimeSpan.FromSeconds(2), ReviveLeast = TimeSpan.FromSeconds(5);
+    private TimeSpan? _fullSince;
     /// <summary>Back up the HP doesn't fill by itself (seen: 2/1196 after "Burada yeniden başla"): HP potions until
     /// full, not attacking meanwhile; waited for at most this.</summary>
     internal static readonly TimeSpan RecoverMost = TimeSpan.FromSeconds(60);
@@ -422,6 +425,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _recoverSince = now;
             _revived = Revived.Filling;
             (_reviveLooked, _windowLow, _hpCheck, _windowLowTimes) = (false, false, HpCheck.None, 0);
+            _fullSince = null;
             _lastHp = null;
             _hitAt = Never;
             _toldHit = false;
@@ -438,6 +442,13 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         Potions(state, hp, p, actions, filling: _revived == Revived.Filling && (hp < FullHp || _windowLow));
         if (_revived == Revived.Filling)
         {
+            // Full only when read full a while, and not at once (2026-12-09 23:03: read 96% the moment it was back up,
+            // the game gives next to no HP then: it fought on, died again 7 s later, never walked off).
+            if (hp < FullHp)
+                _fullSince = null;
+            else
+                _fullSince ??= now;
+            bool full = _fullSince is { } fullFrom && now - fullFrom >= FullFor && now - _recoverSince >= ReviveLeast;
             if (now - _recoverSince < RecoverMost)
             {
                 // Not attacking till the HP is full (the user: "canı dolmadan saldırmasın"); hit meanwhile: the potions go on.
@@ -447,7 +458,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                     actions.Add(new KeyUpAction(p.Keys.Attack));
                     _attackHeld = false;
                 }
-                if (hp >= FullHp)
+                if (full)
                     SetMoves([], actions);
                 Enter(BotPhase.Recovering, now);
                 if (hit && !_toldHit)
@@ -455,7 +466,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                     _toldHit = true;
                     actions.Add(new NoteAction("💀 Can dolarken vuruluyor; saldırılmıyor, iksir içilmeye devam ediliyor."));
                 }
-                if (hp < FullHp)
+                if (!full)
                 {
                     // Not standing still meanwhile (the user, 2026-12-09: "boş boş dümdüz beklemesin kaçmış olsun
                     // tehlikeden"): on the way to the seller or the area the walk goes on, at the farm it walks away
