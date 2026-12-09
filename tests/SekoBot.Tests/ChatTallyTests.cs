@@ -145,6 +145,19 @@ public class ChatTallyTests
         Assert.Equal(3, chat.Items["Büyük Balta+0"]);
     }
     [Fact]
+    public void A_lone_item_line_read_with_its_plus_0_as_O_later_is_counted_once()
+    {
+        // Seen 2026-12-09 (15 times a night): the chat's only line, read "+0" a while, then "+O".
+        var chat = new ChatTally();
+        chat.Feed([]);
+        for (int k = 0; k < 6; k++)
+            chat.Feed(["Kayısı Ağacı Çan+0 Kazandın."]);
+        chat.Feed(["Kayısı Ağacı Çan+O Kazandın."]);
+        chat.Feed(["Kayısı Ağacı Çan+0 Kazandın."]);
+        Assert.Equal(1, chat.Items["Kayısı Ağacı Çan+0"]);
+        Assert.Null(chat.Doubt);
+    }
+    [Fact]
     public void An_item_line_under_players_lines_read_otherwise_is_counted_once()
     {
         var chat = new ChatTally();
