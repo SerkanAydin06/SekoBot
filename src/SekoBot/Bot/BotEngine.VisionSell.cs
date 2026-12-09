@@ -88,7 +88,12 @@ internal sealed partial class BotEngine
     /// <summary>The way back to the farm area failed: looked for again from where the character is now this many times
     /// before the trip is given up (it may have got caught at one spot of it).</summary>
     private const int BackRetries = 2;
-    private int _backTries, _goTries;
+    private int _backTries, _goTries, _shopTries;
+    /// <summary>The seller's shop not opened: clicked again this many more times (a minute apart at most) before going back.</summary>
+    private const int ShopTriesMost = 2;
+    /// <summary>The shop never opened and a potion still short: the trip tried again this soon (not 20 minutes: seen
+    /// 2026-12-09 the bot went back with 48 potions, they ran out, it died three times in four minutes).</summary>
+    private static readonly TimeSpan PotionTripAgain = TimeSpan.FromMinutes(3);
     /// <summary>
     /// A trip back to the farm area alone (no selling): the character out of the area and walking straight back for this
     /// long without getting there (caught in trees: once 5 hours by a town, no mob in sight). Tried again this often;
@@ -138,7 +143,7 @@ internal sealed partial class BotEngine
         _sellNow = _sellForBag = false;
         _sellTrip = SellTrip.Going;
         _homeTrip = false;
-        _backTries = _goTries = 0;
+        _backTries = _goTries = _shopTries = 0;
         _sellNext = now + SellAgainAfter;
         _tripWorld = null;
         _tripFrom = null;
@@ -525,6 +530,18 @@ internal sealed partial class BotEngine
                 actions.AddRange(_sell!.Tick(frame, now));
                 if (!_sell.Active)
                 {
+                    if (!_sell.ShopOpened && !_sell.Broken && _shopTries < ShopTriesMost)
+                    {
+                        _shopTries++;
+                        _log($"💰 Satıcının dükkânı açılmadı; birazdan yeniden deneniyor ({_shopTries}. deneme).");
+                        _sell.Start(now, TimeSpan.FromSeconds(3));
+                        return actions;
+                    }
+                    if (!_sell.ShopOpened && VisionPotionNeeds(topUp: false).Count > 0)
+                    {
+                        _sellNext = now + PotionTripAgain;
+                        _log($"🧪 İksir alınamadan dönülüyor; satıcıya {PotionTripAgain.TotalMinutes:0} dakika sonra yeniden gidilecek.");
+                    }
                     if (_sell.Sold > 0)
                     {
                         if (Profile.NotifySells)

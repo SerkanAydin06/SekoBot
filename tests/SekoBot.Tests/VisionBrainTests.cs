@@ -730,6 +730,23 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void An_item_by_the_character_whose_name_hides_a_moment_is_not_left_as_to_and_fro()
+    {
+        // Seen 2026-12-09: the item's name under the character's own a moment, again and again: left as "gidip geliyordu".
+        var brain = Started();
+        var all = new List<BotAction>();
+        double t = 1;
+        for (int round = 0; round < 5; round++)
+        {
+            for (double end = t + 0.5; t < end; t += 0.25)
+                all.AddRange(brain.Tick(View(t, items: [Item(849, 561)])));
+            for (double end = t + 1; t < end; t += 0.25)
+                all.AddRange(brain.Tick(View(t, items: [Item(690, 600)])));
+        }
+        Assert.DoesNotContain(all, a => a is NoteAction n && n.Text.Contains("gidip geliyordu"));
+    }
+
+    [Fact]
     public void The_keys_are_not_turned_another_way_a_moment_after()
     {
         var brain = Started();
