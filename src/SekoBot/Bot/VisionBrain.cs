@@ -444,7 +444,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 if (hp < FullHp)
                 {
                     // Waiting: the character window and the inventory looked at once (the user: "beklerken c ve i açıp baksın").
-                    if (!_reviveLooked && !hit)
+                    // Not on a trip: the M map open over the screen hid the inventory (left open, over the little map).
+                    if (!_reviveLooked && !hit && _trip == null)
                     {
                         _reviveLooked = true;
                         Look(view, now, p, actions, hit, force: true);
@@ -455,7 +456,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 if (_windowLow && _hpCheck == HpCheck.Done && now - _hpCheckAt > TimeSpan.FromSeconds(4))
                     _hpCheck = HpCheck.None;
                 // The bar full: the HP checked on the character window too (the bar may be misread).
-                if (CheckHp(view, now, p, actions, hit))
+                if (_trip == null && CheckHp(view, now, p, actions, hit))
                     return actions;
             }
             else

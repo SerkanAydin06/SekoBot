@@ -29,8 +29,11 @@ internal sealed partial class BotEngine
         if (now - _windowsLookedAt < WindowsEvery)
             return;
         _windowsLookedAt = now;
+        // On the way (to the seller, back to the area) too: an inventory left open there lay over the little map, the
+        // place stood still while walking on (2026-12-09).
+        bool onTheWay = _sellTrip is SellTrip.Going or SellTrip.Back && _mapLook is MapLook.None or MapLook.Open;
         if (!BotRunning || brain.Looking || brain.Dead || brain.Starting != VisionBrain.StartStep.Done || _bag?.Active == true
-            || _sellTrip != SellTrip.None || _mapLook != MapLook.None || _visionPotions?.Active == true || _clearFrom != null)
+            || _sellTrip != SellTrip.None && !onTheWay || _mapLook != MapLook.None && !onTheWay || _visionPotions?.Active == true || _clearFrom != null)
         {
             (_windowSeen, _windowSeenTimes) = (null, 0);
             return;
