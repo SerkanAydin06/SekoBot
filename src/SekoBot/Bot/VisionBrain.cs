@@ -670,7 +670,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         var gap = TimeSpan.FromMilliseconds(Math.Max(500, p.PotionCooldownMs));
         if ((hp < p.PotionHpBelow || filling) && state.Time - _hpPotionAt >= gap)
         {
+            // Pressed twice (the user: "2 kere bassın pota bazen görmüyor ama 1 kullanıldı diye saysın"); a wrong count
+            // is put right at the next look at the inventory.
             actions.Add(new KeyTapAction(p.Keys.HpPotion));
+            actions.Add(new KeyTapAction(p.Keys.HpPotion) { Again = true });
             _hpPotionAt = state.Time;
         }
         if (state.Mp is double mp && mp < p.PotionMpBelow && state.Time - _mpPotionAt >= gap)

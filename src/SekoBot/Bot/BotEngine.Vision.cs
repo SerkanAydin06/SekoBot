@@ -709,6 +709,36 @@ internal sealed partial class BotEngine
     public bool VisionBagFull => _bagFullSeenAt != null;
     public string VisionPhaseText => _visionBrain?.Phase.ToTurkish() ?? "Durduruldu";
 
+    /// <summary>
+    /// What the bot does now, in words (the side panel's status line): the engine's own work first (the bag, the
+    /// seller, the potion key, the M map, the windows at the start), else the brain's.
+    /// </summary>
+    public string VisionDoingText
+    {
+        get
+        {
+            if (_visionBrain is not { } brain)
+                return "Durduruldu";
+            if (Paused)
+                return "⏸ Duraklatıldı: haritada engel düzenleniyor";
+            if (_clearFrom != null)
+                return "🧹 Başlamadan önce açık pencereler kapatılıyor";
+            if (_bag?.Active == true)
+                return "🎒 Envantere bakılıyor; atılacak eşyalar atılıyor";
+            if (_clock.Elapsed < _restUntil)
+                return "🎒 Eşyalar atıldı; biraz bekleniyor";
+            if (_visionPotions?.Active == true)
+                return "🧪 İksir hızlı tuşa konuyor";
+            return _sellTrip switch
+            {
+                SellTrip.Going => _tripForPotions ? "🧪 İksir almak için satıcıya gidiliyor" : "💰 Eşyaları satmak için satıcıya gidiliyor",
+                SellTrip.Selling => "💰 Satıcıda: eşyalar satılıyor, iksir alınıyor",
+                SellTrip.Ready or SellTrip.Back => _homeTrip ? "🧭 Farm alanına yoldan dönülüyor" : "💰 Satıştan farm alanına dönülüyor",
+                _ => _locating || _mapLook != MapLook.None ? "🗺 M haritasında yer bulunuyor" : brain.DoingText,
+            };
+        }
+    }
+
     /// <summary>The blurred screen last told (written at most once a minute, only while the bot runs).</summary>
     private TimeSpan _blurToldAt = TimeSpan.FromDays(-1);
 
@@ -977,7 +1007,7 @@ internal sealed partial class BotEngine
                     KeepWindowShot(frame, shot.Name);
                     continue;
                 }
-                if (action is KeyTapAction tap)
+                if (action is KeyTapAction { Again: false } tap)
                     PotionKeyPressed(tap.Key, profile);
                 _input.Enqueue(action);
             }

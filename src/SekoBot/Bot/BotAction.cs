@@ -59,6 +59,10 @@ internal sealed record KeyTapAction(Keys Key) : BotAction
 {
     internal Func<bool>? StillWanted { get; init; }
 
+    /// <summary>The same key pressed once more right after (the game sometimes misses the HP potion's key): not
+    /// counted as another potion drunk.</summary>
+    internal bool Again { get; init; }
+
     public override string ToString() => $"Tuş {Key}";
 }
 

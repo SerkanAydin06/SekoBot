@@ -62,6 +62,8 @@ internal sealed partial class BotEngine
 
     /// <summary>The M map: being opened (the key pressed), open (read on the way), being closed.</summary>
     private enum MapLook { None, Opening, Open, Closing }
+    /// <summary>The trip to the seller is for the potions alone (the status line says so).</summary>
+    private bool _tripForPotions;
     private MapLook _mapLook;
     private TimeSpan _mapLookSince, _mapReadNext, _mapGoodAt;
     private int _mapOpenTries;
@@ -141,6 +143,7 @@ internal sealed partial class BotEngine
         // Sold at the seller only with "Satıcıya sat" on (or the user's own "Satışa şimdi git").
         _tripSells = _sellNow || Profile.SellToNpc;
         _sellNow = _sellForBag = false;
+        _tripForPotions = potionsWhy != null && !forBag && !asked;
         _sellTrip = SellTrip.Going;
         _homeTrip = false;
         _backTries = _goTries = _shopTries = 0;
