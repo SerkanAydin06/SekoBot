@@ -53,6 +53,9 @@ internal sealed class VisionIconBook(string path)
         foreach (var e in Entries())
         {
             double d = prints.Min(p => ScreenItemIcon.ApartOnItem(e.Print, p));
+            // Much of the slot not in the kept picture: another item (a thin one's picture fits inside it).
+            if (d <= OnItemAlike + 0.1 && prints.Min(p => ScreenItemIcon.Unexplained(e.Print, p)) > MostUnexplained)
+                continue;
             if (d < bestApart)
             {
                 if (best != null && best != e.Name)
@@ -68,12 +71,21 @@ internal sealed class VisionIconBook(string path)
     /// <summary>The item alone this far apart at most (the glow tints it a little).</summary>
     internal const double OnItemAlike = 0.15;
 
+    /// <summary>At most this much of a glowing slot's item may be missing from the kept picture (measured: the same
+    /// item 0 – 0.30, a bow's picture in an axe's, a sword's, an armour's slot 0.35 – 0.62).</summary>
+    internal const double MostUnexplained = 0.32;
+
     /// <summary>The item this picture shows (its name without "+N"; null: not known, or two names alike).</summary>
     public string? Find(float[] print) => Find([print]);
 
     /// <summary>The item a slot shows by its prints (<see cref="ScreenItemIcon.Prints"/>).</summary>
-    public string? Find(float[][] prints)
+    public string? Find(float[][] prints) => Find(prints, out _);
+
+    /// <summary>As <see cref="Find(float[][])"/>; <paramref name="glowing"/>: known only by the item without its
+    /// background (a new item's glow over the slot): less sure.</summary>
+    public string? Find(float[][] prints, out bool glowing)
     {
+        glowing = false;
         lock (_gate)
         {
             string? best = null;
@@ -93,6 +105,7 @@ internal sealed class VisionIconBook(string path)
             // Sure only when nothing else is nearly as alike.
             if (bestApart <= ScreenItemIcon.Alike && otherApart > bestApart + 0.04)
                 return best;
+            glowing = true;
             return FindOnItem(prints);
         }
     }

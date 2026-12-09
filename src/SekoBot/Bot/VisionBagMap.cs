@@ -474,6 +474,16 @@ internal sealed class VisionBagMap
             return _placed.Contains(i) && _cells[i] == true ? _names[i] : null;
     }
 
+    /// <summary>The name known for the slot's item now (null: none).</summary>
+    public string? NameAt(int page, int row, int column)
+    {
+        if (page is < 0 or >= Pages || row is < 0 or >= Rows || column is < 0 or >= Columns)
+            return null;
+        int i = page * PerPage + row * Columns + column;
+        lock (_gate)
+            return _cells[i] != false ? _names[i] : null;
+    }
+
     /// <summary>The slot's picture learnt (or known): not learnt again.</summary>
     public void Learnt(int page, int row, int column)
     {

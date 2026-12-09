@@ -22,6 +22,30 @@ public class ScreenItemIconTests
     }
 
     [Fact]
+    public void A_glowing_axe_is_not_taken_for_a_bow()
+    {
+        // 2026-12-09: new items glow in the bag; a bow's thin picture fitted inside a glowing axe's slot, the axe was
+        // taken for a bow. The axe has much the bow's picture hasn't: known as an axe.
+        using var frame = ScreenWindowTests.Screen(("envanter-parlayan.png", 0, 0));
+        string folder = Path.Combine(Path.GetTempPath(), $"ikon-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        string path = Path.Combine(folder, "resimler.json");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Ekran", "ikon-yay-balta.json"), path);
+        try
+        {
+            var book = new VisionIconBook(path);
+            Assert.Equal("Büyük Balta", book.Find(ScreenItemIcon.Prints(frame, 2, 5)));
+            Assert.Equal("Büyük Balta", book.Find(ScreenItemIcon.Prints(frame, 5, 2)));
+            // The bow, glowing too: still a bow.
+            Assert.Equal("Yay", book.Find(ScreenItemIcon.Prints(frame, 6, 4)));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
     public void An_item_taught_by_hand_is_known_at_once_and_a_wrong_name_replaced()
     {
         using var frame = ScreenWindowTests.Screen(("envanter-iksirler.png", 0, 0));

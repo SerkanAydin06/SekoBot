@@ -216,12 +216,17 @@ internal sealed partial class BotEngine
                 if (ScreenInventory.Empty(frame, r, c))
                     continue;
                 // A potion by its red / blue bottle (never sold: not in the pictures learnt).
+                bool glowing = false;
                 string? name = ScreenPotions.Inventory(frame, r, c).Kind switch
                 {
                     PotionKind.Hp => "Kırmızı İksir",
                     PotionKind.Mp => "Mavi İksir",
-                    _ => Icons.Find(ScreenItemIcon.Prints(frame, r, c)),
+                    _ => Icons.Find(ScreenItemIcon.Prints(frame, r, c), out glowing),
                 };
+                // Known only through a new item's glow (less sure: seen taking an axe for a bow): the name the chat gave
+                // when the bot picked it up (kept over restarts) is kept instead.
+                if (glowing && name != null && _bagMap.NameAt(page, r, c) is { } had && VisionIconBook.Base(had) != name)
+                    name = null;
                 // An item the bot picked up here: its picture learnt by the chat's name (once known, not again).
                 if (_bagMap.PlacedName(page, r, c) is { } placed)
                 {

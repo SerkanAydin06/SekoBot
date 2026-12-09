@@ -130,6 +130,38 @@ internal static class ScreenItemIcon
         return cells < MinItemCells || ink < 1e-3 ? 1 : diff / ink;
     }
 
+    /// <summary>
+    /// How much of what the slot shows the kept picture doesn't have (0: all of it there, 1: none): the slot's cells that
+    /// are an item's (not empty, not the glow's purple or its white sparkles) where the kept picture is empty. A thin
+    /// item's picture (a bow) fits inside many a glowing one (an axe was taken for a bow): this tells them apart.
+    /// </summary>
+    public static double Unexplained(float[] kept, float[] seen)
+    {
+        if (kept.Length != seen.Length)
+            return 1;
+        var empty = _empty ?? EmptyGuess;
+        int shown = 0, missing = 0;
+        for (int j = 0; j < Cells; j++)
+            for (int i = 0; i < Cells; i++)
+            {
+                if (Masked(i, j))
+                    continue;
+                int k = (j * Cells + i) * 3;
+                double r = seen[k], g = seen[k + 1], b = seen[k + 2];
+                double ink = Math.Abs(r - empty[k]) + Math.Abs(g - empty[k + 1]) + Math.Abs(b - empty[k + 2]);
+                if (ink < ItemInk || Glow(r, g, b))
+                    continue;
+                shown++;
+                double own = Math.Abs(kept[k] - empty[k]) + Math.Abs(kept[k + 1] - empty[k + 1]) + Math.Abs(kept[k + 2] - empty[k + 2]);
+                if (own < ItemInk / 2)
+                    missing++;
+            }
+        return shown == 0 ? 0 : missing / (double)shown;
+    }
+
+    /// <summary>A new item's glow: purple (blue over green) or its near-white sparkles.</summary>
+    private static bool Glow(double r, double g, double b) => b - g >= 22 && r >= g - 6 || r + g + b > 620;
+
     /// <summary>A cell is the item's when it differs from an empty slot's this much (r + g + b).</summary>
     private const double ItemInk = 60;
     private const int MinItemCells = 12;
