@@ -23,8 +23,9 @@ public class VisionFarmTests
     }
 
     private static VisionView View(double t, double? hp = 1, double target = 0, ScreenMob[]? mobs = null,
-        MapFix? map = null, ScreenSlot[]? skills = null, double? slide = null, bool leafy = false) =>
-        new(new GameState(TimeSpan.FromSeconds(t), W, H, hp, 1, target, 0), mobs ?? [], [], slide, Map: map, Skills: skills, Leafy: leafy);
+        MapFix? map = null, ScreenSlot[]? skills = null, double? slide = null, bool leafy = false,
+        SekoBot.Vision.DeathWindow death = SekoBot.Vision.DeathWindow.None) =>
+        new(new GameState(TimeSpan.FromSeconds(t), W, H, hp, 1, target, 0), mobs ?? [], [], slide, Death: death, Map: map, Skills: skills, Leafy: leafy);
 
     private static MapFix At(double t, int x, int y) => new(x, y, TimeSpan.FromSeconds(t));
 
@@ -465,6 +466,34 @@ public class VisionFarmTests
         // Arrived: the keys let go.
         Assert.True(Up(all, p.Keys.MoveForward));
     }
+
+    [Fact]
+    public void Dead_on_a_trip_it_walks_on_while_the_hp_fills()
+    {
+        // The user (2026-12-09): back up on the way, the potions drunk walking on to where it was going, no standing still.
+        var p = Plain(leash: 10);
+        var brain = Started(p);
+        brain.Tick(View(1, map: At(1, 0, 0)));
+        brain.StartTrip([new Point(0, 0), new Point(0, -40), new Point(0, -80), new Point(0, -120)], "farm alanına");
+        double t = 1.5;
+        int y = 0;
+        for (; t < 4; t += 0.4, y -= 4)
+            brain.Tick(View(t, map: At(t, 0, y), slide: 4));
+        for (double d = t; d < t + 3; d += 0.5)
+            brain.Tick(View(d, map: At(d, 0, y), death: VisionDeath(d < t + 2)));
+        t += 3;
+        var up = new List<BotAction>();
+        for (double end = t + 4; t < end; t += 0.4, y -= 4)
+            up.AddRange(brain.Tick(View(t, hp: 0.3, map: At(t, 0, y), slide: 4)));
+        Assert.True(brain.Tripping);
+        Assert.True(Down(up, p.Keys.MoveForward), string.Join(" | ", up));
+        Assert.False(Up(up, p.Keys.MoveForward));
+        Assert.Contains(up, a => a is KeyTapAction { Key: var k } && k == p.Keys.HpPotion);
+        Assert.False(Down(up, p.Keys.Attack));
+    }
+
+    private static SekoBot.Vision.DeathWindow VisionDeath(bool waiting) =>
+        waiting ? SekoBot.Vision.DeathWindow.Waiting : SekoBot.Vision.DeathWindow.Ready;
 
     [Fact]
     public void A_trip_with_the_little_map_unread_too_long_is_given_up()
