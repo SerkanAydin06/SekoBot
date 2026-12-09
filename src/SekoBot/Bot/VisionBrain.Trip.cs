@@ -27,7 +27,19 @@ internal sealed partial class VisionBrain
     /// <summary>A trip given up after this long, or with the little map not read this long.</summary>
     internal static readonly TimeSpan TripMost = TimeSpan.FromMinutes(8), TripBlindMost = TimeSpan.FromSeconds(30);
 
+    /// <summary>Walking on a trip this long without getting nearer the end: given up (the way found again).</summary>
+    internal static readonly TimeSpan TripNoGain = TimeSpan.FromMinutes(2);
+    /// <summary>Nearer by at least this (little map pixels) counts as getting on.</summary>
+    internal const double TripGain = 4;
+    /// <summary>Where the trip stands written to the log this often (to see why one doesn't get there).</summary>
+    internal static readonly TimeSpan TripTell = TimeSpan.FromSeconds(30);
+    private double _tripBest;
+    private TimeSpan _tripBestAt, _tripToldAt;
+    private double? _tripToldLeft;
+
     public bool Tripping => _trip != null;
+    /// <summary>The last trip given up for not getting nearer (the way to be found again from where it is).</summary>
+    public bool TripStalled { get; private set; }
     public bool TripDone { get; private set; }
     public bool TripFailed { get; private set; }
     /// <summary>On a trip and walking this tick (not fighting).</summary>
@@ -37,7 +49,7 @@ internal sealed partial class VisionBrain
     public void StopTrip()
     {
         _trip = null;
-        TripDone = TripFailed = TripWalking = false;
+        TripDone = TripFailed = TripWalking = TripStalled = false;
     }
 
     /// <summary>The same way, its points put right (the place found again): walked on from where it was.</summary>
@@ -50,7 +62,7 @@ internal sealed partial class VisionBrain
     /// <summary>A way to walk (points on the farm area's little map).</summary>
     public void StartTrip(IReadOnlyList<Point> path, string to)
     {
-        TripDone = TripFailed = false;
+        TripDone = TripFailed = TripStalled = false;
         if (path.Count == 0)
         {
             TripFailed = true;
@@ -86,7 +98,9 @@ internal sealed partial class VisionBrain
             return false;
         if (_tripSince == TimeSpan.MinValue)
         {
-            _tripSince = _tripMapSeen = now;
+            _tripSince = _tripMapSeen = _tripBestAt = _tripToldAt = now;
+            _tripBest = double.MaxValue;
+            _tripToldLeft = null;
             actions.Add(new NoteAction($"🚶 {char.ToUpper(_tripTo[0])}{_tripTo[1..]} gidiliyor (kayıtlı yoldan)."));
         }
         if (now - _tripSince > TripMost)
@@ -99,6 +113,8 @@ internal sealed partial class VisionBrain
         if (hit && view.State.HasTarget)
         {
             _tripMoved = null;
+            // A fight isn't walking: the two minutes to get nearer counted from its end.
+            _tripBestAt = now;
             return false;
         }
         if (view.Map is not { } fix)
@@ -133,6 +149,31 @@ internal sealed partial class VisionBrain
             return true;
         }
         var goal = path[_tripAt];
+        // How far is left along the way: nearer told, the walk watched (2026-12-09: 2 hours walking 8 minutes at a time
+        // without getting anywhere, nothing told).
+        double left = Far(fix, goal);
+        for (int i = _tripAt + 1; i < path.Count; i++)
+            left += Math.Sqrt(Math.Pow(path[i].X - path[i - 1].X, 2) + Math.Pow(path[i].Y - path[i - 1].Y, 2));
+        if (left < _tripBest - TripGain)
+            (_tripBest, _tripBestAt) = (left, now);
+        double perMetre = Math.Max(0.01, MinimapTracker.PixelsPerMetre(view.State.Height));
+        if (now - _tripToldAt >= TripTell)
+        {
+            _tripToldAt = now;
+            string gain = _tripToldLeft is double was ? $" · son {TripTell.TotalSeconds:0} sn'de {(was - left) / perMetre:0} m yaklaşıldı" : "";
+            actions.Add(new NoteAction($"🚶 Yol: {_tripTo} kalan ≈ {left / perMetre:0} m{gain} · {_tripAt + 1}/{path.Count}. noktaya "
+                + $"{Far(fix, goal) / perMetre:0} m · küçük haritada ({fix.X}, {fix.Y}) → ({goal.X}, {goal.Y}) · yön {(HeadingKnown ? $"{_heading * 180 / Math.PI:0}°" : "bilinmiyor")}."));
+            _tripToldLeft = left;
+        }
+        if (now - _tripBestAt >= TripNoGain)
+        {
+            // Walking but not getting nearer: which way the keys walk learnt again, the way found again from here.
+            CameraTurned(now);
+            EndTrip(actions, p, false, $"🚶 {_tripTo} {TripNoGain.TotalMinutes:0} dakikadır yaklaşılmıyor (kalan ≈ {left / perMetre:0} m); "
+                + "yön yeniden öğrenilecek, yol buradan yeniden bulunacak.");
+            TripStalled = true;
+            return true;
+        }
         // Going round something in the way (a mob, a player, a cart…): sideways a moment, then on.
         if (now < _detourUntil)
         {

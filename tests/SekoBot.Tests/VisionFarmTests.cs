@@ -510,6 +510,28 @@ public class VisionFarmTests
     }
 
     [Fact]
+    public void A_trip_walking_without_getting_nearer_is_told_and_given_up_after_two_minutes()
+    {
+        // Seen 2026-12-09: walking 8 minutes at a time, the place on the little map changing but never nearer.
+        var p = Plain(leash: 0);
+        var brain = Started(p);
+        brain.Tick(View(1, map: At(1, 0, 0)));
+        brain.StartTrip([new Point(0, -80)], "satıcıya");
+        var all = new List<BotAction>();
+        double t = 1.5;
+        for (int k = 0; t < 1.5 + 115; k++, t += 0.5)
+            all.AddRange(brain.Tick(View(t, map: At(t, k % 2 == 0 ? 0 : 6, 0), slide: 4)));
+        Assert.False(brain.TripFailed);
+        Assert.True(Note(all, "🚶 Yol: satıcıya kalan"), string.Join(" / ", all.OfType<NoteAction>().Select(n => n.Text)));
+        for (int k = 0; !brain.TripFailed && t < 1.5 + 130; k++, t += 0.5)
+            all.AddRange(brain.Tick(View(t, map: At(t, k % 2 == 0 ? 0 : 6, 0), slide: 4)));
+        Assert.True(brain.TripFailed);
+        Assert.True(brain.TripStalled);
+        Assert.True(Note(all, "2 dakikadır yaklaşılmıyor"));
+        Assert.False(brain.HeadingKnown);
+    }
+
+    [Fact]
     public void A_trip_stuck_right_by_the_seller_counts_as_arrived()
     {
         var p = Plain(leash: 0);
