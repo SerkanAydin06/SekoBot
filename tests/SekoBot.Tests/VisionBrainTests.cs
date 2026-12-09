@@ -369,6 +369,22 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void Back_up_and_read_full_at_once_it_still_walks_off_a_few_seconds_before_fighting()
+    {
+        // 2026-12-09 23:03: the HP read 96% the moment it was back up (the game gives next to none): it fought on at
+        // once among 8 mobs and died again 7 s later.
+        var brain = Started();
+        brain.Tick(View(0, death: DeathWindow.Ready));
+        brain.Tick(View(1, death: DeathWindow.Ready));
+        var first = Run(brain, 2, 6.5, t => View(t, hp: 0.96, mobs: [Mob(850, 600), Mob(700, 560)], slide: 3));
+        Assert.False(Down(first, Profile.Keys.Attack));
+        Assert.Contains(first, a => a is NoteAction n && n.Text.Contains("moblardan uzaklaşılıyor"));
+        // Read full a while after coming back: farming on.
+        var on = Run(brain, 6.5, 15, t => View(t, hp: 1, mobs: [Mob(800, 540)]));
+        Assert.True(Down(on, Profile.Keys.Attack));
+    }
+
+    [Fact]
     public void A_death_window_seen_one_moment_is_no_death()
     {
         var brain = Started();
