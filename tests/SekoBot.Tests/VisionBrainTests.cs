@@ -471,6 +471,26 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void After_the_click_no_key_walks_the_character_off_the_games_own_walk_though_a_mob_comes_by_the_name()
+    {
+        // The user (2026-12-09): "mouse ile basarken … karakter hareket ettiriliyor ya da başka bir tuşa basılıyor".
+        var brain = Started(new BotProfile { SkillEverySec = [1, 1, 0, 0, 0], PullGroups = false, VisionPickByClick = false });
+        var yang = Item(779, 500) with { Name = "Yang" };
+        var junk = Item(779, 533) with { Name = "Giyotin Pala+0", Skip = true };
+        var before = Run(brain, 1, 2.5, t => View(t, items: [yang, junk]));
+        Assert.Contains(before, a => a is ClickAction c && c.Client == yang.Spot);
+        // A mob comes right by the name (no free point of it left) and hits: the game's walk left alone.
+        var after = Run(brain, 2.5, 6, t => View(t, hp: 1 - (t - 2.5) * 0.02, mobs: [Mob(785, 480)], items: [yang, junk]));
+        int left = after.FindIndex(a => a is NoteAction n && n.Text.Contains("adı örtülü kaldı"));
+        // Nothing sent while waiting for the game's walk; then left (no arrow keys to it).
+        Assert.True(left >= 0);
+        var meanwhile = after.Take(left).ToList();
+        Assert.DoesNotContain(meanwhile, a => a is KeyDownAction);
+        Assert.DoesNotContain(meanwhile, a => a is KeyTapAction);
+        Assert.DoesNotContain(meanwhile, a => a is ClickAction);
+    }
+
+    [Fact]
     public void A_crowded_item_is_clicked_where_no_other_name_covers_it()
     {
         var brain = Started();

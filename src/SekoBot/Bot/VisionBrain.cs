@@ -81,6 +81,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     internal const double ClickNear = 0.2;
     /// <summary>Stood still this long before the click (a click while walking went to wrong places).</summary>
     internal static readonly TimeSpan StopBeforeClick = TimeSpan.FromMilliseconds(350);
+    /// <summary>After a click the item's name covered this long more (no point of it to click again): the item left.</summary>
+    internal static readonly TimeSpan ClickCoveredMost = TimeSpan.FromMilliseconds(1500);
     /// <summary>Nearer than this to the item: at most <see cref="ItemNearMost"/> spent there.</summary>
     internal const double StepReach = 0.08;
     /// <summary>An item not reached in this long is left a while.</summary>
@@ -185,6 +187,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     private int _pickupTaps, _roams, _itemTries;
     /// <summary>Since when the character stands to click a crowded item (null: not yet stopped for it).</summary>
     private TimeSpan? _clickStop;
+    /// <summary>Stopped to click an item's name, or the game walking there after the click: no skill pressed till then
+    /// (a skill cast stops the game's walk).</summary>
+    private TimeSpan _clickQuiet = TimeSpan.MinValue;
+    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
     private Point? _lastItem;
     /// <summary>When the item walked to was lost from sight (not taken) lately.</summary>
     private readonly List<TimeSpan> _itemSwitches = [];
@@ -224,6 +230,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         ResetSkills();
         ResetPull();
         ResetLook(now);
+        _clickQuiet = TimeSpan.MinValue;
         _start = LookAtStart ? StartStep.Look : StartStep.Done;
         _startedAt = now;
     }
@@ -504,7 +511,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         // At the start the windows are looked at first, the buffs pressed after (the user's order).
         // Walking to an item: no skill pressed meanwhile (a buff's cast stops the walk; the user: "eşyaya giderken
         // … karıştırmaması lazım işleri"); pressed once it is taken or left.
-        if (_revived == Revived.No && _start is not (StartStep.Look or StartStep.Map) && (_lastItem == null || hit))
+        if (_revived == Revived.No && _start is not (StartStep.Look or StartStep.Map) && (_lastItem == null || hit) && now >= _clickQuiet)
         {
             if (ScreenSkillsOn(view, p))
                 AutoSkills(view, now, p, actions);
@@ -970,9 +977,15 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         }
         // Junk right by it: the character stopped, then the wanted one's name clicked (the game walks there and takes
         // that very one, not the junk nearest). A point of the name no other name covers; none: gone to from its side.
-        if (junkAt != null && Distance(Lies(it, h), me) <= h * ClickNear && FreePoint(it, view) is Point click)
+        Point? free = junkAt != null && Distance(Lies(it, h), me) <= h * ClickNear ? FreePoint(it, view) : null;
+        // Clicked once: the game walks the character there; no arrow key for this item any more (the user: "mouse ile
+        // basarken … karakter hareket ettiriliyor ya da başka bir tuşa basılıyor"). Seen: a mob coming by its name, no
+        // free point of it left, and the arrow keys walked the character off the game's own walk.
+        bool clicked = _clickStop != null && _itemTries > 0;
+        if (free != null || clicked)
         {
             SetMoves([], actions);
+            _clickQuiet = Max(_clickQuiet, _nextPickup);
             int clicksMost = it.Owned ? 2 : it.Important ? 5 : 3;
             if (now - _itemSince >= walkMost || _itemTries >= clicksMost && now >= _nextPickup)
             {
@@ -982,14 +995,22 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                     : "👁 Dip dibe eşyalar arasındaki eşya tıklandığı hâlde alınamadı; bir süre bırakıldı.");
                 return true;
             }
+            // Its name covered a while after the click (a mob by it): left a while, not walked to with the keys.
+            if (free == null && now >= _nextPickup + ClickCoveredMost)
+            {
+                _clickStop = null;
+                LeaveItem(it, now, actions, "👁 Tıklanan eşyanın adı örtülü kaldı (yanında mob); bir süre bırakıldı.");
+                return true;
+            }
             if (_clickStop == null)
             {
                 _clickStop = now;
                 if (_nextPickup < now + StopBeforeClick)
                     _nextPickup = now + StopBeforeClick;
+                _clickQuiet = Max(_clickQuiet, _nextPickup);
                 return true;
             }
-            if (now >= _nextPickup && now - _clickStop.Value >= StopBeforeClick)
+            if (free is Point click && now >= _nextPickup && now - _clickStop.Value >= StopBeforeClick)
             {
                 actions.Add(new ClickAction(click));
                 actions.Add(new HoverAction(Aside(view.State)));
@@ -997,7 +1018,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 _itemTries++;
                 _pickedAt = now;
                 _pickedOff = new Point((int)dx, (int)dy);
-                _nextPickup = now + TimeSpan.FromMilliseconds(Math.Clamp(600 + d * 4, 900, 2500));
+                _nextPickup = now + TimeSpan.FromMilliseconds(Math.Clamp(600 + d * 4, 1500, 2500));
+                _clickQuiet = _nextPickup;
             }
             return true;
         }
