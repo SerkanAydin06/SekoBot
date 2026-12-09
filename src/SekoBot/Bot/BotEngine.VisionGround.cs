@@ -62,6 +62,8 @@ internal sealed partial class BotEngine
         public int Failed;
         /// <summary>Null: not read yet; "": read, no item (yang, the game's own writing, or not readable).</summary>
         public string? Name;
+        /// <summary>Reads that gave what may be the start of a longer name.</summary>
+        public int Short;
         /// <summary>Why it is important (null: it isn't).</summary>
         public string? Why;
         /// <summary>It would be thrown once picked up: left lying.</summary>
@@ -96,6 +98,14 @@ internal sealed partial class BotEngine
                     // A name much shorter than its box: part of two labels over each other read (seen: "Hilal" of "Hilal
                     // kılıç+0" under another one, taken for the pet "Hilal" and gone to): not a name; read again.
                     string read = PartOfWider(done.Result[i], seen.Label.Width, h) ? "" : done.Result[i];
+                    // Maybe the start of a longer name (the label's end under another one; 2026-12-10: "Abanoz" of
+                    // "Abanoz Kolye+0" taken for the stone to keep, "Beyaz Altın" of "Beyaz Altın Küpe+0" for an item to
+                    // sell): a name read before kept; else read again, taken only when read so each time.
+                    if (CutShort(read))
+                    {
+                        if (seen.Name is { Length: > 0 } || ++seen.Short < GroundTries)
+                            continue;
+                    }
                     var (item, skip) = TellGround(read, now, profile);
                     // Read again and not read this time (half hidden, a mob over it): what was read before kept.
                     if (item == null && seen.Name is { Length: > 0 })
@@ -202,6 +212,17 @@ internal sealed partial class BotEngine
     /// Whether a name read is much shorter than its label's box (two labels over each other, only part read). A letter is
     /// about 6.5 px wide at a 1000 px high screen, the box's edges about 12 px ("Kurt Postu" 60 px, "Yang" 33 px).
     /// </summary>
+    /// <summary>A ground name read that may be the start of a longer item's name: another item's name goes on from it
+    /// ("Bakır" → "Bakır Küpe+0"), or an item with an upgrade read without it ("Buz Yelpazesi" → "Buz Yelpazesi+0").</summary>
+    internal static bool CutShort(string read)
+    {
+        if (GroundItem(read) is not { Info: { } info, Sure: true })
+            return false;
+        string t = ScreenGroundNames.Tidy(read);
+        return SekoBot.Bot.VisionItems.StartOfLonger(info.Name) || SekoBot.Bot.VisionItems.StartOfLonger(t)
+               || !info.Name.Contains('+') && SekoBot.Bot.VisionItems.Find(info.Name + "+0") != null;
+    }
+
     internal static bool PartOfWider(string read, int labelWidth, int height)
     {
         int letters = ScreenGroundNames.Tidy(read).Length;

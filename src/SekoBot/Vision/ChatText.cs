@@ -118,6 +118,13 @@ internal sealed class ChatTally
     /// <summary>The first read only learns what the chat already showed (won before this session).</summary>
     private bool _primed;
 
+    /// <summary>
+    /// An item's name that is only the start of a known one's and no item itself: the line half read (2026-12-10:
+    /// "Barbar Kazandın." read a moment before "Barbar Kılıcı+0 Kazandın.", counted as an item of its own and the bag
+    /// slot named so). Not counted; the whole line counts when read.
+    /// </summary>
+    public static Func<string, bool> CutShort { get; set; } = _ => false;
+
     public long Yang { get; private set; }
     public Dictionary<string, int> Items { get; } = new(StringComparer.OrdinalIgnoreCase);
     public int ItemCount => Items.Values.Sum();
@@ -213,6 +220,8 @@ internal sealed class ChatTally
                     Others.Add(lines[i]);
                 continue;
             }
+            if (item != null && CutShort(item))
+                continue;
             if (item != null)
             {
                 // Under the same lines as one counted lately (one of the few over it alike; the same item's lines

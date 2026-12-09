@@ -1057,7 +1057,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             double dItem = Distance(lies, me);
             bool pressed = false;
             if (dItem <= h * PressNear && now >= _nextPickup
-                && !view.Items.Any(i => (i.Skip || i.Reading) && i.Spot != it.Spot && Distance(Lies(i, h), me) <= dItem + h * 0.005))
+                && !view.Items.Any(i => (i.Skip || i.Reading) && i.Spot != it.Spot && Distance(Lies(i, h), me) <= dItem + h * EarlyJunkMargin))
             {
                 pressed = true;
                 actions.Add(new KeyTapAction(p.Keys.Pickup));
@@ -1112,6 +1112,11 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// <summary>Why the pickup key was pressed last and what lay near then (told when something to throw comes into the
     /// bag: what to fix next).</summary>
     public (string Text, DateTime At)? LastPickup { get; private set; }
+
+    /// <summary>The key pressed on the way only when nothing to be left lies within this much (of the height) further
+    /// than the wanted one: the game took the junk 50 – 60 px off while the wanted one was 27 – 41 px off (2026-12-10:
+    /// boots, a sword, a fan, a pelt picked up so, all to be thrown).</summary>
+    internal const double EarlyJunkMargin = 0.04;
 
     private void NotePickup(VisionView view, string why)
     {

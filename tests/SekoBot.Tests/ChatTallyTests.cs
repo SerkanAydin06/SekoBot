@@ -28,6 +28,20 @@ public class ChatTallyTests
     }
 
     [Fact]
+    public void A_half_read_line_is_not_counted_as_an_item_of_its_own()
+    {
+        // 2026-12-10: "Barbar Kazandın." read a moment before "Barbar Kılıcı+O Kazandın.": one sword counted twice.
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(SekoBot.Bot.BotEngine).TypeHandle);
+        SekoBot.Memory.ItemBook.Learn(new SekoBot.Memory.ItemInfo(920030, "Barbar Kılıcı+0", "ITEM_WEAPON", "WEAPON_SWORD", 4000));
+        var chat = new ChatTally();
+        chat.Feed([]);
+        chat.Feed(["18 Yang Kazandın.", "Barbar Kazandın."]);
+        chat.Feed(["18 Yang Kazandın.", "Barbar Kılıcı+O Kazandın."]);
+        Assert.Equal(1, chat.ItemCount);
+        Assert.Equal(1, chat.Items["Barbar Kılıcı+0"]);
+    }
+
+    [Fact]
     public void A_line_still_shown_is_not_counted_again()
     {
         var chat = new ChatTally();
