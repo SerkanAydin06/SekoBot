@@ -43,6 +43,9 @@ internal sealed partial class BotEngine
     /// <summary>The chat read as text (Windows' reader, on another thread): what it told this session.</summary>
     private readonly object _chatGate = new();
     private ChatTally _chat = new();
+
+    static BotEngine() => ChatTally.CutShort = name =>
+        SekoBot.Bot.VisionItems.Find(name) == null && SekoBot.Bot.VisionItems.Find(name + "+0") == null && SekoBot.Bot.VisionItems.StartOfLonger(name);
     private Task<List<string>>? _chatReading;
     private TimeSpan _chatReadAt = TimeSpan.FromDays(-1);
     /// <summary>The game's chat lines already written to the log (each once).</summary>

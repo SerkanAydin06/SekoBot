@@ -27,6 +27,21 @@ public class GroundNamesTests
         Assert.Equal(tidy, ScreenGroundNames.Tidy(read));
 
     [Fact]
+    public void A_name_that_may_be_the_start_of_a_longer_one_is_read_again()
+    {
+        // 2026-12-10: "Abanoz" of "Abanoz Kolye+0" taken for the stone, "Buz Yelpazesi" without its upgrade.
+        ItemBook.Learn(new ItemInfo(920020, "Abanoz", "ITEM_METIN", "", 500));
+        ItemBook.Learn(new ItemInfo(920021, "Abanoz Kolye+0", "ITEM_ARMOR", "ARMOR_NECK", 200));
+        ItemBook.Learn(new ItemInfo(920022, "Buz Yelpazesi+0", "ITEM_WEAPON", "WEAPON_BELL", 500));
+        ItemBook.Learn(new ItemInfo(920023, "Buz Yelpazesi", "ITEM_ETC", "", 10));
+        Assert.True(BotEngine.CutShort("Abanoz"));
+        Assert.True(BotEngine.CutShort("Buz Yelpazesi"));
+        Assert.False(BotEngine.CutShort("Abanoz Kolye+0"));
+        Assert.False(BotEngine.CutShort("Buz Yelpazesi+0"));
+        Assert.False(BotEngine.CutShort("Yang"));
+    }
+
+    [Fact]
     public void A_read_name_is_found_as_an_item_or_yang()
     {
         Assert.Equal("Savaş Tırpanı+0", BotEngine.GroundItem("Savaş Tırpanı•C")?.Name);
