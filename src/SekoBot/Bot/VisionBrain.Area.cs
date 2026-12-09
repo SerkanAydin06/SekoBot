@@ -120,9 +120,12 @@ internal sealed partial class VisionBrain
     }
 
     /// <summary>The direction keys towards a way on the little map (the nearest of the eight ways).</summary>
-    private HashSet<Keys> MapWay(double mx, double my, BotProfile p)
+    private HashSet<Keys> MapWay(double mx, double my, BotProfile p, VisionView? view = null, List<BotAction>? actions = null)
     {
         double a = -(_heading ?? 0), kx = mx * Math.Cos(a) - my * Math.Sin(a), ky = mx * Math.Sin(a) + my * Math.Cos(a);
+        // A mob standing in the way on the screen: gone around (the way's length kept).
+        if (view != null && actions != null)
+            (kx, ky) = AroundMobs(kx, ky, view, null, actions);
         return Towards(kx, ky, Math.Sqrt(kx * kx + ky * ky) * 0.38, p);
     }
 
@@ -269,7 +272,7 @@ internal sealed partial class VisionBrain
             SetMoves([p.Keys.MoveForward], actions);
         }
         else
-            SetMoves(MapWay(mx, my, p), actions);
+            SetMoves(MapWay(mx, my, p, view, actions), actions);
         // On a trip the M map's window lies still on the screen (the ground's slide misread): stuck told by the little
         // map instead (Trip).
         if (_trip != null)
