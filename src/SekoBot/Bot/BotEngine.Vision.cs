@@ -355,6 +355,9 @@ internal sealed partial class BotEngine
         var all = SharedFile.Update<Dictionary<string, int[]>>(BagBotFile, _ => { }) ?? [];
         if (all.TryGetValue(name, out var kept))
             _bagMap.BotSlots = [.. kept.Union(_bagMap.BotSlots)];
+        var names = SharedFile.Update<Dictionary<string, Dictionary<int, string>>>(BagNamesFile, _ => { }) ?? [];
+        if (names.TryGetValue(name, out var keptNames))
+            _bagMap.BotNames = keptNames;
         SaveBagOwner();
         if (!_bagSaveHooked)
         {
@@ -369,6 +372,18 @@ internal sealed partial class BotEngine
             return;
         var slots = _bagMap.BotSlots;
         SharedFile.Update<Dictionary<string, int[]>>(BagBotFile, d => d[name] = slots);
+        SaveBagNames();
+    }
+
+    /// <summary>The names of the bot's items, kept per character (veri/gorunum-canta-adlari.json).</summary>
+    private static string BagNamesFile => Path.Combine(Config.ProfileStore.Directory, "gorunum-canta-adlari.json");
+
+    private void SaveBagNames()
+    {
+        if (_bagOwner is not { } name)
+            return;
+        var names = _bagMap.BotNames;
+        SharedFile.Update<Dictionary<string, Dictionary<int, string>>>(BagNamesFile, d => d[name] = names);
     }
 
     /// <summary>The pages found locked (not opened yet) don't count in the bag's map.</summary>
@@ -394,6 +409,7 @@ internal sealed partial class BotEngine
         Potions.PageSeen(page, frame);
         KeepSlotPictures(page, frame);
         NameSlots(page, frame);
+        SaveBagNames();
         if (ScreenInventory.Open(frame))
             _bagMap.PotionsSeen(page, (r, c) => ScreenInventory.Empty(frame, r, c), (r, c) => ScreenPotions.Inventory(frame, r, c).Kind != PotionKind.None);
     }

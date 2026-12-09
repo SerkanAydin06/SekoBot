@@ -187,6 +187,28 @@ internal sealed class VisionBagMap
 
     public int BotCount { get { lock (_gate) return _bot.Count; } }
 
+    /// <summary>
+    /// The names of the bot's items (by the chat, with "+N"), slot by slot, for the file / put back from it after a
+    /// restart: an item new in the bag glows in the game till pointed at, its picture isn't known then (2026-12-09: after
+    /// an update most of the bot's items were shown as blue and red squares with nothing known of them).
+    /// </summary>
+    public Dictionary<int, string> BotNames
+    {
+        get
+        {
+            lock (_gate)
+                return _bot.Where(i => _names[i] != null && !(i >= Columns && _tallTop.Contains(i - Columns)))
+                    .ToDictionary(i => i, i => _names[i]!);
+        }
+        set
+        {
+            lock (_gate)
+                foreach (var (i, name) in value)
+                    if (i >= 0 && i < _names.Length && _bot.Contains(i) && _cells[i] != false && _names[i] == null)
+                        _names[i] = name;
+        }
+    }
+
     /// <summary>A bot's slot whose item is to go (thrown or sold).</summary>
     public bool IsJunk(int page, int row, int column)
     {

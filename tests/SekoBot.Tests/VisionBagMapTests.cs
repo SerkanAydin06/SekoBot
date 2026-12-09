@@ -30,6 +30,27 @@ public class VisionBagMapTests
     private static readonly ItemInfo Potion = new(27001, "Kırmızı İksir (K)", "ITEM_USE", "USE_POTION", 10);
 
     [Fact]
+    public void The_names_of_the_bots_items_are_kept_over_a_restart()
+    {
+        // 2026-12-09: after an update the bot's items glowed in the bag (new ones do till pointed at), their pictures
+        // weren't known: shown as coloured squares, nothing known of them. Their names are kept in a file now.
+        var map = Looked(10, 0);
+        Assert.Equal(1, map.Picked("Yüzük+3", Ring));
+        var names = map.BotNames;
+        Assert.Equal("Yüzük", names[10]);
+        var again = new VisionBagMap { BotSlots = map.BotSlots, BotNames = names };
+        again.Seen(0, Page(11));
+        again.Seen(1, Page(0));
+        again.Lock(2);
+        again.Lock(3);
+        Assert.Equal("Yüzük", again.Items()[10].Name);
+        // Emptied meanwhile: no name there.
+        var emptied = new VisionBagMap { BotSlots = map.BotSlots, BotNames = names };
+        emptied.Seen(0, Page(10));
+        Assert.Null(emptied.BotNames.GetValueOrDefault(10));
+    }
+
+    [Fact]
     public void An_item_picked_up_is_named_in_its_slot_till_its_picture_is_learnt()
     {
         var map = Looked(10, 0);
