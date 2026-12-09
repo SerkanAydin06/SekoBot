@@ -88,7 +88,7 @@ internal sealed partial class BotEngine
     /// <summary>The way back to the farm area failed: looked for again from where the character is now this many times
     /// before the trip is given up (it may have got caught at one spot of it).</summary>
     private const int BackRetries = 2;
-    private int _backTries;
+    private int _backTries, _goTries;
     /// <summary>
     /// A trip back to the farm area alone (no selling): the character out of the area and walking straight back for this
     /// long without getting there (caught in trees: once 5 hours by a town, no mob in sight). Tried again this often;
@@ -138,7 +138,7 @@ internal sealed partial class BotEngine
         _sellNow = _sellForBag = false;
         _sellTrip = SellTrip.Going;
         _homeTrip = false;
-        _backTries = 0;
+        _backTries = _goTries = 0;
         _sellNext = now + SellAgainAfter;
         _tripWorld = null;
         _tripFrom = null;
@@ -569,6 +569,14 @@ internal sealed partial class BotEngine
             _sellTrip = SellTrip.None;
             return;
         }
+        FindAgain(now);
+    }
+
+    /// <summary>The way (to where the trip goes now) found again from where the character is: the M map looked at again.</summary>
+    private void FindAgain(TimeSpan now)
+    {
+        _tripWorld = null;
+        _visionBrain?.StopTrip();
         Camera(now, down: true);
         if (_mapLook == MapLook.Open)
             _mapGoodAt = now;
@@ -578,6 +586,14 @@ internal sealed partial class BotEngine
 
     private void Failed(VisionBrain brain, TimeSpan now, string why)
     {
+        // Not getting nearer the seller: the way found again from here first (before: the sale given up at once).
+        if (_sellTrip == SellTrip.Going && brain.TripStalled && _goTries < BackRetries)
+        {
+            _goTries++;
+            _log($"💰 Satıcıya yaklaşılamıyor; yol şimdiki yerden yeniden bulunuyor ({_goTries}. deneme).");
+            FindAgain(now);
+            return;
+        }
         if (_sellTrip == SellTrip.Going && _tripFrom != null)
         {
             _log($"💰 Satıcıya gidilemedi ({why}); farm alanına dönülüyor. Eşyalar çanta dolunca eskisi gibi atılacak, satış 20 dakika sonra yeniden denenecek.");
