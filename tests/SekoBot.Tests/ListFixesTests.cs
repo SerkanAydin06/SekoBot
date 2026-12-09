@@ -18,6 +18,9 @@ public class ListFixesTests
         Assert.Contains("Tatlılar", stay);
         Assert.Contains("Gümüş Define Sandığı", stay);
         Assert.Contains("Define Sandığı", stay);
+        Assert.Contains("YeşimTaşı", stay);
+        Assert.Contains("Güç Sandığı", stay);
+        Assert.Contains("Zen Fasulye", stay);
         Assert.DoesNotContain("Gümüş Define Sandığı", sell);
         Assert.Contains("Tahta Ok", thrown);
         Assert.Contains("Siyah Saç Boyası", thrown);

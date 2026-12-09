@@ -21,6 +21,11 @@ internal static class ListFixes
              "Saç Boyası Temizleyici", "Saç Boyası(Beyaz)", "Saç Boyası(Kahverengi)", "Saç Boyası(Kırmızı)", "Saç Boyası(Sarışın)",
              "Saç Boyası(Siyah)", "Ateşli Ok", "Bambu Ok", "Buzdan Ok", "Demir Ok", "Gümüş Ok", "Lanetli Ok", "Tahta Ok", "Taş Ok",
              "Zehirli Ok", "Çelik Ok"]),
+        // 2026-12-09: the ones the user didn't know picked and kept, to be seen ("alınsın tutulsun satılmasın göreyim").
+        new("2026-12-09-bilinmeyenler-tut",
+            ["YeşimTaşı", "Gümüş", "Bakır", "Altın", "Abanoz", "Safir", "Görev Kitabı(Kolay)", "Kırmızı Ot", "Kırmızı Tarak", "Güç Sandığı",
+             "Gül", "Zen Fasulye"],
+            []),
     ];
 
     private const string Stay = "VisionStayItems", Sell = "VisionSellItems", Throw = "VisionThrowItems";
