@@ -87,6 +87,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     internal const double ClickNear = 0.2;
     /// <summary>Stood still this long before the click (a click while walking went to wrong places).</summary>
     internal static readonly TimeSpan StopBeforeClick = TimeSpan.FromMilliseconds(350);
+    /// <summary>An item's name clicked only once it has stood still this long on screen.</summary>
+    internal static readonly TimeSpan LabelStillFor = TimeSpan.FromMilliseconds(250);
+    private Point? _clickSpotWas;
+    private TimeSpan _labelMovedAt;
     /// <summary>After a click the item's name covered this long more (no point of it to click again): the item left.</summary>
     internal static readonly TimeSpan ClickCoveredMost = TimeSpan.FromMilliseconds(1500);
     /// <summary>Nearer than this to the item: at most <see cref="ItemNearMost"/> spent there.</summary>
@@ -1057,6 +1061,12 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         {
             SetMoves([], actions);
             _clickQuiet = Max(_clickQuiet, _nextPickup);
+            // The name sliding on screen (the game still walking the character from the click before): not clicked till
+            // it stands (the mouse takes ~0.4 s to get there; the name gone on meanwhile, the click fell where it was,
+            // maybe on the junk by it).
+            if (_clickSpotWas is not Point spotWas || Distance(spotWas, it.Spot) > 2)
+                _labelMovedAt = now;
+            _clickSpotWas = it.Spot;
             int clicksMost = it.Owned ? 2 : it.Important ? 5 : 3;
             if (now - _itemSince >= walkMost || _itemTries >= clicksMost && now >= _nextPickup)
             {
@@ -1081,7 +1091,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 _clickQuiet = Max(_clickQuiet, _nextPickup);
                 return true;
             }
-            if (free is Point click && now >= _nextPickup && now - _clickStop.Value >= StopBeforeClick)
+            if (free is Point click && now >= _nextPickup && now - _clickStop.Value >= StopBeforeClick && now - _labelMovedAt >= LabelStillFor)
             {
                 actions.Add(new ClickAction(click));
                 actions.Add(new HoverAction(Aside(view.State)));
