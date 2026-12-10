@@ -107,7 +107,7 @@ internal sealed class InputExecutor : IDisposable
 
     private volatile bool _paused, _pausedNew;
     private readonly bool _driverMode;
-    private InterceptionKeyboard? _driver;
+    private IInputDriver? _driver;
     private string? _driverError;
     private DateTime _nextDriverProbe;
     private readonly bool _background;
@@ -121,7 +121,7 @@ internal sealed class InputExecutor : IDisposable
     public InputExecutor(WindowInfo window, bool dryRun, Action<string> log, Func<bool?> hasTarget,
         Func<double?> targetHp, Action<Point> missed, Action<Point> selected, bool background = false, bool verifyDriver = false)
     {
-        _driverMode = InterceptionKeyboard.Enabled && !dryRun;
+        _driverMode = InputDriver.Enabled && !dryRun;
         _background = background && !dryRun;
         _targetHp = targetHp;
         _selected = selected;
@@ -130,7 +130,7 @@ internal sealed class InputExecutor : IDisposable
         _log = log;
         _hasTarget = hasTarget;
         _missed = missed;
-        if (_driverMode && verifyDriver) _driver = new InterceptionKeyboard();
+        if (_driverMode && verifyDriver) _driver = InputDriver.Open();
         _generation = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
         _worker = Task.Run(RunAsync);
         if (_background || _driverMode)
@@ -370,7 +370,7 @@ internal sealed class InputExecutor : IDisposable
                     {
                         if (DateTime.UtcNow < _nextDriverProbe) continue;
                         _nextDriverProbe = DateTime.UtcNow.AddSeconds(5);
-                        _driver = new InterceptionKeyboard();
+                        _driver = InputDriver.Open();
                     }
                     await ExecuteAsync(action, token);
                     _driverError = null;

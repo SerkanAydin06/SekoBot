@@ -559,7 +559,7 @@ internal sealed partial class BotEngine : IDisposable
             }
             catch (InvalidOperationException ex)
             {
-                _driverUnavailable = InterceptionKeyboard.Enabled;
+                _driverUnavailable = InputDriver.Enabled;
                 error = ex.Message;
                 return false;
             }
@@ -785,7 +785,7 @@ internal sealed partial class BotEngine : IDisposable
         catch (InvalidOperationException ex)
         {
             input = null;
-            _driverUnavailable = InterceptionKeyboard.Enabled;
+            _driverUnavailable = InputDriver.Enabled;
             error = ex.Message;
             return false;
         }

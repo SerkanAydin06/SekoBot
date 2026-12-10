@@ -139,7 +139,7 @@ internal sealed partial class MainForm : Form
 
     public MainForm()
     {
-        InterceptionKeyboard.Enabled = _profile.InterceptionKeys;
+        InputDriver.Way = _profile.UsbBoardKeys ? InputWay.Board : _profile.InterceptionKeys ? InputWay.Interception : InputWay.Normal;
         if (!string.IsNullOrWhiteSpace(_profile.GameWindowTitle))
             WindowService.GameTitles = [_profile.GameWindowTitle.Trim(), "Mobile2 Global", "Metin2"];
         SuspendLayout();
@@ -665,6 +665,7 @@ internal sealed partial class MainForm : Form
                 BeginInvoke(new Action(GoMini));
         };
         FormClosed += (_, _) => Watchdog.ClosedOnPurpose();
+        FormClosed += (_, _) => UsbBoard.CloseShared();
         FormClosing += (_, _) =>
         {
             // Marked first: an error while closing doesn't make the watcher open PARDUS again.
@@ -885,7 +886,7 @@ internal sealed partial class MainForm : Form
 
     private void MaintainGameFocus()
     {
-        if (!InterceptionKeyboard.Enabled || !_profile.KeepInterceptionFocus || _engine is not { } engine
+        if (!InputDriver.Enabled || !_profile.KeepInterceptionFocus || _engine is not { } engine
             || ActiveWork == null || (engine.BotRunning && engine.FarmDryRun))
             return;
 

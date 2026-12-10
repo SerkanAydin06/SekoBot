@@ -457,6 +457,8 @@ internal sealed class BotProfile
 
     public bool KeepInterceptionFocus { get; set; } = true;
     public bool InterceptionKeys { get; set; }
+    /// <summary>The keys and the mouse sent by the USB board (RP2040, see UsbBoard); before Interception when both are on.</summary>
+    public bool UsbBoardKeys { get; set; }
     public KeyBindings Keys { get; set; } = new();
 }
 
