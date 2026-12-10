@@ -575,6 +575,15 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void A_ground_name_not_read_yet_stays_unread_while_names_are_being_read()
+    {
+        Assert.True(BotEngine.StillReading(null, true, TimeSpan.FromSeconds(12), reading: true));
+        Assert.False(BotEngine.StillReading(null, true, TimeSpan.FromSeconds(12), reading: false));
+        Assert.True(BotEngine.StillReading(null, true, TimeSpan.FromSeconds(2), reading: false));
+        Assert.False(BotEngine.StillReading("Yang", true, TimeSpan.FromSeconds(2), reading: true));
+    }
+
+    [Fact]
     public void A_name_still_sliding_on_screen_is_not_clicked_till_it_stands()
     {
         // The game walking the character from a click: the names slide; the mouse takes a while to get there.

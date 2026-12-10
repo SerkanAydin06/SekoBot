@@ -178,7 +178,7 @@ internal sealed partial class BotEngine
                     // Its name not read after the tries: left too (the user: only what was asked for is taken; seen every
                     // night: the unread ones picked up were junk, 12 of 12).
                     Skip = (seen.Skip || seen.Name == "") && profile.VisionSkipThrown,
-                    Reading = seen.Name == null && profile.VisionSkipThrown && now - seen.First < GroundWait,
+                    Reading = StillReading(seen.Name, profile.VisionSkipThrown, now - seen.First, reading),
                 };
         bool important = _groundSeen.Any(s => s.Why != null), fresh = _groundSeen.Any(s => !s.Asked || s.Name == null);
         var every = fresh ? GroundEveryNew : important ? GroundImportantEvery : GroundEvery;
@@ -209,6 +209,12 @@ internal sealed partial class BotEngine
         });
         return marked;
     }
+
+    /// <summary>A ground name not read yet: the item not gone for. While the names are being read it stays so till its
+    /// tries are done (2026-12-10 23:59: an unread name past 5 s, many names in the queue, taken for one to pick; the
+    /// click took a junk armour); with no reading going on, only the first few seconds.</summary>
+    internal static bool StillReading(string? name, bool skipThrown, TimeSpan seenFor, bool reading) =>
+        name == null && skipThrown && (reading || seenFor < GroundWait);
 
     private static Point Middle(Rectangle r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
 
