@@ -869,6 +869,11 @@ internal sealed partial class MainForm
             () => _profile.InterceptionKeys, value =>
             {
                 _profile.InterceptionKeys = value;
+                if (value && _profile.UsbBoardKeys)
+                {
+                    _profile.UsbBoardKeys = false;
+                    BeginInvoke(ReloadSettings);
+                }
                 WriteLog("Girdi yöntemi PARDUS yeniden açıldığında değişecek.");
                 if (value)
                     try { using var probe = new InterceptionKeyboard(); WriteLog("Interception klavye ve fare hazır."); }
@@ -876,8 +881,48 @@ internal sealed partial class MainForm
             });
         Theme.Label(keys, "Sürücü kurulu olmalı. x64 interception.dll dosyasını EXE yanına koyup PARDUS’u yeniden aç.", new Rectangle(0, 184, 875, 30), 8.5f, Theme.Muted);
 
-        Check(keys, "Interception kullanırken çalışan oyunu odakta tut", 0, 218, 736,
+        Check(keys, "Klavye ve fareyi USB kartla gönder (RP2040 kart; oyun önde olmalı)", 0, 218, 736,
+            () => _profile.UsbBoardKeys, value =>
+            {
+                _profile.UsbBoardKeys = value;
+                if (value && _profile.InterceptionKeys)
+                {
+                    _profile.InterceptionKeys = false;
+                    BeginInvoke(ReloadSettings);
+                }
+                WriteLog("Girdi yöntemi PARDUS yeniden açıldığında değişecek.");
+                if (value)
+                    TestBoard();
+            });
+        Theme.Label(keys, "İlk seferde: karttaki BOOT düğmesine basılı tutarak kartı tak, sonra \"Kartı programla\". Sonraki açılışlarda kart kendiliğinden bulunur.",
+            new Rectangle(0, 250, 875, 30), 8.5f, Theme.Muted);
+        var flash = Theme.Button(keys, "Kartı programla", new Rectangle(0, 284, 170, 30), Theme.Primary, Theme.PrimaryHover);
+        flash.Click += async (_, _) =>
+        {
+            flash.Enabled = false;
+            try { WriteLog(await Task.Run(BoardFlasher.Flash)); }
+            finally { flash.Enabled = true; }
+        };
+        var test = Theme.Button(keys, "Kartı dene", new Rectangle(182, 284, 130, 30), Theme.Secondary, Theme.SecondaryHover);
+        test.Click += (_, _) => TestBoard();
+
+        Check(keys, "Interception / USB kart kullanırken çalışan oyunu odakta tut", 0, 326, 736,
             () => _profile.KeepInterceptionFocus, value => _profile.KeepInterceptionFocus = value);
+    }
+
+    /// <summary>The USB board looked for and opened (no key pressed): told in the log.</summary>
+    private async void TestBoard()
+    {
+        string told = await Task.Run(() =>
+        {
+            try
+            {
+                _ = UsbBoard.Shared;
+                return "✅ USB kart hazır: klavye ve fare olarak tuş gönderebilir.";
+            }
+            catch (InvalidOperationException ex) { return ex.Message; }
+        });
+        WriteLog(told);
     }
 
     /// <summary>Gelişmiş: reports, this computer, the settings folder, updates.</summary>

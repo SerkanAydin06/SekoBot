@@ -4,9 +4,8 @@ using SekoBot.Native;
 namespace SekoBot.Input;
 
 // Each executor owns a context. Select an attached keyboard without intercepting user input.
-internal sealed class InterceptionKeyboard : IDisposable
+internal sealed class InterceptionKeyboard : IInputDriver
 {
-    internal static bool Enabled { get; set; }
     private nint _context;
     private readonly int _device, _mouse;
 
@@ -56,7 +55,7 @@ internal sealed class InterceptionKeyboard : IDisposable
             State = (ushort)((down ? 0 : 1) | ((mapped >> 8) switch { 0xe0 => 2, 0xe1 => 4, _ => 0 })) };
     }
 
-    internal void Send(Keys key, bool down, nint layout)
+    public void Send(Keys key, bool down, nint layout)
     {
         var stroke = Encode(MapVirtualKeyEx((uint)(key & Keys.KeyCode), 4, layout), down);
         if (interception_send(_context, _device, ref stroke, 1) != 1)
@@ -81,14 +80,14 @@ internal sealed class InterceptionKeyboard : IDisposable
             Y = Absolute(screen.Y, desktop.Top, desktop.Height) };
     }
 
-    internal void Move(Point screen, nint window)
+    public void Move(Point screen, nint window)
     {
         if (Win32.GetForegroundWindow() != window)
             throw new InvalidOperationException("Fare hareketi için hedef pencere önde olmalı.");
         SendMouse(Position(screen, SystemInformation.VirtualScreen));
     }
 
-    internal void Button(bool right, bool down, Point expected, nint window)
+    public void Button(bool right, bool down, Point expected, nint window)
     {
         if (down && (Win32.GetForegroundWindow() != window || !Win32.GetCursorPos(out var cursor)
             || cursor.X != expected.X || cursor.Y != expected.Y || !TouchTap.Shows(window, expected)))

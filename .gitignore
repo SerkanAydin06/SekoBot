@@ -7,3 +7,5 @@ artifacts/
 publish/
 *.user
 *.log
+src/SekoBot/Resources/kart.uf2
+firmware/kart/build*/

@@ -70,8 +70,8 @@ internal sealed partial class MainForm
 
     private (string Text, Color Color) InputModeDisplay =>
         _engine is { BotRunning: true, FarmDryRun: true } ? ("Kuru çalışma", Theme.Yellow)
-        : InterceptionKeyboard.Enabled && _engine?.DriverUnavailable == true ? ("Sürücü hatası", Theme.Red)
-        : InterceptionKeyboard.Enabled ? ("Interception", Theme.GoldLight) : ("Normal girdi", Theme.Muted);
+        : InputDriver.Enabled && _engine?.DriverUnavailable == true ? (InputDriver.Way == InputWay.Board ? "Kart hatası" : "Sürücü hatası", Theme.Red)
+        : InputDriver.Enabled ? (InputDriver.Name, Theme.GoldLight) : ("Normal girdi", Theme.Muted);
 
     private void UpdateStats()
     {

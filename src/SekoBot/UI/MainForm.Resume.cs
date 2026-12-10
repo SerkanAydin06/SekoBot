@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -543,7 +543,7 @@ internal sealed partial class MainForm
     private static (bool Pressed, string? Error) PressLauncherButton(nint window, Point target, Win32.POINT point)
     {
         // Brought forward, the button looked at, pressed.
-        if (!SekoBot.Input.InterceptionKeyboard.Enabled)
+        if (!SekoBot.Input.InputDriver.Enabled)
         {
             var alt = new Win32.INPUT { type = Win32.INPUT_KEYBOARD };
             alt.u.ki.wVk = 0x12;
@@ -566,11 +566,11 @@ internal sealed partial class MainForm
             return colour.B > 150 && colour.B > colour.R + 60;
         }
         if (!ReadyAtTarget()) return (false, null);
-        if (SekoBot.Input.InterceptionKeyboard.Enabled)
+        if (SekoBot.Input.InputDriver.Enabled)
         {
             try
             {
-                using var driver = new SekoBot.Input.InterceptionKeyboard();
+                using var driver = SekoBot.Input.InputDriver.Open();
                 var screen = new Point(point.X, point.Y);
                 foreach (var step in SekoBot.Input.PointerPath.FromCursor(screen))
                 {

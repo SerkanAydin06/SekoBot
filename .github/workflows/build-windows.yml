@@ -46,12 +46,48 @@ jobs:
           done < <(git log --no-merges --format=$'%H\t%s' "$range")
           echo "Checked $range: $count vague subject(s)."
 
+  firmware:
+    # The USB board's program (RP2040), put inside PARDUS ("Kartı programla" copies it to the board).
+    name: USB board firmware
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gcc-arm-none-eabi libnewlib-arm-none-eabi cmake build-essential
+
+      - name: Pico SDK
+        run: |
+          git clone -q --depth 1 --branch 1.5.1 https://github.com/raspberrypi/pico-sdk.git "$HOME/pico-sdk"
+          git -C "$HOME/pico-sdk" submodule update -q --init --depth 1 lib/tinyusb
+
+      - name: Build
+        run: |
+          cmake -S firmware/kart -B build-kart -DPICO_SDK_PATH="$HOME/pico-sdk" -DPICO_BOARD=waveshare_rp2040_zero
+          cmake --build build-kart -j 4
+          ls -l build-kart/kart.uf2
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kart
+          path: build-kart/kart.uf2
+          if-no-files-found: error
+
   build:
     name: Test + standalone Windows x64 EXE
+    needs: firmware
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: kart
+          path: src/SekoBot/Resources
 
       - uses: actions/setup-dotnet@v4
         with:

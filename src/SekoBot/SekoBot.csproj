@@ -22,6 +22,12 @@
 
   <ItemGroup>
     <PackageReference Include="Vortice.Direct3D11" Version="3.*" />
+    <PackageReference Include="System.IO.Ports" Version="9.*" />
+  </ItemGroup>
+
+  <!-- The USB board's program (built by the CI from firmware/kart; missing in a local build). -->
+  <ItemGroup Condition="Exists('Resources\kart.uf2')">
+    <EmbeddedResource Include="Resources\kart.uf2" LogicalName="kart.uf2" />
   </ItemGroup>
 
   <ItemGroup>
