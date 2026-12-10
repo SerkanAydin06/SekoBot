@@ -529,6 +529,18 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void Junk_lying_a_bow_length_under_the_yang_makes_it_clicked_not_pressed_for()
+    {
+        // Seen 2026-12-10 20:12: a bow 52 px under the yang stood on; the key took the bow first.
+        var brain = Started();
+        var yang = Item(779, 500) with { Name = "Yang" };
+        var junk = Item(779, 570) with { Name = "Harp Yayı+0", Skip = true };
+        var seen = Run(brain, 1, 3, t => View(t, items: [yang, junk]));
+        Assert.Contains(seen, a => a is ClickAction c && c.Client == yang.Spot);
+        Assert.Equal(0, Pickups(seen));
+    }
+
+    [Fact]
     public void After_the_click_no_key_walks_the_character_off_the_games_own_walk_though_a_mob_comes_by_the_name()
     {
         // The user (2026-12-09): "mouse ile basarken … karakter hareket ettiriliyor ya da başka bir tuşa basılıyor".
