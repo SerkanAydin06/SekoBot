@@ -226,6 +226,10 @@ internal sealed partial class BotEngine
     /// ("Bakır" → "Bakır Küpe+0"), or an item with an upgrade read without it ("Buz Yelpazesi" → "Buz Yelpazesi+0").</summary>
     internal static bool CutShort(string read)
     {
+        // Its upgrade not read ("Bambu Derisi Ayakkabı+?"; 2026-12-11 01:08 gone for as maybe worth selling, a junk shoe):
+        // read again too before it is judged without it.
+        if (GroundItem(read) is { Info: not null, Sure: false })
+            return true;
         if (GroundItem(read) is not { Info: { } info, Sure: true })
             return false;
         string t = ScreenGroundNames.Tidy(read);

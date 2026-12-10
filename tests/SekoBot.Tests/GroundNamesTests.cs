@@ -39,6 +39,9 @@ public class GroundNamesTests
         Assert.False(BotEngine.CutShort("Abanoz Kolye+0"));
         Assert.False(BotEngine.CutShort("Buz Yelpazesi+0"));
         Assert.False(BotEngine.CutShort("Yang"));
+        // Its upgrade unread: read again too.
+        Assert.True(BotEngine.CutShort("Buz Yelpazesi+?"));
+        Assert.True(BotEngine.CutShort("Buz Yelpazesi+%"));
     }
 
     [Fact]
