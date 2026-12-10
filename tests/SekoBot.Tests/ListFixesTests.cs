@@ -24,6 +24,8 @@ public class ListFixesTests
         Assert.DoesNotContain("Gümüş Define Sandığı", sell);
         Assert.Contains("Tahta Ok", thrown);
         Assert.Contains("Siyah Saç Boyası", thrown);
+        Assert.Contains("Görev Kitabı(Kolay)", thrown);
+        Assert.DoesNotContain("Görev Kitabı(Kolay)", stay);
         Assert.True(root["AutoSkills"]!.GetValue<bool>());
         // Done again: nothing doubled.
         var twice = JsonNode.Parse(ListFixes.Changed(root.ToJsonString(), ListFixes.All)!)!.AsObject();

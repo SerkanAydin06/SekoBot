@@ -26,6 +26,8 @@ internal static class ListFixes
             ["YeşimTaşı", "Gümüş", "Bakır", "Altın", "Abanoz", "Safir", "Görev Kitabı(Kolay)", "Kırmızı Ot", "Kırmızı Tarak", "Güç Sandığı",
              "Gül", "Zen Fasulye"],
             []),
+        // 2026-12-10: the quest books are junk to the user ("Görev kitabı çöp item alınmayacak"): never picked.
+        new("2026-12-10-gorev-kitabi-at", [], ["Görev Kitabı(Kolay)", "Görev Kitabı(Orta)", "Görev Kitabı(Zor)", "Görev Kitabı"]),
     ];
 
     private const string Stay = "VisionStayItems", Sell = "VisionSellItems", Throw = "VisionThrowItems";
