@@ -1223,7 +1223,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         foreach (double f in new[] { 0.5, 0.3, 0.7, 0.15, 0.85 })
         {
             var pt = new Point(r.Left + (int)Math.Round(r.Width * f), y);
-            if (view.Items.Any(i => i.Label != r && i.Label.Contains(pt)))
+            // Not right by another name either (seen 2026-12-10 22:49: the yang's name half under a junk armour's, clicked
+            // 2 px off its box; the game took the armour).
+            if (view.Items.Any(i => i.Label != r && Rectangle.Inflate(i.Label, pad, pad).Contains(pt)))
                 continue;
             if (view.Mobs.Any(m => Rectangle.Inflate(m.Label, pad, pad).Contains(pt) || Distance(m.Body, pt) <= h * MobClear))
                 continue;
