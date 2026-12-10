@@ -17,6 +17,8 @@ internal sealed partial class VisionBrain
     private bool _goalMetin;
     /// <summary>A stone's bar is given up only after this long without going down (it has much HP).</summary>
     internal static readonly TimeSpan MetinGiveUp = TimeSpan.FromSeconds(20);
+    /// <summary>A stone is walked to this long before it is left a while (the way to it longer than to a mob, mobs round).</summary>
+    internal static readonly TimeSpan MetinReachMost = TimeSpan.FromSeconds(30);
 
     /// <summary>Breaking a Metin stone now (no group gathered meanwhile).</summary>
     private bool OnMetin => _metin != null || _goalMetin && _goal != null;

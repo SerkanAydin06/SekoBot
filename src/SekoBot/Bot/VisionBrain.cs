@@ -790,6 +790,13 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         // In a group the bar goes to the next mob when one dies (the attack key held picks the next): counted.
         if (_targetLow < 0.15 && target > _targetLow + 0.3)
         {
+            // The stone broken, the bar on a mob next to it now (seen 2026-12-10 20:54: no "broken" told).
+            if (_goalMetin && _goal != null)
+            {
+                actions.Add(new NoteAction("🪨 Metin taşı kırıldı."));
+                _goalMetin = false;
+                _goal = null;
+            }
             Kills++;
             _targetLow = target;
             _targetLowAt = now;
@@ -824,7 +831,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         int h = view.State.Height;
         var me = Stands(view.State);
         return view.Items
-            .Where(i => !i.Skip && !i.Reading && (i.Important || Distance(Lies(i, h), me) <= h * ItemReach)
+            .Where(i => !i.Skip && !i.Reading && (i.Important || Distance(Lies(i, h), me) <= h * ItemReach) && (!OnMetin || i.Event)
                         && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04) && !TowardsBad(Lies(i, h), view))
             .OrderByDescending(i => i.Important)
             .ToList();
@@ -835,6 +842,16 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         int h = view.State.Height;
         if (fight && _lastItem == null)
             _pickupTaps = 3; // no pickup taps in a fight: straight to the item
+        // Breaking a Metin stone: only the event items taken meanwhile (the user, 2026-12-10: "metin keserken … sadece
+        // etkinlik itemleri toplansın"); the rest once it is broken.
+        if (OnMetin)
+        {
+            _pickupTaps = 3;
+            if (_lastItem is Point going && !view.Items.Any(i => i.Event && Distance(i.Spot, going) <= h * 0.08))
+                _lastItem = null;
+            if (_lastItem == null && Takeable(view).Count == 0)
+                return false;
+        }
         // No item's name near: no pickup taps (it stood still pressing the key after every kill: the user "boş
         // dururken çok sık eşya topluyor yazıyor").
         // Nor when one near is to be left lying (or its name still being read): the key would take it too (the user:
@@ -1309,12 +1326,14 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 Release(actions, p);
                 Unstick(view, now, p, actions, "moba yürüyemiyor (ekranda zemin kaymıyor)");
             }
-            else if (now - _goalSince >= ReachMost)
+            else if (now - _goalSince >= (_goalMetin ? MetinReachMost : ReachMost))
             {
                 _triedMobs.Add((at, now + TimeSpan.FromSeconds(30)));
                 _goal = null;
                 Release(actions, p);
-                actions.Add(new NoteAction($"👁 Moba {ReachMost.TotalSeconds:0} sn'de varılamadı; başkasına geçiliyor."));
+                actions.Add(new NoteAction(_goalMetin
+                    ? $"🪨 Metin taşına {MetinReachMost.TotalSeconds:0} sn'de varılamadı; bir süre bırakıldı."
+                    : $"👁 Moba {ReachMost.TotalSeconds:0} sn'de varılamadı; başkasına geçiliyor."));
             }
             return true;
         }
