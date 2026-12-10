@@ -78,8 +78,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// took junk lying unseen under other names (2026-12-10 night: 11 of 44 items picked were to be thrown; the user
     /// agreed to press from nearer).</summary>
     internal const double EarlyPress = 0.03;
-    /// <summary>A junk item this near the wanted one (of the height) makes it gone to from its own side.</summary>
-    internal const double JunkBy = 0.06;
+    /// <summary>A junk item this near the wanted one (of the height) makes it gone to from its own side and its name
+    /// clicked. Was 0.06: the game's key took junk 50 – 60 px off the yang stood on (2026-12-10: 252 of 711 items picked
+    /// a night were to be thrown; a bow 52 px under the yang taken first, seen in the recording).</summary>
+    internal const double JunkBy = 0.08;
     /// <summary>A wanted item with junk by it this near (of the height): the character stopped and its name clicked
     /// (the user: "dip dibe olursa direk mouse ile doğru itemi tıklasa, ama hareketi bırakıp tıklaması lazım").</summary>
     internal const double ClickNear = 0.2;
