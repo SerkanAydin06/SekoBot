@@ -541,6 +541,22 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void A_name_still_sliding_on_screen_is_not_clicked_till_it_stands()
+    {
+        // The game walking the character from a click: the names slide; the mouse takes a while to get there.
+        var brain = Started();
+        var moving = Run(brain, 1, 3, t =>
+        {
+            int dy = (int)((t - 1) * 40);
+            return View(t, items: [Item(779, 500 + dy) with { Name = "Yang" }, Item(779, 533 + dy) with { Name = "Giyotin Pala+0", Skip = true }]);
+        });
+        Assert.DoesNotContain(moving, a => a is ClickAction);
+        var yang = Item(779, 580) with { Name = "Yang" };
+        var still = Run(brain, 3, 4, t => View(t, items: [yang, Item(779, 613) with { Name = "Giyotin Pala+0", Skip = true }]));
+        Assert.Contains(still, a => a is ClickAction c && c.Client == yang.Spot);
+    }
+
+    [Fact]
     public void After_the_click_no_key_walks_the_character_off_the_games_own_walk_though_a_mob_comes_by_the_name()
     {
         // The user (2026-12-09): "mouse ile basarken … karakter hareket ettiriliyor ya da başka bir tuşa basılıyor".
