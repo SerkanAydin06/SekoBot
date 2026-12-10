@@ -541,6 +541,18 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void A_name_half_under_a_junk_name_is_not_clicked_right_by_the_junks_box()
+    {
+        // Seen 2026-12-10 22:49: the click 2 px off the armour's name box took the armour.
+        var brain = Started();
+        var yang = Item(779, 500) with { Name = "Yang" };
+        var junk = new ScreenItem(new Rectangle(719, 502, 120, 16), Name: "Kötü Şans Zırhı+0") with { Skip = true };
+        var seen = Run(brain, 1, 3, t => View(t, items: [yang, junk]));
+        var near = Rectangle.Inflate(junk.Label, 4, 4);
+        Assert.DoesNotContain(seen, a => a is ClickAction c && near.Contains(c.Client));
+    }
+
+    [Fact]
     public void A_name_still_sliding_on_screen_is_not_clicked_till_it_stands()
     {
         // The game walking the character from a click: the names slide; the mouse takes a while to get there.
