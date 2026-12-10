@@ -139,7 +139,9 @@ internal sealed class ChatTally
 
     /// <summary>"… Kazandın." (the reader may read ı as i).</summary>
     private static readonly Regex Won = new(@"^(?<what>.+?)\s+[Kk]azand[ıi1l]n\s*[.,]?\s*$", RegexOptions.CultureInvariant);
-    private static readonly Regex YangWon = new(@"^(?<n>\d{1,3}(?:[.,]\d{3})+|\d+)\s*[Yy]ang$", RegexOptions.CultureInvariant);
+    // The word misread too (2026-12-10/11: "27 Yana", "27" alone, "Ana" counted as items picked up, a bag slot each).
+    private static readonly Regex YangWon = new(@"^(?<n>\d{1,3}(?:[.,]\d{3})+|\d+)(?:\s*[Yy]?[Aa]n[gqa9]?)?$", RegexOptions.CultureInvariant);
+    private static readonly Regex YangWord = new(@"^[Yy]?[Aa]n[gqa9]?$", RegexOptions.CultureInvariant);
     /// <summary>How many of an item, if written ("(3)", "x3", "3 adet").</summary>
     private static readonly Regex Many = new(@"^(?:(?<n>\d+)\s*adet\s+(?<name>.+)|(?<name>.+?)\s*(?:\(\s*x?\s*(?<n>\d+)\s*\)|\s+x\s*(?<n>\d+)))$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
@@ -151,6 +153,8 @@ internal sealed class ChatTally
         string what = won.Groups["what"].Value.Trim(' ', '"', '\'', '[', ']', '.', '•', '*');
         if (YangWon.Match(what) is { Success: true } y)
             return long.TryParse(y.Groups["n"].Value.Replace(".", "").Replace(",", ""), out long amount) ? (amount, null, 0) : null;
+        if (YangWord.IsMatch(what))
+            return (0, null, 0);
         // The upgrade the reader reads as a letter: "+O" is +0, "+l" is +1.
         // Seen 2026-12-06/07 too: "+(j", "+ü", "+û" for +0.
         what = Upgrade(what, "$");
