@@ -68,6 +68,8 @@ internal sealed partial class BotEngine
         public string? Why;
         /// <summary>It would be thrown once picked up: left lying.</summary>
         public bool Skip;
+        /// <summary>One of the game's event items.</summary>
+        public bool Event;
     }
 
     private readonly List<GroundSeen> _groundSeen = [];
@@ -118,6 +120,7 @@ internal sealed partial class BotEngine
                     seen.Why = item is { Info: not null } known && profile.VisionGrabImportant
                         ? SekoBot.Bot.VisionItems.Important(known.Name, profile, VisionMarket, known.Sure) : null;
                     seen.Skip = skip && seen.Why == null;
+                    seen.Event = item?.Info is { } read2 && SekoBot.Bot.VisionItems.IsEvent(read2);
                 }
             _groundAsked = [];
         }
@@ -171,6 +174,7 @@ internal sealed partial class BotEngine
                 {
                     Name = seen.Name is { Length: > 0 } name ? name : null,
                     Important = seen.Why != null,
+                    Event = seen.Event,
                     // Its name not read after the tries: left too (the user: only what was asked for is taken; seen every
                     // night: the unread ones picked up were junk, 12 of 12).
                     Skip = (seen.Skip || seen.Name == "") && profile.VisionSkipThrown,

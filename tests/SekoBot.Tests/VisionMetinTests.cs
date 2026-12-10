@@ -22,8 +22,11 @@ public class VisionMetinTests
         return brain;
     }
 
-    private static VisionView View(double t, double target = 0, ScreenMob[]? mobs = null) =>
-        new(new GameState(TimeSpan.FromSeconds(t), W, H, 1, 1, target, 0), mobs ?? [], [], 1.0);
+    private static VisionView View(double t, double target = 0, ScreenMob[]? mobs = null, ScreenItem[]? items = null) =>
+        new(new GameState(TimeSpan.FromSeconds(t), W, H, 1, 1, target, 0), mobs ?? [], items ?? [], 1.0);
+
+    private static ScreenItem Item(int x, int y, string name, bool important = false, bool ev = false) =>
+        new(new Rectangle(x - 20, y, 40, 14), Name: name, Important: important || ev, Event: ev);
 
     private static ScreenMob Mob(int x, int y, bool metin = false) => new(new Rectangle(x - 40, y - 40, 80, 12), new Point(x, y), metin);
 
@@ -91,6 +94,22 @@ public class VisionMetinTests
         var seen = Run(brain, 0, 2, t => View(t, mobs: [Mob(950, 520), Mob(480, 520, metin: true)]));
         Assert.True(Down(seen, p.Keys.MoveRight));
         Assert.False(Down(seen, p.Keys.MoveLeft));
+    }
+
+    [Fact]
+    public void Breaking_a_stone_only_event_items_are_taken()
+    {
+        var p = Profile(MetinMode.Prefer);
+        ScreenMob[] mobs = [Mob(1100, 520, metin: true)];
+        // Yang and a valuable item lying by: the stone first.
+        var brain = Started(p);
+        var seen = Run(brain, 0, 3, t => View(t, mobs: mobs, items: [Item(620, 520, "Yang"), Item(560, 560, "Altın Define Sandığı", important: true)]));
+        Assert.True(Down(seen, p.Keys.MoveRight));
+        Assert.False(Down(seen, p.Keys.MoveLeft));
+        // An event item: taken first.
+        var other = Started(p);
+        var taking = Run(other, 0, 3, t => View(t, mobs: mobs, items: [Item(620, 520, "Ay Özütü (K)", ev: true)]));
+        Assert.True(Down(taking, p.Keys.MoveLeft));
     }
 
     [Theory]

@@ -9,8 +9,9 @@ namespace SekoBot.Vision;
 /// <param name="Important">One not to miss (see <see cref="Bot.VisionItems.Important"/>): gone for even in a fight.</param>
 /// <param name="Skip">Read as one that would be thrown once picked up: left lying.</param>
 /// <param name="Reading">New, its name being read: not gone for for a moment (it may be one left lying).</param>
+/// <param name="Event">One of the game's event items (taken even while a Metin stone is broken).</param>
 internal readonly record struct ScreenItem(Rectangle Label, bool Owned = false, string? Name = null, bool Important = false,
-    bool Skip = false, bool Reading = false)
+    bool Skip = false, bool Reading = false, bool Event = false)
 {
     public Point Spot => new(Label.Left + Label.Width / 2, Label.Top + Label.Height / 2);
 }
