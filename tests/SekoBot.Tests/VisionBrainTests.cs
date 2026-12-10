@@ -584,6 +584,16 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void An_unread_name_by_a_followed_item_is_not_taken_for_it()
+    {
+        // 2026-12-11 02:24: the yang followed gone, the unread junk by it followed on and pressed for.
+        var brain = Started();
+        Run(brain, 1, 1.5, t => View(t, items: [Item(779, 560) with { Name = "Yang" }]));
+        var seen = Run(brain, 1.5, 4, t => View(t, items: [Item(779, 523) with { Reading = true }]));
+        Assert.Equal(0, Pickups(seen));
+    }
+
+    [Fact]
     public void A_name_still_sliding_on_screen_is_not_clicked_till_it_stands()
     {
         // The game walking the character from a click: the names slide; the mouse takes a while to get there.

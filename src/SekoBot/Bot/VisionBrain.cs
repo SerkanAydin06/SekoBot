@@ -917,7 +917,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             // Followed while its name is read again too (it moves on screen as the character walks: read anew; it was
             // dropped then and another one taken, then back: the user "3 eşyanın arasında bi oraya bi buraya gidip duruyor").
             item = view.Items
-                .Where(i => !i.Skip && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04)
+                // One whose name isn't read yet only right where it was (its own name read anew; 2026-12-11 02:22/02:24:
+                // the yang gone, an unread junk by it followed on as the same one and pressed for).
+                .Where(i => !i.Skip && (!i.Reading || Distance(i.Spot, last) <= h * 0.02) && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04)
                             && Distance(i.Spot, last) <= h * 0.08)
                 .OrderBy(i => Distance(i.Spot, last)).Cast<ScreenItem?>().FirstOrDefault();
             // Gone right after the pickup key: taken (how far it was told, to learn the pickup's reach).
