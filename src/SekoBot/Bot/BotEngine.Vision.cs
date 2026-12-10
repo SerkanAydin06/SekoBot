@@ -1001,6 +1001,7 @@ internal sealed partial class BotEngine
             items.RemoveAll(i => bigMap.IntersectsWith(i.Label));
         }
         items = ReadGround(frame, items, now, profile);
+        mobs = MarkMetins(frame, mobs, now, profile);
         var death = ScreenDeath.Read(frame);
         // The death window's first picture of a while kept (one picture was once taken for it while farming).
         if (death != DeathWindow.None && now - _deathKeptAt > TimeSpan.FromMinutes(2) && _visionDeathKept < 5)
