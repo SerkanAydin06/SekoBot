@@ -67,6 +67,12 @@ public class VisionItemsTests
     public void The_upgrade_read_as_a_sign_is_zero()
     {
         Assert.Equal("Hilal Kılıç+0", ChatTally.Parse("Hilal Kılıç+(j Kazandın.")?.Item);
+        // The yang line misread: yang, not an item.
+        Assert.Equal((27L, (string?)null, 0), ChatTally.Parse("27 Yana Kazandın."));
+        Assert.Equal((27L, (string?)null, 0), ChatTally.Parse("27 Kazandın."));
+        Assert.Equal((0L, (string?)null, 0), ChatTally.Parse("Ana Kazandın."));
+        Assert.Equal((18L, (string?)null, 0), ChatTally.Parse("18 Yang Kazandın."));
+        Assert.Equal("Anahtar", ChatTally.Parse("Anahtar Kazandın.")?.Item);
         Assert.Equal("Hilal Kılıç+0", ChatTally.Parse("Hilal Kılıç+ü Kazandın.")?.Item);
     }
 
