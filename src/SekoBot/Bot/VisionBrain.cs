@@ -331,8 +331,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
 
     private List<BotAction> TickCore(VisionView view)
     {
-        view = LeaveDumped(view);
         var p = profile();
+        view = WithoutMetins(LeaveDumped(view), p);
         var state = view.State;
         var now = state.Time;
         var actions = new List<BotAction>();
@@ -474,6 +474,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _hitAt = now;
         _lastHp = hp;
         bool hit = now - _hitAt < HitLately;
+        MetinFirst(view, now, p, hit, actions);
         InFight = hit || state.HasTarget || _attackHeld || Phase == BotPhase.Fighting;
 
         Potions(state, hp, p, actions, filling: _revived == Revived.Filling && (hp < FullHp || _windowLow));
@@ -800,10 +801,13 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _targetLowAt = now;
             return false;
         }
-        if (now - _targetLowAt < GiveUpTarget)
+        var giveUp = _goalMetin && _goal != null ? MetinGiveUp : GiveUpTarget;
+        if (now - _targetLowAt < giveUp)
             return false;
         Release(actions, p);
-        actions.Add(new NoteAction($"👁 Hedefin canı {GiveUpTarget.TotalSeconds:0} sn'dir düşmüyor; başka moba geçiliyor."));
+        actions.Add(new NoteAction(giveUp == MetinGiveUp
+            ? $"🪨 Metin taşının canı {giveUp.TotalSeconds:0} sn'dir düşmüyor; bir süre bırakıldı."
+            : $"👁 Hedefin canı {giveUp.TotalSeconds:0} sn'dir düşmüyor; başka moba geçiliyor."));
         // The mob nearest the middle (the one hit, most likely) isn't gone for again for a while.
         Abandon(view, now);
         return true;
@@ -1249,6 +1253,21 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         Point? goal = null;
         if (_goal is Point was)
             goal = free.Where(b => Distance(b, was) <= h * 0.08).OrderBy(b => Distance(b, was)).Cast<Point?>().FirstOrDefault();
+        // A Metin stone to break: gone to before any mob (the one hit now left), then hit till it breaks.
+        if (_metin is Point stone && !(_goalMetin && goal is Point on && Distance(on, stone) <= h * 0.08))
+        {
+            goal = stone;
+            _goalSince = now;
+            _nearSince = null;
+            _goalHadBar = false;
+            _stillSince = null;
+            if (_attackHeld)
+            {
+                actions.Add(new KeyUpAction(p.Keys.Attack));
+                _attackHeld = false;
+            }
+            actions.Add(new NoteAction("🪨 Metin taşı görüldü: önce o kırılacak (bu sırada mob toplanmıyor)."));
+        }
         // Hitting it and its name gone a moment (dying, behind something): waited for (killed after a second).
         if (goal == null && _goal != null && _nearSince != null && now - _goalSeenAt < TimeSpan.FromSeconds(1.2))
             return true;
@@ -1264,6 +1283,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         }
         var at = goal.Value;
         _goal = at;
+        _goalMetin = view.Mobs.Any(m => m.Metin && Distance(m.Body, at) <= h * 0.05) || _goalMetin && _nearSince != null;
         _goalSeenAt = now;
         double dx = at.X - me.X, dy = at.Y - me.Y;
         if (Math.Sqrt(dx * dx + dy * dy) > h * AttackReach)
@@ -1335,6 +1355,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     private void Killed(TimeSpan now, BotProfile p, List<BotAction> actions)
     {
         Release(actions, p);
+        if (_goalMetin && _goal != null)
+            actions.Add(new NoteAction("🪨 Metin taşı kırıldı."));
+        _goalMetin = false;
         Kills++;
         _barSeen = false;
         _goal = null;

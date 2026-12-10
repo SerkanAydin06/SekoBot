@@ -2,8 +2,9 @@ using SekoBot.Capture;
 
 namespace SekoBot.Vision;
 
-/// <summary>A mob seen on screen by its name: the label's box and where its body is (under the label).</summary>
-internal readonly record struct ScreenMob(Rectangle Label, Point Body);
+/// <summary>A mob seen on screen by its name: the label's box and where its body is (under the label); a Metin stone
+/// when its name was read so (<see cref="ScreenMobNames"/>).</summary>
+internal readonly record struct ScreenMob(Rectangle Label, Point Body, bool Metin = false);
 
 /// <summary>
 /// Finds the mobs on screen from the picture alone: over each mob the game writes a green "Lv.N" and its name in red

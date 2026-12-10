@@ -103,7 +103,7 @@ internal sealed partial class VisionBrain
     {
         // Not before the start's steps are done (the windows, the buffs): what hits only fought back.
         if (_pull != PullState.Off || HoldPull || !(bar || hit) || !p.PullGroups || _revived != Revived.No || _returning || _trip != null || now < _noPullUntil
-            || hp < PullStartHp || _start != StartStep.Done)
+            || hp < PullStartHp || _start != StartStep.Done || OnMetin)
             return false;
         int h = view.State.Height;
         var me = Feet(view.State);
@@ -128,7 +128,7 @@ internal sealed partial class VisionBrain
     /// <summary>The group's state this tick (true: gathering, the mobs not with the character yet gone to).</summary>
     private bool Pull(VisionView view, TimeSpan now, BotProfile p, double hp, bool hit, List<BotAction> actions)
     {
-        if (!p.PullGroups || _revived != Revived.No || _returning || _trip != null || now < _noPullUntil || _start != StartStep.Done)
+        if (!p.PullGroups || _revived != Revived.No || _returning || _trip != null || now < _noPullUntil || _start != StartStep.Done || OnMetin)
         {
             _pull = PullState.Off;
             return false;
