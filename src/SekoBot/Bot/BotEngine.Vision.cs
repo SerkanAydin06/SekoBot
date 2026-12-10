@@ -262,6 +262,16 @@ internal sealed partial class BotEngine
                     _areaMissing = true;
                     _log($"🧭 Seçili farm alanı ({_areaName}) burada değil; M haritasından yolu bulunup oraya gidilecek.");
                 }
+                // Looking at the M map or walking there: the place followed from here meanwhile (the M map's place is tied
+                // to it; without it the place was never found and the bot stood waiting: 2026-12-10 21:12, started far
+                // from the area). The area's own place once it is known again on the way.
+                if (_sellTrip != SellTrip.None || _locating)
+                {
+                    _mapTracker.Feed(disk);
+                    _mapFix = _mapTracker.Known ? new MapFix(_mapTracker.X, _mapTracker.Y, now, _areaHome) : null;
+                    return;
+                }
+                _mapTracker.Reset();
                 _mapFix = null;
                 return;
             }
