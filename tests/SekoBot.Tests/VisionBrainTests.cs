@@ -553,6 +553,28 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void Two_yangs_side_by_side_are_not_clicked_while_the_others_name_is_still_being_read()
+    {
+        // The user 2026-12-10: "2 tane yang yan yana iken birini mouse tıklaması ile aldı. Gerek yok … Z ile hepsini toplayabilir".
+        var brain = Started();
+        var yang = Item(779, 500) with { Name = "Yang" };
+        var seen = Run(brain, 1, 4, t => View(t, items: [yang, t < 2.2
+            ? Item(779, 530) with { Reading = true }
+            : Item(779, 530) with { Name = "Yang" }]));
+        Assert.DoesNotContain(seen, a => a is ClickAction);
+        Assert.True(Pickups(seen) > 0);
+    }
+
+    [Fact]
+    public void A_name_by_it_never_read_still_gets_the_wanted_one_clicked()
+    {
+        var brain = Started();
+        var yang = Item(779, 500) with { Name = "Yang" };
+        var seen = Run(brain, 1, 5, t => View(t, items: [yang, Item(779, 530) with { Reading = true }]));
+        Assert.Contains(seen, a => a is ClickAction c && c.Client == yang.Spot);
+    }
+
+    [Fact]
     public void A_name_still_sliding_on_screen_is_not_clicked_till_it_stands()
     {
         // The game walking the character from a click: the names slide; the mouse takes a while to get there.
