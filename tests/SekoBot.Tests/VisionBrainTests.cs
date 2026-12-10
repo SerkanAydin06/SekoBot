@@ -92,6 +92,48 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void Dead_on_the_way_among_many_mobs_it_comes_back_up_in_the_town()
+    {
+        // 2026-12-10 03:08: dead on the way among ~30 mobs, back up there, dead again and again.
+        var brain = Started();
+        brain.OnRoad = true;
+        var crowd = Enumerable.Range(0, 10).Select(i => Mob(600 + 30 * i, 450 + 10 * i)).ToArray();
+        var dying = Run(brain, 1, 3, t => View(t, mobs: crowd, death: DeathWindow.Waiting));
+        // The town's button clicked at once (it doesn't wait like the one here).
+        Assert.Contains(dying, a => a is ClickAction c && c.Client == ScreenDeath.TownButton(W, H));
+        Assert.DoesNotContain(dying, a => a is ClickAction c && c.Client == ScreenDeath.HereButton(W, H));
+        var up = brain.Tick(View(4, hp: 0.5));
+        Assert.Contains(up, a => a is NoteAction n && n.Text.Contains("Şehirde yeniden başlandı"));
+        Assert.True(brain.TakeBackInTown());
+        Assert.False(brain.TakeBackInTown());
+    }
+
+    [Fact]
+    public void Dead_on_the_way_with_few_mobs_or_in_the_farm_area_it_comes_back_up_here()
+    {
+        var brain = Started();
+        var crowd = Enumerable.Range(0, 10).Select(i => Mob(600 + 30 * i, 450 + 10 * i)).ToArray();
+        // In the farm area (not on the way): a crowd is what it gathers; back up here.
+        var dying = Run(brain, 1, 7, t => View(t, mobs: crowd, death: t < 5 ? DeathWindow.Waiting : DeathWindow.Ready));
+        Assert.Contains(dying, a => a is ClickAction c && c.Client == ScreenDeath.HereButton(W, H));
+        Assert.DoesNotContain(dying, a => a is ClickAction c && c.Client == ScreenDeath.TownButton(W, H));
+        brain.Tick(View(8, hp: 0.5));
+        Assert.False(brain.TakeBackInTown());
+    }
+
+    [Fact]
+    public void Dead_again_soon_after_coming_back_up_it_comes_back_up_in_the_town()
+    {
+        var brain = Started();
+        Run(brain, 1, 7, t => View(t, death: t < 5 ? DeathWindow.Waiting : DeathWindow.Ready));
+        Run(brain, 8, 60, t => View(t, hp: t < 15 ? 0.5 : 1));
+        // Dead again a minute later: the town.
+        var again = Run(brain, 60, 63, t => View(t, death: DeathWindow.Waiting));
+        Assert.Contains(again, a => a is ClickAction c && c.Client == ScreenDeath.TownButton(W, H));
+        Assert.Equal(2, brain.Deaths);
+    }
+
+    [Fact]
     public void Revived_on_a_trip_the_c_and_i_windows_are_not_opened_behind_the_open_m_map()
     {
         // 2026-12-09: dead on the way back, the M map open; the inventory opened behind it, not read, left open over
@@ -599,7 +641,7 @@ public class VisionBrainTests
     public void The_pickup_key_pressed_tells_why_and_what_lay_near()
     {
         var brain = Started();
-        var wanted = Item(790, 556) with { Name = "Yay+0" };
+        var wanted = Item(790, 540) with { Name = "Yay+0" };
         Run(brain, 1, 3, t => View(t, items: [wanted]));
         Assert.NotNull(brain.LastPickup);
         Assert.Contains("Yay+0", brain.LastPickup!.Value.Text);
@@ -608,15 +650,18 @@ public class VisionBrainTests
     [Fact]
     public void The_pickup_key_is_pressed_on_the_way_once_the_item_is_in_its_reach()
     {
-        // 30 px off (the key takes from further than the bot walks in): pressed while still walking in.
+        // ~28 px off (the key takes from further than the bot walks in): pressed while still walking in.
         var brain = Started();
-        var go = brain.Tick(View(1, items: [Item(809, 556) with { Name = "Yang" }]));
+        var go = brain.Tick(View(1, items: [Item(800, 540) with { Name = "Yang" }]));
         Assert.Equal(1, Pickups(go));
         Assert.True(Down(go, Profile.Keys.MoveRight));
         // One to be left lying nearer the character: not pressed (the key would take that one).
         var other = Started();
         var junk = Item(795, 556) with { Name = "Ayı Safrası+0", Skip = true };
-        Assert.Equal(0, Pickups(other.Tick(View(1, items: [Item(809, 556) with { Name = "Yang" }, junk]))));
+        Assert.Equal(0, Pickups(other.Tick(View(1, items: [Item(800, 540) with { Name = "Yang" }, junk]))));
+        // ~46 px off: not pressed yet (from 40 – 50 px the game took junk lying unseen; 2026-12-10).
+        var far = Started();
+        Assert.Equal(0, Pickups(far.Tick(View(1, items: [Item(809, 556) with { Name = "Yang" }]))));
     }
 
     [Fact]

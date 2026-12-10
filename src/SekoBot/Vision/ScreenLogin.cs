@@ -1,0 +1,84 @@
+using SekoBot.Capture;
+
+namespace SekoBot.Vision;
+
+/// <summary>
+/// The game's login screen from the picture (GÖRÜNTÜ mode reads no memory): on the right a dark panel with boxes one
+/// under the other (name, password, server, channel), each drawn with a thin gold line round it, and under them the
+/// dark "Giriş Yap" button. The boxes' gold lines are long, as wide as each other and right under each other: nothing
+/// in the play looks so. (2026-12-10: the connection lost at night, the bot didn't know it was out of the game.)
+/// </summary>
+internal static class ScreenLogin
+{
+    /// <summary>The gold of the boxes' lines (seen 181,147,80 and 174,141,75).</summary>
+    internal static bool Gold(byte r, byte g, byte b) =>
+        r is >= 140 and <= 225 && g is >= 105 and <= 185 && b is >= 40 and <= 120 && r - b >= 60 && r - g is >= 12 and <= 60;
+
+    /// <summary>The "Giriş Yap" button (client pixels) when the login screen shows; null when not.</summary>
+    public static Rectangle? Button(Frame frame)
+    {
+        int w = frame.Width, h = frame.Height;
+        if (w < 400 || h < 300)
+            return null;
+        // The boxes' lines: at least a quarter of the height long, in the right half of the picture.
+        int least = h / 4, x0 = w / 2;
+        var lines = new List<(int Y, int Left, int Right)>();
+        for (int y = h / 20; y < h * 9 / 10; y++)
+        {
+            int run = 0, start = 0;
+            for (int x = x0; x < w; x++)
+            {
+                var (b, g, r) = frame.Pixel(x, y);
+                if (Gold(r, g, b))
+                {
+                    if (run++ == 0)
+                        start = x;
+                    continue;
+                }
+                if (run >= least)
+                    lines.Add((y, start, x - 1));
+                run = 0;
+            }
+            if (run >= least)
+                lines.Add((y, start, w - 1));
+        }
+        // The most lines with the same ends (a line a row or two thick counted once).
+        (int Y, int Left, int Right)[]? best = null;
+        foreach (var line in lines)
+        {
+            var same = lines.Where(o => Math.Abs(o.Left - line.Left) <= 4 && Math.Abs(o.Right - line.Right) <= 4).ToList();
+            var apart = new List<(int Y, int Left, int Right)>();
+            foreach (var o in same.OrderBy(o => o.Y))
+                if (apart.Count == 0 || o.Y - apart[^1].Y > 3)
+                    apart.Add(o);
+            if (best == null || apart.Count > best.Length)
+                best = [.. apart];
+        }
+        // Four boxes: eight lines (six at least: one may be covered by the mouse or a glow).
+        if (best is not { Length: >= 6 })
+            return null;
+        int left = best[0].Left, right = best[0].Right, width = right - left, bottom = best[^1].Y;
+        // The button under the last box: dark from top to bottom, on both its sides (its writing in the middle).
+        int[] columns = [left + width / 4, right - width / 4];
+        int from = bottom + h / 40, to = Math.Min(h - 1, bottom + h / 3);
+        int? top = null, end = null;
+        for (int y = from; y < to; y++)
+        {
+            bool dark = columns.All(x => frame.Pixel(x, y) is var (b, g, r) && Math.Max(r, Math.Max(g, b)) < 30);
+            if (dark)
+            {
+                top ??= y;
+                end = y;
+            }
+            else if (top != null)
+            {
+                if (end - top >= h / 40)
+                    break;
+                top = end = null;
+            }
+        }
+        if (top is not int t || end is not int e || e - t < h / 40)
+            return null;
+        return Rectangle.FromLTRB(left + width / 5, t, right - width / 5, e + 1);
+    }
+}

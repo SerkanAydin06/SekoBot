@@ -1,6 +1,7 @@
 using SekoBot.Capture;
 using SekoBot.Input;
 using SekoBot.Memory;
+using SekoBot.Vision;
 
 namespace SekoBot.Bot;
 
@@ -118,6 +119,28 @@ internal sealed partial class BotEngine
         _loginInput ??= new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
         var at = BagCleaner.ClickPoint(button);
         _loginInput.Enqueue(new ClickAction(at, Slow: true, Fast: true, StillWanted: () => GameMenuButton(key)?.Contains(at) == true));
+    }
+
+    /// <summary>GÖRÜNTÜ mode: the login screen's "Giriş Yap" by the picture (no HP bar on screen); null when not there.</summary>
+    public Rectangle? VisionLoginButton() =>
+        WithLatestFrame(frame => ScreenBars.Read(frame).Hp == null ? ScreenLogin.Button(frame) : (Rectangle?)null);
+
+    /// <summary>GÖRÜNTÜ mode: in the game (the character's HP bar on screen).</summary>
+    public bool VisionInGame() => WithLatestFrame(frame => ScreenBars.Read(frame).Hp != null);
+
+    /// <summary>GÖRÜNTÜ mode: "Giriş Yap" pressed (the game's saved name and password; never read or typed).</summary>
+    public void PressVisionLogin(Rectangle button)
+    {
+        _loginInput ??= new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
+        var at = BagCleaner.ClickPoint(button);
+        _loginInput.Enqueue(new ClickAction(at, Slow: true, Fast: true, StillWanted: () => VisionLoginButton()?.Contains(at) == true));
+    }
+
+    /// <summary>GÖRÜNTÜ mode, on the character select: Enter (starts with the character shown).</summary>
+    public void PressVisionEnter()
+    {
+        _loginInput ??= new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
+        _loginInput.Enqueue(new KeyTapAction(Keys.Enter) { StillWanted = () => !VisionInGame() && VisionLoginButton() == null });
     }
 
     /// <summary>Presses the login button (drawn at <paramref name="button"/>, client pixels): the game in front a moment.</summary>

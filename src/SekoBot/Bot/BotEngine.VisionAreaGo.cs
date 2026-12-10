@@ -45,6 +45,28 @@ internal sealed partial class BotEngine
             : $"🧭 Yeni farm alanı: \"{_areaName}\". Karakterin şu anki yeri bu alan olarak kaydediliyor.");
     }
 
+    /// <summary>
+    /// Came back up in the town ("Şehirde yeniden başla"): on a trip, its way found again from here; else the farm area
+    /// looked for as at a start in the town (not known on the little map: walked to by the M map).
+    /// </summary>
+    private void BackUpInTown(TimeSpan now)
+    {
+        if (_sellTrip != SellTrip.None)
+        {
+            _log("🏙 Şehirde dirilindi; yol buradan yeniden bulunuyor.");
+            FindAgain(now);
+            return;
+        }
+        _areaChecked = false;
+        _areaLookFrom = null;
+        _areaMissing = false;
+        _areaGoNext = TimeSpan.Zero;
+        _areaGoFails = 0;
+        _mapTracker.Reset();
+        _mapFix = null;
+        _log("🏙 Şehirde dirilindi; farm alanı küçük haritada aranıyor, yoksa M haritasından yolu bulunup gidilecek.");
+    }
+
     /// <summary>The chosen area's place on the M map, read from its file.</summary>
     private static FarmPlace? AreaPlace(string name)
     {
