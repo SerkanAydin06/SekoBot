@@ -1020,6 +1020,7 @@ internal sealed partial class BotEngine
         {
             if (_input == null)
                 return;
+            Vision.OnRoad = _sellTrip != SellTrip.None;
             foreach (var action in Vision.Tick(view))
             {
                 if (action is StopAction stop)
@@ -1069,6 +1070,8 @@ internal sealed partial class BotEngine
         // 23:24: "öldü" sent on Telegram right after an update, the two deaths of before counted again).
         if (Vision.Deaths > deaths)
             Notify("💀 Karakter öldü (görüntü modu); \"Burada yeniden başla\" açılınca basılıp can dolunca farma devam edilecek.");
+        if (Vision.TakeBackInTown())
+            BackUpInTown(now);
         StartBagIfDue(now, profile, bars.Hp);
         if (BotRunning)
         {

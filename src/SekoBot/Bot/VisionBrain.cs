@@ -74,6 +74,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// <summary>The pickup key takes from this far (of the height; seen taking from 75 px): pressed on the way in once the
     /// item is this near and nothing to be left lies as near (the user: "gidip geliyor alamıyor, ben z ye bastım aldı").</summary>
     internal const double PressNear = 0.05;
+    /// <summary>Walking to an item: the key pressed on the way from this near (of the height). From 40 – 50 px the game
+    /// took junk lying unseen under other names (2026-12-10 night: 11 of 44 items picked were to be thrown; the user
+    /// agreed to press from nearer).</summary>
+    internal const double EarlyPress = 0.03;
     /// <summary>A junk item this near the wanted one (of the height) makes it gone to from its own side.</summary>
     internal const double JunkBy = 0.06;
     /// <summary>A wanted item with junk by it this near (of the height): the character stopped and its name clicked
@@ -133,6 +137,26 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     internal static readonly TimeSpan DeathWindowSeen = TimeSpan.FromSeconds(1);
     private TimeSpan? _deathWindowSince;
     private HpCheck _hpCheck;
+
+    /// <summary>On the way (to the seller or back to the farm area), set by the engine.</summary>
+    public bool OnRoad { get; set; }
+    /// <summary>Dead on the way with this many mobs on screen: back up in the town, not in the crowd (2026-12-10: died
+    /// on the way among ~30 mobs, came back up there, died 4 times; the user asked for the town then).</summary>
+    internal const int TownCrowd = 8;
+    /// <summary>Dead again this soon after coming back up: back up in the town (the same crowd).</summary>
+    internal static readonly TimeSpan AgainWithin = TimeSpan.FromMinutes(3);
+    private int _mobsNow;
+    private TimeSpan _backUpAt = Never;
+    /// <summary>This death: "Şehirde yeniden başla" clicked, not "Burada yeniden başla".</summary>
+    private bool _toTown;
+    /// <summary>Came back up in the town: true once (the engine then finds the way again from there).</summary>
+    private bool _backInTown;
+    public bool TakeBackInTown()
+    {
+        bool was = _backInTown;
+        _backInTown = false;
+        return was;
+    }
     private TimeSpan _hpCheckAt;
     /// <summary>The most HP last read over the bar (the C window shows only what it has).</summary>
     private int? _hpMost;
@@ -180,6 +204,12 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         _nextRevive = now;
         Enter(BotPhase.Dead, now);
         actions.Add(new NoteAction(note));
+        bool crowd = OnRoad && _mobsNow >= TownCrowd, again = _backUpAt != Never && now - _backUpAt < AgainWithin;
+        _toTown = crowd || again;
+        if (_toTown)
+            actions.Add(new NoteAction(crowd
+                ? $"💀 Yolda {_mobsNow} mobun arasında ölündü; \"Şehirde yeniden başla\" seçilecek (kalabalıkta dirilmesin)."
+                : $"💀 Dirildikten {(int)(now - _backUpAt).TotalSeconds} sn sonra yine ölündü; \"Şehirde yeniden başla\" seçilecek."));
     }
     private TimeSpan _nextRevive, _recoverSince;
 
@@ -254,6 +284,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
 
     public List<BotAction> Tick(VisionView view)
     {
+        _mobsNow = view.Mobs.Count;
         var actions = TickCore(view);
         WatchIdle(view, actions);
         return actions;
@@ -341,9 +372,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             Release(actions, p);
             if (!_dead)
                 Died(now, actions, "💀 Karakter öldü (ekranda ölüm penceresi); \"Burada yeniden başla\" basılabilir olunca basılacak.");
-            if (view.Death == DeathWindow.Ready && now >= _nextRevive)
+            // The town's button can be clicked at once (its writing white); the one here only once it turns white.
+            if ((_toTown || view.Death == DeathWindow.Ready) && now >= _nextRevive)
             {
-                actions.Add(new ClickAction(ScreenDeath.HereButton(state.Width, state.Height)));
+                actions.Add(new ClickAction(_toTown ? ScreenDeath.TownButton(state.Width, state.Height) : ScreenDeath.HereButton(state.Width, state.Height)));
                 _nextRevive = now + TimeSpan.FromSeconds(3);
             }
             return actions;
@@ -430,7 +462,12 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _hitAt = Never;
             _toldHit = false;
             Enter(BotPhase.Recovering, now);
-            actions.Add(new NoteAction("💀 Burada yeniden başlandı; can iksiriyle can dolduruluyor."));
+            _backUpAt = now;
+            _backInTown = _toTown;
+            actions.Add(new NoteAction(_toTown
+                ? "💀 Şehirde yeniden başlandı; can dolunca farm alanına dönülecek."
+                : "💀 Burada yeniden başlandı; can iksiriyle can dolduruluyor."));
+            _toTown = false;
         }
         // Hit: the HP went down since the last look.
         if (_lastHp is double was && hp < was - 0.02)
@@ -1056,7 +1093,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             var lies = Lies(it, h);
             double dItem = Distance(lies, me);
             bool pressed = false;
-            if (dItem <= h * PressNear && now >= _nextPickup
+            // Walking on: pressed only from nearer (in a crowd, where it stands, from as far as the key takes).
+            if (dItem <= h * (crowd && !it.Important ? PressNear : EarlyPress) && now >= _nextPickup
                 && !view.Items.Any(i => (i.Skip || i.Reading) && i.Spot != it.Spot && Distance(Lies(i, h), me) <= dItem + h * EarlyJunkMargin))
             {
                 pressed = true;

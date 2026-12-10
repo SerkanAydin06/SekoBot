@@ -583,6 +583,7 @@ internal sealed partial class MainForm : Form
             Background.Step("İstenen yeniden başlatma", RestartTick);
             Background.Step("IP değişiminden sonra oyunu açma", IpBackTick);
             Background.Step("İşe kaldığı yerden devam", ResumeTick);
+            Background.Step("Görüntü modunda yeniden giriş", VisionLoginTick);
             Background.Step("Oyun dışı mola", RestTick);
             Background.Step("Oturum hedefi", GoalTick);
         };
