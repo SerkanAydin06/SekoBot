@@ -90,6 +90,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// <summary>An item's name clicked only once it has stood still this long on screen.</summary>
     internal static readonly TimeSpan LabelStillFor = TimeSpan.FromMilliseconds(250);
     private Point? _clickSpotWas;
+    /// <summary>Stood by a wanted item this long at most for the names by it to be read before its name is clicked.</summary>
+    internal static readonly TimeSpan ReadHoldMost = TimeSpan.FromMilliseconds(1500);
+    private TimeSpan? _readHoldSince;
     private TimeSpan _labelMovedAt;
     /// <summary>After a click the item's name covered this long more (no point of it to click again): the item left.</summary>
     internal static readonly TimeSpan ClickCoveredMost = TimeSpan.FromMilliseconds(1500);
@@ -1007,11 +1010,16 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         // One to be left lying (or still being read) by it: the pickup key takes the nearest, so the wanted one is gone to
         // from its own side, away from the junk (the user: "yang üstte ise yukarı taraftan z ye basar, alt eşya ise alt
         // taraftan basar"); before it was left lying then, and the farm ground filled with what could never be taken.
-        Point? junkAt = it.Important ? null : view.Items
-            .Where(i => (i.Skip || i.Reading) && i.Spot != it.Spot)
-            .Select(i => Lies(i, h))
-            .Where(j => Distance(j, at) <= h * JunkBy)
-            .OrderBy(j => Distance(j, at)).Cast<Point?>().FirstOrDefault();
+        var junkBy = it.Important ? [] : view.Items
+            .Where(i => (i.Skip || i.Reading) && i.Spot != it.Spot && Distance(Lies(i, h), at) <= h * JunkBy)
+            .OrderBy(i => Distance(Lies(i, h), at)).ToList();
+        Point? junkAt = junkBy.Count > 0 ? Lies(junkBy[0], h) : null;
+        // Only names still being read by it (seen 2026-12-10 23:3x: two yangs side by side, the other's name not read yet,
+        // one clicked; the user: "alınacak itemler yan yana iken mouse ile tıklamaya gerek yok"): a moment waited for them
+        // to be read before a click; read as wanted ones, Z takes them all.
+        bool onlyReading = junkBy.Count > 0 && junkBy.All(i => i.Reading && !i.Skip);
+        if (!onlyReading)
+            _readHoldSince = null;
         if (junkAt is Point junk)
         {
             double jx = at.X - junk.X, jy = at.Y - junk.Y, jd = Math.Sqrt(jx * jx + jy * jy);
@@ -1091,6 +1099,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 _clickQuiet = Max(_clickQuiet, _nextPickup);
                 return true;
             }
+            if (free != null && onlyReading && _itemTries == 0 && now - (_readHoldSince ??= now) < ReadHoldMost)
+                return true;
             if (free is Point click && now >= _nextPickup && now - _clickStop.Value >= StopBeforeClick && now - _labelMovedAt >= LabelStillFor)
             {
                 actions.Add(new ClickAction(click));
