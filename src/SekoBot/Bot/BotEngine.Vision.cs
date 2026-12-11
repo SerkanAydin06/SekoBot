@@ -706,6 +706,17 @@ internal sealed partial class BotEngine
                 return;
             // Another page's button lit: the click on this page's didn't take (2026-12-11 22:58: the game opened on page
             // II, the click on I missed, page II read as page I: no potions, a potion trip started). Not read now.
+            // A page after a locked one is locked too (its button's click doesn't open it: the page before stays shown). Without
+            // this the 4th page, never shown, was never marked locked; the free places in all never told again (2026-12-12).
+            if (OtherPageShown(frame, page) && LockedAfter(_pagesLocked, page))
+            {
+                _pagesLocked[page] = true;
+                _bagFree[page] = 0;
+                _bagMap.Lock(page);
+                _log($"🎒 Envanterin {page + 1}. sayfası açılmamış (kilitli); ona bir daha bakılmayacak.");
+                TellFree(page);
+                return;
+            }
             if (OtherPageShown(frame, page))
             {
                 _log($"🎒 Envanter sayfa {page + 1} açılmamıştı ({ScreenInventory.ShownPage(frame) + 1}. sayfa görünüyordu); okunmadı, sonraki bakışta yeniden bakılacak.");
@@ -736,18 +747,26 @@ internal sealed partial class BotEngine
             }
             if (empty == null)
                 _log($"🎒 Envanter sayfa {page + 1} okunamadı (pencere açık görünmüyor).");
-            // The last page looked at (the locked ones after it aren't): how many free in all.
-            else if (Enumerable.Range(page + 1, ScreenInventory.Pages - page - 1).All(k => _pagesLocked[k]) && _bagFree.All(f => f >= 0))
-            {
-                for (int k = 0; k < ScreenInventory.Pages; k++)
-                    if (_pagesLocked[k])
-                        _bagMap.Lock(k);
-                int free = _bagFree.Sum();
-                (_freeNow, _freeAt) = (free, DateTime.Now);
-                _log($"🎒 Envanter: {free} boş yer ({string.Join(" + ", _bagFree.Where((_, k) => !_pagesLocked[k]))}).");
-            }
+            else
+                TellFree(page);
         }
     }
+
+    /// <summary>After the last page looked at (the locked ones after it aren't): how many free in all.</summary>
+    private void TellFree(int page)
+    {
+        if (!Enumerable.Range(page + 1, ScreenInventory.Pages - page - 1).All(k => _pagesLocked[k]) || !_bagFree.All(f => f >= 0))
+            return;
+        for (int k = 0; k < ScreenInventory.Pages; k++)
+            if (_pagesLocked[k])
+                _bagMap.Lock(k);
+        int free = _bagFree.Sum();
+        (_freeNow, _freeAt) = (free, DateTime.Now);
+        _log($"🎒 Envanter: {free} boş yer ({string.Join(" + ", _bagFree.Where((_, k) => !_pagesLocked[k]))}).");
+    }
+
+    /// <summary>Some page before this one locked (pages open in order: this one locked too).</summary>
+    internal static bool LockedAfter(bool[] locked, int page) => locked.Take(page).Any(l => l);
 
     /// <summary>The screen covered with leaves (the character in a tree): looked at twice a second.</summary>
     private void ReadLeaves(Frame frame, TimeSpan now)
