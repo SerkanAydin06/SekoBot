@@ -137,6 +137,14 @@ public class ScreenWindowTests
     }
 
     [Fact]
+    public void A_million_after_a_one_and_a_comma_is_read_as_one_number()
+    {
+        // 2026-12-12 01:59: "1,198,015" read as 1 and 198015; the character window not read since.
+        using var window = Screen(("karakter-exp-milyon.png", 0, 0));
+        Assert.Equal([21L, 211085L, 1198015L], ScreenCharacter.Cut(window).Numbers);
+    }
+
+    [Fact]
     public void The_inventory_page_shown_is_known_by_its_lit_button()
     {
         using var page = Screen(("envanter-sayfa2.png", 1150, 150));
