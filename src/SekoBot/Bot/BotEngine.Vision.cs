@@ -155,7 +155,7 @@ internal sealed partial class BotEngine
                     else if (took > 0)
                         room = ";" + room;
                     // The name as the item data writes it (the reading may miss a letter: "Uzun Kılç+0").
-                    _log($"🎒 Toplandı: {info?.Name ?? item} (bu oturumda {count} tane){room}.");
+                    _log($"🎒 Toplandı: {info?.Name ?? item} (bu oturumda {_chat.Items.GetValueOrDefault(item, count)} tane){room}.");
                     // One to throw came in after all: why (the last pickup key and what lay near), to be fixed.
                     if (took > 0 && verdict.Throw && !verdict.Stay)
                         _log(_visionBrain?.LastPickup is { } last && DateTime.Now - last.At <= TimeSpan.FromSeconds(6)

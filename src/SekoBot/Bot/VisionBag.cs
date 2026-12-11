@@ -532,6 +532,8 @@ internal sealed class VisionBag(Func<BotProfile> profile, Action<string> log, Fu
                 continue;
             }
             (_row, _column, _print, _throwName) = (t.Row, t.Column, t.Print, t.Name);
+            // This slot's prints (learnt under the name its menu tells): before, the last looked-at slot's stayed.
+            _prints = [];
             MenuBeforeClick(frame);
             actions.Add(new ClickAction(ScreenInventory.Middle(_w, _h, t.Row, t.Column)));
             Go(Step.AwaitMenu, now, MenuShows);

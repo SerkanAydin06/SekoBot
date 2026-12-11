@@ -137,7 +137,10 @@ internal sealed partial class MainForm
     private void StopBot(string reason, bool byUser = false, bool hold = false, bool afterFight = false)
     {
         if (byUser)
-            ResetGoal(); // the user's own stop: the next run's goal counts afresh
+        {
+            _visionOut = false; // the user's stop also ends waiting to log in again (else it logged in and farmed)
+            ResetGoal();
+        } // the user's own stop: the next run's goal counts afresh
         if (_engine is { Fishing: true } || (_engine is { FishingPaused: true } && ActiveWork == null))
         {
             var fisher = _engine;

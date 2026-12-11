@@ -260,7 +260,8 @@ internal sealed class ChatTally
             {
                 string name = Items.Keys.FirstOrDefault(k => Alike(k, item)) ?? item;
                 Items[name] = Items.GetValueOrDefault(name) + count;
-                items.Add((name, Items[name]));
+                // The line's own count (the bag gets what came in; the session's total was added to the stack before).
+                items.Add((name, count));
             }
         }
         return items;

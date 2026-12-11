@@ -302,7 +302,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         {
             string l = text.ToLower(new System.Globalization.CultureInfo("tr-TR"));
             bool Has(params string[] words) => words.Any(l.Contains);
-            if (Has("öldü", "💀", "ölüm"))
+            if (Has("💀", "ölüm") || (l.Contains("öldü") && !l.Contains("öldür"))) // not "… öldürdü!" of the game's chat
                 return new(at, "ÖLÜM", Tone.Red, "skull", "dead", text, true);
             if (Has("💰", "satış", "satıldı", "iksir alındı", "satıcı"))
                 return new(at, "SATIŞ", Tone.Green, "coin", "sell", text, true);

@@ -170,8 +170,10 @@ public class ChatTallyTests
         // Later, under another yang line like the first one's: counted (long after).
         for (int k = 0; k < ChatTally.RecountReads + 1; k++)
             chat.Feed([$"{k + 100} Yang Kazandın."]);
-        chat.Feed(["9 Yang Kazandın.", "Büyük Balta+0 Kazandın."]);
+        var third = chat.Feed(["9 Yang Kazandın.", "Büyük Balta+0 Kazandın."]);
         Assert.Equal(3, chat.Items["Büyük Balta+0"]);
+        // What came in now, not the session's total (the bag map added 3 to the stack: one slot off after).
+        Assert.Equal([("Büyük Balta+0", 1)], third);
     }
     [Fact]
     public void A_lone_item_line_read_with_its_plus_0_as_O_later_is_counted_once()
