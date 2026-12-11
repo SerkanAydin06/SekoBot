@@ -15,7 +15,7 @@ internal sealed class UsbBoard : IDisposable
 {
     /// <summary>The board's USB ids (Raspberry Pi's vendor id, our own product id).</summary>
     internal const string UsbId = "VID_2E8A&PID_5044";
-    internal const string Hello = "PARDUS-KART";
+    internal const string Hello = "HID-OK"; // the board's answer to "?" (firmware/kart/main.c)
     private static readonly object Gate = new();
     private static UsbBoard? _shared;
 

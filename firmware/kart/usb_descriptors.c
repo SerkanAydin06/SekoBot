@@ -96,11 +96,12 @@ static char serial[2 * PICO_UNIQUE_BOARD_ID_SIZE_BYTES + 1];
 
 static char const *string_desc_arr[] = {
     (const char[]){0x09, 0x04}, // English
-    "PARDUS",
-    "PARDUS Kart",
+    // Plain names, nothing of the program's (seen in the device list; the user 2026-12-11: "adları değiştir").
+    "Generic",
+    "USB Input Device",
     serial,
-    "PARDUS Kart Seri",
-    "PARDUS Kart Klavye Fare",
+    "Serial",
+    "Keyboard Mouse",
 };
 
 static uint16_t _desc_str[33];

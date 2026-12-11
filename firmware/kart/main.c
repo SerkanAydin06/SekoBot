@@ -1,6 +1,6 @@
 // PARDUS's USB board: a USB keyboard and mouse driven by lines on the board's own serial line.
 //
-//   ?          -> "PARDUS-KART 1" (who is there)
+//   ?          -> "HID-OK 1" (who is there; a plain word, nothing of the program's)
 //   k D U      key with HID usage U down (D = 1) or up (D = 0)
 //   m X Y      mouse to X, Y (0..32767 over the screen)
 //   b B D      mouse button B (0 left, 1 right, 2 middle) down (D = 1) or up (D = 0)
@@ -145,7 +145,7 @@ static void command(const char *line)
     switch (line[0])
     {
     case '?':
-        tud_cdc_write_str("PARDUS-KART 1\n");
+        tud_cdc_write_str("HID-OK 1\n");
         tud_cdc_write_flush();
         break;
     case 'k':
