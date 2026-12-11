@@ -72,6 +72,7 @@ public class VisionItemsTests
         Assert.Equal("Hilal Kılıç+0", ChatTally.Parse("Hilal Kılıç+(j Kazandın.")?.Item);
         // The yang line misread: yang, not an item.
         Assert.Equal((27L, (string?)null, 0), ChatTally.Parse("27 Yana Kazandın."));
+        Assert.Equal((50L, (string?)null, 0), ChatTally.Parse("50 'Yang Kazandın."));
         Assert.Equal((27L, (string?)null, 0), ChatTally.Parse("27 Kazandın."));
         Assert.Equal((0L, (string?)null, 0), ChatTally.Parse("Ana Kazandın."));
         Assert.Equal((18L, (string?)null, 0), ChatTally.Parse("18 Yang Kazandın."));
