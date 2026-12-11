@@ -59,6 +59,9 @@ public class VisionItemsTests
         Assert.True(BotEngine.PartOfWider("Hilal", 118, 1000));
         Assert.False(BotEngine.PartOfWider("Hilal kılıç+0", 118, 1000));
         Assert.False(BotEngine.PartOfWider("Kurt Postu", 60, 1000));
+        // A name that is the start of a longer one: a closer look (its box as wide as the longer one's).
+        Assert.True(BotEngine.PartOfWider("YeşimTaşı", 89, 1000, 1.0)); // "Kurt Postu" is 60 px: ~4.8 px a letter + 12
+        Assert.False(BotEngine.PartOfWider("YeşimTaşı", 58, 1000, 1.0));
         Assert.False(BotEngine.PartOfWider("Yang", 33, 1000));
         Assert.False(BotEngine.PartOfWider("Siyah Kaplan Yelpazesi+0", 143, 1000));
     }
