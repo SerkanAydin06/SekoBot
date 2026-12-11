@@ -36,11 +36,10 @@ internal sealed partial class BotEngine
     /// <summary>Presses "Başla" on the character select (drawn at <paramref name="button"/>, client pixels).</summary>
     public void PressStart(Rectangle button)
     {
-        _loginInput ??= new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
         var at = BagCleaner.ClickPoint(button);
-        _loginInput.Enqueue(new ClickAction(at, Slow: true, Fast: true, StillWanted: () => CharSelectNow()?.Start is { } current && current.Contains(at)));
+        LoginInput().Enqueue(new ClickAction(at, Slow: true, Fast: true, StillWanted: () => CharSelectNow()?.Start is { } current && current.Contains(at)));
         // Enter too (the user: "hem oraya bassın hem entere"): starts with the character shown when the click didn't take.
-        _loginInput.Enqueue(new KeyTapAction(Keys.Enter) { StillWanted = () => CharSelectNow() != null });
+        LoginInput().Enqueue(new KeyTapAction(Keys.Enter) { StillWanted = () => CharSelectNow() != null });
     }
 
     /// <summary>
@@ -84,15 +83,13 @@ internal sealed partial class BotEngine
     /// <summary>A character chosen in the character select's list (its entry clicked).</summary>
     public void PickCharacter(Rectangle entry)
     {
-        _loginInput ??= new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
         var at = BagCleaner.ClickPoint(entry);
-        _loginInput.Enqueue(new ClickAction(at, Slow: true, Fast: true, StillWanted: () => CharSelectNow() != null));
+        LoginInput().Enqueue(new ClickAction(at, Slow: true, Fast: true, StillWanted: () => CharSelectNow() != null));
     }
 
     public void PressAt(Point at)
     {
-        _loginInput ??= new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
-        _loginInput.Enqueue(new ClickAction(at, Slow: true, Fast: true,
+        LoginInput().Enqueue(new ClickAction(at, Slow: true, Fast: true,
             StillWanted: () => WithLatestFrame(frame => UpdateQuestionBounds(frame)?.Contains(at) == true)));
     }
 
@@ -109,19 +106,26 @@ internal sealed partial class BotEngine
     /// <summary>Opens the game menu (the close-window key, Esc, with nothing else open).</summary>
     public void OpenGameMenu()
     {
-        _loginInput ??= new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
-        _loginInput.Enqueue(new KeyTapAction(Profile.Keys.CloseWindow) { StillWanted = () => GameMenuButton(LogoutKey) == null });
+        LoginInput().Enqueue(new KeyTapAction(Profile.Keys.CloseWindow) { StillWanted = () => GameMenuButton(LogoutKey) == null });
     }
 
     /// <summary>Presses the game menu's button with this text key (drawn at <paramref name="button"/>).</summary>
     public void PressMenuButton(Rectangle button, string key)
     {
-        _loginInput ??= new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
         var at = BagCleaner.ClickPoint(button);
-        _loginInput.Enqueue(new ClickAction(at, Slow: true, Fast: true, StillWanted: () => GameMenuButton(key)?.Contains(at) == true));
+        LoginInput().Enqueue(new ClickAction(at, Slow: true, Fast: true, StillWanted: () => GameMenuButton(key)?.Contains(at) == true));
     }
 
     /// <summary>GÖRÜNTÜ mode: the login screen's "Giriş Yap" by the picture (no HP bar on screen); null when not there.</summary>
+    /// <summary>The input for the login: the game brought to the front for it as for the farm ("Oyunu önde tut"; with the
+    /// keyboard driver it waits for it: 2026-12-11 10:54, "Giriş Yap" never pressed, the game behind another window 20+ min).</summary>
+    private InputExecutor LoginInput()
+    {
+        _loginInput ??= new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
+        _loginInput.KeepFront = Profile.KeepGameInFront;
+        return _loginInput;
+    }
+
     // Not only with no HP bar seen: the login picture's red banners were read as one (2026-12-11 10:36, the server's
     // upkeep: the login screen never told, the bot pressed on 6+ minutes). Its gold-lined boxes are told on their own.
     public Rectangle? VisionLoginButton() => WithLatestFrame(LoginButtonIn);
@@ -134,24 +138,21 @@ internal sealed partial class BotEngine
     /// <summary>GÖRÜNTÜ mode: "Giriş Yap" pressed (the game's saved name and password; never read or typed).</summary>
     public void PressVisionLogin(Rectangle button)
     {
-        _loginInput ??= new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
         var at = BagCleaner.ClickPoint(button);
-        _loginInput.Enqueue(new ClickAction(at, Slow: true, Fast: true, StillWanted: () => VisionLoginButton()?.Contains(at) == true));
+        LoginInput().Enqueue(new ClickAction(at, Slow: true, Fast: true, StillWanted: () => VisionLoginButton()?.Contains(at) == true));
     }
 
     /// <summary>GÖRÜNTÜ mode, on the character select: Enter (starts with the character shown).</summary>
     public void PressVisionEnter()
     {
-        _loginInput ??= new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
-        _loginInput.Enqueue(new KeyTapAction(Keys.Enter) { StillWanted = () => !VisionInGame() && VisionLoginButton() == null });
+        LoginInput().Enqueue(new KeyTapAction(Keys.Enter) { StillWanted = () => !VisionInGame() && VisionLoginButton() == null });
     }
 
     /// <summary>Presses the login button (drawn at <paramref name="button"/>, client pixels): the game in front a moment.</summary>
     public void PressLogin(Rectangle button)
     {
-        _loginInput ??= new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { }, background: true);
         var at = BagCleaner.ClickPoint(button);
-        _loginInput.Enqueue(new ClickAction(at, Slow: true, Fast: true,
+        LoginInput().Enqueue(new ClickAction(at, Slow: true, Fast: true,
             StillWanted: () => LoginNow() is { Showing: true, Waiting: false, LoggedIn: false }));
     }
 }
