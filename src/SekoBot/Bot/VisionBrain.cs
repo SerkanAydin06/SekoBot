@@ -90,6 +90,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// <summary>An item's name clicked only once it has stood still this long on screen.</summary>
     internal static readonly TimeSpan LabelStillFor = TimeSpan.FromMilliseconds(250);
     private Point? _clickSpotWas;
+    /// <summary>A followed item's name read anew waited for this long at most.</summary>
+    internal static readonly TimeSpan UnreadWaitMost = TimeSpan.FromSeconds(4);
+    private TimeSpan? _unreadSince;
     /// <summary>Stood by a wanted item this long at most for the names by it to be read before its name is clicked.</summary>
     internal static readonly TimeSpan ReadHoldMost = TimeSpan.FromMilliseconds(1500);
     private TimeSpan? _readHoldSince;
@@ -982,6 +985,22 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 actions.Add(new NoteAction($"👁 Dövüş sırasında yerde alınacak eşya: {item.Value.Name ?? "adı okunamayan"} → alınıyor, sonra dövüşe dönülecek."));
         }
         var it = item.Value;
+        // Followed on while its name is read anew: no key for it till read (2026-12-11 04:50/04:51: the yang taken, the
+        // junk under it seen at the same place, followed as the yang and pressed for). Stood still, waited for.
+        if (it.Reading && it.Name == null)
+        {
+            if (now - (_unreadSince ??= now) >= UnreadWaitMost)
+            {
+                _unreadSince = null;
+                LeaveItem(it, now, actions, "👁 Takip edilen eşyanın adı okunamadı; bırakıldı.");
+                return true;
+            }
+            _lastItem = it.Spot;
+            _itemSeenAt = now;
+            SetMoves([], actions);
+            return true;
+        }
+        _unreadSince = null;
         if (crowd && !it.Important && Distance(Lies(it, h), me) > h * PressNear)
         {
             _lastItem = null;
