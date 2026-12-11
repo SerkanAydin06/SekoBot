@@ -945,7 +945,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 // (2026-12-11 21:45: a lone yang at the feet, its name under the mobs' names, walked over 2-3 times and
                 // left as "gidip geliyordu"). Not with anything to be left lying by it, nor after a click on it.
                 if (!p.VisionPickByClick && _clickStop == null && Distance(_lastLies, me) <= h * PressNear
-                    && !view.Items.Any(i => (i.Skip || i.Reading) && Distance(Lies(i, h), _lastLies) <= h * JunkBy))
+                    // Nothing to be left by the item nor by the character (the key takes what lies nearest the character:
+                    // 2026-12-11 23:56 a pelt 37 px off the feet on the item's other side taken).
+                    && !view.Items.Any(i => (i.Skip || i.Reading)
+                        && (Distance(Lies(i, h), _lastLies) <= h * JunkBy || Distance(Lies(i, h), me) <= h * JunkBy)))
                 {
                     SetMoves([], actions);
                     if (now >= _nextPickup)
