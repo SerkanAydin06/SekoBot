@@ -308,10 +308,15 @@ internal static class VisionItems
     /// </summary>
     public static ItemVerdict? BagVerdict(string name, BotProfile p, Func<string, double?>? market = null)
     {
-        var info = Find(name) ?? Find(VisionIconBook.Base(name) + "+0");
+        // Only the item of this very name (the lookup forgives a few letters: "Demir Plaka Zırh" found "Keşiş Plaka
+        // Zırh", worth little, and a "Tut" armour was marked to throw; 2026-12-11).
+        string kind = Plain(VisionIconBook.Base(name));
+        ItemInfo? Same(ItemInfo? i) => i != null && Plain(VisionIconBook.Base(i.Name)) == kind ? i : null;
+        var exact = Same(Find(name));
+        var info = exact ?? Same(Find(VisionIconBook.Base(name) + "+0"));
         if (IsPotion(info))
             return new(false, $"{info!.Name}: iksir, içilecek", info) { Stay = true };
-        return Find(name) != null ? Judge(name, p, market) : JudgeBase(VisionIconBook.Base(name), p, market);
+        return exact != null ? Judge(name, p, market) : JudgeBase(VisionIconBook.Base(name), p, market);
     }
 
     /// <summary>The market's cheapest price of an item on its last day, from the saved price history of this server.</summary>

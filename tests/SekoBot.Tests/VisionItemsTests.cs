@@ -38,6 +38,10 @@ public class VisionItemsTests
         // A purple one (a stat raised a while) is a potion too.
         ItemBook.Learn(new ItemInfo(910032, "Mor İksir (K)", "ITEM_USE", "USE_ABILITY_UP", 0));
         Assert.True(VisionItems.BagVerdict("Mor İksir (K)", p)?.Stay);
+        // A name known by its picture (no "+N") isn't taken for a like one ("Kaplanca Plaka Zırh+0" for "Ağıt Plaka Zırh").
+        p.VisionStayItems = ["Ağıt Plaka Zırh", "Kırmızı İksir(K)"];
+        ItemBook.Learn(new ItemInfo(910033, "Ağır Plaka Zırh", "ITEM_ARMOR", "ARMOR_BODY", 100));
+        Assert.True(VisionItems.BagVerdict("Ağıt Plaka Zırh", p)?.Stay);
         Assert.True(VisionItems.BagVerdict("Ağıt Plaka Zırh", p)?.Stay);
         Assert.False(VisionItems.BagVerdict("Hilal Kılıç+0", p)?.Stay);
         var empty = new bool[8, 6];
