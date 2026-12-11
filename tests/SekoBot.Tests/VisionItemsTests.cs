@@ -35,6 +35,9 @@ public class VisionItemsTests
         var p = P();
         p.VisionStayItems = ["Ağıt Plaka Zırh"];
         Assert.True(VisionItems.BagVerdict("Kırmızı İksir(K)", p)?.Stay);
+        // A purple one (a stat raised a while) is a potion too.
+        ItemBook.Learn(new ItemInfo(910032, "Mor İksir (K)", "ITEM_USE", "USE_ABILITY_UP", 0));
+        Assert.True(VisionItems.BagVerdict("Mor İksir (K)", p)?.Stay);
         Assert.True(VisionItems.BagVerdict("Ağıt Plaka Zırh", p)?.Stay);
         Assert.False(VisionItems.BagVerdict("Hilal Kılıç+0", p)?.Stay);
         var empty = new bool[8, 6];
