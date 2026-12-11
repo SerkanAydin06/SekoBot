@@ -635,7 +635,14 @@ internal sealed partial class BotEngine
         }
         if (_sellTrip == SellTrip.Going && _tripFrom != null)
         {
-            _log($"💰 Satıcıya gidilemedi ({why}); farm alanına dönülüyor. Eşyalar çanta dolunca eskisi gibi atılacak, satış 20 dakika sonra yeniden denenecek.");
+            // Gone for potions: tried again soon here too (before: only when no way was found; failing on the way
+            // left 20 minutes with a few potions).
+            bool potions = !_homeTrip && _tripForPotions;
+            if (potions)
+                _sellNext = now + PotionTripRetry;
+            _log($"💰 Satıcıya gidilemedi ({why}); farm alanına dönülüyor. " + (potions
+                ? $"İksir için {PotionTripRetry.TotalMinutes:0} dakika sonra yeniden denenecek."
+                : "Eşyalar çanta dolunca eskisi gibi atılacak, satış 20 dakika sonra yeniden denenecek."));
             GoBack(now);
             return;
         }
