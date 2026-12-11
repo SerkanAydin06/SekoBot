@@ -67,7 +67,11 @@ internal sealed partial class BotEngine
                         _thrownNow[item] = _thrownNow.GetValueOrDefault(item) + count;
                 }
                 if (kept.Minutes > 0)
+                {
                     _botStarted -= TimeSpan.FromMinutes(kept.Minutes);
+                    // The summary's time too: "14 dk · 76.304 EXP" was written, the EXP of the whole run, the time since the update.
+                    _sessionStartedAt -= TimeSpan.FromMinutes(kept.Minutes);
+                }
                 _visionBrain?.AddCounts(kept.Kills, kept.Deaths);
                 if (kept.Picked.Count > 0)
                     _log($"🎒 Güncellemeden önce toplanan eşyalar sayıma eklendi ({kept.Picked.Values.Sum()} eşya, {kept.Picked.Count} çeşit).");
