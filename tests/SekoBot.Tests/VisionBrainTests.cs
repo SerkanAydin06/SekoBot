@@ -584,6 +584,17 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void An_unread_name_where_the_followed_item_lay_is_not_pressed_for_till_read()
+    {
+        // 2026-12-11 04:50: the yang taken, the junk under it seen in its place, followed on as the yang and pressed for.
+        var brain = Started();
+        Run(brain, 1, 1.5, t => View(t, items: [Item(779, 530) with { Name = "Yang" }]));
+        var seen = Run(brain, 1.5, 4, t => View(t, items: [Item(779, 525) with { Reading = true }]));
+        Assert.Equal(0, Pickups(seen));
+        Assert.DoesNotContain(seen, a => a is ClickAction);
+    }
+
+    [Fact]
     public void An_unread_name_by_a_followed_item_is_not_taken_for_it()
     {
         // 2026-12-11 02:24: the yang followed gone, the unread junk by it followed on and pressed for.
