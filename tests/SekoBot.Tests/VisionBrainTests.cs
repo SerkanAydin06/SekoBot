@@ -969,6 +969,20 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void An_item_at_the_feet_whose_name_hides_is_not_pressed_for_with_junk_by_the_character()
+    {
+        // 2026-12-11 23:56: a pelt to be thrown 37 px off the feet, on the hidden item's other side: Z took it too.
+        var brain = Started();
+        var junk = Item(753, 495) with { Name = "Ayı Ayak Derisi+", Skip = true };
+        var all = new List<BotAction>();
+        for (double t = 1; t < 1.3; t += 0.1)
+            all.AddRange(brain.Tick(View(t, items: [Item(814, 548), junk])));
+        for (double t = 1.3; t < 1.8; t += 0.1)
+            all.AddRange(brain.Tick(View(t, items: [junk])));
+        Assert.DoesNotContain(all, a => a is KeyTapAction { Key: var k } && k == Profile.Keys.Pickup);
+    }
+
+    [Fact]
     public void An_item_by_the_character_whose_name_hides_a_moment_is_not_left_as_to_and_fro()
     {
         // Seen 2026-12-09: the item's name under the character's own a moment, again and again: left as "gidip geliyordu".
