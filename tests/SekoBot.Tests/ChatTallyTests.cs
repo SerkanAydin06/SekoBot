@@ -42,6 +42,21 @@ public class ChatTallyTests
     }
 
     [Fact]
+    public void A_misread_line_of_one_just_counted_is_not_counted_again()
+    {
+        // 2026-12-11 10:06: "Bambu Kılıcı+0" read next as "Bambu Kıtpct+()": one sword counted twice, the second unknown.
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(SekoBot.Bot.BotEngine).TypeHandle);
+        SekoBot.Memory.ItemBook.Learn(new SekoBot.Memory.ItemInfo(920040, "Bambu Kılıcı+0", "ITEM_WEAPON", "WEAPON_SWORD", 160));
+        SekoBot.Memory.ItemBook.Learn(new SekoBot.Memory.ItemInfo(920041, "Gümüş Küpe+1", "ITEM_ARMOR", "ARMOR_EAR", 160));
+        var chat = new ChatTally();
+        chat.Feed([]);
+        chat.Feed(["18 Yang Kazandın.", "Bambu Kılıcı+0 Kazandın."]);
+        chat.Feed(["18 Yang Kazandın.", "Bambu Kıtpct+() Kazandın.", "Gümüş Küpe+1 Kazandın."]);
+        Assert.Equal(2, chat.ItemCount);
+        Assert.False(chat.Items.ContainsKey("Bambu Kıtpct+()"));
+    }
+
+    [Fact]
     public void A_line_still_shown_is_not_counted_again()
     {
         var chat = new ChatTally();

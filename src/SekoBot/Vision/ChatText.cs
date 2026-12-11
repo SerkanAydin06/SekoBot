@@ -124,6 +124,8 @@ internal sealed class ChatTally
     /// slot named so). Not counted; the whole line counts when read.
     /// </summary>
     public static Func<string, bool> CutShort { get; set; } = _ => false;
+    /// <summary>Whether a name is a saved item's (an unknown one is a misread line: matched to a counted one more loosely).</summary>
+    public static Func<string, bool> Known { get; set; } = _ => true;
 
     public long Yang { get; private set; }
     public Dictionary<string, int> Items { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -238,7 +240,9 @@ internal sealed class ChatTally
                 // over it): read again if counted a moment ago.
                 var over = Enumerable.Range(Math.Max(0, i - OverLines), Math.Min(i, OverLines)).Select(k => lines[k])
                     .Where(l => !(Parse(l) is (_, { } o, _) && Same(o, item))).ToArray();
-                var lately = _counted.Where(c => Same(c.Item, item)).ToList();
+                // A name no item has, near one counted a moment ago: that line misread ("Bambu Kıtpct+()" of "Bambu Kılıcı+0",
+                // 2026-12-11 10:06 counted twice).
+                var lately = _counted.Where(c => Same(c.Item, item) || !Known(item) && _reads - c.Read <= 3 && Misread(c.Item, item)).ToList();
                 // Right under the same item's line: one more taken if that run of lines is longer than the last read had.
                 int run = Run(lines, i, item);
                 bool again = run > 1
@@ -325,6 +329,14 @@ internal sealed class ChatTally
     /// The same line of the chat read again (lining up the reads): a few more letters may be read wrong in a line seen
     /// before (one read "Zincir Kapşon", the next "Zincir Kapşarl"), the numbers still the same.
     /// </summary>
+    /// <summary>An unknown name read off a counted one: the same start, letters off by at most a third.</summary>
+    internal static bool Misread(string counted, string read)
+    {
+        string a = Plain(Upgrade(counted, @"\s|$")), b = Plain(Upgrade(read.Replace("+()", "+0"), @"\s|$"));
+        int longest = Math.Max(a.Length, b.Length);
+        return longest >= 8 && a.Length >= 4 && b.StartsWith(a[..4], StringComparison.Ordinal) && Distance(a, b) <= longest / 3;
+    }
+
     internal static bool Same(string a, string b)
     {
         if (Alike(a, b))
