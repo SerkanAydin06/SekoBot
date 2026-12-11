@@ -212,6 +212,8 @@ for /L %%I in (1,1,60) do (
   call :replace 9>>"%target%.update.lock" 2>NUL
   if not errorlevel 1 goto launch
 )
+rem Not replaced (the file held): the old PARDUS started again, else none ran after it closed for the update.
+if exist "%target%" start "" "%target%"
 exit /B 1
 
 :replace
