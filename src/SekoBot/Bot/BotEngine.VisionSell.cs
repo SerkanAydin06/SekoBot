@@ -567,7 +567,7 @@ internal sealed partial class BotEngine
                     if (_sell.Sold > 0)
                     {
                         if (Profile.NotifySells)
-                            Notify($"💰 Satış: {_sell.Sold} eşya satıldı, {_sell.Yang:N0} yang kazanıldı (vergiden sonra).");
+                            Notify($"💰 Satış bitti: {_sell.Sold} eşya satıldı, +{_sell.Yang:N0} yang (vergi düşüldü).\nİksirler tamamlanıp farm alanına dönülüyor.");
                         _sellNext = now + TimeSpan.FromMinutes(2);
                         _bagFullSeenAt = null;
                         if (_bagMap.Free >= 0)

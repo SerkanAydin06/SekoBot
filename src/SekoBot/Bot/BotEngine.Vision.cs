@@ -588,7 +588,8 @@ internal sealed partial class BotEngine
         {
             _log($"🎉 Seviye atlandı: {sheet.Level}. seviye! (kazanılan EXP doğru sayılmaya devam ediyor)");
             if (Profile.NotifyLevelUp)
-                Notify($"⭐ Seviye atladın: Sv {sheet.Level}");
+                Notify($"🎉 Seviye atladın: Sv {sheet.Level}!" + (_exp.PerHour is double hourly && hourly > 0 && sheet.Needed > 0
+                    ? $"\nSıradaki seviye için {sheet.Needed:N0} EXP; bu hızla ~{VisionExpMeter.Span(TimeSpan.FromHours(sheet.Needed / hourly))}." : ""));
         }
         string rate = _exp.PerHour is double perHour ? $" · ortalama saatte {perHour:N0} EXP" : "";
         string eta = _exp.ToLevel is { } left ? $" (bu hızla yaklaşık {VisionExpMeter.Span(left)})" : "";
@@ -1084,7 +1085,7 @@ internal sealed partial class BotEngine
         // Told before the counts of before an update are put back (KeepRunTick): those deaths aren't new (2026-12-09
         // 23:24: "öldü" sent on Telegram right after an update, the two deaths of before counted again).
         if (Vision.Deaths > deaths)
-            Notify("💀 Karakter öldü (görüntü modu); \"Burada yeniden başla\" açılınca basılıp can dolunca farma devam edilecek.");
+            Notify($"💀 Karakter öldü (bu oturumda {Vision.Deaths}. ölüm).\nBot dirilip can dolunca farma kendisi dönecek; bir şey yapmana gerek yok.\nEkranı görmek için: /ekran");
         if (Vision.TakeBackInTown())
             BackUpInTown(now);
         StartBagIfDue(now, profile, bars.Hp);
@@ -1114,7 +1115,7 @@ internal sealed partial class BotEngine
             if (userAsked)
                 _log("⏹ Dövüş bitti; bot durduruldu.");
             else
-                Notify("⏹ Bot durdu: " + stopReason);
+                Notify("⏹ Bot durdu: " + stopReason + (_lastSummary is { } summary ? "\n📊 " + summary : "") + "\nYeniden başlatmak için: /basla");
         }
     }
 }
