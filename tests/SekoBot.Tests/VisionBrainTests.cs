@@ -587,9 +587,29 @@ public class VisionBrainTests
     public void A_name_by_it_never_read_still_gets_the_wanted_one_clicked()
     {
         var brain = Started();
+        var sword = Item(779, 500) with { Name = "Kılıç+0" };
+        var seen = Run(brain, 1, 5, t => View(t, items: [sword, Item(779, 530) with { Reading = true }]));
+        Assert.Contains(seen, a => a is ClickAction c && c.Client == sword.Spot);
+    }
+
+    [Fact]
+    public void A_yang_with_a_name_by_it_never_read_is_left_not_clicked()
+    {
+        // The user 2026-12-12: "arada kalan yangları almaya uğraşmasın … alamıyorsa boşa uğraşmasın devam etsin farma".
+        var brain = Started();
         var yang = Item(779, 500) with { Name = "Yang" };
         var seen = Run(brain, 1, 5, t => View(t, items: [yang, Item(779, 530) with { Reading = true }]));
-        Assert.Contains(seen, a => a is ClickAction c && c.Client == yang.Spot);
+        Assert.DoesNotContain(seen, a => a is ClickAction);
+        Assert.Contains(seen, a => a is NoteAction n && n.Text.Contains("yanga tıklanmadı"));
+    }
+
+    [Fact]
+    public void A_yang_not_taken_in_a_few_seconds_is_left()
+    {
+        // Walked to, never taken (the keys move nothing in a test): left after 4 s, not 10.
+        var brain = Started();
+        var seen = Run(brain, 1, 6.5, t => View(t, items: [Item(900, 600) with { Name = "Yang" }]));
+        Assert.Contains(seen, a => a is NoteAction n && n.Text.Contains("kısa sürede alınamadı"));
     }
 
     [Fact]
