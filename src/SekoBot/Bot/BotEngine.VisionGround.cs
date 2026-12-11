@@ -107,6 +107,10 @@ internal sealed partial class BotEngine
                     {
                         if (seen.Name is { Length: > 0 } || ++seen.Short < GroundTries)
                             continue;
+                        // Read so each time, but its box clearly wider than the name (2026-12-11 03:51: "YeşimTaşı" gone
+                        // for, the junk "YeşimTaşı Küpe+0" taken; seen three times a night): not that name.
+                        if (PartOfWider(read, seen.Label.Width, h, 1.0))
+                            read = "";
                     }
                     var (item, skip) = TellGround(read, now, profile);
                     // Read again and not read this time (half hidden, a mob over it): what was read before kept.
@@ -238,13 +242,13 @@ internal sealed partial class BotEngine
                || !info.Name.Contains('+') && SekoBot.Bot.VisionItems.Find(info.Name + "+0") != null;
     }
 
-    internal static bool PartOfWider(string read, int labelWidth, int height)
+    internal static bool PartOfWider(string read, int labelWidth, int height, double wider = 1.6)
     {
         int letters = ScreenGroundNames.Tidy(read).Length;
         if (letters < 3)
             return false;
         double expected = letters * height * 0.0065 + height * 0.012;
-        return labelWidth > expected * 1.6 + height * 0.01;
+        return labelWidth > expected * wider + height * 0.01;
     }
 
     /// <summary>A name read: told in the log when new (what is done with it); the item it is (null: none), and whether
