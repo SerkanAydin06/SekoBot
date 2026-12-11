@@ -378,7 +378,7 @@ internal sealed class InputExecutor : IDisposable
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { }
                 catch (InvalidOperationException ex) when (_driverMode && ex is not InterceptionSendException)
                 {
-                    ReleaseAll();
+                    DropDriver();
                     if (_driverError != ex.Message) _log(ex.Message);
                     _driverError = ex.Message;
                 }
@@ -1058,7 +1058,11 @@ internal sealed class InputExecutor : IDisposable
                 {
                     if (_driverMode)
                     {
-                        if (Win32.GetForegroundWindow() != _window.Handle) ReleaseAll();
+                        if (Win32.GetForegroundWindow() != _window.Handle)
+                        {
+                            try { ReleaseAll(); }
+                            catch (InvalidOperationException) { _held.Clear(); } // the board gone: the executor drops it at its next action
+                        }
                         continue;
                     }
                     foreach (var key in _held)
@@ -1075,6 +1079,22 @@ internal sealed class InputExecutor : IDisposable
 
     private static bool IsExtended(Keys key) => key is Keys.Left or Keys.Right or Keys.Up or Keys.Down
         or Keys.Insert or Keys.Delete or Keys.Home or Keys.End or Keys.PageUp or Keys.PageDown;
+
+    /// <summary>
+    /// The driver failed (the USB board pulled out, a write timed out): the held keys let go if it still can, else
+    /// forgotten (the board lets everything go itself when its line closes or after 3 s of silence), and the driver
+    /// dropped: opened anew by the next action (the board found again). Before, the failed one was kept, every later
+    /// key failed, and a key held at that moment stopped the bot with an input error.
+    /// </summary>
+    private void DropDriver()
+    {
+        try { ReleaseAll(); }
+        catch (InvalidOperationException) { }
+        lock (_held)
+            _held.Clear();
+        _driver?.Dispose();
+        _driver = null;
+    }
 
     /// <summary>Never leave a key stuck down when the bot stops.</summary>
     private void ReleaseAll()
