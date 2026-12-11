@@ -658,7 +658,7 @@ internal sealed partial class BotEngine
                     Interlocked.Exchange(ref _expPeekMisses, 0);
                     // The i's read now small, now capital: the name the settings are kept under (or the last read).
                     // A letter or two read otherwise ("HZVİTİ" for "HaViTi"): the same character.
-                    string name = _sheet is { } old && NameVote.Alike(old.Name, sheet.Name)
+                    string name = _sheet is { } old && (NameVote.Alike(old.Name, sheet.Name) || NameVote.Piece(old.Name, sheet.Name))
                         ? old.Name : Config.CharacterSettings.Known(sheet.Name);
                     sheet = sheet with { Name = name };
                     // Another name than before: taken only when the next look reads it too (a misread is a look alone).
