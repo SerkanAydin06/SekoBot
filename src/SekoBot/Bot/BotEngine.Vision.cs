@@ -406,6 +406,9 @@ internal sealed partial class BotEngine
         SharedFile.Update<Dictionary<string, Dictionary<int, string>>>(BagNamesFile, d => d[name] = names);
     }
 
+    /// <summary>Another inventory page than this one shown (its button lit).</summary>
+    internal static bool OtherPageShown(Frame frame, int page) => ScreenInventory.ShownPage(frame) is int shown && shown != page;
+
     /// <summary>A page read doubted at the last look (believed if read alike again).</summary>
     private readonly bool[] _bagDoubted = new bool[ScreenInventory.Pages];
 
@@ -701,6 +704,14 @@ internal sealed partial class BotEngine
             int page = name == "envanter" ? 0 : name[^1] - '1';
             if (page is < 0 or >= 4)
                 return;
+            // Another page's button lit: the click on this page's didn't take (2026-12-11 22:58: the game opened on page
+            // II, the click on I missed, page II read as page I: no potions, a potion trip started). Not read now.
+            if (OtherPageShown(frame, page))
+            {
+                _log($"🎒 Envanter sayfa {page + 1} açılmamıştı ({ScreenInventory.ShownPage(frame) + 1}. sayfa görünüyordu); okunmadı, sonraki bakışta yeniden bakılacak.");
+                _bagFree[page] = -1;
+                return;
+            }
             var empty = ScreenInventory.Read(frame);
             // Many slots found taken at once since the last look: read wrong (2026-12-11 22:55: "0 boş yer (0 + 0)" after
             // 54, every empty slot taken for the bot's, the bag emptied for nothing). Believed only when seen so again.

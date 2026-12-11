@@ -141,6 +141,9 @@ public class ScreenWindowTests
     {
         using var page = Screen(("envanter-sayfa2.png", 1150, 150));
         Assert.Equal(1, ScreenInventory.ShownPage(page));
+        // A look at page I with page II shown (the click on I missed): not read as page I (2026-12-11 22:58).
+        Assert.True(SekoBot.Bot.BotEngine.OtherPageShown(page, 0));
+        Assert.False(SekoBot.Bot.BotEngine.OtherPageShown(page, 1));
     }
 
     [Fact]

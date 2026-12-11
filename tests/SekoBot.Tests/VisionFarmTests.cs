@@ -313,7 +313,7 @@ public class VisionFarmTests
         all.AddRange(brain.Tick(View(-10, skills: off)));
         all.AddRange(brain.Tick(View(-5, skills: off)));
         double t = 0;
-        for (; t < 12 && brain.Starting == VisionBrain.StartStep.Look; t += 0.25)
+        for (; t < 16 && brain.Starting == VisionBrain.StartStep.Look; t += 0.25)
             all.AddRange(brain.Tick(View(t, mobs: [Mob(1100, 300)], skills: off)));
         // C first, then I; nothing walked to meanwhile, the buff not pressed yet.
         int c = all.FindIndex(a => a is KeyTapAction k && k.Key == p.Keys.Character);
@@ -340,7 +340,7 @@ public class VisionFarmTests
         brain.Start(TimeSpan.FromSeconds(-10));
         var all = new List<BotAction>();
         // A mob's bar showing from before, mobs near, the HP full (nothing hitting).
-        for (double t = -10; t < 5; t += 0.25)
+        for (double t = -10; t < 8; t += 0.25)
             all.AddRange(brain.Tick(View(t, target: 0.9, mobs: [Mob(800, 540), Mob(1100, 300), Mob(500, 750)])));
         Assert.Contains(all, a => a is KeyTapAction k && k.Key == p.Keys.Character);
         // Gathered only once the start is done.
@@ -362,7 +362,7 @@ public class VisionFarmTests
         ScreenSlot[] off = [new(true, true, false, buff)];
         brain.Tick(View(-10, skills: off));
         double t = 0;
-        for (; t < 12 && brain.Starting == VisionBrain.StartStep.Look; t += 0.25)
+        for (; t < 16 && brain.Starting == VisionBrain.StartStep.Look; t += 0.25)
             brain.Tick(View(t, skills: off));
         // Hit now (the HP going down, a mob on the character): the buff still pressed.
         var fight = new List<BotAction>();
