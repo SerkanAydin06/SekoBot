@@ -165,7 +165,10 @@ internal sealed partial class MainForm
         }
         StuckOpeningTick(e, world, now);
         // The game's own update question at its start: "Onayla" (it downloads, then goes on to the login).
-        if (_profile.AutoLogin && world == null && now - _updateYesAt > TimeSpan.FromSeconds(20) && e.UpdateQuestion() is { } yes)
+        // GÖRÜNTÜ: the world never read (always null), so not while the bot plays: white names at the middle of the
+        // screen were taken for the question and "Onayla" pressed into the game (2026-12-11 08:30:50; the bot is stopped
+        // first when the game drops to its login).
+        if (_profile.AutoLogin && world == null && !(Vision && e.BotRunning) && now - _updateYesAt > TimeSpan.FromSeconds(20) && e.UpdateQuestion() is { } yes)
         {
             _updateYesAt = now;
             e.PressAt(yes);
