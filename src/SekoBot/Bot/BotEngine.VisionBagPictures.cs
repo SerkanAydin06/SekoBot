@@ -257,6 +257,9 @@ internal sealed partial class BotEngine
                     && SekoBot.Bot.VisionItems.JudgeBase(VisionIconBook.Base(name), Profile, VisionMarket) is { Stay: false } verdict)
                     _bagMap.Judged(page, r, c, verdict.Throw);
             }
+        // The bot's slots now known judged again: one to keep ("Tut") or a potion is the user's from now on (2026-12-11:
+        // a kept armour and two potions known by their pictures stayed the bot's, shown "satılacak").
+        _bagMap.Rejudge(name => SekoBot.Bot.VisionItems.BagVerdict(name, Profile, VisionMarket));
     }
 
     /// <summary>A part of the frame as a picture of its own.</summary>

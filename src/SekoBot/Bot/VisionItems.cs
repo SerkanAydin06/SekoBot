@@ -300,6 +300,18 @@ internal static class VisionItems
         return one with { Why = $"{baseName} (resminden tanındı): {why}" };
     }
 
+    /// <summary>
+    /// A bag slot's item judged by the name known for it (read from the chat with its "+N", or from its picture without):
+    /// a potion is drunk, never the bot's to sell (kept like an item to keep); null when it can't be told.
+    /// </summary>
+    public static ItemVerdict? BagVerdict(string name, BotProfile p, Func<string, double?>? market = null)
+    {
+        var info = Find(name) ?? Find(VisionIconBook.Base(name) + "+0");
+        if (IsPotion(info))
+            return new(false, $"{info!.Name}: iksir, içilecek", info) { Stay = true };
+        return Find(name) != null ? Judge(name, p, market) : JudgeBase(VisionIconBook.Base(name), p, market);
+    }
+
     /// <summary>The market's cheapest price of an item on its last day, from the saved price history of this server.</summary>
     public static Func<string, double?> Market(string folder)
     {

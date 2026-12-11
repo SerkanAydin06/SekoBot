@@ -450,8 +450,7 @@ internal sealed partial class BotEngine
     public int VisionItemsChanged(BotProfile profile)
     {
         var market = SekoBot.Bot.VisionItems.Market(Config.ProfileStore.Directory);
-        return _bagMap.Rejudge(name => SekoBot.Bot.VisionItems.Find(name) != null ? SekoBot.Bot.VisionItems.Judge(name, profile, market)
-            : SekoBot.Bot.VisionItems.JudgeBase(VisionIconBook.Base(name), profile, market));
+        return _bagMap.Rejudge(name => SekoBot.Bot.VisionItems.BagVerdict(name, profile, market));
     }
 
     /// <summary>The spots it got caught at forgotten: the obstacle file (every map) and the farm area's.</summary>
