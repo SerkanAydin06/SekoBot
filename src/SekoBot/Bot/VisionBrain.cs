@@ -107,6 +107,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     internal static readonly TimeSpan ItemNearMost = TimeSpan.FromSeconds(5);
     /// <summary>The same for an important item (its name read): longer.</summary>
     internal static readonly TimeSpan ImportantWalkMost = TimeSpan.FromSeconds(25), ImportantNearMost = TimeSpan.FromSeconds(8);
+    /// <summary>The same for yang: short (the user 2026-12-12: "arada kalan yangları almaya uğraşmasın, hemen alabildiğini
+    /// alsın, alamıyorsa boşa uğraşmasın devam etsin farma").</summary>
+    internal static readonly TimeSpan YangWalkMost = TimeSpan.FromSeconds(4), YangNearMost = TimeSpan.FromSeconds(2);
     private TimeSpan _bagFullImportantToldAt = TimeSpan.FromDays(-1);
     private TimeSpan? _itemNearSince;
     /// <summary>The last press of the pickup key at an item: when, how far from it (to learn the reach).</summary>
@@ -1037,8 +1040,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         if (view.KeysHeldBack)
             (_itemSince, _itemNearSince, _itemTries, _stillSince, _clickStop) = (now, null, 0, null, null);
         // The important ones: more time and more tries before giving up (the user: "kaçırırsa").
-        var walkMost = it.Important ? ImportantWalkMost : ItemWalkMost;
-        var nearMost = it.Important ? ImportantNearMost : ItemNearMost;
+        bool yang = it.Name == "Yang";
+        var walkMost = it.Important ? ImportantWalkMost : yang ? YangWalkMost : ItemWalkMost;
+        var nearMost = it.Important ? ImportantNearMost : yang ? YangNearMost : ItemNearMost;
         int triesMost = it.Owned ? (it.Important ? 3 : 2) : it.Important ? 8 : 4;
         // The chat said the item tried is someone else's: left at once.
         if (_notMine && _itemTries > 0)
@@ -1061,7 +1065,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         Point? junkAt = junkBy.Count > 0 ? Lies(junkBy[0], h) : null;
         // Yang with one to be thrown by it: left (the user 2026-12-11: "çöp olan yangı bırakalım"; the yang on the ground
         // little against the items sold, the junk taken with it filled the bag).
-        if (it.Name == "Yang" && junkBy.Any(i => i.Skip))
+        if (yang && junkBy.Any(i => i.Skip))
         {
             string junkName = junkBy.First(i => i.Skip).Name is { Length: > 0 } n ? $" ({n})" : "";
             LeaveItem(it, now, actions, $"👁 Yang'ın dibinde atılacak eşya var{junkName}; yang bırakıldı.");
@@ -1154,6 +1158,12 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             }
             if (free != null && onlyReading && _itemTries == 0 && now - (_readHoldSince ??= now) < ReadHoldMost)
                 return true;
+            // Yang never clicked for (the user 2026-12-12: "arada kalan yangları almaya uğraşmasın, alamıyorsa boşa uğraşmasın").
+            if (yang)
+            {
+                LeaveItem(it, now, actions, "👁 Yang'ın dibinde adı okunamayan eşya var; yanga tıklanmadı, bırakıldı (uğraşılmıyor).");
+                return true;
+            }
             if (free is Point click && now >= _nextPickup && now - _clickStop.Value >= StopBeforeClick && now - _labelMovedAt >= LabelStillFor)
             {
                 actions.Add(new ClickAction(click));
