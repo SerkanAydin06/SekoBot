@@ -87,6 +87,8 @@ internal sealed partial class VisionBrain
         Step((v, _, _) => { _lookOpen = k.Inventory; return v.Inventory ? [] : [new KeyTapAction(k.Inventory)]; }, WindowShows);
         // The first page's tab clicked first: the game opens the page last shown (seen: page II read as page I, its
         // 45 free places and no potions taken for the first page's; a potion trip started with potions in the bag).
+        // Clicked twice (2026-12-11 22:58: one click on I missed, the mouse not there yet; page II read as page I).
+        Step((_, w, h) => [new ClickAction(Vision.ScreenInventory.Tab(w, h, 0))], Short);
         Step((_, w, h) => [new ClickAction(Vision.ScreenInventory.Tab(w, h, 0))], Short);
         Step((_, _, _) => [new ShotAction("envanter")], TimeSpan.Zero);
         for (int page = 1; page < Vision.ScreenInventory.Pages; page++)
@@ -95,6 +97,7 @@ internal sealed partial class VisionBrain
             // A page found locked (the 3rd and 4th need an upgrade): not looked at.
             if (PageLocked?.Invoke(pg) == true)
                 continue;
+            Step((_, w, h) => [new ClickAction(Vision.ScreenInventory.Tab(w, h, pg))], Short);
             Step((_, w, h) => [new ClickAction(Vision.ScreenInventory.Tab(w, h, pg))], Short);
             Step((_, _, _) => [new ShotAction("envanter-" + (pg + 1))], TimeSpan.Zero);
         }
