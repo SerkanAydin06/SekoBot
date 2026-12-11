@@ -151,9 +151,10 @@ internal sealed class ChatTally
         if (line.Contains(':') || Won.Match(line.Trim()) is not { Success: true } won)
             return null;
         string what = won.Groups["what"].Value.Trim(' ', '"', '\'', '[', ']', '.', '•', '*');
-        if (YangWon.Match(what) is { Success: true } y)
+        // Specks read as quote marks inside it too ("50 'Yang", 2026-12-11 counted as an item).
+        if (YangWon.Match(Regex.Replace(what, "['\"`´‘’]", "")) is { Success: true } y)
             return long.TryParse(y.Groups["n"].Value.Replace(".", "").Replace(",", ""), out long amount) ? (amount, null, 0) : null;
-        if (YangWord.IsMatch(what))
+        if (YangWord.IsMatch(Regex.Replace(what, "['\"`´‘’]", "")))
             return (0, null, 0);
         // The upgrade the reader reads as a letter: "+O" is +0, "+l" is +1.
         // Seen 2026-12-06/07 too: "+(j", "+ü", "+û" for +0.
