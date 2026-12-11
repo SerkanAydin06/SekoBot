@@ -953,6 +953,22 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void An_item_at_the_feet_whose_name_hides_is_pressed_for_not_walked_past()
+    {
+        // 2026-12-11 21:45: a lone yang ~40 px from the feet, its name under the mobs' names: walked over, never taken.
+        var brain = Started();
+        var all = new List<BotAction>();
+        for (double t = 1; t < 1.3; t += 0.1)
+            all.AddRange(brain.Tick(View(t, items: [Item(809, 548)])));
+        Assert.DoesNotContain(all, a => a is KeyTapAction { Key: var k } && k == Profile.Keys.Pickup);
+        var hidden = new List<BotAction>();
+        for (double t = 1.3; t < 1.8; t += 0.1)
+            hidden.AddRange(brain.Tick(View(t)));
+        Assert.Contains(hidden, a => a is KeyTapAction { Key: var k } && k == Profile.Keys.Pickup);
+        Assert.Contains(hidden, a => a is KeyUpAction);
+    }
+
+    [Fact]
     public void An_item_by_the_character_whose_name_hides_a_moment_is_not_left_as_to_and_fro()
     {
         // Seen 2026-12-09: the item's name under the character's own a moment, again and again: left as "gidip geliyordu".

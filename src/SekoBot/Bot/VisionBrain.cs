@@ -237,6 +237,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     private TimeSpan _clickQuiet = TimeSpan.MinValue;
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
     private Point? _lastItem;
+    /// <summary>Where the followed item lies on the ground (over its name).</summary>
+    private Point _lastLies;
     /// <summary>When the item walked to was lost from sight (not taken) lately.</summary>
     private readonly List<TimeSpan> _itemSwitches = [];
     internal static readonly TimeSpan SwitchWindow = TimeSpan.FromSeconds(15);
@@ -938,7 +940,25 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             // the character's feet left as "to and fro" 26 times a night, taken a few seconds later). Waited for there a
             // little longer (the keys held as they were), not counted as a switch to another.
             else if (item == null && Distance(last, me) <= h * HiddenNear && now - _itemSeenAt < HiddenWait)
+            {
+                // Within the pickup key's reach: the keys let go and the key pressed from here, not walked on past it
+                // (2026-12-11 21:45: a lone yang at the feet, its name under the mobs' names, walked over 2-3 times and
+                // left as "gidip geliyordu"). Not with anything to be left lying by it, nor after a click on it.
+                if (!p.VisionPickByClick && _clickStop == null && Distance(_lastLies, me) <= h * PressNear
+                    && !view.Items.Any(i => (i.Skip || i.Reading) && Distance(Lies(i, h), _lastLies) <= h * JunkBy))
+                {
+                    SetMoves([], actions);
+                    if (now >= _nextPickup)
+                    {
+                        actions.Add(new KeyTapAction(p.Keys.Pickup));
+                        NotePickup(view, "adı bir an örtülen eşyaya, dibindeyken Z'ye basıldı");
+                        _pickedAt = now;
+                        _pickedOff = new Point(_lastLies.X - me.X, _lastLies.Y - me.Y);
+                        _nextPickup = now + TimeSpan.FromMilliseconds(400);
+                    }
+                }
                 return true;
+            }
             // Its name gone a moment (a mob or a number over it): waited for where the character is, not off to the mobs.
             else if (item == null && near.Count == 0 && now - _itemSeenAt < ItemLostWait)
             {
@@ -1026,6 +1046,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         }
         _notMine = false;
         _lastItem = it.Spot;
+        _lastLies = Lies(it, h);
         Enter(BotPhase.Looting, now);
         var at = Lies(it, h);
         // One to be left lying (or still being read) by it: the pickup key takes the nearest, so the wanted one is gone to
