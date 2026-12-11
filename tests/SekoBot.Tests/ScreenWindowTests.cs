@@ -144,6 +144,10 @@ public class ScreenWindowTests
         // A look at page I with page II shown (the click on I missed): not read as page I (2026-12-11 22:58).
         Assert.True(SekoBot.Bot.BotEngine.OtherPageShown(page, 0));
         Assert.False(SekoBot.Bot.BotEngine.OtherPageShown(page, 1));
+        // The 4th page looked at with the locked 3rd still shown: locked too (else the free places never added up again).
+        Assert.True(SekoBot.Bot.BotEngine.LockedAfter([false, false, true, false], 3));
+        Assert.False(SekoBot.Bot.BotEngine.LockedAfter([false, false, false, false], 3));
+        Assert.False(SekoBot.Bot.BotEngine.LockedAfter([false, false, false, true], 3));
     }
 
     [Fact]
