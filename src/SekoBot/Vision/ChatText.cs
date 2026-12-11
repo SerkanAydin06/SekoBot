@@ -159,6 +159,10 @@ internal sealed class ChatTally
             return long.TryParse(y.Groups["n"].Value.Replace(".", "").Replace(",", ""), out long amount) ? (amount, null, 0) : null;
         if (YangWord.IsMatch(Regex.Replace(what, "['\"`´‘’]", "")))
             return (0, null, 0);
+        // The amount read as signs only ("-.2 Yarıg", 2026-12-11 19:34 counted as an item): yang, its amount not known.
+        if (what.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: >= 2 } words
+            && YangWord.IsMatch(Regex.Replace(words[^1], "['\"`´‘’]", "")) && !words[..^1].Any(w => w.Any(char.IsLetter)))
+            return (0, null, 0);
         // A number then a garbled word starting with Y ("22 Y eır-ıg", 2026-12-11 05:41): yang; no item reads so.
         if (YangGarbled.Match(what) is { Success: true } g)
             return long.TryParse(g.Groups["n"].Value.Replace(".", "").Replace(",", ""), out long some) ? (some, null, 0) : null;
