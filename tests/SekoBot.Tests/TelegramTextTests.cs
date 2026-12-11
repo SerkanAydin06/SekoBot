@@ -29,8 +29,9 @@ public class TelegramTextTests
     public void An_unknown_command_says_what_was_not_understood_then_lists_the_commands()
     {
         string reply = TelegramText.Unknown("naber");
-        Assert.StartsWith("❓ \"naber\" anlaşılmadı.", reply, StringComparison.Ordinal);
-        Assert.EndsWith(TelegramText.Help, reply, StringComparison.Ordinal);
+        Assert.StartsWith("❓ \"naber\" bir komut değil.", reply, StringComparison.Ordinal);
+        Assert.Contains("/yardim", reply, StringComparison.Ordinal);
+        Assert.True(reply.Length < 100); // one line, not the whole list for every "tamam"
         Assert.Contains("…", TelegramText.Unknown(new string('x', 80)), StringComparison.Ordinal);
     }
 
@@ -40,4 +41,14 @@ public class TelegramTextTests
     [InlineData(-0.2, "▱▱▱▱▱▱▱▱▱▱ %0")]
     public void The_hp_bar_shows_ten_steps_and_the_share(double share, string bar) =>
         Assert.Equal(bar, TelegramText.Bar(share));
+
+    [Fact]
+    public void A_long_message_is_sent_in_parts_telegram_takes_cut_at_blank_lines()
+    {
+        string one = new string('a', 3000), two = new string('b', 3000);
+        var parts = TelegramNotifier.Parts(one + "\n\n" + two);
+        Assert.Equal([one, two], parts);
+        Assert.All(TelegramNotifier.Parts(new string('x', 9000)), p => Assert.True(p.Length <= 4000));
+        Assert.Equal(["kısa"], TelegramNotifier.Parts("kısa"));
+    }
 }

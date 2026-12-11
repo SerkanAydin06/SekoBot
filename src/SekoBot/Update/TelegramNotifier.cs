@@ -17,14 +17,47 @@ internal static class TelegramNotifier
     public static async Task<string?> SendAsync(string token, string chatId, string text)
     {
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId))
-            return "Telegram ayarları eksik (anahtar ve sohbet no).";
+            return "Telegram ayarları eksik: bot anahtarı ve sohbet numarası girilmeli.";
+        // Telegram takes 4096 characters a message ("durum" of several PARDUS could be longer): sent in parts.
+        foreach (string part in Parts(text))
+            if (await SendOneAsync(token, chatId, part) is string error)
+                return error;
+        return null;
+    }
+
+    /// <summary>The text cut into messages Telegram takes (at most <paramref name="most"/> characters), at blank lines, else lines.</summary>
+    internal static List<string> Parts(string text, int most = 4000)
+    {
+        var parts = new List<string>();
+        while (text.Length > most)
+        {
+            int cut = text.LastIndexOf("\n\n", most, StringComparison.Ordinal);
+            if (cut <= 0)
+                cut = text.LastIndexOf('\n', most - 1);
+            if (cut <= 0)
+                cut = most;
+            parts.Add(text[..cut].TrimEnd());
+            text = text[cut..].TrimStart('\n');
+        }
+        parts.Add(text);
+        return parts;
+    }
+
+    private static async Task<string?> SendOneAsync(string token, string chatId, string text)
+    {
         try
         {
             using var response = await Http.PostAsJsonAsync(Url(token, "sendMessage"),
                 new { chat_id = chatId.Trim(), text });
             if (response.IsSuccessStatusCode)
                 return null;
-            return $"Telegram mesajı gönderilemedi ({(int)response.StatusCode}). Anahtarı ve sohbet numarasını kontrol et.";
+            return (int)response.StatusCode switch
+            {
+                401 or 404 => "Telegram bot anahtarını kabul etmedi; @BotFather'ın verdiği anahtarı tam yapıştır.",
+                400 or 403 => "Telegram bu sohbete yazamadı; sohbet numarasını kontrol et (\"Sohbeti bul\") ve botu engellemediğinden emin ol.",
+                429 => "Telegram'a kısa sürede çok mesaj gitti; biraz sonra yine denenecek.",
+                int code => $"Telegram mesajı gönderilemedi ({code}).",
+            };
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
@@ -140,12 +173,17 @@ internal static class TelegramNotifier
                     message.TryGetProperty("chat", out var c) && c.TryGetProperty("id", out var id))
                     chat = id.GetRawText();
             return chat == null
-                ? (null, "Sohbet bulunamadı: Telegram'da kendi botuna bir mesaj (ör. \"merhaba\") yaz, sonra tekrar bas.")
+                ? (null, "Sohbet bulunamadı: Telegram'da kendi botuna bir mesaj (ör. \"merhaba\") yaz, sonra \"Sohbeti bul\" düğmesine tekrar bas.")
                 : (chat, null);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException)
         {
             return (null, "Telegram'a ulaşılamadı: " + ex.Message);
+        }
+        catch (Exception ex) when (ex is UriFormatException or InvalidOperationException)
+        {
+            // A key with a space or a sign no web address may hold (pasted with something else): the click crashed PARDUS.
+            return (null, "Bot anahtarı geçersiz: @BotFather'ın verdiği anahtarı boşluksuz, tam yapıştır.");
         }
     }
 }

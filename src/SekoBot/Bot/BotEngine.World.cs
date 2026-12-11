@@ -240,6 +240,9 @@ internal sealed partial class BotEngine
     }
 
     private readonly Dictionary<string, TimeSpan> _notified = [];
+    /// <summary>A command hint for Telegram ("/basla"): only the first PARDUS reads Telegram, the others' hints would
+    /// start the first one.</summary>
+    internal static string Hint(string line) => Instance.IsFirst ? "\n" + line : "";
     private bool _telegramFailed;
     private bool _wasDead;
     private int _lastLevel;

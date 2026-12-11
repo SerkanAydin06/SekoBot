@@ -5,7 +5,8 @@ namespace SekoBot.UI;
 /// <summary>
 /// PARDUS's own yes / no question, in its dark look (Windows' grey MessageBox stood out from everything else): a
 /// title with a mark, the question, a smaller line on what follows, and two buttons — the safe one is the default
-/// (Enter / Esc both leave things as they are unless the yes button is clicked or focused).
+/// (Enter / Esc both leave things as they are; yes only by its button: a letter key for it would be pressed by
+/// someone playing, E being a camera key in the game).
 /// </summary>
 internal sealed class AskBox : Form
 {
@@ -25,16 +26,17 @@ internal sealed class AskBox : Form
         ShowInTaskbar = false;
         BackColor = Theme.Surface;
         DoubleBuffered = true;
-        KeyPreview = true;
         Font = new Font("Segoe UI", 9.5f);
 
         const int width = 440, pad = 24;
-        using var measure = CreateGraphics();
-        var questionFont = new Font("Segoe UI", 11f, FontStyle.Bold);
-        var detailFont = new Font("Segoe UI", 9.5f);
+        using var questionFont = new Font("Segoe UI", 11f, FontStyle.Bold);
+        using var detailFont = new Font("Segoe UI", 9.5f);
         int textWidth = width - pad * 2;
-        int questionHeight = (int)Math.Ceiling(measure.MeasureString(question, questionFont, textWidth).Height) + 2;
-        int detailHeight = detail is { Length: > 0 } ? (int)Math.Ceiling(measure.MeasureString(detail, detailFont, textWidth).Height) + 2 : 0;
+        // Measured as the labels draw (GDI): GDI+ measured narrower, the last line could be cut.
+        static int Tall(string text, Font font, int wide) =>
+            TextRenderer.MeasureText(text, font, new Size(wide, int.MaxValue), TextFormatFlags.WordBreak).Height + 4;
+        int questionHeight = Tall(question, questionFont, textWidth);
+        int detailHeight = detail is { Length: > 0 } ? Tall(detail, detailFont, textWidth) : 0;
 
         int y = 64;
         Theme.Label(this, question, new Rectangle(pad, y, textWidth, questionHeight), 11f, Theme.Text, FontStyle.Bold, ContentAlignment.TopLeft)
@@ -68,19 +70,6 @@ internal sealed class AskBox : Form
                 return;
             Native.Win32.ReleaseCapture();
             Native.Win32.SendMessage(Handle, 0xA1, 2, 0);
-        };
-        KeyDown += (_, e) =>
-        {
-            if (e.KeyCode == Keys.E && !e.Control && !e.Alt)
-            {
-                DialogResult = DialogResult.Yes;
-                Close();
-            }
-            else if (e.KeyCode == Keys.H && !e.Control && !e.Alt)
-            {
-                DialogResult = DialogResult.No;
-                Close();
-            }
         };
         Shown += (_, _) => noButton.Focus();
     }
@@ -129,7 +118,11 @@ internal sealed class AskBox : Form
     {
         using var box = new AskBox(title, question, detail, yes, no, kind);
         if (owner == null)
+        {
+            // No window of PARDUS to stand on: over everything, else it could open behind the game unseen.
             box.StartPosition = FormStartPosition.CenterScreen;
+            box.TopMost = true;
+        }
         return box.ShowDialog(owner) == DialogResult.Yes;
     }
 }
