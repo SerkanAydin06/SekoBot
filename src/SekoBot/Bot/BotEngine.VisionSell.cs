@@ -23,6 +23,8 @@ internal sealed partial class BotEngine
     private TimeSpan _sellNext = TimeSpan.FromDays(-1);
     /// <summary>A trip that failed: not tried again this long (the items thrown meanwhile as before).</summary>
     private static readonly TimeSpan SellAgainAfter = TimeSpan.FromMinutes(20);
+    /// <summary>A trip for potions given up on the way out: tried again after this.</summary>
+    private static readonly TimeSpan PotionTripRetry = TimeSpan.FromMinutes(2);
     /// <summary>
     /// The camera on the way (the user: from the bird's-eye view it catches on something inside the town): tilted down
     /// towards the ground with T held on the way there and back, put back over the character with G held at the seller
@@ -91,6 +93,9 @@ internal sealed partial class BotEngine
     private string? _tripMap;
     /// <summary>The map wasn't known / no seller kept: the trip can't be made.</summary>
     private string? _tripCant;
+    /// <summary>The M map not told this long: the trip given up.</summary>
+    internal static readonly TimeSpan MapUnknownMost = TimeSpan.FromSeconds(4);
+    private TimeSpan? _mapUnknownSince;
     /// <summary>The way back to the farm area failed: looked for again from where the character is now this many times
     /// before the trip is given up (it may have got caught at one spot of it).</summary>
     private const int BackRetries = 2;
@@ -156,6 +161,7 @@ internal sealed partial class BotEngine
         _tripFrom = null;
         _tripMap = null;
         _tripCant = null;
+        _mapUnknownSince = null;
         _mapMissShot = false;
         brain.StopTrip();
         var release = new List<BotAction>();
@@ -195,6 +201,7 @@ internal sealed partial class BotEngine
         _tripFrom = (farm.X, farm.Y);
         _tripMap = null;
         _tripCant = null;
+        _mapUnknownSince = null;
         _mapMissShot = false;
         brain.StopTrip();
         var release = new List<BotAction>();
@@ -342,10 +349,18 @@ internal sealed partial class BotEngine
         string? map = _tripMap ?? WhichMap(frame, seen.Picture);
         if (map == null || _terrain.RoadsOf(map) is not { } roads)
         {
-            KeepWindowShot(frame, "m-haritasi-taninmadi");
-            _tripCant = "bu harita tanınmadı (kayıtlı yolları yok)";
+            // Not told at the first look (2026-12-11 05:01: the trip for potions given up the very second it began, 9
+            // potions left; the same map told on the trip before): given up only when not told for a while.
+            var at = _clock.Elapsed;
+            _mapUnknownSince ??= at;
+            if (at - _mapUnknownSince.Value >= MapUnknownMost)
+            {
+                KeepWindowShot(frame, "m-haritasi-taninmadi");
+                _tripCant = "bu harita tanınmadı (kayıtlı yolları yok)";
+            }
             return false;
         }
+        _mapUnknownSince = null;
         _tripMap = map;
         double x = roads.StartX + (arrow.X - seen.Picture.Left) / seen.Picture.Width * roads.Columns * RoadMap.Cell;
         double y = roads.StartY + (arrow.Y - seen.Picture.Top) / seen.Picture.Height * roads.Rows * RoadMap.Cell;
@@ -642,9 +657,14 @@ internal sealed partial class BotEngine
                 Notify($"🧱 Bot {_homeTripFails} kez farm alanına dönmeye çalıştı ama varamadı ({why}); bir göz atmak iyi olur.");
             }
         }
+        // Gone for potions: tried again soon (20 minutes is longer than the potions left last).
+        bool forPotions = !_homeTrip && _tripForPotions;
+        if (forPotions)
+            _sellNext = now + PotionTripRetry;
         _log(_homeTrip
             ? $"🧭 Farm alanına yoldan dönülemedi ({why}); oraya düz yürümeye devam ediliyor, {HomeTripEvery.TotalMinutes:0} dakika sonra yeniden denenecek."
-            : $"💰 Satış gezisi bırakıldı ({why}); bot olduğu yerden devam ediyor. Satış 20 dakika sonra yeniden denenecek.");
+            : $"💰 Satış gezisi bırakıldı ({why}); bot olduğu yerden devam ediyor. " +
+              (forPotions ? $"İksir için {PotionTripRetry.TotalMinutes:0} dakika sonra yeniden denenecek." : "Satış 20 dakika sonra yeniden denenecek."));
         _homeTrip = false;
         _sellTrip = SellTrip.None;
         brain.StopTrip();
