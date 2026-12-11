@@ -109,6 +109,22 @@ internal static class VisionItems
                                        && Plain(i.Name) != want);
     }
 
+    /// <summary>Whether another saved item's name ends with this read (its start cut off under another label: "lan
+    /// Yelpazesi+0" of "Siyah Kaplan Yelpazesi+0", 2026-12-10/11 taken for the 72.000 yang "Yılan yelpazesi+0").</summary>
+    internal static bool EndOfLonger(string read)
+    {
+        string end = read.Trim().ToLower(new CultureInfo("tr-TR"));
+        if (end.Length < 4)
+            return false;
+        // A letter misread allowed on a long one ("Ian Yelpazesi+0": l read as I).
+        int most = end.Length >= 8 ? 1 : 0;
+        return ItemBook.All().Any(i =>
+        {
+            string name = i.Name.Trim().ToLower(new CultureInfo("tr-TR"));
+            return name.Length > end.Length + 1 && Distance(name[^end.Length..], end, most + 1) <= most;
+        });
+    }
+
     private static string UpgradeOf(string plain)
     {
         int i = plain.LastIndexOf('+');

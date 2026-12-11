@@ -41,6 +41,12 @@ public class GroundNamesTests
         Assert.False(BotEngine.CutShort("Yang"));
         // Its upgrade unread: read again too.
         Assert.True(BotEngine.CutShort("Buz Yelpazesi+?"));
+        // The start cut off: the end of a longer name, taken for a dear one by the letters left.
+        ItemBook.Learn(new ItemInfo(920024, "Siyah Kaplan Yelpazesi+0", "ITEM_WEAPON", "WEAPON_BELL", 120));
+        ItemBook.Learn(new ItemInfo(920025, "Yılan yelpazesi+0", "ITEM_WEAPON", "WEAPON_BELL", 72000));
+        Assert.True(BotEngine.CutShort("Ian Yelpazesi+0"));
+        Assert.False(BotEngine.CutShort("Siyah Kaplan Yelpazesi+0"));
+        Assert.False(BotEngine.CutShort("Yılan yelpazesi+0"));
         Assert.True(BotEngine.CutShort("Buz Yelpazesi+%"));
     }
 
