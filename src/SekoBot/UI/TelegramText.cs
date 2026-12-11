@@ -13,7 +13,7 @@ internal static class TelegramText
         ("ekran", "Oyun ekranının fotoğrafı"),
         ("basla", "Farmı başlat (oyun kapalıysa açıp girer)"),
         ("dur", "Botu durdur (dövüş bitince)"),
-        ("restart", "Oyunu kapatıp aç, kaldığı yerden sürsün"),
+        ("restart", "Oyunu yeniden başlat; bot kaldığı yerden sürer"),
         ("kapat", "Oyunu kapat"),
         ("guncelle", "Yeni sürüm varsa kur, bot devam etsin"),
         ("yardim", "Bütün komutlar ve nasıl kullanıldıkları"),
@@ -40,6 +40,7 @@ internal static class TelegramText
         "\n" +
         "/yardim — bu liste\n" +
         "\n" +
+        "Komutlar 1. PARDUS'u yönetir; /durum açık olan bütün PARDUS'ları gösterir.\n" +
         "Komutlar / ile ya da düz yazılabilir; büyük-küçük harf ve Türkçe harf fark etmez (başla = basla = /BASLA).";
 
     /// <summary>The answer to something that is no command: what was not understood, then the list.</summary>
@@ -48,7 +49,8 @@ internal static class TelegramText
         string shown = written.Trim();
         if (shown.Length > 30)
             shown = shown[..30] + "…";
-        return (shown.Length > 0 ? $"❓ \"{shown}\" anlaşılmadı.\n\n" : "") + Help;
+        // Not the whole list for every "tamam": one line, the list one command away.
+        return shown.Length > 0 ? $"❓ \"{shown}\" bir komut değil.\nKomutların listesi için: /yardim" : Help;
     }
 
     /// <summary>"%62" with a ten-step bar: "▰▰▰▰▰▰▱▱▱▱ %62".</summary>

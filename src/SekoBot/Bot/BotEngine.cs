@@ -458,10 +458,10 @@ internal sealed partial class BotEngine : IDisposable
             {
                 // Its own setting (the user: "sıkışma bildirimi isteğe bağlı olsun, varsayılan açık").
                 if (Profile.NotifyStuck)
-                    Notify("🧱 Bot durdu: " + stopReason + (_lastSummary is { } s0 ? "\n📊 " + s0 : "") + "\nYeniden başlatmak için: /basla");
+                    Notify("🧱 Bot durdu: " + stopReason + (_lastSummary is { } s0 ? "\n📊 " + s0 : "") + Hint("Yeniden başlatmak için: /basla"));
             }
             else
-                Notify("⏹ Bot durdu: " + stopReason + (_lastSummary is { } s1 ? "\n📊 " + s1 : "") + "\nYeniden başlatmak için: /basla");
+                Notify("⏹ Bot durdu: " + stopReason + (_lastSummary is { } s1 ? "\n📊 " + s1 : "") + Hint("Yeniden başlatmak için: /basla"));
         }
         return (phase, actions);
     }

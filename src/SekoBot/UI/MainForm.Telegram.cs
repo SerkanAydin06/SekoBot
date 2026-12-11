@@ -86,7 +86,7 @@ internal sealed partial class MainForm
                 if (!TelegramUpdateAllowed(token, chat))
                     return;
                 if (_updating || _updatingAll || _checkingUpdate)
-                    reply = "Güncelleme denetimi veya kurulum zaten sürüyor.";
+                    reply = "⬆ Güncelleme zaten denetleniyor ya da kuruluyor; biraz bekle.";
                 else
                 {
                     WindowLayout.TellAll(WindowLayout.AllUpdate, Handle);
@@ -107,7 +107,7 @@ internal sealed partial class MainForm
         {
             string command = TelegramNotifier.Command(text);
             Background.Fault($"Telegram komutu \"{command}\"", ex);
-            reply = $"\"{command}\" komutu işlenemedi: {ex.Message}";
+            reply = $"⚠ \"{command}\" komutu yerine getirilemedi; ayrıntı PARDUS günlüğünde.";
         }
         if (reply == null)
             return;
@@ -126,8 +126,8 @@ internal sealed partial class MainForm
             {
                 cancel.ThrowIfCancellationRequested();
                 if (engine != _engine || !WindowService.IsAlive(engine.Window, out _)) return "Oyun penceresi kapandı veya bağlantı değişti.";
-                if (engine.GameMinimized) return "Oyun penceresi simge durumunda; görüntü için pencereyi aç.";
-                if (!engine.UsesWindowCapture) return "Oyun penceresi ayrı yakalanamıyor (GDI modu).";
+                if (engine.GameMinimized) return "Oyun penceresi küçültülmüş; fotoğraf için bilgisayarda oyunu geri aç.";
+                if (!engine.UsesWindowCapture) return "Bu ekran yakalama yöntemiyle oyunun fotoğrafı gönderilemiyor.";
                 using var image = engine.CopyWindowFrameSince(requested);
                 if (image == null)
                 {
@@ -349,7 +349,7 @@ internal sealed partial class MainForm
         else if (WaitingToGoOn)
             lines.Add("⏳ " + WaitingText().TrimStart('☕', '⏳', ' '));
         else if (_visionOut)
-            lines.Add("🔌 Oyundan düşüldü; giriş ekranında, kendisi yeniden girmeye çalışıyor");
+            lines.Add("🔌 Oyundan düşüldü; bot giriş ekranında, kendisi yeniden girmeye çalışıyor");
         else
             lines.Add("⏸ Duruyor" + (_stopReason != null ? $" · {_stopReason}" : ""));
         if (running && e.VisionDoingText is { Length: > 0 } doing && doing != "Durduruldu")
