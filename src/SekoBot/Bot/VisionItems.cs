@@ -277,10 +277,13 @@ internal static class VisionItems
     /// The verdict for an item known only by its picture (its name without "+N"): the same for every upgrade of it in
     /// the saved item data, or null (it depends on the upgrade: its name read to know).
     /// </summary>
-    public static ItemVerdict? JudgeBase(string baseName, BotProfile p, Func<string, double?>? market = null)
+    public static ItemVerdict? JudgeBase(string baseName, BotProfile p, Func<string, double?>? market = null, int upTo = int.MaxValue)
     {
         string want = Plain(baseName);
-        var all = ByName().Where(kv => kv.Key == want || (kv.Key.StartsWith(want, StringComparison.Ordinal) && kv.Key.Length > want.Length && kv.Key[want.Length] == '+'))
+        // Only the upgrades up to upTo (on the ground: what mobs drop; the bag's own items are judged on all of them).
+        static int Upgrade(string key, int from) => int.TryParse(key[(from + 1)..], out int n) ? n : 0;
+        var all = ByName().Where(kv => kv.Key == want || (kv.Key.StartsWith(want, StringComparison.Ordinal) && kv.Key.Length > want.Length && kv.Key[want.Length] == '+'
+                                                          && Upgrade(kv.Key, want.Length) <= upTo))
             .Select(kv => kv.Value).ToList();
         if (all.Count == 0)
             return null;

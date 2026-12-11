@@ -141,6 +141,18 @@ public class VisionItemsTests
     }
 
     [Fact]
+    public void A_ground_item_with_its_upgrade_unread_is_judged_as_mobs_drop_it()
+    {
+        // 2026-12-11 04:00: a 100 yang shoe ("+?") taken since a +9 one would sell.
+        ItemBook.Learn(new ItemInfo(910090, "Deneme Pabuç+0", "ITEM_ARMOR", "ARMOR_FOOTS", 100));
+        ItemBook.Learn(new ItemInfo(910091, "Deneme Pabuç+4", "ITEM_ARMOR", "ARMOR_FOOTS", 400));
+        ItemBook.Learn(new ItemInfo(910092, "Deneme Pabuç+9", "ITEM_ARMOR", "ARMOR_FOOTS", 50000));
+        var p = new BotProfile { VisionKeepMinValue = 2000 };
+        Assert.Null(VisionItems.JudgeBase("Deneme Pabuç", p));
+        Assert.True(VisionItems.JudgeBase("Deneme Pabuç", p, upTo: BotEngine.GroundUpgradeMost)?.Throw);
+    }
+
+    [Fact]
     public void The_stay_list_comes_before_everything()
     {
         var p = new BotProfile { VisionKeepMinValue = 5000, VisionStayNames = "etkinlik, hilal", VisionThrowNames = "Hilal", VisionOtherItems = VisionItems.OtherItemsThrow };

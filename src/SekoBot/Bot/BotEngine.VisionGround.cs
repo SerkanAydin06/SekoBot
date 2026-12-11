@@ -79,6 +79,8 @@ internal sealed partial class BotEngine
         GroundImportantEvery = TimeSpan.FromSeconds(0.7), GroundEveryNew = TimeSpan.FromSeconds(0.4);
     /// <summary>A new item's name waited for this long before it is gone for unread.</summary>
     internal static readonly TimeSpan GroundWait = TimeSpan.FromSeconds(5);
+    /// <summary>The highest upgrade a mob drops, as far as seen: a ground item with its upgrade unread judged up to it.</summary>
+    internal const int GroundUpgradeMost = 4;
     private const int GroundTries = 3;
 
     /// <summary>
@@ -265,7 +267,8 @@ internal sealed partial class BotEngine
         if (item.Info == null)
             return (item, false);
         ItemVerdict? verdict = item.Sure ? SekoBot.Bot.VisionItems.Judge(item.Name, profile, VisionMarket)
-            : SekoBot.Bot.VisionItems.JudgeBase(VisionIconBook.Base(item.Name), profile, VisionMarket);
+            // Its upgrade never read: judged as mobs drop them (+0…+4; 2026-12-11 04:00 a 100 yang shoe taken as maybe a dear +9).
+            : SekoBot.Bot.VisionItems.JudgeBase(VisionIconBook.Base(item.Name), profile, VisionMarket, upTo: GroundUpgradeMost);
         bool skip = verdict is { Throw: true } && SekoBot.Bot.VisionItems.Important(item.Name, profile, VisionMarket, item.Sure) == null;
         if (skip && profile.VisionSkipThrown)
             _groundSkipped++;
