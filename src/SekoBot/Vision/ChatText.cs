@@ -142,6 +142,7 @@ internal sealed class ChatTally
     // The word misread too (2026-12-10/11: "27 Yana", "27" alone, "Ana" counted as items picked up, a bag slot each).
     private static readonly Regex YangWon = new(@"^(?<n>\d{1,3}(?:[.,]\d{3})+|\d+)(?:\s*[Yy]?[Aa]n[gqa9]?)?$", RegexOptions.CultureInvariant);
     private static readonly Regex YangWord = new(@"^[Yy]?[Aa]n[gqa9]?$", RegexOptions.CultureInvariant);
+    private static readonly Regex YangGarbled = new(@"^(?<n>\d{1,3}(?:[.,]\d{3})+|\d+)\s+Y\S*(?:\s+\S+)?$", RegexOptions.CultureInvariant);
     /// <summary>How many of an item, if written ("(3)", "x3", "3 adet").</summary>
     private static readonly Regex Many = new(@"^(?:(?<n>\d+)\s*adet\s+(?<name>.+)|(?<name>.+?)\s*(?:\(\s*x?\s*(?<n>\d+)\s*\)|\s+x\s*(?<n>\d+)))$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
@@ -156,6 +157,9 @@ internal sealed class ChatTally
             return long.TryParse(y.Groups["n"].Value.Replace(".", "").Replace(",", ""), out long amount) ? (amount, null, 0) : null;
         if (YangWord.IsMatch(Regex.Replace(what, "['\"`´‘’]", "")))
             return (0, null, 0);
+        // A number then a garbled word starting with Y ("22 Y eır-ıg", 2026-12-11 05:41): yang; no item reads so.
+        if (YangGarbled.Match(what) is { Success: true } g)
+            return long.TryParse(g.Groups["n"].Value.Replace(".", "").Replace(",", ""), out long some) ? (some, null, 0) : null;
         // The upgrade the reader reads as a letter: "+O" is +0, "+l" is +1.
         // Seen 2026-12-06/07 too: "+(j", "+ü", "+û" for +0.
         what = Upgrade(what, "$");
