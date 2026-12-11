@@ -916,7 +916,9 @@ internal sealed partial class BotEngine
             _popupLookedAt = now;
             // The bot's own window (character, inventory) open: not an advert.
             var found = _visionBrain?.Looking == true || _bag?.Active == true || _sellTrip != SellTrip.None || _mapLook != MapLook.None ? null : ScreenPopup.Find(frame);
-            if (found is var (close, score) && _popupClose == null && _popupFramesKept < 10)
+            // Only while the bot plays: stopped, the user's own windows (2026-12-11: the blacksmith's upgrade window
+            // "to be closed with X" six times, the ten pictures spent) are theirs.
+            if (BotRunning && found is var (close, score) && _popupClose == null && _popupFramesKept < 10)
             {
                 // Kept to learn the windows the game opens (each new sighting, a few).
                 _framesKept--;
