@@ -35,6 +35,8 @@ public class VisionItemsTests
         var p = P();
         p.VisionStayItems = ["Ağıt Plaka Zırh"];
         Assert.True(VisionItems.BagVerdict("Kırmızı İksir(K)", p)?.Stay);
+        // Named by its picture without its size (2026-12-12).
+        Assert.True(VisionItems.BagVerdict("Kırmızı İksir", p)?.Stay);
         // A purple one (a stat raised a while) is a potion too.
         ItemBook.Learn(new ItemInfo(910032, "Mor İksir (K)", "ITEM_USE", "USE_ABILITY_UP", 0));
         Assert.True(VisionItems.BagVerdict("Mor İksir (K)", p)?.Stay);
