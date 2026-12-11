@@ -128,7 +128,9 @@ internal sealed partial class MainForm
             }
             int runningMode = _engine is { Fishing: true } ? FishingMode :
                 _engine is { ScanningMarket: true } ? MarketMode : FarmMode;
-            bool running = _engine is { BotRunning: true } || _engine is { ScanningMarket: true } || _engine is { Fishing: true };
+            // Out of the game and trying to get back in (GÖRÜNTÜ): noted as farming, so the logging in goes on after it
+            // (2026-12-11 11:24: updated at the login screen, noted as stopped, never logged in again).
+            bool running = _engine is { BotRunning: true } || _engine is { ScanningMarket: true } || _engine is { Fishing: true } || _visionOut;
             if (running && character.Length == 0)
             {
                 await UpdateNoticeAsync(telegramChat, "Güncelleme ertelendi. Çalışan karakterin adı henüz okunamadı.");
@@ -215,7 +217,9 @@ internal sealed partial class MainForm
             return;
         _afterUpdateInGame = DateTime.Now;
         TryResume(AfterUpdateFile, character, DateTime.Now,
-            work => StartWork(e, Math.Clamp(work.Mode, FarmMode, FishingMode), $"PARDUS {BuildInfo.Version} sürümüne güncellendi"));
+            work => Vision && e.VisionLoginButton() != null
+                ? VisionStillOut(e)
+                : StartWork(e, Math.Clamp(work.Mode, FarmMode, FishingMode), $"PARDUS {BuildInfo.Version} sürümüne güncellendi"));
     }
 
     internal static void TryResume(string path, string character, DateTime now, Func<WorkBeforeUpdate, bool> start)
