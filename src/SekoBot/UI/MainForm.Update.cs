@@ -154,23 +154,30 @@ internal sealed partial class MainForm
             // stopped among the mobs, found dead after the update three times). At most a few minutes.
             if (_engine is { BotRunning: true } farming && runningMode == FarmMode)
             {
-                // On a trip to the shop: its end waited for (seen: stopped on the way back, found dead after the update).
-                if (farming.SellingNow)
+                // A trip begun while the quiet spot is sought (potions run low then) waited for too: seen 2026-12-11 05:33,
+                // stopped at the seller halfway through the sale, the potions never bought, back to the farm with 3.
+                for (int round = 0; round < 2; round++)
                 {
-                    WriteLog("⬆ Satış yolculuğu sürüyor; bitince güncellenecek.");
-                    var tripEnd = DateTime.Now + SellBeforeUpdate;
-                    while (DateTime.Now < tripEnd && farming.BotRunning && farming.SellingNow)
-                        await Task.Delay(1000);
+                    // On a trip to the shop: its end waited for (seen: stopped on the way back, found dead after the update).
+                    if (farming.SellingNow)
+                    {
+                        WriteLog("⬆ Satış yolculuğu sürüyor; bitince güncellenecek.");
+                        var tripEnd = DateTime.Now + SellBeforeUpdate;
+                        while (DateTime.Now < tripEnd && farming.BotRunning && farming.SellingNow)
+                            await Task.Delay(1000);
+                        if (IsDisposed)
+                            return;
+                    }
+                    WriteLog("⬆ Güncellemeden önce etraftaki moblar bitirilip sakin bir yere çekiliniyor.");
+                    var until = DateTime.Now + QuietBeforeUpdate;
+                    while (DateTime.Now < until && farming.BotRunning && !farming.SellingNow && !farming.QuietFor("⬆ Güncelleme"))
+                        await Task.Delay(500);
+                    farming.QuietFor(null);
                     if (IsDisposed)
                         return;
+                    if (!farming.BotRunning || !farming.SellingNow)
+                        break;
                 }
-                WriteLog("⬆ Güncellemeden önce etraftaki moblar bitirilip sakin bir yere çekiliniyor.");
-                var until = DateTime.Now + QuietBeforeUpdate;
-                while (DateTime.Now < until && farming.BotRunning && !farming.QuietFor("⬆ Güncelleme"))
-                    await Task.Delay(500);
-                farming.QuietFor(null);
-                if (IsDisposed)
-                    return;
             }
             if (_engine is { BotRunning: true })
                 StopBot("güncelleme için durduruldu");
