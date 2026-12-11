@@ -139,8 +139,8 @@ internal sealed class ChatTally
             Items[name] = Items.GetValueOrDefault(name) + count;
     }
 
-    /// <summary>"… Kazandın." (the reader may read ı as i).</summary>
-    private static readonly Regex Won = new(@"^(?<what>.+?)\s+[Kk]azand[ıi1l]n\s*[.,]?\s*$", RegexOptions.CultureInvariant);
+    /// <summary>"… Kazandın."; the ı may be read as any one sign ("Kazandrn", "Kazand[n"; 2026-12-11: 19 lines lost).</summary>
+    private static readonly Regex Won = new(@"^(?<what>.+?)\s+[Kk]azand\Sn\s*[.,]?\s*$", RegexOptions.CultureInvariant);
     // The word misread too (2026-12-10/11: "27 Yana", "27" alone, "Ana" counted as items picked up, a bag slot each).
     private static readonly Regex YangWon = new(@"^(?<n>\d{1,3}(?:[.,]\d{3})+|\d+)(?:\s*[Yy]?[Aa]n[gqa9]?)?$", RegexOptions.CultureInvariant);
     private static readonly Regex YangWord = new(@"^[Yy]?[Aa]n[gqa9]?$", RegexOptions.CultureInvariant);

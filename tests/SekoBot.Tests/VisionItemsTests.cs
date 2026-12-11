@@ -78,6 +78,14 @@ public class VisionItemsTests
         Assert.Equal((0L, (string?)null, 0), ChatTally.Parse("Ana Kazandın."));
         Assert.Equal((18L, (string?)null, 0), ChatTally.Parse("18 Yang Kazandın."));
         Assert.Equal("Anahtar", ChatTally.Parse("Anahtar Kazandın.")?.Item);
+        // "Kazandın" with its ı misread (2026-12-11: 19 lines lost, the yang never counted).
+        Assert.Equal((38L, (string?)null, 0), ChatTally.Parse("38 Yang Kazandrn."));
+        Assert.Equal((27L, (string?)null, 0), ChatTally.Parse("27 Yang Kazandtn."));
+        Assert.Equal((26L, (string?)null, 0), ChatTally.Parse("26 Yang Kazand[n."));
+        Assert.Equal((2250L, (string?)null, 0), ChatTally.Parse("2.250 Yang Kazandrn."));
+        Assert.Equal((75L, (string?)null, 0), ChatTally.Parse("75 Yang Kazandşn."));
+        Assert.Equal((29L, (string?)null, 0), ChatTally.Parse("29 Yang Kazanden."));
+        Assert.Null(ChatTally.Parse("Kırmızı Kazandırı."));
         Assert.Equal("Hilal Kılıç+0", ChatTally.Parse("Hilal Kılıç+ü Kazandın.")?.Item);
     }
 
