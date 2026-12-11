@@ -22,6 +22,20 @@ internal sealed class NameVote
         return Math.Abs(x.Length - y.Length) <= most && VisionItems.Distance(x, y, most) <= most;
     }
 
+    /// <summary>
+    /// The name's end or start alone (its other letters under something on the window: "itay", "'itay", "I'itay" read for
+    /// "Nargitay" again and again, 2026-12-11): not another character. Read so twice it made one, with fresh settings.
+    /// </summary>
+    public static bool Piece(string current, string read)
+    {
+        string whole = CharacterSettings.Fold(current);
+        string part = new([.. CharacterSettings.Fold(read).Where(char.IsLetterOrDigit)]);
+        // The odd sign read for a cut letter ("I'itay": the reader's guess at "g"): one letter more may stand before it.
+        string trimmed = part.Length > 1 ? part[1..] : part;
+        bool cut(string p) => p.Length >= 3 && p.Length < whole.Length && (whole.EndsWith(p, StringComparison.Ordinal) || whole.StartsWith(p, StringComparison.Ordinal));
+        return cut(part) || cut(trimmed) && read.Any(c => !char.IsLetterOrDigit(c));
+    }
+
     /// <summary>True: the read name taken (the same as now, the first ever, or read twice in a row).</summary>
     public bool Take(string? current, string read)
     {

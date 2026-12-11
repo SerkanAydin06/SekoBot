@@ -54,4 +54,17 @@ public class NameVoteTests
         Assert.False(NameVote.Alike("HaViTi", "İTİ"));
         Assert.False(NameVote.Alike("HaViTi", "MoYuN"));
     }
+
+    [Fact]
+    public void The_names_end_alone_is_the_same_character_not_a_new_one()
+    {
+        Assert.True(NameVote.Piece("Nargitay", "itay"));
+        Assert.True(NameVote.Piece("Nargitay", "'itay"));
+        Assert.True(NameVote.Piece("Nargitay", "I'itay"));
+        Assert.True(NameVote.Piece("Nargitay", "Nargi"));
+        Assert.False(NameVote.Piece("Nargitay", "Nargitay"));
+        Assert.False(NameVote.Piece("Nargitay", "it"));
+        Assert.False(NameVote.Piece("Nargitay", "Kartal"));
+        Assert.False(NameVote.Piece("Nargitay", "blarnitav"));
+    }
 }
