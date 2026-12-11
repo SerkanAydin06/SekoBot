@@ -43,6 +43,7 @@ internal static class ScreenDigits
         int tall = (int)Math.Round(GlyphRows * s), gap = Math.Max(5, (int)Math.Round(8 * s));
         string digits = "";
         int lastEnd = -1000;
+        bool comma = false;
         for (int x = 0; x < w;)
         {
             if (!Column(lit, x, h))
@@ -62,12 +63,18 @@ internal static class ScreenDigits
                         bottom = Math.Max(bottom, y);
                     }
             if (bottom - top + 1 < tall * 0.7)
-                continue; // a comma
-            if (start - lastEnd > gap && digits.Length > 0)
+            {
+                comma = digits.Length > 0; // a comma
+                continue;
+            }
+            // A comma between: the same number, the gap wider after a narrow 1 ("1,198,015" read as 1 and 198015,
+            // 2026-12-12: the character window not read at all once the EXP needed passed a million).
+            if (start - lastEnd > gap && digits.Length > 0 && !(comma && start - lastEnd <= gap * 2))
             {
                 numbers.Add(long.Parse(digits));
                 digits = "";
             }
+            comma = false;
             lastEnd = x;
             if (Match(lit, start, x, top, bottom) is char d)
                 digits += d;
