@@ -1035,6 +1035,13 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             .Where(i => (i.Skip || i.Reading) && i.Spot != it.Spot && Distance(Lies(i, h), at) <= h * JunkBy)
             .OrderBy(i => Distance(Lies(i, h), at)).ToList();
         Point? junkAt = junkBy.Count > 0 ? Lies(junkBy[0], h) : null;
+        // Yang with one to be thrown by it: left (the user 2026-12-11: "çöp olan yangı bırakalım"; the yang on the ground
+        // little against the items sold, the junk taken with it filled the bag).
+        if (it.Name == "Yang" && junkBy.Any(i => i.Skip))
+        {
+            LeaveItem(it, now, actions, $"👁 Yang'ın dibinde atılacak eşya var ({junkBy.First(i => i.Skip).Name}); yang bırakıldı.");
+            return true;
+        }
         // Only names still being read by it (seen 2026-12-10 23:3x: two yangs side by side, the other's name not read yet,
         // one clicked; the user: "alınacak itemler yan yana iken mouse ile tıklamaya gerek yok"): a moment waited for them
         // to be read before a click; read as wanted ones, Z takes them all.
