@@ -43,6 +43,10 @@ internal sealed partial class BotEngine
             // "Hilal" of "Hilal kılıç+0"): the end of the label cut off (a mob over it), not a pet on the ground.
             if (info.Type is "ITEM_PET" or "ITEM_COSTUME" && SekoBot.Bot.VisionItems.StartOfLonger(info.Name))
                 return null;
+            // A mount is never dropped by mobs: another label read wrong (2026-12-11 21:50: "Beyaz Aslan" taken, a
+            // "Beyaz Kaplan Postu" to be thrown came in). Not an event item.
+            if (info.SubType == "COSTUME_MOUNT" && !SekoBot.Bot.VisionItems.IsEvent(info))
+                return null;
             return (info.Name, info, true);
         }
         // The upgrade read wrong: the item by its name alone.

@@ -31,8 +31,8 @@ internal sealed partial class VisionBrain
     internal const double NearRing = 0.12;
     /// <summary>Only mobs this near (of the height) are gone to for the group; none left: the group is fought.</summary>
     internal const double PullReach = 1.0; // every mob on screen (the user: "çevrede ne kadar mob görürse hemen toplayıp kesecek")
-    /// <summary>A mob is hit this long to have it follow.</summary>
-    internal static readonly TimeSpan TouchTime = TimeSpan.FromMilliseconds(700);
+    /// <summary>A mob is hit this long to have it follow (one swing; 0,7 s till 2026-12-11, the user: "hızlı, tak tak tak").</summary>
+    internal static readonly TimeSpan TouchTime = TimeSpan.FromMilliseconds(350);
     /// <summary>Gathering at most this long.</summary>
     internal static readonly TimeSpan PullMost = TimeSpan.FromSeconds(25);
     /// <summary>The HP this low while gathering: fought at once.</summary>

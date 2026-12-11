@@ -22,6 +22,7 @@ public class VisionItemsTests
         ItemBook.Learn(new ItemInfo(910018, "Kaplanca", "ITEM_COSTUME", "", 0));
         ItemBook.Learn(new ItemInfo(910019, "Kaplanca Plaka Zırh+0", "ITEM_ARMOR", "ARMOR_BODY", 8000));
         ItemBook.Learn(new ItemInfo(910020, "Bambino", "ITEM_PET", "", 0));
+        ItemBook.Learn(new ItemInfo(910031, "Beyaz Aslan", "ITEM_COSTUME", "COSTUME_MOUNT", 0));
     }
 
     private static BotProfile P(string keep = "", string thrown = "") =>
@@ -43,6 +44,13 @@ public class VisionItemsTests
         map.Seen(0, empty);
         map.Rejudge(n => VisionItems.BagVerdict(n, p));
         Assert.Equal([2], map.BotSlots.Select(s => s % 1000));
+    }
+
+    [Fact]
+    public void A_mount_read_on_the_ground_is_another_label_read_wrong()
+    {
+        // 2026-12-11 21:50: "Beyaz Aslan" (a mount) walked to and Z pressed: a pelt to be thrown came in.
+        Assert.Null(BotEngine.GroundItem("Beyaz Aslan"));
     }
 
     [Fact]
