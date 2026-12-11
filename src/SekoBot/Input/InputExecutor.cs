@@ -371,6 +371,9 @@ internal sealed class InputExecutor : IDisposable
                         if (DateTime.UtcNow < _nextDriverProbe) continue;
                         _nextDriverProbe = DateTime.UtcNow.AddSeconds(5);
                         _driver = InputDriver.Open();
+                        // Back after a failure (the board pulled out and put in again): told, not only its loss.
+                        if (_driverError != null)
+                            _log($"✅ {InputDriver.Name} yeniden bulundu; tuşlar yine onunla gidiyor.");
                     }
                     await ExecuteAsync(action, token);
                     _driverError = null;
