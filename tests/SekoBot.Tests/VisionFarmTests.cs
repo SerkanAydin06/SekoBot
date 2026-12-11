@@ -319,6 +319,9 @@ public class VisionFarmTests
         int c = all.FindIndex(a => a is KeyTapAction k && k.Key == p.Keys.Character);
         int i = all.FindIndex(a => a is KeyTapAction k && k.Key == p.Keys.Inventory);
         Assert.InRange(c, 0, i - 1);
+        // Each page's picture taken with the mouse off the window (an item's card over the slots, 2026-12-11 23:13).
+        foreach (int shot in Enumerable.Range(0, all.Count).Where(k => all[k] is ShotAction { Name: var n } && n.StartsWith("envanter")))
+            Assert.IsType<HoverAction>(all.Take(shot).Last(a => a is ClickAction or HoverAction));
         Assert.DoesNotContain(all, a => a is KeyTapAction k && k.Key == p.Keys.Skills[0]);
         Assert.True(!(Down(all, p.Keys.MoveForward) || Down(all, p.Keys.MoveRight)), string.Join(" / ", all));
         Assert.Equal(VisionBrain.StartStep.Buff, brain.Starting);
