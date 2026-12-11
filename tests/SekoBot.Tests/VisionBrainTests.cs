@@ -482,6 +482,24 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void A_yang_with_junk_by_it_is_left_not_walked_to_nor_clicked()
+    {
+        // The user 2026-12-11: "çöp olan yangı bırakalım" (Z or a click took the junk with it).
+        var p = new BotProfile { SkillEverySec = [0, 0, 0, 0, 0], PullGroups = false };
+        var brain = Started(p);
+        var yang = Item(900, 505) with { Name = "Yang" };
+        var junk = Item(905, 530) with { Name = "Giyotin Pala+0", Skip = true };
+        var seen = Run(brain, 1, 3, t => View(t, items: [yang, junk]));
+        Assert.False(Down(seen, p.Keys.MoveRight));
+        Assert.Equal(0, Pickups(seen));
+        Assert.DoesNotContain(seen, a => a is ClickAction);
+        Assert.Contains(seen, a => a is NoteAction n && n.Text.Contains("yang bırakıldı"));
+        // Alone: gone for as before.
+        var alone = Started(p);
+        Assert.True(Down(Run(alone, 1, 2, t => View(t, items: [yang])), p.Keys.MoveRight));
+    }
+
+    [Fact]
     public void An_item_read_as_one_to_throw_is_left_lying_and_a_new_one_waits_for_its_name()
     {
         var brain = Started();
@@ -513,7 +531,7 @@ public class VisionBrainTests
         // The character stands at (779, 540); an item lies 16 px over its label's middle. Yang near, junk right under it
         // (the user: "dip dibe olursa direk mouse ile doğru itemi tıklasa, ama hareketi bırakıp tıklaması lazım").
         var brain = Started();
-        var yang = Item(779, 500) with { Name = "Yang" };
+        var yang = Item(779, 500) with { Name = "Kaynak Çan+0" };
         var junk = Item(779, 533) with { Name = "Giyotin Pala+0", Skip = true };
         var first = brain.Tick(View(1, items: [yang, junk]));
         Assert.DoesNotContain(first, a => a is ClickAction);
@@ -533,7 +551,7 @@ public class VisionBrainTests
     {
         // Seen 2026-12-10 20:12: a bow 52 px under the yang stood on; the key took the bow first.
         var brain = Started();
-        var yang = Item(779, 500) with { Name = "Yang" };
+        var yang = Item(779, 500) with { Name = "Kaynak Çan+0" };
         var junk = Item(779, 570) with { Name = "Harp Yayı+0", Skip = true };
         var seen = Run(brain, 1, 3, t => View(t, items: [yang, junk]));
         Assert.Contains(seen, a => a is ClickAction c && c.Client == yang.Spot);
@@ -612,10 +630,10 @@ public class VisionBrainTests
         var moving = Run(brain, 1, 3, t =>
         {
             int dy = (int)((t - 1) * 40);
-            return View(t, items: [Item(779, 500 + dy) with { Name = "Yang" }, Item(779, 533 + dy) with { Name = "Giyotin Pala+0", Skip = true }]);
+            return View(t, items: [Item(779, 500 + dy) with { Name = "Kaynak Çan+0" }, Item(779, 533 + dy) with { Name = "Giyotin Pala+0", Skip = true }]);
         });
         Assert.DoesNotContain(moving, a => a is ClickAction);
-        var yang = Item(779, 580) with { Name = "Yang" };
+        var yang = Item(779, 580) with { Name = "Kaynak Çan+0" };
         var still = Run(brain, 3, 4, t => View(t, items: [yang, Item(779, 613) with { Name = "Giyotin Pala+0", Skip = true }]));
         Assert.Contains(still, a => a is ClickAction c && c.Client == yang.Spot);
     }
@@ -625,7 +643,7 @@ public class VisionBrainTests
     {
         // The user (2026-12-09): "mouse ile basarken … karakter hareket ettiriliyor ya da başka bir tuşa basılıyor".
         var brain = Started(new BotProfile { SkillEverySec = [1, 1, 0, 0, 0], PullGroups = false, VisionPickByClick = false });
-        var yang = Item(779, 500) with { Name = "Yang" };
+        var yang = Item(779, 500) with { Name = "Kaynak Çan+0" };
         var junk = Item(779, 533) with { Name = "Giyotin Pala+0", Skip = true };
         var before = Run(brain, 1, 2.5, t => View(t, items: [yang, junk]));
         Assert.Contains(before, a => a is ClickAction c && c.Client == yang.Spot);
@@ -667,7 +685,7 @@ public class VisionBrainTests
     public void A_crowded_item_not_taken_after_a_few_clicks_is_left()
     {
         var brain = Started();
-        var yang = Item(779, 500) with { Name = "Yang" };
+        var yang = Item(779, 500) with { Name = "Kaynak Çan+0" };
         var junk = Item(779, 533) with { Name = "Giyotin Pala+0", Skip = true };
         var actions = Run(brain, 1, 12, t => View(t, items: [yang, junk]));
         Assert.Equal(3, actions.Count(a => a is ClickAction));
@@ -678,7 +696,7 @@ public class VisionBrainTests
     public void A_crowded_item_far_off_is_walked_to_first()
     {
         var brain = Started();
-        var yang = Item(779, 300) with { Name = "Yang" };
+        var yang = Item(779, 300) with { Name = "Kaynak Çan+0" };
         var junk = Item(779, 333) with { Name = "Giyotin Pala+0", Skip = true };
         var go = Run(brain, 1, 2, t => View(t, items: [yang, junk]));
         Assert.True(Down(go, Profile.Keys.MoveForward));
