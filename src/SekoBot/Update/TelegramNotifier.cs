@@ -54,6 +54,24 @@ internal static class TelegramNotifier
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { return "Fotoğraf gönderimi zaman aşımına uğradı."; }
     }
 
+    /// <summary>
+    /// The command menu Telegram shows when "/" is typed in the chat (setMyCommands). Null when set, else why not.
+    /// </summary>
+    internal static async Task<string?> SetMenuAsync(string token, IEnumerable<(string Command, string Description)> menu, CancellationToken cancel)
+    {
+        try
+        {
+            var commands = menu.Select(m => new { command = m.Command, description = m.Description }).ToArray();
+            using var response = await Http.PostAsJsonAsync(Url(token, "setMyCommands"), new { commands }, cancel);
+            return response.IsSuccessStatusCode ? null : $"Telegram komut menüsü kurulamadı ({(int)response.StatusCode}).";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or UriFormatException or InvalidOperationException
+                                       || ex is TaskCanceledException && !cancel.IsCancellationRequested)
+        {
+            return "Telegram komut menüsü kurulamadı: " + ex.Message;
+        }
+    }
+
     private static readonly HttpClient LongHttp = new() { Timeout = TimeSpan.FromSeconds(45) };
 
     /// <summary>

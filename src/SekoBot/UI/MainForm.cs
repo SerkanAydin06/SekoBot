@@ -103,7 +103,7 @@ internal sealed partial class MainForm : Form
         "Can ve mana iksirleri, ölünce yeniden başlama, becerilerin otomatik kullanımı.",
         "Avlanılan alan: sınırı, en iyi alanı bulma, alanı kaydetme.",
         "Ne zaman durulacağı, molalar ve oyundan atılınca yeniden giriş.",
-        "Telegram'a bildirim ve Telegram'dan komut (/ekran, /guncelle, durum, dur, başla, restart).",
+        "Telegram'a bildirim gönderme ve botu Telegram'dan yönetme (/durum, /ekran, /basla, /dur; hepsi için /yardim).",
         "Oyunda kullandığın tuşlar. Değiştirmek için kutuya tıkla, sonra yeni tuşa bas.",
         "Oturum raporları, bilgisayar bilgileri, ayar klasörü, güncelleme ve teknik araçlar.",
         "Pazardaki bütün dükkanları açıp fiyatları toplama, aranan ürünleri bulma (hiçbir şey satın alınmaz).",

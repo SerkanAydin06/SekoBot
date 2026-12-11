@@ -1,0 +1,61 @@
+namespace SekoBot.UI;
+
+/// <summary>
+/// The words PARDUS writes to Telegram: the command list ("/yardim"), the menu Telegram shows under "/", the answer
+/// to an unknown command and the pieces of "durum". Kept in one place so every answer reads the same way.
+/// </summary>
+internal static class TelegramText
+{
+    /// <summary>The menu Telegram shows when "/" is typed (setMyCommands): command and one short line each.</summary>
+    internal static readonly (string Command, string Description)[] Menu =
+    [
+        ("durum", "Bot ne yapıyor: can, EXP, çanta, iksir, kazanç"),
+        ("ekran", "Oyun ekranının fotoğrafı"),
+        ("basla", "Farmı başlat (oyun kapalıysa açıp girer)"),
+        ("dur", "Botu durdur (dövüş bitince)"),
+        ("restart", "Oyunu kapatıp aç, kaldığı yerden sürsün"),
+        ("kapat", "Oyunu kapat"),
+        ("guncelle", "Yeni sürüm varsa kur, bot devam etsin"),
+        ("yardim", "Bütün komutlar ve nasıl kullanıldıkları"),
+    ];
+
+    /// <summary>"/yardim": every command with what it does, grouped.</summary>
+    internal const string Help =
+        "🤖 PARDUS komutları\n" +
+        "\n" +
+        "📊 Bilgi\n" +
+        "/durum — bot ne yapıyor; can, mana, EXP, çanta, iksir, kazanılan yang, kesilen mob, ölüm\n" +
+        "/ekran — oyun ekranının o anki fotoğrafı\n" +
+        "\n" +
+        "🎮 Kontrol\n" +
+        "/basla — farmı başlatır. Oyun kapalıysa açar, giriş ekranındaysa girer, sonra başlar.\n" +
+        "/dur — botu durdurur; dövüşteyse dövüş bitince durur.\n" +
+        "/restart — oyunu kapatıp yeniden açar, aynı karakterle girer, bot kaldığı yerden sürer.\n" +
+        "/kapat — oyunu kapatır (bot çalışıyorsa önce satışı bitirip sakin bir yere çekilir).\n" +
+        "/guncelle — yeni PARDUS sürümü varsa kurar; bot kaldığı yerden devam eder.\n" +
+        "\n" +
+        "💬 Fısıltı\n" +
+        "yaz İsim mesaj — oyunda o oyuncuya fısıltı gönderir.\n" +
+        "Fısıltı bildirimine \"Yanıtla\" deyip yazarsan cevap doğrudan o oyuncuya gider.\n" +
+        "\n" +
+        "/yardim — bu liste\n" +
+        "\n" +
+        "Komutlar / ile ya da düz yazılabilir; büyük-küçük harf ve Türkçe harf fark etmez (başla = basla = /BASLA).";
+
+    /// <summary>The answer to something that is no command: what was not understood, then the list.</summary>
+    internal static string Unknown(string written)
+    {
+        string shown = written.Trim();
+        if (shown.Length > 30)
+            shown = shown[..30] + "…";
+        return (shown.Length > 0 ? $"❓ \"{shown}\" anlaşılmadı.\n\n" : "") + Help;
+    }
+
+    /// <summary>"%62" with a ten-step bar: "▰▰▰▰▰▰▱▱▱▱ %62".</summary>
+    internal static string Bar(double share)
+    {
+        share = Math.Clamp(share, 0, 1);
+        int full = (int)Math.Round(share * 10);
+        return new string('▰', full) + new string('▱', 10 - full) + $" %{share * 100:0}";
+    }
+}

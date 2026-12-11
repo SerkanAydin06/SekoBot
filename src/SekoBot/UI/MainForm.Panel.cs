@@ -532,7 +532,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         _kExp.Curve = [];
         _kExp.Show(exp != null ? exp.Gained.ToString("N0") : "—",
             sub: exp?.PerHour is double perHour ? $"{perHour:N0} / saat" + (exp.ToLevel is { } left ? $" · seviyeye ~{SekoBot.Bot.VisionExpMeter.Span(left)}" : "")
-                : exp?.Last is { } sheet ? $"seviyeye {sheet.Needed:N0} EXP" : "dakikada bir C'den okunur");
+                : exp?.Last is { } sheet ? $"seviyeye {sheet.Needed:N0} EXP" : "bot çalışınca ölçülür");
         _kKills.Caption = "ÖLÜM";
         _kKills.Show(e != null ? deaths.ToString("N0") : "—", sub: deaths > 0 ? "yeniden başlandı" : "", valueColor: deaths > 0 ? Theme.Red : null);
         _kYang.Caption = "ÇANTA";

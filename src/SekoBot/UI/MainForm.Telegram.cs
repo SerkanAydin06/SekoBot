@@ -25,6 +25,9 @@ internal sealed partial class MainForm
     /// </summary>
     private long _telegramOffset = -1;
 
+    /// <summary>The bot key whose "/" command menu was set (setMyCommands); a new key gets it again.</summary>
+    private string? _telegramMenuFor;
+
     /// <summary>
     /// Reads what the user writes to their Telegram bot and answers (runs on the UI thread between waits): "durum" the
     /// numbers, "dur" stops, "başla" starts. Only the saved chat counts. Kept going by <see cref="Background"/>: an
@@ -45,6 +48,9 @@ internal sealed partial class MainForm
                 await Task.Delay(5000, cancel);
                 continue;
             }
+            // The "/" menu set once for each bot key (a new key gets it too).
+            if (_telegramMenuFor != token && await TelegramNotifier.SetMenuAsync(token, TelegramText.Menu, cancel) == null)
+                _telegramMenuFor = token;
             bool skipOld = _telegramOffset < 0;
             var (messages, error) = await TelegramNotifier.ReadAsync(token, Math.Max(0, _telegramOffset), skipOld ? 0 : 25, cancel);
             if (error != null)
@@ -159,6 +165,9 @@ internal sealed partial class MainForm
         if (WhisperSender.WhisperFrom(replyTo) is string player)
             return Whisper(WhisperInbox.CharacterOf(replyTo), player, text.Trim());
         string command = TelegramNotifier.Command(text);
+        // Telegram writes "/start" by itself when the bot is first opened: the list, not the farm started.
+        if (command == "start" && text.TrimStart().StartsWith('/'))
+            return TelegramText.Help;
         if (command is "yaz" or "cevap")
         {
             string rest = text.Trim().TrimStart('/');
@@ -166,9 +175,9 @@ internal sealed partial class MainForm
             // Answering a notice of another character ("Yanıtla" + "yaz Ali …"): written from that character.
             return WhisperSender.Parse(rest) is (string to, string message)
                 ? Whisper(WhisperInbox.CharacterOf(replyTo), to, message)
-                : "Kullanım: yaz İsim mesaj  (ya da fısıltı bildirimine \"Yanıtla\" ile cevap yaz)";
+                : "✍ Kullanım: yaz İsim mesaj\nÖrnek: yaz Ali selam, birazdan geliyorum\nYa da fısıltı bildirimine \"Yanıtla\" deyip cevabını yaz.";
         }
-        return TelegramCommand(command);
+        return TelegramCommand(command, text);
     }
 
     /// <summary>
@@ -210,37 +219,39 @@ internal sealed partial class MainForm
     private string? ActiveWork => _engine is { } e
         ? ActiveWorkName(e.BotRunning, e.ScanningMarket, e.Fishing, e.ScanningArea) : null;
 
-    private string TelegramCommand(string command)
+    private string TelegramCommand(string command, string text = "")
     {
         switch (command)
         {
-            case "durum" or "status":
+            case "yardim" or "help" or "komutlar" or "komut" or "?":
+                return TelegramText.Help;
+            case "durum" or "status" or "d":
                 return AllStatuses();
             case "dur" or "stop":
-                if (_ipBack != null && _engine == null) { _ipBack = null; WriteLog("⏹ Eski IP beklenmiyor artık; oyun açılmayacak."); return "⏹ Eski IP'nin dönmesi beklenmiyor artık; oyun kendisi açılmayacak."; }
-                if (CancelGoingOn("Telegram'dan durduruldu")) return "⏹ Mola / yeniden giriş iptal edildi; bot durdu.";
-                if (ActiveWork is not string stopping) return "Bot zaten duruyor.";
+                if (_ipBack != null && _engine == null) { _ipBack = null; WriteLog("⏹ Eski IP beklenmiyor artık; oyun açılmayacak."); return "⏹ Eski IP'nin dönmesi artık beklenmiyor; oyun kendiliğinden açılmayacak.\nAçmak için: /basla"; }
+                if (CancelGoingOn("Telegram'dan durduruldu")) return "⏹ Mola / yeniden giriş iptal edildi; bot durdu.\nYeniden başlatmak için: /basla";
+                if (ActiveWork is not string stopping) return "⏸ Bot zaten duruyor.\nBaşlatmak için: /basla";
                 StopBot("Telegram'dan durduruldu", byUser: true, afterFight: true);
-                return $"⏹ {stopping} için durdurma istendi.";
+                return $"⏹ Durduruluyor ({stopping}); dövüşteyse dövüş bitince duracak.\nDurumu görmek için: /durum";
             case "restart" or "yenidenbaslat":
                 return OpenGameCommand(false, "Telegram'dan oyun açıldı") ?? RestartGameCommand();
             case "kapat" or "oyunukapat" or "close":
                 return CloseGameCommand();
             case "basla" or "start":
-                if (ActiveWork is string active) return $"Çalışan iş: {active}.";
-                if (_updating || _updatingAll) return "Güncelleme sürüyor.";
-                if (_engine is not { } engine) return OpenGameCommand(true, "Telegram'dan başlatıldı") ?? "Başlatılamadı: oyun bağlı değil.";
+                if (ActiveWork is string active) return $"▶ Bot zaten çalışıyor ({active}).\nDurumu görmek için: /durum";
+                if (_updating || _updatingAll) return "⬆ PARDUS şu an güncelleniyor; bitince bot kendisi devam eder.";
+                if (_engine is not { } engine) return OpenGameCommand(true, "Telegram'dan başlatıldı") ?? "⚠ Başlatılamadı: oyun bağlı değil.";
                 // On the login screen or the character select: logged in, "Başla" pressed, then the work started.
                 if (_mode == FarmMode && EnterGameAndWork(engine, "Telegram'dan başlatıldı") is string entering) return entering;
                 bool started = TryStartMode(engine, _mode, _dryRun.Checked, out string error);
                 if (started) _stopReason = null;
                 UpdateControls();
                 UpdateStats();
-                string reply = started ? $"▶ {ModeName(_mode)} başladı." : $"Başlatılamadı: {error}";
+                string reply = started ? $"▶ {char.ToUpper(ModeName(_mode)[0])}{ModeName(_mode)[1..]} başladı.\nDurumu görmek için: /durum" : $"⚠ Başlatılamadı: {error}";
                 WriteLog(reply);
                 return reply;
             default:
-                return "Komutlar: /ekran · /guncelle · durum · dur · başla · restart · kapat · yaz İsim mesaj\nFısıltıya cevap: bildirime \"Yanıtla\" ile yaz.";
+                return TelegramText.Unknown(text);
         }
     }
 
@@ -264,7 +275,7 @@ internal sealed partial class MainForm
     private static string StatusFile(int number) => Path.Combine(ProfileStore.Directory, $"durum-{number}.txt");
 
     private static string StatusTitle(string name) =>
-        $"👤 {(name.Length > 0 ? name : "karakter bilinmiyor")}" + (Instance.IsFirst ? "" : $" ({Instance.Number}. PARDUS)");
+        $"👤 {(name.Length > 0 ? name : "Karakter henüz bilinmiyor")}" + (Instance.IsFirst ? "" : $" · {Instance.Number}. PARDUS");
 
     /// <summary>"durum": this SekoBot's status and every other SekoBot's open now (written within the last minute).</summary>
     private string AllStatuses()
@@ -288,7 +299,9 @@ internal sealed partial class MainForm
     private string TelegramStatus()
     {
         if (_engine == null)
-            return "PARDUS açık; oyun bağlı değil.";
+            return "🔌 PARDUS açık ama oyun bağlı değil.\nOyunu açıp farmı başlatmak için: /basla";
+        if (_profile.ScreenPlay)
+            return VisionTelegramStatus(_engine);
         var s = _engine.Stats;
         var world = _engine.World;
         var lines = new List<string> { _engine.BotRunning ? "▶ Bot çalışıyor" : WaitingToGoOn ? "▶ Bot çalışıyor · " + WaitingText() : "⏸ Bot duruyor" + (_stopReason != null ? $" ({_stopReason})" : "") };
@@ -319,6 +332,51 @@ internal sealed partial class MainForm
         lines.Add($"İksir: HP {Count(hp)} · MP {Count(mp)}");
         if (world != null)
             lines.Add($"Harita {world.MapName}, yakında {world.OtherPlayers} oyuncu");
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>
+    /// "durum" in GÖRÜNTÜ mode: what the bot does, the bars, then this run's numbers, the bag and the potions —
+    /// everything read from the screen (no game memory).
+    /// </summary>
+    private string VisionTelegramStatus(BotEngine e)
+    {
+        var s = e.Stats;
+        bool running = e.BotRunning;
+        var lines = new List<string>();
+        if (running)
+            lines.Add("▶ Çalışıyor" + (s.BotUptime.TotalMinutes >= 1 ? " · " + Duration(s.BotUptime) : ""));
+        else if (WaitingToGoOn)
+            lines.Add("⏳ " + WaitingText().TrimStart('☕', '⏳', ' '));
+        else if (_visionOut)
+            lines.Add("🔌 Oyundan düşüldü; giriş ekranında, kendisi yeniden girmeye çalışıyor");
+        else
+            lines.Add("⏸ Duruyor" + (_stopReason != null ? $" · {_stopReason}" : ""));
+        if (running && e.VisionDoingText is { Length: > 0 } doing && doing != "Durduruldu")
+            lines.Add("🎯 " + doing);
+        if (e.State is { } state && (state.Hp != null || state.Mp != null))
+            lines.Add((state.Hp is double hp ? "❤ Can " + TelegramText.Bar(hp) : "❤ Can —") +
+                      (state.Mp is double mp ? $" · 💧 Mana %{mp * 100:0}" : ""));
+        if (e.VisionExp is { Last: { } sheet } exp)
+            lines.Add($"⭐ Sv {sheet.Level}" + (exp.Gained > 0 ? $" · bu oturumda {Short(exp.Gained)} EXP" : "")
+                      + (exp.PerHour is double rate ? $" (saatte {Short((long)rate)})" : "")
+                      + (exp.ToLevel is { } left ? $" · seviyeye ~{Duration(left)}" : ""));
+        if (running || s.BotUptime.TotalMinutes >= 1)
+        {
+            int deaths = e.VisionDeaths;
+            lines.Add($"⚔ {e.VisionKills:N0} mob · 📦 {e.VisionItems:N0} eşya · 💰 {Short(e.VisionYang)} yang"
+                      + (deaths > 0 ? $" · 💀 {deaths} ölüm" : " · ölüm yok"));
+        }
+        var (bag, bagSub, _) = BagWords(e);
+        if (bag != "—")
+            lines.Add("🎒 Çanta: " + bag + (bagSub.Length > 0 ? $" ({bagSub})" : ""));
+        var (hpLeft, mpLeft) = e.VisionPotionsLeft;
+        if (hpLeft != null || mpLeft != null)
+            lines.Add($"🧪 İksir: kırmızı {Count(hpLeft)} · mavi {Count(mpLeft)}"
+                      + (hpLeft is int few && _profile.BuyPotions && few < _profile.BuyPotionsBelow ? " (azaldı, satıcıdan alınacak)" : ""));
+        string area = SekoBot.Vision.VisionAreas.Selected;
+        if (area.Length > 0)
+            lines.Add("🗺 Farm alanı: " + area);
         return string.Join("\n", lines);
     }
 }
