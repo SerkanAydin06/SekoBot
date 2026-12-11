@@ -141,9 +141,9 @@ internal sealed class ChatTally
 
     /// <summary>"… Kazandın."; the ı may be read as any one sign ("Kazandrn", "Kazand[n"; 2026-12-11: 19 lines lost).</summary>
     private static readonly Regex Won = new(@"^(?<what>.+?)\s+[Kk]azand\Sn\s*[.,]?\s*$", RegexOptions.CultureInvariant);
-    // The word misread too (2026-12-10/11: "27 Yana", "27" alone, "Ana" counted as items picked up, a bag slot each).
-    private static readonly Regex YangWon = new(@"^(?<n>\d{1,3}(?:[.,]\d{3})+|\d+)(?:\s*[Yy]?[Aa]n[gqa9]?)?$", RegexOptions.CultureInvariant);
-    private static readonly Regex YangWord = new(@"^[Yy]?[Aa]n[gqa9]?$", RegexOptions.CultureInvariant);
+    // The word misread too (2026-12-10/11: "27 Yana", "27" alone, "Ana", "Yarıg" counted as items picked up, a bag slot each).
+    private static readonly Regex YangWon = new(@"^(?<n>\d{1,3}(?:[.,]\d{3})+|\d+)(?:\s*[Yy]?[Aa][nr][ıi]?[gqa9]?)?$", RegexOptions.CultureInvariant);
+    private static readonly Regex YangWord = new(@"^[Yy]?[Aa][nr][ıi]?[gqa9]?$", RegexOptions.CultureInvariant);
     private static readonly Regex YangGarbled = new(@"^(?<n>\d{1,3}(?:[.,]\d{3})+|\d+)\s+Y\S*(?:\s+\S+)?$", RegexOptions.CultureInvariant);
     /// <summary>How many of an item, if written ("(3)", "x3", "3 adet").</summary>
     private static readonly Regex Many = new(@"^(?:(?<n>\d+)\s*adet\s+(?<name>.+)|(?<name>.+?)\s*(?:\(\s*x?\s*(?<n>\d+)\s*\)|\s+x\s*(?<n>\d+)))$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);

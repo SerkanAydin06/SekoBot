@@ -86,6 +86,9 @@ public class VisionItemsTests
         Assert.Equal((75L, (string?)null, 0), ChatTally.Parse("75 Yang Kazandşn."));
         Assert.Equal((29L, (string?)null, 0), ChatTally.Parse("29 Yang Kazanden."));
         Assert.Null(ChatTally.Parse("Kırmızı Kazandırı."));
+        // "Yang" read "Yarıg" (2026-12-11 12:23: counted as an item, a bag slot).
+        Assert.Equal((0L, (string?)null, 0), ChatTally.Parse("Yarıg Kazandın."));
+        Assert.Equal((42L, (string?)null, 0), ChatTally.Parse("42 Yarıg Kazandın."));
         Assert.Equal("Hilal Kılıç+0", ChatTally.Parse("Hilal Kılıç+ü Kazandın.")?.Item);
     }
 
