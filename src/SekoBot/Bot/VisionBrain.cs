@@ -1039,7 +1039,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         // little against the items sold, the junk taken with it filled the bag).
         if (it.Name == "Yang" && junkBy.Any(i => i.Skip))
         {
-            LeaveItem(it, now, actions, $"👁 Yang'ın dibinde atılacak eşya var ({junkBy.First(i => i.Skip).Name}); yang bırakıldı.");
+            string junkName = junkBy.First(i => i.Skip).Name is { Length: > 0 } n ? $" ({n})" : "";
+            LeaveItem(it, now, actions, $"👁 Yang'ın dibinde atılacak eşya var{junkName}; yang bırakıldı.");
             return true;
         }
         // Only names still being read by it (seen 2026-12-10 23:3x: two yangs side by side, the other's name not read yet,
