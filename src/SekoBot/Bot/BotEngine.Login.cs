@@ -122,8 +122,11 @@ internal sealed partial class BotEngine
     }
 
     /// <summary>GÖRÜNTÜ mode: the login screen's "Giriş Yap" by the picture (no HP bar on screen); null when not there.</summary>
-    public Rectangle? VisionLoginButton() =>
-        WithLatestFrame(frame => ScreenBars.Read(frame).Hp == null ? ScreenLogin.Button(frame) : (Rectangle?)null);
+    // Not only with no HP bar seen: the login picture's red banners were read as one (2026-12-11 10:36, the server's
+    // upkeep: the login screen never told, the bot pressed on 6+ minutes). Its gold-lined boxes are told on their own.
+    public Rectangle? VisionLoginButton() => WithLatestFrame(LoginButtonIn);
+
+    internal static Rectangle? LoginButtonIn(Frame frame) => ScreenLogin.Button(frame);
 
     /// <summary>GÖRÜNTÜ mode: in the game (the character's HP bar on screen).</summary>
     public bool VisionInGame() => WithLatestFrame(frame => ScreenBars.Read(frame).Hp != null);
