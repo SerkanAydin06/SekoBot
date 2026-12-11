@@ -44,8 +44,12 @@ internal sealed partial class BotEngine
     private readonly object _chatGate = new();
     private ChatTally _chat = new();
 
-    static BotEngine() => ChatTally.CutShort = name =>
-        SekoBot.Bot.VisionItems.Find(name) == null && SekoBot.Bot.VisionItems.Find(name + "+0") == null && SekoBot.Bot.VisionItems.StartOfLonger(name);
+    static BotEngine()
+    {
+        ChatTally.CutShort = name =>
+            SekoBot.Bot.VisionItems.Find(name) == null && SekoBot.Bot.VisionItems.Find(name + "+0") == null && SekoBot.Bot.VisionItems.StartOfLonger(name);
+        ChatTally.Known = name => SekoBot.Bot.VisionItems.Find(name) != null;
+    }
     private Task<List<string>>? _chatReading;
     private TimeSpan _chatReadAt = TimeSpan.FromDays(-1);
     /// <summary>The game's chat lines already written to the log (each once).</summary>
