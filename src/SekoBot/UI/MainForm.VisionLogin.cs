@@ -21,6 +21,21 @@ internal sealed partial class MainForm
     internal static readonly TimeSpan VisionEnterEvery = TimeSpan.FromSeconds(15);
     internal const int VisionEntersMost = 20;
 
+    /// <summary>Back after an update at the login screen: the logging in gone on with (no farm keys pressed into the login form).</summary>
+    private bool VisionStillOut(SekoBot.Bot.BotEngine e)
+    {
+        if (!_profile.AutoLogin)
+            return false;
+        var now = DateTime.Now;
+        _visionOut = true;
+        _visionOutSince = now;
+        _visionLoginTries = _visionEnters = 0;
+        _visionInGameSince = DateTime.MinValue;
+        _visionPressedAt = now - TimeSpan.FromMinutes(Math.Max(1, _profile.AutoLoginMinutes)) + TimeSpan.FromSeconds(10);
+        WriteLog($"🔌 Güncellemeden sonra oyun hâlâ giriş ekranında; her {_profile.AutoLoginMinutes:0.#} dakikada bir giriş denenecek, girilince farma devam edilecek.");
+        return true;
+    }
+
     private void VisionLoginTick()
     {
         if (!Vision || Resting || _engine is not { } e || !Win32.IsWindow(e.Window.Handle))
