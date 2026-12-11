@@ -54,6 +54,16 @@ public class VisionItemsTests
     }
 
     [Fact]
+    public void A_page_read_far_fuller_than_last_time_is_doubted_once()
+    {
+        // 2026-12-11 22:55: "0 boş yer (0 + 0)" after 11 + 43: every empty slot taken for the bot's.
+        Assert.True(BotEngine.BagReadDoubted(0, 43, false));
+        Assert.False(BotEngine.BagReadDoubted(0, 43, true));
+        Assert.False(BotEngine.BagReadDoubted(38, 43, false));
+        Assert.False(BotEngine.BagReadDoubted(0, -1, false));
+    }
+
+    [Fact]
     public void A_mount_read_on_the_ground_is_another_label_read_wrong()
     {
         // 2026-12-11 21:50: "Beyaz Aslan" (a mount) walked to and Z pressed: a pelt to be thrown came in.

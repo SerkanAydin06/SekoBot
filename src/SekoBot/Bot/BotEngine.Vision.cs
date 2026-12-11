@@ -406,6 +406,16 @@ internal sealed partial class BotEngine
         SharedFile.Update<Dictionary<string, Dictionary<int, string>>>(BagNamesFile, d => d[name] = names);
     }
 
+    /// <summary>A page read doubted at the last look (believed if read alike again).</summary>
+    private readonly bool[] _bagDoubted = new bool[ScreenInventory.Pages];
+
+    /// <summary>More slots than this found taken at once since the last look: a misread (unless read so twice).</summary>
+    internal const int BagJumpMost = 15;
+
+    /// <summary>A page's free slots read now doubted: far fewer than at the last look (known), not doubted then.</summary>
+    internal static bool BagReadDoubted(int free, int before, bool doubtedBefore) =>
+        !doubtedBefore && before >= 0 && before - free > BagJumpMost;
+
     /// <summary>The pages found locked (not opened yet) don't count in the bag's map.</summary>
     private void LockBagPages()
     {
@@ -692,6 +702,16 @@ internal sealed partial class BotEngine
             if (page is < 0 or >= 4)
                 return;
             var empty = ScreenInventory.Read(frame);
+            // Many slots found taken at once since the last look: read wrong (2026-12-11 22:55: "0 boş yer (0 + 0)" after
+            // 54, every empty slot taken for the bot's, the bag emptied for nothing). Believed only when seen so again.
+            if (empty != null && BagReadDoubted(ScreenInventory.Free(empty), _bagFree[page], _bagDoubted[page]))
+            {
+                _bagDoubted[page] = true;
+                KeepFrame(frame, "envanter-supheli");
+                _log($"🎒 Envanter sayfa {page + 1} şüpheli okundu ({_bagFree[page]} boş yerden {ScreenInventory.Free(empty)}'a); sonraki bakışta yeniden okunacak.");
+                return;
+            }
+            _bagDoubted[page] = false;
             BagPageSeen(page, frame);
             _bagFree[page] = empty == null ? -1 : ScreenInventory.Free(empty);
             if (empty != null)
