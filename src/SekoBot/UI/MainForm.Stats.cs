@@ -224,7 +224,7 @@ internal sealed partial class MainForm
         }
         if (s.BotRunning)
         {
-            _statTime.Text = s.BotUptime.ToString(@"hh\:mm\:ss");
+            _statTime.Text = $"{(int)s.BotUptime.TotalHours:00}:{s.BotUptime:mm\\:ss}"; // past 24 h too
             _statDeaths.Text = s.Deaths.ToString("N0");
             _statDeaths.ForeColor = s.Deaths > 0 ? Theme.Red : Theme.Text;
             string line = (s.DryRun ? "KURU ÇALIŞMA · " : "") + _engine.ActivityText + "  ·  " + s.Area;
