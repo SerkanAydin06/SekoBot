@@ -280,6 +280,7 @@ internal sealed class VisionBagMap
     public int Rejudge(Func<string, ItemVerdict?> judge)
     {
         int kept = 0;
+        bool changed = false;
         lock (_gate)
         {
             foreach (int i in _bot.Order().ToList())
@@ -293,19 +294,20 @@ internal sealed class VisionBagMap
                 {
                     if (verdict.Stay)
                     {
-                        _bot.Remove(k);
+                        changed |= _bot.Remove(k);
                         _junk.Remove(k);
                     }
                     else if (verdict.Throw)
-                        _junk.Add(k);
+                        changed |= _junk.Add(k);
                     else
-                        _junk.Remove(k);
+                        changed |= _junk.Remove(k);
                 }
                 if (verdict.Stay)
                     kept++;
             }
         }
-        BotChanged?.Invoke();
+        if (changed)
+            BotChanged?.Invoke();
         return kept;
     }
 

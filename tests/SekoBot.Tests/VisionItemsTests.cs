@@ -28,6 +28,24 @@ public class VisionItemsTests
         new() { VisionKeepMinValue = 5000, VisionKeepNames = keep, VisionThrowNames = thrown };
 
     [Fact]
+    public void A_potion_or_an_item_to_keep_known_in_the_bots_slot_is_the_users_not_to_sell()
+    {
+        // 2026-12-11: a "Tut" armour and two potions known in the bot's slots stayed the bot's, shown "satılacak".
+        var p = P();
+        p.VisionStayItems = ["Ağıt Plaka Zırh"];
+        Assert.True(VisionItems.BagVerdict("Kırmızı İksir(K)", p)?.Stay);
+        Assert.True(VisionItems.BagVerdict("Ağıt Plaka Zırh", p)?.Stay);
+        Assert.False(VisionItems.BagVerdict("Hilal Kılıç+0", p)?.Stay);
+        var empty = new bool[8, 6];
+        for (int i = 0; i < 48; i++)
+            empty[i / 6, i % 6] = i >= 3;
+        var map = new VisionBagMap { BotSlots = [0, 1, 2], BotNames = new() { [0] = "Kırmızı İksir(K)", [1] = "Ağıt Plaka Zırh", [2] = "Hilal Kılıç+0" } };
+        map.Seen(0, empty);
+        map.Rejudge(n => VisionItems.BagVerdict(n, p));
+        Assert.Equal([2], map.BotSlots.Select(s => s % 1000));
+    }
+
+    [Fact]
     public void A_letter_or_two_before_the_name_is_left_out()
     {
         Assert.Equal(910010, VisionItems.Find("C) Hilal kılÇ+0")?.Vnum);
