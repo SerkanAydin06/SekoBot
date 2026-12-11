@@ -234,6 +234,7 @@ internal sealed partial class BotEngine
             return false;
         string t = ScreenGroundNames.Tidy(read);
         return SekoBot.Bot.VisionItems.StartOfLonger(info.Name) || SekoBot.Bot.VisionItems.StartOfLonger(t)
+               || SekoBot.Bot.VisionItems.EndOfLonger(t)
                || !info.Name.Contains('+') && SekoBot.Bot.VisionItems.Find(info.Name + "+0") != null;
     }
 
