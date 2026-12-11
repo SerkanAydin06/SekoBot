@@ -314,6 +314,10 @@ internal static class VisionItems
         ItemInfo? Same(ItemInfo? i) => i != null && Plain(VisionIconBook.Base(i.Name)) == kind ? i : null;
         var exact = Same(Find(name));
         var info = exact ?? Same(Find(VisionIconBook.Base(name) + "+0"));
+        // A potion named by its picture without its size ("Kırmızı İksir" for "Kırmızı İksir(K)"; 2026-12-12 its slot
+        // stayed the bot's, shown "satılacak"): the potion that starts so.
+        if (info == null && Find(name) is { } potion && IsPotion(potion) && Plain(potion.Name).StartsWith(kind, StringComparison.Ordinal))
+            info = potion;
         if (IsPotion(info))
             return new(false, $"{info!.Name}: iksir, içilecek", info) { Stay = true };
         return exact != null ? Judge(name, p, market) : JudgeBase(VisionIconBook.Base(name), p, market);
