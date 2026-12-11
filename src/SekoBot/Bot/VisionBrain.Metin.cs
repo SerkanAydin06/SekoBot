@@ -40,12 +40,32 @@ internal sealed partial class VisionBrain
             .OrderBy(b => Distance(b, me)).Cast<Point?>().FirstOrDefault();
     }
 
+    private TimeSpan _metinWhyAt = TimeSpan.FromDays(-1);
+
+    /// <summary>A stone seen but not gone to: why, in the log (a minute apart; 2026-12-11 07:34 seen thrice, the reason unknown).</summary>
+    private void WhyNoMetin(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
+    {
+        if (p.Metins != MetinMode.Prefer || now - _metinWhyAt < TimeSpan.FromMinutes(1)
+            || view.Mobs.Where(m => m.Metin).Select(m => m.Body).Cast<Point?>().FirstOrDefault() is not { } b)
+            return;
+        _metinWhyAt = now;
+        int h = view.State.Height;
+        string why = _trip != null ? "yoldayken" : _returning ? "farm alanına dönerken"
+            : _triedMobs.Any(t => Distance(t.Spot, b) <= h * 0.05) ? "az önce bırakılmıştı"
+            : !InArea(b, view, p) ? "farm alanının dışında"
+            : TowardsBad(b, view) ? "takılma noktası yönünde" : "başka sebeple";
+        actions.Add(new NoteAction($"🪨 Metin taşına gidilmiyor: {why}."));
+    }
+
     /// <summary>A stone seen: gathering stopped (the mobs round the character are fought where they are).</summary>
     private void MetinFirst(VisionView view, TimeSpan now, BotProfile p, bool hit, List<BotAction> actions)
     {
         _metin = FirstMetin(view, p, hit);
         if (_metin == null)
+        {
+            WhyNoMetin(view, now, p, actions);
             return;
+        }
         if (_pull == PullState.Pulling)
         {
             _pull = PullState.Off;
