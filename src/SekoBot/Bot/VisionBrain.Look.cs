@@ -72,6 +72,9 @@ internal sealed partial class VisionBrain
     }
 
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(700);
+    /// <summary>After a page's button clicked twice and the mouse taken off: the picture taken this much later (the card's
+    /// mouse takes ~0.4 s a move; 2026-12-12 00:45 the picture showed the mouse still on the button, the page before lit).</summary>
+    internal static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(1500);
 
     /// <summary>The steps of a look: the character window, then the inventory's pages, an item pointed at and clicked
     /// (its name shows, its menu opens: pictures kept to learn them; the menu closed with Esc, nothing done with it).</summary>
@@ -91,7 +94,7 @@ internal sealed partial class VisionBrain
         // The mouse then taken off the window: left over an item it opens its card over the slots (2026-12-11 23:13: a blue
         // potion's card over three columns, read wrong).
         Step((_, w, h) => [new ClickAction(Vision.ScreenInventory.Tab(w, h, 0))], Short);
-        Step((v, w, h) => [new ClickAction(Vision.ScreenInventory.Tab(w, h, 0)), new HoverAction(Aside(v.State))], Short);
+        Step((v, w, h) => [new ClickAction(Vision.ScreenInventory.Tab(w, h, 0)), new HoverAction(Aside(v.State))], Settle);
         Step((_, _, _) => [new ShotAction("envanter")], TimeSpan.Zero);
         for (int page = 1; page < Vision.ScreenInventory.Pages; page++)
         {
@@ -100,7 +103,7 @@ internal sealed partial class VisionBrain
             if (PageLocked?.Invoke(pg) == true)
                 continue;
             Step((_, w, h) => [new ClickAction(Vision.ScreenInventory.Tab(w, h, pg))], Short);
-            Step((v, w, h) => [new ClickAction(Vision.ScreenInventory.Tab(w, h, pg)), new HoverAction(Aside(v.State))], Short);
+            Step((v, w, h) => [new ClickAction(Vision.ScreenInventory.Tab(w, h, pg)), new HoverAction(Aside(v.State))], Settle);
             Step((_, _, _) => [new ShotAction("envanter-" + (pg + 1))], TimeSpan.Zero);
         }
         Step((_, w, h) => [new ClickAction(Vision.ScreenInventory.Tab(w, h, 0))], Short);
