@@ -273,8 +273,8 @@ internal sealed partial class MainForm
                 WriteLog("Bir farm alanını silmek için önce botu durdur.");
                 return;
             }
-            if (MessageBox.Show(this, $"\"{name}\" farm alanı silinsin mi? Bu geri alınamaz.", "Farm alanını sil",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            if (!AskBox.Ask(this, "Farm alanını sil", $"\"{name}\" farm alanı silinsin mi?",
+                    "Alanın küçük harita izi ve M haritasındaki yeri silinir. Bu geri alınamaz.", "Sil", "Vazgeç", AskBox.Kind.Danger))
                 return;
             SekoBot.Vision.VisionAreas.Delete(name);
             Fill();
@@ -811,12 +811,13 @@ internal sealed partial class MainForm
         };
         var test = Theme.Button(notify, "Deneme mesajı", new Rectangle(440, 68, 130, 26), Theme.Secondary, Theme.SecondaryHover);
         test.Click += async (_, _) =>
-            WriteLog(await TelegramNotifier.SendAsync(_profile.TelegramToken, _profile.TelegramChatId, "PARDUS: deneme mesajı ✓")
+            WriteLog(await TelegramNotifier.SendAsync(_profile.TelegramToken, _profile.TelegramChatId, "✅ PARDUS bu sohbete bağlandı; bildirimler buraya gelecek.\nKomutları görmek için /yardim yaz ya da / tuşuna bas.")
                      ?? "Telegram deneme mesajı gönderildi ✓");
         Check(notify, "Telegram komutlarını kabul et", 586, 68, 328, () => _profile.TelegramCommands,
             v => _profile.TelegramCommands = v);
-        Hint(notify, "Kurulum: Telegram'da @BotFather'a /newbot yaz, verdiği anahtarı buraya yapıştır. Sonra kendi botuna " +
-            "\"merhaba\" yaz ve 'Sohbeti bul'a bas. Botuna \"durum\", \"dur\", \"başla\" yazınca cevap verir (yalnız bu sohbete). " +
+        Hint(notify, "Kurulum: 1) Telegram'da @BotFather'a /newbot yaz, verdiği anahtarı \"Bot anahtarı\"na yapıştır. " +
+            "2) Kendi botuna \"merhaba\" yaz, \"Sohbeti bul\"a bas. 3) \"Deneme mesajı\" ile dene. " +
+            "Botta / yazınca komut menüsü açılır (/durum, /ekran, /basla, /dur…); /yardim hepsini anlatır. Yalnız bu sohbete cevap verilir. " +
             "Fısıltı, istek, adının geçmesi ve GM yazması uyarı sesiyle de bildirilir; hepsi günlüğe de yazılır.", 320);
         Section(notify, "NELER BİLDİRİLSİN", 112);
         Check(notify, "Fısıltı (özel mesaj)", 0, 136, ColW, () => _profile.NotifyWhispers, v => _profile.NotifyWhispers = v);
@@ -940,7 +941,7 @@ internal sealed partial class MainForm
             Font = new Font("Segoe UI", 9f)
         };
         advanced.Controls.Add(_dryRun);
-        _calibrationState = Theme.Label(advanced, "", new Rectangle(310, 0, 230, 26), 9f, Theme.Muted);
+        _calibrationState = Theme.Label(advanced, "", new Rectangle(310, 0, 340, 26), 9f, Theme.Muted);
         _technical = Theme.Label(advanced, "", new Rectangle(658, 0, 260, 26), 8.5f, Theme.Muted, FontStyle.Regular, ContentAlignment.MiddleRight);
         _calibrationHint = Theme.Label(advanced, "", new Rectangle(0, 30, 918, 22), 8.5f, Theme.Muted);
         _record = Theme.Button(advanced, "⏺  Kaydet", new Rectangle(0, 100, 214, 30), Theme.Secondary, Theme.SecondaryHover);
@@ -990,7 +991,7 @@ internal sealed partial class MainForm
         (int W, int H)[] sizes = [(1024, 576), (1280, 720), (1366, 768), (1600, 900), (1920, 1080)];
         var gameSize = new ComboBox
         {
-            Bounds = new Rectangle(196, 58, 164, 26),
+            Bounds = new Rectangle(196, 58, 230, 26),
             DropDownStyle = ComboBoxStyle.DropDownList,
             BackColor = Theme.Inset,
             ForeColor = Theme.Text,

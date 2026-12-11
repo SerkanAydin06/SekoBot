@@ -130,7 +130,7 @@ internal sealed partial class MainForm
     private void CloseFromMini()
     {
         bool busy = _engine is { } e && (e.BotRunning || e.ScanningMarket || e.ScanningArea);
-        if (busy && !AskOnTop("Bot çalışıyor. PARDUS kapatılsın mı?"))
+        if (busy && !AskOnTop())
             return;
         Close();
     }
@@ -139,7 +139,7 @@ internal sealed partial class MainForm
     /// A yes / no question shown over everything, next to the side panel: the bar never takes the focus (it
     /// mustn't take it from the game), so a question it owned opened behind the games (seen).
     /// </summary>
-    private bool AskOnTop(string question)
+    private bool AskOnTop()
     {
         var near = _sidePanel is { Visible: true } panel ? panel.Bounds : Bounds;
         using var owner = new Form
@@ -151,8 +151,8 @@ internal sealed partial class MainForm
         owner.Show();
         Win32.SetForegroundWindow(owner.Handle);
         owner.Activate();
-        return MessageBox.Show(owner, question, "PARDUS", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
-            MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+        return AskBox.Ask(owner, "PARDUS'u kapat", "Bot çalışıyor. PARDUS kapatılsın mı?",
+            "Bot hemen durur, oyun açık kalır.", "Kapat", "Çalışmaya devam", AskBox.Kind.Danger);
     }
 
     /// <summary>How long the work of this tab has run ("" when idle): farm, market watch or fishing.</summary>

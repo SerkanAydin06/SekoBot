@@ -100,7 +100,7 @@ internal sealed partial class MainForm
             _identity.Text = identity;
             Text = "PARDUS" + (Instance.IsFirst ? "" : $" {Instance.Number}") + (name.Length > 0 ? $" — {name}" : "");
         }
-        _calibrationState.Text = _profile.ScreenPlay ? "GÖRÜNTÜ modu: her şey ekrandan okunuyor, bellek kullanılmıyor"
+        _calibrationState.Text = _profile.ScreenPlay ? "GÖRÜNTÜ modu: her şey ekrandan okunuyor"
             : _engine?.World != null ? "Her şey bellekten ✓" : "Bellek bekleniyor";
         _calibrationState.ForeColor = _engine?.World != null ? Theme.Green : Theme.Muted;
         string events = _engine?.EventsSummary() ?? "Bot çalışınca görünür.";
@@ -296,7 +296,9 @@ internal sealed partial class MainForm
         _record.FlatAppearance.MouseOverBackColor = recording ? Theme.DangerHover : Theme.SecondaryHover;
         _replay.Enabled = !_replaying;
         _dryRun.Enabled = !running;
-        _calibrationHint.Text = !connected
+        _calibrationHint.Text = _profile.ScreenPlay
+            ? "GÖRÜNTÜ modunda oyunun belleği okunmaz: can, mana, moblar, eşyalar ve haritalar ekran resminden okunur."
+            : !connected
             ? "HP/MP, konum, moblar ve hedef oyunun belleğinden okunur (PARDUS'u yönetici olarak aç)."
             : _engine!.MemoryStatus;
     }

@@ -73,8 +73,8 @@ internal sealed class LootPresetForm : Form
                 _note.Text = "Önce listeden bir kayıt seç.";
                 return;
             }
-            if (MessageBox.Show(this, $"\"{chosen}\" kaydı silinsin mi? (Botların şu anki ayarları değişmez.)", "Sil",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            if (!AskBox.Ask(this, "Kaydı sil", $"\"{chosen}\" kaydı silinsin mi?",
+                    "Yalnız bu kayıt silinir; botların şu anki ayarları değişmez.", "Sil", "Vazgeç", AskBox.Kind.Danger))
                 return;
             LootPresets.Delete(chosen);
             Fill();
@@ -99,8 +99,8 @@ internal sealed class LootPresetForm : Form
             _note.Text = "Bir isim yaz (ör. \"KAiZER ayarı\").";
             return;
         }
-        if (LootPresets.Exists(name) && MessageBox.Show(this, $"\"{name}\" adında bir kayıt var; şu anki ayarlarla değiştirilsin mi?",
-                "Kaydet", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+        if (LootPresets.Exists(name) && !AskBox.Ask(this, "Kaydın üstüne yaz", $"\"{name}\" adında bir kayıt zaten var.",
+                "Eski kayıt silinir, yerine şu anki ayarlar yazılır.", "Üstüne yaz", "Vazgeç"))
             return;
         try
         {
