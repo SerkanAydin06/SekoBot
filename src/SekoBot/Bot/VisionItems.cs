@@ -190,7 +190,9 @@ internal static class VisionItems
     }
 
     /// <summary>A potion (HP / MP…): picked up by the bot it is drunk, not sold.</summary>
-    public static bool IsPotion(ItemInfo? info) => info?.SubType.Contains("POTION") == true;
+    /// <summary>A potion: HP / MP, or one that raises a stat a while (purple, green: "USE_ABILITY_UP"; 2026-12-11 a purple
+    /// one was shown "satılacak").</summary>
+    public static bool IsPotion(ItemInfo? info) => info?.SubType is { } sub && (sub.Contains("POTION") || sub == "USE_ABILITY_UP");
 
     /// <summary>What the bot does with an item it picked up: thrown, or sold at the seller (nothing it picks is kept:
     /// the user: "bundan sonra alınacak herşey ya atılacak ya satılacaktır").</summary>

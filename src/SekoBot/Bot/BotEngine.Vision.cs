@@ -375,6 +375,9 @@ internal sealed partial class BotEngine
         var names = SharedFile.Update<Dictionary<string, Dictionary<int, string>>>(BagNamesFile, _ => { }) ?? [];
         if (names.TryGetValue(name, out var keptNames))
             _bagMap.BotNames = keptNames;
+        // Judged again at once by the names kept (an item to keep or a potion kept as the bot's, as a version before
+        // left it; 2026-12-11 a "Tut" armour still marked to throw after the update).
+        _bagMap.Rejudge(n => SekoBot.Bot.VisionItems.BagVerdict(n, Profile, VisionMarket));
         SaveBagOwner();
         if (!_bagSaveHooked)
         {
