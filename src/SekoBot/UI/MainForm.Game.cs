@@ -269,6 +269,12 @@ internal sealed partial class MainForm
                 Disconnect(message);
             });
             engine.AreaScanFinished += _ => PostUi(() => { SaveProfile(); UpdateControls(); UpdateStats(); });
+            engine.StallReadFinished += _ => PostUi(() =>
+            {
+                UpdateControls();
+                UpdateStats();
+                ShowVisionMarket(force: true);
+            });
             engine.MarketScanFinished += _ => PostUi(() =>
             {
                 UpdateControls();

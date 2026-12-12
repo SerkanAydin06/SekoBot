@@ -382,7 +382,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         bool onLogin = world != null && BotEngine.IsLoginScreen(world.MapName);
         bool inGame = world != null && world.MapName.Length > 0 && !onLogin && !world.MapName.StartsWith('_');
         // GÖRÜNTÜ: the game's memory not read, so whether it is in the game not known from there (it said "Oyun yükleniyor").
-        bool visionFarm = Vision && MiniMode() is not (MarketMode or FishingMode);
+        bool visionFarm = Vision && MiniMode() is not FishingMode;
 
         // What it does now.
         (string now, Tone tone) = e == null ? ("Oyun bağlı değil", Tone.Neutral)
@@ -393,6 +393,8 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
             : !visionFarm && !inGame ? ("Oyun yükleniyor", Tone.Amber)
             : e.BotRunning ? (e.ActivityText, Tone.Green)
             : e.Fishing ? ("🎣 Balık tutuluyor", Tone.Blue)
+            : e.ReadingStall ? (e.StallStatus, Tone.Blue)
+            : Vision && MiniMode() == MarketMode ? (e.StallStatus.Length > 0 ? e.StallStatus : "Pazar: dükkân okunmuyor", Tone.Neutral)
             : e.ScanningMarket ? (e.MarketRound switch
                 {
                     { NextAt: DateTime next } => $"🔁 {e.MarketCounts.Round}. tur bitti · yeni tur {MarketBoard.Span(next - DateTime.Now)} sonra",
@@ -403,7 +405,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
             : MiniMode() == FishingMode ? (e.FishingStatus.Length > 0 ? e.FishingStatus : "Balık tutma kapalı", Tone.Neutral)
             : _stopReason is { Length: > 0 } reason ? (reason, Tone.Amber) : ("Bot duruyor", Tone.Neutral);
         // The market watch and fishing: their own numbers, not the farm's (the user: "pazarda hâlâ farm bilgileri çıkıyor").
-        if (e != null && MiniMode() is MarketMode or FishingMode)
+        if (e != null && MiniMode() is MarketMode or FishingMode && !Vision)
             return WorkSummary(e, now, tone, world, inGame);
         if (Vision)
             return VisionSummary(e, now, tone);

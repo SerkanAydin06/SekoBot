@@ -1,0 +1,100 @@
+using SekoBot.Vision;
+using Xunit;
+
+namespace SekoBot.Tests;
+
+/// <summary>A player's shop in the market read from the screen (2026-12-12, Yakamoz; the owners' names wiped).</summary>
+public class ScreenStallTests
+{
+    [Fact]
+    public void The_shop_window_is_known_and_the_market_without_it_is_not()
+    {
+        using var shop = ScreenWindowTests.Screen(("pazar-dukkan.png", 0, 0));
+        using var market = ScreenWindowTests.Screen(("pazar-tezgahlar.png", 0, 0));
+        Assert.True(ScreenStall.Open(shop));
+        Assert.False(ScreenStall.Open(market));
+    }
+
+    [Fact]
+    public void The_filled_slots_are_told_from_the_empty_ones()
+    {
+        using var shop = ScreenWindowTests.Screen(("pazar-dukkan.png", 0, 0));
+        // The left grid's first row: three empty slots, then six items; the right grid's: an item, an empty slot.
+        Assert.Equal([false, false, false, true, true, true, true, true, true], Enumerable.Range(0, 9).Select(i => ScreenStall.Filled(shop, i)));
+        Assert.True(ScreenStall.Filled(shop, 45));
+        Assert.False(ScreenStall.Filled(shop, 46));
+    }
+
+    [Fact]
+    public void The_items_box_is_found_as_what_changed_with_the_pointer_over_a_slot()
+    {
+        using var before = ScreenWindowTests.Screen(("pazar-dukkan.png", 0, 0));
+        using var after = ScreenWindowTests.Screen(("pazar-dukkan-fiyat.png", 0, 0));
+        var box = ScreenStall.Box(before, after);
+        Assert.NotNull(box);
+        // Seen at 750–1050 × 520–985.
+        Assert.InRange(box!.Value.Left, 735, 765);
+        Assert.InRange(box.Value.Right, 1035, 1090);
+        Assert.InRange(box.Value.Top, 505, 535);
+        Assert.InRange(box.Value.Bottom, 940, 1000);
+    }
+
+    [Fact]
+    public void The_box_lines_give_the_name_the_price_and_the_bonuses()
+    {
+        var item = ScreenStall.Parse(["Dolunay Kılıcı+9", "Seviye: 30", "Saldırı değeri 127", "Saldırı Hızı +%15", "Ortalama Zarar %46",
+            "Kritik Vuruş Şansı: +%8", "Savaşçı Sura Ninja", "Satış Fiyatı:124,999,999 Yang", "Öldürücü Darbe Taşı+4"]);
+        Assert.NotNull(item);
+        Assert.Equal("Dolunay Kılıcı+9", item!.Name);
+        Assert.Equal(124_999_999, item.Price);
+        Assert.Contains("Ortalama Zarar %46", item.Bonuses);
+        Assert.DoesNotContain("Taşı", item.Bonuses);
+        Assert.Null(ScreenStall.Parse(["Dolunay Kılıcı+9", "Seviye: 30"]));
+        Assert.Equal((51, "Spiderx"), ScreenStall.Owner(["Lv.51 Spiderx"]));
+    }
+}
+
+public class ScreenStallReadTests
+{
+    [Fact]
+    public async Task The_items_box_is_read_to_its_name_and_price()
+    {
+        if (ChatText.Engine?.RecognizerLanguage.LanguageTag.StartsWith("tr", StringComparison.OrdinalIgnoreCase) != true)
+            return;
+        using var before = ScreenWindowTests.Screen(("pazar-dukkan.png", 0, 0));
+        using var after = ScreenWindowTests.Screen(("pazar-dukkan-fiyat.png", 0, 0));
+        var lines = await ScreenStall.Lines(ScreenStall.Cut(after, ScreenStall.Box(before, after)!.Value));
+        var item = ScreenStall.Parse(lines);
+        Assert.True(item != null, string.Join(" | ", lines));
+        Assert.Equal("Dolunay Kılıcı+9", item!.Name);
+        Assert.Equal(124_999_999, item.Price);
+    }
+}
+
+public class StallBookTests
+{
+    [Fact]
+    public void A_shop_read_again_replaces_its_older_reading_and_the_list_is_searched()
+    {
+        string file = Path.Combine(Path.GetTempPath(), "stall-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var book = new StallBook(file);
+            book.Add(new StallRead("Ali", 51, DateTime.Now, [new StallItem(3, "Dolunay Kılıcı+9", 124_999_999, 1, "Ortalama Zarar %46")]));
+            book.Add(new StallRead("Veli", 40, DateTime.Now, [new StallItem(0, "Zen Fasulye", 2_000_000, 1, ""), new StallItem(1, "Dolunay Kılıcı+7", 9_000_000, 1, "")]));
+            book.Add(new StallRead("Ali", 51, DateTime.Now, [new StallItem(3, "Dolunay Kılıcı+9", 99_000_000, 1, "Ortalama Zarar %46")]));
+            Assert.Equal(2, book.Shops);
+            Assert.Equal(3, book.Items);
+            Assert.Equal(["Dolunay Kılıcı+7", "Dolunay Kılıcı+9"], book.Find("dolunay").Select(l => l.Name));
+            Assert.Equal(99_000_000, book.Find("ortalama").Single().Price);
+            var again = StallBook.Load(file);
+            Assert.Equal(3, again.Items);
+            Assert.Contains("Zen Fasulye;2000000", File.ReadAllText(Path.ChangeExtension(file, ".csv")));
+        }
+        finally
+        {
+            File.Delete(file);
+            File.Delete(Path.ChangeExtension(file, ".csv"));
+        }
+    }
+}

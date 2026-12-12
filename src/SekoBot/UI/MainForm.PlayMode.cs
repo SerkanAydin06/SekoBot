@@ -72,11 +72,11 @@ internal sealed partial class MainForm
         if (_settingsCard == null)
             return;
         bool screen = Vision;
-        // PAZAR and BALIKÇILIK need memory: their tabs hidden (and left if open).
-        _modeButtons[MarketMode].Visible = _modeButtons[FishingMode].Visible = !screen;
-        _modeButtons[SettingsMode].Left = screen ? _modeButtons[FarmMode].Right + 2 : _modeButtons[FishingMode].Right + 2;
+        // BALIKÇILIK needs memory: its tab hidden (and left if open). PAZAR has its own page in GÖRÜNTÜ (shops read from the screen).
+        _modeButtons[FishingMode].Visible = !screen;
+        _modeButtons[SettingsMode].Left = screen ? _modeButtons[MarketMode].Right + 2 : _modeButtons[FishingMode].Right + 2;
         _modeButtons[FarmMode].Parent!.Width = _modeButtons[SettingsMode].Right + 4;
-        if (screen && _mode is MarketMode or FishingMode && !_inSettings)
+        if (screen && _mode is FishingMode && !_inSettings)
             SetMode(FarmMode);
         else
             SetMode(_inSettings ? SettingsMode : _mode, save: false);

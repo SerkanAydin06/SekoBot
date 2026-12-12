@@ -463,6 +463,7 @@ internal sealed partial class MainForm : Form
         // ── PAZAR mode: the market watch at a glance; the full search in the market window ──
         _marketDash = new Panel { Bounds = new Rectangle(12, B + 108, 1156, 400), BackColor = Theme.Background, Visible = false };
         Controls.Add(_marketDash);
+        BuildVisionMarket(_marketDash.Bounds);
         var watchCard = _mCard = new Card { Bounds = new Rectangle(0, 0, 760, 480), Caption = "PAZAR TAKİBİ" };
         _marketDash.Controls.Add(watchCard);
         _mState = Theme.Label(watchCard, "", new Rectangle(18, 40, 724, 34), 10.5f, Theme.Text, FontStyle.Bold);
@@ -741,7 +742,8 @@ internal sealed partial class MainForm : Form
             SelectTab(-1);
         else
             _settingsCard.Visible = false;
-        _marketDash.Visible = market;
+        _marketDash.Visible = market && !Vision;
+        _visionMarketDash.Visible = market && Vision;
         _fishingDash.Visible = mode == FishingMode;
         // Away from the market (no watch, no market window): its big list out of memory.
         if (!market && _marketWindow is not { Visible: true })
@@ -752,7 +754,7 @@ internal sealed partial class MainForm : Form
         if (!rail)
         {
             // The page's card on the left; on the right its list above, the log under it.
-            var dash = market ? _marketDash : _fishingDash;
+            var dash = market ? MarketDash : _fishingDash;
             dash.Height = _dashBottomFarm.Bottom - dash.Top;
             // Both columns end on one line (the page's card as tall as its list and the log beside it).
             dash.Controls[0].Height = dash.Height;
@@ -772,7 +774,7 @@ internal sealed partial class MainForm : Form
             _log.Bounds = _logFarm;
         }
         // The card at the top as wide as the page under it (beside the menu on the farm page).
-        var under = rail ? _dashBottomFarm : (market ? _marketDash : _fishingDash).Bounds;
+        var under = rail ? _dashBottomFarm : (market ? MarketDash : _fishingDash).Bounds;
         _hero.Bounds = new Rectangle(under.Left, _hero.Top, under.Width, _hero.Height);
         // The attack button in the live view (farm); "Pazar penceresi" in the top card (market); none for fishing.
         Control host = market ? _hero : _previewCard;
@@ -784,7 +786,7 @@ internal sealed partial class MainForm : Form
         _attackButton.Bounds = market
             ? new Rectangle(_startBot.Left - (_stopBot.Left - _startBot.Right) - _startBot.Width, _startBot.Top, _startBot.Width, _startBot.Height)
             : _attackInPreview;
-        _attackButton.Visible = farm && !Vision || market;
+        _attackButton.Visible = farm && !Vision || market && !Vision;
         _timer.Visible = _timerNote.Visible = !market;
         _playModes.Visible = rail;
         ShowPlayMode();
