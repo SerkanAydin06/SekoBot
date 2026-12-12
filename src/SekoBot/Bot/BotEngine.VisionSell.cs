@@ -17,7 +17,7 @@ namespace SekoBot.Bot;
 internal sealed partial class BotEngine
 {
     /// <summary>A trip to the seller: going, selling, coming back.</summary>
-    private enum SellTrip { None, Going, Selling, Ready, Back }
+    internal enum SellTrip { None, Going, Selling, Ready, Back }
     private SellTrip _sellTrip;
     private VisionSell? _sell;
     private TimeSpan _sellNext = TimeSpan.FromDays(-1);
@@ -575,7 +575,12 @@ internal sealed partial class BotEngine
                     }
                     _sellTrip = SellTrip.Ready;
                     _readyTries = 0;
-                    _readyNext = now + TimeSpan.FromMilliseconds(600);
+                    // A potion key's slot empty (its stack ran out before the trip): filled here, before the way back
+                    // (2026-12-12 11:09: filled only back in the farm area, with mobs round it; died meanwhile).
+                    bool slotBare = PotionSlots(Profile).Any(s => !_onSlot[(int)s.Kind]);
+                    if (slotBare)
+                        Array.Fill(_refillTried, TimeSpan.FromDays(-1));
+                    _readyNext = now + (slotBare ? ReadySlotLook : TimeSpan.FromMilliseconds(600));
                 }
                 return actions;
             case SellTrip.Ready:

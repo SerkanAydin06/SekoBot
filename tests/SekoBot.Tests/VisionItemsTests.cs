@@ -56,6 +56,14 @@ public class VisionItemsTests
     }
 
     [Fact]
+    public void An_empty_potion_slot_is_filled_at_the_seller_before_the_way_back()
+    {
+        // 2026-12-12 11:09: the potions ran out before the trip; the slots were filled only back among the mobs.
+        Assert.True(BotEngine.SlotRefillHeld(BotEngine.SellTrip.Selling));
+        Assert.False(BotEngine.SlotRefillHeld(BotEngine.SellTrip.Ready));
+    }
+
+    [Fact]
     public void A_rare_picture_is_kept_apart_from_the_ones_taken_each_minute()
     {
         Assert.True(BotEngine.RoutineShot("karakter-penceresi-exp"));
