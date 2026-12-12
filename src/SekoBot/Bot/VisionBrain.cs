@@ -97,8 +97,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     internal const double MetinBrokenBelow = 0.2;
 
     /// <summary>Names piled on the item's (<see cref="PileBy"/>): one more may lie hidden under them.</summary>
+    /// <remarks>Never a yang (the user 2026-12-12: "üst üste yanglar var, mouse ile tıklayarak alıyor; ne gerek var, hepsi
+    /// yang, git topla"): taken with Z.</remarks>
     internal static bool Piled(ScreenItem it, IEnumerable<ScreenItem> items, int h) =>
-        items.Any(i => i.Spot != it.Spot && Distance(i.Spot, it.Spot) <= h * PileBy);
+        !IsYang(it) && items.Any(i => i.Spot != it.Spot && Distance(i.Spot, it.Spot) <= h * PileBy);
     /// <summary>A wanted item with junk by it this near (of the height): the character stopped and its name clicked
     /// (the user: "dip dibe olursa direk mouse ile doğru itemi tıklasa, ama hareketi bırakıp tıklaması lazım").</summary>
     internal const double ClickNear = 0.2;

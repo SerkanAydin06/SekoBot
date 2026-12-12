@@ -547,15 +547,26 @@ public class VisionBrainTests
     }
 
     [Fact]
-    public void A_yang_with_another_name_lying_over_it_is_clicked_not_pressed_for()
+    public void Piled_yangs_are_taken_with_the_key_not_clicked()
     {
-        // Seen 2026-12-12 01:55/02:21/02:37/02:42: yang names piled 1 px apart, a junk sword hidden under them, Z took it.
+        // The user 2026-12-12 evening: "üst üste yanglar var, mouse ile tıklayarak alıyor; ne gerek var, git topla"
+        // (before: clicked, for a junk sword once hidden under such a pile, 02:21).
         var brain = Started();
         var yang = Item(779, 500) with { Name = "Yang" };
         var other = Item(781, 510) with { Name = "Yang" };
         var seen = Run(brain, 1, 3, t => View(t, items: [yang, other]));
+        Assert.DoesNotContain(seen, a => a is ClickAction);
+        Assert.True(Pickups(seen) > 0);
+    }
+
+    [Fact]
+    public void An_item_to_sell_with_another_name_lying_over_it_is_still_clicked()
+    {
+        var brain = Started();
+        var axe = Item(779, 500) with { Name = "Büyük Balta+0" };
+        var other = Item(781, 510) with { Name = "Yang" };
+        var seen = Run(brain, 1, 3, t => View(t, items: [axe, other]));
         Assert.Contains(seen, a => a is ClickAction);
-        Assert.Equal(0, Pickups(seen));
     }
 
     [Fact]
