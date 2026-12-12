@@ -523,6 +523,14 @@ internal sealed partial class BotEngine
     private TimeSpan _restUntil;
     private static readonly TimeSpan RestAfterThrow = TimeSpan.FromSeconds(15);
     private TimeSpan _bagNext = TimeSpan.FromDays(-1), _bagLastRun = TimeSpan.FromDays(-1);
+    /// <summary>The look at the bag cut short out of the farm area: looked at again there soon, not walked back in first.</summary>
+    private bool _bagOutRetry;
+    private static readonly TimeSpan BagOutRetry = TimeSpan.FromSeconds(5);
+
+    /// <summary>Stays out of the farm area while the bag is looked at there, and a moment after a hit cut the look short
+    /// (2026-12-12 03:23 / 03:39: out, hit, the look given up, walked back in by the area's limit, out again later).</summary>
+    internal static bool KeepOutside(bool goOutside, bool outside, bool bagActive, bool retrySoon) =>
+        goOutside && outside && (bagActive || retrySoon);
     private double? _bagHp;
     /// <summary>Free slots of the bag by the last look at the inventory (-1: not looked yet), and when.</summary>
     private int _freeNow = -1;
@@ -540,7 +548,8 @@ internal sealed partial class BotEngine
             bool bagDue = profile.VisionCleanBag && now >= _bagNext && (freeNow >= 0 && freeNow <= profile.VisionCleanAtFree || _bagFullSeenAt != null);
             bool tripDue = now >= _sellNext && (_sellNow || PotionTripWhy(now) != null) && SellRoadsKnown();
             holder.HoldPull = _sellTrip == SellTrip.None && _bag?.Active != true && (bagDue || tripDue);
-            holder.GoOutside = holder.HoldPull && bagDue && !tripDue && profile.VisionThrowOutside;
+            holder.GoOutside = KeepOutside(holder.GoOutside, holder.Outside, _bag?.Active == true, _bagOutRetry && now < _bagNext)
+                || holder.HoldPull && bagDue && !tripDue && profile.VisionThrowOutside;
         }
         // Dead: nothing opened (the inventory over the death window hid it: twice the bot stopped "no death window").
         if (_sellTrip != SellTrip.None || _visionBrain is not { } brain || brain.Dead || !(brain.Calm || brain.Waiting) || brain.Looking)
@@ -562,6 +571,7 @@ internal sealed partial class BotEngine
             (page, empty, locked) => { if (locked) _bagMap.Lock(page); else _bagMap.Seen(page, empty); },
             _bagMap.Emptied, _bagMap.IsBot, _bagMap.Judged, BagPageSeen, Icons, BagSellInstead, _bagMap.Release);
         _bagNext = now + BagEvery;
+        _bagOutRetry = false;
         _bagHp = hp;
         _bag.Start(now);
         _log(few ? $"🎒 Çantada {free} boş yer kaldı; envantere bakılıyor (botun topladığı eşyalar resminden tanınıyor)."
@@ -998,7 +1008,8 @@ internal sealed partial class BotEngine
             if (bars.Hp is double bagHp && _bagHp is double was && bagHp < was - 0.02)
             {
                 bagActions = _bag.Abort("karakter vuruldu", blurred);
-                _bagNext = now + TimeSpan.FromMinutes(1);
+                _bagOutRetry = _visionBrain is { GoOutside: true, Outside: true };
+                _bagNext = now + (_bagOutRetry ? BagOutRetry : TimeSpan.FromMinutes(1));
             }
             else
             {
