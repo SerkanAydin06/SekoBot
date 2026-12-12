@@ -1048,6 +1048,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _itemSince = now;
             _itemTries = 0;
             _itemNearSince = null;
+            _pass = null;
             _stillSince = null;
             _clickStop = null;
             if (item.Value is { Important: true, Name: { } name })
@@ -1247,10 +1248,13 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             double dItem = Distance(lies, me);
             bool pressed = false;
             // Walking on: pressed only from nearer (in a crowd, where it stands, from as far as the key takes).
-            if (dItem <= h * (crowd && !it.Important ? PressNear : EarlyPress) && now >= _nextPickup
-                && !view.Items.Any(i => (i.Skip || i.Reading) && i.Spot != it.Spot && Distance(Lies(i, h), me) <= dItem + h * EarlyJunkMargin))
+            var blocker = view.Items.Where(i => (i.Skip || i.Reading) && i.Spot != it.Spot && Distance(Lies(i, h), me) <= dItem + h * EarlyJunkMargin)
+                .Cast<ScreenItem?>().FirstOrDefault();
+            PassedBy(it, dItem, h, blocker, actions);
+            if (dItem <= h * (crowd && !it.Important ? PressNear : EarlyPress) && now >= _nextPickup && blocker == null)
             {
                 pressed = true;
+                _pass = null;
                 actions.Add(new KeyTapAction(p.Keys.Pickup));
                 NotePickup(view, $"{(it.Name ?? "adı okunamayan")} eşyaya yaklaşırken Z'ye basıldı ({dItem:0} px){(it.Owned ? " (sahipli)" : "")}");
                 _pickedAt = now;
@@ -1317,6 +1321,33 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             .Select(x => $"{x.Item.Name ?? (x.Item.Reading ? "adı okunuyor" : "adı okunamadı")}{(x.Item.Skip ? " (bırakılacak)" : "")} {x.D:0} px")
             .ToList();
         LastPickup = ($"{why}; o an yakındaki yazılar: {(near.Count > 0 ? string.Join(", ", near) : "hiç yok")}", DateTime.Now);
+    }
+
+    /// <summary>Walking to an item: how near it came this pass (px) and what kept the key from being pressed then.</summary>
+    private (double Least, string? Why)? _pass;
+
+    /// <summary>
+    /// Walked by the item within the key's reach and on away, no key pressed: why, in the log (the user 2026-12-13: "3-4
+    /// kez üzerinden geçti, alamadı; ben geçerken Z'ye bastım aldı"; nothing was told of it, the nights' checks missed it).
+    /// </summary>
+    private void PassedBy(ScreenItem it, double d, int h, ScreenItem? blocker, List<BotAction> actions)
+    {
+        if (d <= h * PressNear)
+        {
+            string? why = d > h * EarlyPress ? $"Z için {h * EarlyPress:0} px'e kadar yaklaşılması bekleniyordu"
+                : blocker is { } b ? $"yanında {(b.Skip ? "atılacak eşya" : "adı okunmakta olan eşya")} vardı ({b.Name ?? "adı okunamayan"})" : null;
+            if (_pass is not { } was || d < was.Least)
+                _pass = (d, why ?? _pass?.Why);
+            else if (why != null && was.Why == null)
+                _pass = (was.Least, why);
+            return;
+        }
+        if (_pass is { } passed && d > passed.Least + h * 0.03)
+        {
+            _pass = null;
+            if (passed.Why != null)
+                actions.Add(new NoteAction($"👁 Eşyanın yanından geçildi ({it.Name ?? "adı okunamayan"}, en yakın {passed.Least:0} px), Z'ye basılmadı: {passed.Why}."));
+        }
     }
 
     /// <summary>The chat said an item tried isn't the character's (taken at the next look at the items).</summary>
