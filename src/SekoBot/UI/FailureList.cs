@@ -22,7 +22,10 @@ internal sealed class FailureList(string? path)
         // Not failures: the game's own messages, things the bot meant, the farm's everyday (an item someone else's, out of
         // reach, a hit while looking at the bag).
         string[] not = ["oyun mesajı", "vuruldu", "adı okununca", "satılmadı: iksir", "toplandı:", "eşya alınamadı", "eşya kısa sürede alınamadı",
-            "olunduğu hâlde alınamadı", "sahipli eşya"];
+            "olunduğu hâlde alınamadı", "sahipli eşya",
+            // The farm's everyday too (the user 2026-12-12: "yan panelde sürekli bi ton hata mesajı çıkıyor"): the ten
+            // minutes' count of the names read, items left among others, a mob not reached, a shop tried again.
+            "yerdeki adlar (son", "hiçbiri alınamadı", "tıklandığı hâlde alınamadı", "varılamadı; başkasına", "birazdan yeniden deneniyor"];
         if (not.Any(l.Contains))
             return false;
         string[] words = ["amadı", "emedi", "açılmadı", "olmadı", "yarıda bırakıldı", "yarıda kaldı", "kalmadı", "bitti!", "hata"];
@@ -48,6 +51,8 @@ internal sealed class FailureList(string? path)
         {
             if (path != null && File.Exists(path))
                 _entries = JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(path)) ?? [];
+            // Kept before a line was no more counted a failure: gone.
+            _entries.RemoveAll(e => !IsFailure(e.Text));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
         return _entries;

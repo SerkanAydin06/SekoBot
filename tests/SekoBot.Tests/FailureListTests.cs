@@ -18,10 +18,34 @@ public class FailureListTests
     [InlineData("💬 Oyun mesajı: Kazanmadığın için bu nesneyi toplayamazsın.", false)]
     [InlineData("👁 Eşya yanında olunduğu hâlde alınamadı (başkasının olabilir ya da çanta dolu); bir süre bırakıldı.", false)]
     [InlineData("🎒 Çantaya bakma yarıda bırakıldı (karakter vuruldu); sonra yeniden bakılacak.", false)]
+    [InlineData("🔤 Yerdeki adlar (son 10 dk): 455 ad tanındı (90 tanesi atılacağı için alınmadı), 220 yazı okunamadı ya da eşya değildi.", false)]
+    [InlineData("👁 Eşyalar arasında gidip geliyordu (hiçbiri alınamadı); yakındakiler bir süre bırakıldı.", false)]
+    [InlineData("👁 Dip dibe eşyalar arasındaki eşya tıklandığı hâlde alınamadı; bir süre bırakıldı.", false)]
+    [InlineData("👁 Moba 15 sn'de varılamadı; başkasına geçiliyor.", false)]
+    [InlineData("💰 Satıcının dükkânı açılmadı; birazdan yeniden deneniyor (1. deneme).", false)]
     [InlineData("👁 Takıldı: moba yürüyemiyor (ekranda zemin kaymıyor); geri çekilip başka yöne dönülüyor.", false)]
     public void Only_what_was_not_done_is_a_failure(string line, bool failure)
     {
         Assert.Equal(failure, FailureList.IsFailure(line));
+    }
+
+    [Fact]
+    public void A_kept_line_no_more_a_failure_is_dropped_on_opening()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"hatalar-{Guid.NewGuid():N}.json");
+        try
+        {
+            var t = new DateTime(2026, 12, 12, 13, 0, 0);
+            File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new[]
+            {
+                new FailureList.Entry(t, t, "Yerdeki adlar (son 10 dk): 455 ad tanındı, 220 yazı okunamadı ya da eşya değildi.", 1),
+                new FailureList.Entry(t, t, "Satıcı ekranda bulunamadı (yeşil \"Satıcı\" yazısı); satış yapılamadı.", 1),
+            }));
+            var left = new FailureList(path).Items();
+            Assert.Single(left);
+            Assert.StartsWith("Satıcı", left[0].Text);
+        }
+        finally { File.Delete(path); }
     }
 
     [Fact]
