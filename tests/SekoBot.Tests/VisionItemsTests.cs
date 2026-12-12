@@ -63,6 +63,9 @@ public class VisionItemsTests
         Assert.True(BotEngine.KeepOutside(goOutside: true, outside: true, bagActive: false, retrySoon: true));
         Assert.False(BotEngine.KeepOutside(goOutside: true, outside: true, bagActive: false, retrySoon: false));
         Assert.False(BotEngine.KeepOutside(goOutside: true, outside: false, bagActive: true, retrySoon: true));
+        // Only once: hit again, the fight comes first (04:43–04:45 looked again every 5 s for two minutes).
+        Assert.True(BotEngine.RetryOutside(retriedAlready: false, outside: true));
+        Assert.False(BotEngine.RetryOutside(retriedAlready: true, outside: true));
     }
 
     [Fact]

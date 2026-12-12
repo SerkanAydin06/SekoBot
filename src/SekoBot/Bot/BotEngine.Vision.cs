@@ -529,6 +529,10 @@ internal sealed partial class BotEngine
 
     /// <summary>Stays out of the farm area while the bag is looked at there, and a moment after a hit cut the look short
     /// (2026-12-12 03:23 / 03:39: out, hit, the look given up, walked back in by the area's limit, out again later).</summary>
+    /// <summary>One quick look again out there after a hit; hit again: fought first, looked at a minute later (2026-12-12
+    /// 04:43–04:45: hit at every look 5 s apart for two minutes, an Esc opening the game's menu).</summary>
+    internal static bool RetryOutside(bool retriedAlready, bool outside) => !retriedAlready && outside;
+
     internal static bool KeepOutside(bool goOutside, bool outside, bool bagActive, bool retrySoon) =>
         goOutside && outside && (bagActive || retrySoon);
     private double? _bagHp;
@@ -550,6 +554,8 @@ internal sealed partial class BotEngine
             holder.HoldPull = _sellTrip == SellTrip.None && _bag?.Active != true && (bagDue || tripDue);
             holder.GoOutside = KeepOutside(holder.GoOutside, holder.Outside, _bag?.Active == true, _bagOutRetry && now < _bagNext)
                 || holder.HoldPull && bagDue && !tripDue && profile.VisionThrowOutside;
+            if (!holder.GoOutside)
+                _bagOutRetry = false;
         }
         // Dead: nothing opened (the inventory over the death window hid it: twice the bot stopped "no death window").
         if (_sellTrip != SellTrip.None || _visionBrain is not { } brain || brain.Dead || !(brain.Calm || brain.Waiting) || brain.Looking)
@@ -571,7 +577,6 @@ internal sealed partial class BotEngine
             (page, empty, locked) => { if (locked) _bagMap.Lock(page); else _bagMap.Seen(page, empty); },
             _bagMap.Emptied, _bagMap.IsBot, _bagMap.Judged, BagPageSeen, Icons, BagSellInstead, _bagMap.Release);
         _bagNext = now + BagEvery;
-        _bagOutRetry = false;
         _bagHp = hp;
         _bag.Start(now);
         _log(few ? $"🎒 Çantada {free} boş yer kaldı; envantere bakılıyor (botun topladığı eşyalar resminden tanınıyor)."
@@ -1008,7 +1013,7 @@ internal sealed partial class BotEngine
             if (bars.Hp is double bagHp && _bagHp is double was && bagHp < was - 0.02)
             {
                 bagActions = _bag.Abort("karakter vuruldu", blurred);
-                _bagOutRetry = _visionBrain is { GoOutside: true, Outside: true };
+                _bagOutRetry = RetryOutside(_bagOutRetry, _visionBrain is { GoOutside: true, Outside: true });
                 _bagNext = now + (_bagOutRetry ? BagOutRetry : TimeSpan.FromMinutes(1));
             }
             else
