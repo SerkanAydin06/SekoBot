@@ -23,6 +23,21 @@ public class VisionPotionsTests
     }
 
     [Fact]
+    public void A_stack_whose_number_is_not_read_does_not_leave_the_potions_unknown()
+    {
+        // 2026-12-13: on the second page an item with red in it taken for a potion with no number: the potions never known,
+        // none bought at the shop with 100 left. The stacks read counted.
+        var p = new BotProfile();
+        var potions = new VisionPotions(() => p, _ => { }, [false, false, true, true]);
+        using var first = ScreenWindowTests.Screen(("envanter-iksir-100.png", 1150, 150));
+        using var second = ScreenWindowTests.Screen(("envanter-iksir-sayisiz.png", 1150, 150));
+        Assert.Null(ScreenPotions.InventoryPage(second).Hp);
+        potions.PageSeen(0, first);
+        potions.PageSeen(1, second);
+        Assert.Equal(102, potions.Left(PotionKind.Hp));
+    }
+
+    [Fact]
     public void An_empty_potion_slot_gets_a_potion_dragged_from_the_bag()
     {
         var p = new BotProfile();

@@ -30,8 +30,12 @@ internal sealed class VisionPotions(Func<BotProfile> profile, Action<string> log
         if (page is < 0 or >= ScreenInventory.Pages || !ScreenInventory.Open(frame) || ScreenShop.Open(frame))
             return;
         var (hp, mp) = ScreenPotions.InventoryPage(frame);
-        // A number not read (a new stack's shimmer over it): the page's last count kept till a look reads it.
-        (_hp[page], _mp[page], _counted[page]) = (hp ?? _hp[page], mp ?? _mp[page], true);
+        // A number not read (a new stack's shimmer over it): the page's last count kept till a look reads it. None kept
+        // (the first look): the stacks read counted, the one not read as none (2026-12-13: an item with red in it on the
+        // second page taken for a potion with no number; the potions never known, none bought at the shop with 100 left).
+        var (hpLeast, mpLeast) = hp == null && _hp[page] == null || mp == null && _mp[page] == null
+            ? ScreenPotions.InventoryPage(frame, null, true) : (null, null);
+        (_hp[page], _mp[page], _counted[page]) = (hp ?? _hp[page] ?? hpLeast, mp ?? _mp[page] ?? mpLeast, true);
         // The pages are looked at from the first: counted from there on.
         if (page == FirstPage(0))
             _hpDrunk = _mpDrunk = 0;
