@@ -547,6 +547,18 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void A_yang_with_another_name_lying_over_it_is_clicked_not_pressed_for()
+    {
+        // Seen 2026-12-12 01:55/02:21/02:37/02:42: yang names piled 1 px apart, a junk sword hidden under them, Z took it.
+        var brain = Started();
+        var yang = Item(779, 500) with { Name = "Yang" };
+        var other = Item(781, 510) with { Name = "Yang" };
+        var seen = Run(brain, 1, 3, t => View(t, items: [yang, other]));
+        Assert.Contains(seen, a => a is ClickAction);
+        Assert.Equal(0, Pickups(seen));
+    }
+
+    [Fact]
     public void Junk_lying_a_bow_length_under_the_yang_makes_it_clicked_not_pressed_for()
     {
         // Seen 2026-12-10 20:12: a bow 52 px under the yang stood on; the key took the bow first.

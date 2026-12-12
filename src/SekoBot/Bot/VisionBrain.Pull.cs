@@ -64,9 +64,44 @@ internal sealed partial class VisionBrain
                                    $"{PullCeilingFor.TotalMinutes:0} dakika bundan fazla toplanmayacak."));
     }
 
+    /// <summary>Back from the seller: no group gathered till the HP is full, then a small one first (the user,
+    /// 2026-12-12: 06:47 arrived into 24 mobs, gathered at once and died).</summary>
+    private bool _arrivedWait;
+    private TimeSpan? _arrivedAt;
+    /// <summary>Waited for the HP at most this long after a trip.</summary>
+    internal static readonly TimeSpan ArriveWaitMost = TimeSpan.FromSeconds(40);
+    /// <summary>The HP counted full after a trip.</summary>
+    internal const double ArriveHp = 0.95;
+
+    /// <summary>Arrived back in the farm area from a trip.</summary>
+    public void BackFromTrip()
+    {
+        _arrivedWait = true;
+        _arrivedAt = null;
+        _pull = PullState.Off;
+        _pullWant = Math.Min(_pullWant, PullFirst);
+    }
+
+    /// <summary>Still waiting after a trip (true: no gathering yet); over once the HP is full.</summary>
+    internal static bool WaitsAfterTrip(bool waiting, double hp, TimeSpan waited) =>
+        waiting && hp < ArriveHp && waited < ArriveWaitMost;
+
+    private bool HeldAfterTrip(double hp, TimeSpan now, List<BotAction> actions)
+    {
+        if (!_arrivedWait)
+            return false;
+        _arrivedAt ??= now;
+        if (WaitsAfterTrip(true, hp, now - _arrivedAt.Value))
+            return true;
+        _arrivedWait = false;
+        actions.Add(new NoteAction($"🐺 Yoldan sonra can doldu; mob toplanıyor (ilk grup {_pullWant} mob)."));
+        return false;
+    }
+
     private void ResetPull()
     {
         _noPullUntil = _pullCeilingUntil = TimeSpan.Zero;
+        _arrivedWait = false;
         _pull = PullState.Off;
         _calmSince = null;
         _pullWant = Math.Min(PullFirst, Math.Max(2, profile().PullMaxMobs));
@@ -103,7 +138,7 @@ internal sealed partial class VisionBrain
     {
         // Not before the start's steps are done (the windows, the buffs): what hits only fought back.
         if (_pull != PullState.Off || HoldPull || !(bar || hit) || !p.PullGroups || _revived != Revived.No || _returning || _trip != null || now < _noPullUntil
-            || hp < PullStartHp || _start != StartStep.Done || OnMetin)
+            || hp < PullStartHp || _start != StartStep.Done || OnMetin || HeldAfterTrip(hp, now, actions))
             return false;
         int h = view.State.Height;
         var me = Feet(view.State);
@@ -128,7 +163,8 @@ internal sealed partial class VisionBrain
     /// <summary>The group's state this tick (true: gathering, the mobs not with the character yet gone to).</summary>
     private bool Pull(VisionView view, TimeSpan now, BotProfile p, double hp, bool hit, List<BotAction> actions)
     {
-        if (!p.PullGroups || _revived != Revived.No || _returning || _trip != null || now < _noPullUntil || _start != StartStep.Done || OnMetin)
+        if (!p.PullGroups || _revived != Revived.No || _returning || _trip != null || now < _noPullUntil || _start != StartStep.Done || OnMetin
+            || _pull == PullState.Off && HeldAfterTrip(hp, now, actions))
         {
             _pull = PullState.Off;
             return false;

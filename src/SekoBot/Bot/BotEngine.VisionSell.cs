@@ -525,6 +525,7 @@ internal sealed partial class BotEngine
                 {
                     _sellTrip = SellTrip.None;
                     brain.StopTrip();
+                    brain.BackFromTrip();
                     Camera(now, down: false);
                     _log(_homeTrip ? "🧭 Farm alanına yoldan dönüldü; farma devam ediliyor." : "💰 Satış gezisi bitti; farma devam ediliyor.");
                     _homeTrip = false;

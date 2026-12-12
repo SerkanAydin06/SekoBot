@@ -82,6 +82,14 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// clicked. Was 0.06: the game's key took junk 50 – 60 px off the yang stood on (2026-12-10: 252 of 711 items picked
     /// a night were to be thrown; a bow 52 px under the yang taken first, seen in the recording).</summary>
     internal const double JunkBy = 0.08;
+    /// <summary>Another name this near (of the height) lies over the item's: what lies under them can't be seen, so the
+    /// wanted one's name clicked, not Z pressed (the user 2026-12-12; that night four piles of yang, a junk sword under
+    /// them, Z took the sword). Two names apart (30 px) stay taken with Z (the user 2026-12-10).</summary>
+    internal const double PileBy = 0.02;
+
+    /// <summary>Names piled on the item's (<see cref="PileBy"/>): one more may lie hidden under them.</summary>
+    internal static bool Piled(ScreenItem it, IEnumerable<ScreenItem> items, int h) =>
+        items.Any(i => i.Spot != it.Spot && Distance(i.Spot, it.Spot) <= h * PileBy);
     /// <summary>A wanted item with junk by it this near (of the height): the character stopped and its name clicked
     /// (the user: "dip dibe olursa direk mouse ile doğru itemi tıklasa, ama hareketi bırakıp tıklaması lazım").</summary>
     internal const double ClickNear = 0.2;
@@ -1117,7 +1125,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         }
         // Junk right by it: the character stopped, then the wanted one's name clicked (the game walks there and takes
         // that very one, not the junk nearest). A point of the name no other name covers; none: gone to from its side.
-        Point? free = junkAt != null && Distance(Lies(it, h), me) <= h * ClickNear ? FreePoint(it, view) : null;
+        bool pile = junkAt == null && !it.Important && Piled(it, view.Items, h);
+        Point? free = (junkAt != null || pile) && Distance(Lies(it, h), me) <= h * ClickNear ? FreePoint(it, view) : null;
         // Clicked once: the game walks the character there; no arrow key for this item any more (the user: "mouse ile
         // basarken … karakter hareket ettiriliyor ya da başka bir tuşa basılıyor"). Seen: a mob coming by its name, no
         // free point of it left, and the arrow keys walked the character off the game's own walk.
@@ -1132,7 +1141,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             if (_clickSpotWas is not Point spotWas || Distance(spotWas, it.Spot) > 2)
                 _labelMovedAt = now;
             _clickSpotWas = it.Spot;
-            int clicksMost = it.Owned ? 2 : it.Important ? 5 : 3;
+            int clicksMost = yang ? 1 : it.Owned ? 2 : it.Important ? 5 : 3;
             if (now - _itemSince >= walkMost || _itemTries >= clicksMost && now >= _nextPickup)
             {
                 _clickStop = null;
@@ -1158,8 +1167,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             }
             if (free != null && onlyReading && _itemTries == 0 && now - (_readHoldSince ??= now) < ReadHoldMost)
                 return true;
-            // Yang never clicked for (the user 2026-12-12: "arada kalan yangları almaya uğraşmasın, alamıyorsa boşa uğraşmasın").
-            if (yang)
+            // Yang never clicked for junk by it (the user 2026-12-12: "arada kalan yangları almaya uğraşmasın, alamıyorsa
+            // boşa uğraşmasın"); in a pile of names once (the user said yes to it the same day), not taken: left.
+            if (yang && !pile)
             {
                 LeaveItem(it, now, actions, "👁 Yang'ın dibinde adı okunamayan eşya var; yanga tıklanmadı, bırakıldı (uğraşılmıyor).");
                 return true;
@@ -1292,7 +1302,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     internal static Point? FreePoint(ScreenItem it, VisionView view)
     {
         var r = it.Label;
-        int y = r.Top + r.Height / 2, h = view.State.Height, pad = Math.Max(2, h / 200);
+        int h = view.State.Height, pad = Math.Max(2, h / 200), edge = Math.Max(2, r.Height / 5);
+        // The middle row first; a name half under another (a pile) clicked by its free edge.
+        foreach (int y in new[] { r.Top + r.Height / 2, r.Top + edge, r.Bottom - 1 - edge })
         foreach (double f in new[] { 0.5, 0.3, 0.7, 0.15, 0.85 })
         {
             var pt = new Point(r.Left + (int)Math.Round(r.Width * f), y);

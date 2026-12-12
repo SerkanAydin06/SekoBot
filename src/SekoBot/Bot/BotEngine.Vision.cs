@@ -44,6 +44,10 @@ internal sealed partial class BotEngine
     private TimeSpan _bagFullIgnoreUntil = TimeSpan.FromDays(-1);
     private static readonly TimeSpan BagFullIgnoreFor = TimeSpan.FromMinutes(10);
 
+    /// <summary>A trip to the seller for the bag only when it frees at least this many slots.</summary>
+    internal const int MinTripSlots = 4;
+    internal static bool WorthTrip(int slots) => slots >= MinTripSlots;
+
     /// <summary>The look found room and nothing to do: the chat's "bag full" is a tall item not fitting.</summary>
     internal static bool NothingToEmpty(int free, int cleanAt, int thrown, bool sellInstead, int toSell) =>
         free > cleanAt && thrown == 0 && !sellInstead && toSell == 0;
@@ -1052,7 +1056,14 @@ internal sealed partial class BotEngine
                 if (NothingToEmpty(_bag.Free, Profile.VisionCleanAtFree, _bag.Thrown, _bag.SellInstead, _bagMap.BotCount))
                     _bagFullIgnoreUntil = now + BagFullIgnoreFor;
                 // Too little room even after throwing: nothing thrown, off to the seller.
-                if (_bag.SellInstead && BotRunning)
+                if (_bag.SellInstead && BotRunning && !WorthTrip(_bagMap.BotCount))
+                {
+                    // The user (2026-12-12): no walk to the seller for a few slots (11:19: 4.5 minutes for two items).
+                    _log($"💰 Satış en çok {_bagMap.BotCount} yer açacak ({MinTripSlots}'ten az); satıcıya gidilmiyor, farma devam (iksir gezisinde satılır).");
+                    _bagFullIgnoreUntil = now + BagFullIgnoreFor;
+                    _bagFullSeenAt = null;
+                }
+                else if (_bag.SellInstead && BotRunning)
                 {
                     _sellNow = _sellForBag = true;
                     _sellNext = TimeSpan.Zero;

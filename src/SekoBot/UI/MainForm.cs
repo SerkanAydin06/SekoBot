@@ -584,6 +584,7 @@ internal sealed partial class MainForm : Form
             Background.Step("IP değişiminden sonra oyunu açma", IpBackTick);
             Background.Step("İşe kaldığı yerden devam", ResumeTick);
             Background.Step("Görüntü modunda yeniden giriş", VisionLoginTick);
+            Background.Step("USB kartın geri gelmesi", BoardBackTick);
             Background.Step("Oyun dışı mola", RestTick);
             Background.Step("Oturum hedefi", GoalTick);
         };
@@ -593,7 +594,7 @@ internal sealed partial class MainForm : Form
         _statsTimer = new System.Windows.Forms.Timer { Interval = 400 };
         _statsTimer.Tick += async (_, _) => await Background.StepAsync("Panel güncellemesi", async () =>
         {
-            if (_engine?.FarmInputError is string error) StopBot("girdi durdu: " + error);
+            if (_engine?.FarmInputError is string error) InputFailed(error);
             if (_sidePanel is { Visible: true } && _engine is { } active)
             {
                 var hwnd = active.Window.Handle;

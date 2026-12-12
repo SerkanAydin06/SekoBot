@@ -56,6 +56,25 @@ public class VisionItemsTests
     }
 
     [Fact]
+    public void Back_from_the_seller_no_group_is_gathered_till_the_hp_is_full()
+    {
+        // The user (2026-12-12): 06:47 back from the seller into 24 mobs, gathered at once, died.
+        Assert.True(VisionBrain.WaitsAfterTrip(true, 0.7, TimeSpan.FromSeconds(5)));
+        Assert.False(VisionBrain.WaitsAfterTrip(true, 0.96, TimeSpan.FromSeconds(5)));
+        Assert.False(VisionBrain.WaitsAfterTrip(false, 0.5, TimeSpan.FromSeconds(5)));
+        Assert.False(VisionBrain.WaitsAfterTrip(true, 0.7, TimeSpan.FromSeconds(41))); // not for ever
+    }
+
+    [Fact]
+    public void No_walk_to_the_seller_for_three_slots_or_fewer()
+    {
+        // The user (2026-12-12): 11:19 a 4.5 minute trip sold two items.
+        Assert.False(BotEngine.WorthTrip(2));
+        Assert.False(BotEngine.WorthTrip(3));
+        Assert.True(BotEngine.WorthTrip(4));
+    }
+
+    [Fact]
     public void A_bag_with_room_and_nothing_of_the_bots_is_not_emptied_again_for_the_chats_warning()
     {
         // 2026-12-12 11:27 / 11:29: "bag full" in the chat (a spear needing two slots), 8 free, nothing to throw: walked out twice.
