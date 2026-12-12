@@ -95,6 +95,12 @@ public class ChatTallyTests
     [InlineData("Bu eşya size ait değil.", true)]
     [InlineData("Bu esya sana ait degil", true)]
     [InlineData("Başkasının eşyasını alamazsın.", true)]
+    // The game's own words (2026-12-13), as read.
+    [InlineData("Kazanmadığın için bu nesneyi toplayamazsın.", true)]
+    [InlineData("Kazanmadğın için bu nesneyi toplayamazsın.", true)]
+    [InlineData("Kazanmadığın için bu nesneyi toplayamazş[n.", true)]
+    [InlineData("Kazanmadığın için bu nesneyi toplayamazsrn.", true)]
+    [InlineData("Kırmızı İksir(B) Kazandın.", false)]
     [InlineData("18 Yang Kazandın.", false)]
     [InlineData("Envanterde yeterli yer yok.", false)]
     public void Someone_elses_item_is_known_by_the_games_words(string line, bool notMine)

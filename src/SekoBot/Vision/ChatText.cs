@@ -189,12 +189,14 @@ internal sealed class ChatTally
 
     /// <summary>
     /// The game saying the item tried isn't the character's (someone else's drop; the user: "başkasının itemini almaya
-    /// çalışınca sohbette çıkıyor sarı yazı"). Its exact words aren't known yet: the usual ones looked for.
+    /// çalışınca sohbette çıkıyor sarı yazı"). The game's words (seen 2026-12-13): "Kazanmadığın için bu nesneyi
+    /// toplayamazsın." (read as "Kazanmadğın", "toplayamazş[n", "toplayamazsrn"); before, never known.
     /// </summary>
     internal static bool NotMine(string line)
     {
         string t = Folded(line);
-        return t.Contains("ait degil") || t.Contains("senin degil") || t.Contains("sizin degil") || t.Contains("sahibi")
+        return t.Contains("toplayamaz") || t.Contains("nesneyi topla") || t.Contains("kazanmad")
+               || t.Contains("ait degil") || t.Contains("senin degil") || t.Contains("sizin degil") || t.Contains("sahibi")
                || t.Contains("baskasina ait") || t.Contains("baskasinin") || t.Contains("alamazsin") || t.Contains("alamazsiniz");
     }
 
