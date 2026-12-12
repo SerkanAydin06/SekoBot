@@ -54,4 +54,13 @@ public class UsbBoardTests
         Assert.False(BoardFlasher.IsBootDrive("UF2 Bootloader v1.0\r\nModel: Some other board\r\n"));
         Assert.False(BoardFlasher.IsBootDrive(null));
     }
+
+    [Fact]
+    public void After_the_board_fails_the_farm_starts_again_by_itself_only_with_the_board()
+    {
+        // 2026-12-12 11:52: the board answered no more, the bot stopped and stayed stopped.
+        Assert.True(SekoBot.UI.MainForm.RestartsAfterBoard(InputWay.Board, farming: true));
+        Assert.False(SekoBot.UI.MainForm.RestartsAfterBoard(InputWay.Board, farming: false));
+        Assert.False(SekoBot.UI.MainForm.RestartsAfterBoard(InputWay.Normal, farming: true));
+    }
 }
