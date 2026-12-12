@@ -11,14 +11,15 @@ internal sealed class NameVote
 {
     private string? _pending;
 
-    /// <summary>The same name read with a letter or two otherwise (the i's aside): one letter in names under 8, two in
-    /// longer ones.</summary>
+    /// <summary>The same name read with a letter or a few otherwise (the i's aside): one letter in names under 8, three in
+    /// longer ones of the same length ("Marnitaw" for "Nargitay", 2026-12-12 06:41 and 09:18: twice in a row would have
+    /// made a new character with fresh settings), else two.</summary>
     public static bool Alike(string a, string b)
     {
         string x = CharacterSettings.Fold(a), y = CharacterSettings.Fold(b);
         if (x == y)
             return true;
-        int most = Math.Max(x.Length, y.Length) < 8 ? 1 : 2;
+        int most = Math.Max(x.Length, y.Length) < 8 ? 1 : x.Length == y.Length ? 3 : 2;
         return Math.Abs(x.Length - y.Length) <= most && VisionItems.Distance(x, y, most) <= most;
     }
 
