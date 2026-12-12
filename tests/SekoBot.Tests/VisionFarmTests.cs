@@ -580,3 +580,39 @@ public class VisionFarmTests
         Assert.True(Note(all, "Satıcıya varıldı"));
     }
 }
+
+public class VisionLeavesTests
+{
+    private const int W = 1558, H = 1000;
+    private static readonly BotProfile P = new() { SkillEverySec = [0, 0, 0, 0, 0], PullGroups = false, VisionPickByClick = false };
+
+    private static List<BotAction> Walk(ScreenMob mob, double target)
+    {
+        var brain = new VisionBrain(() => P);
+        brain.Start(TimeSpan.FromSeconds(-10));
+        var all = new List<BotAction>();
+        for (double t = -10; t < 8; t += 0.25)
+        {
+            var map = new MapFix(100 + (int)(t * 2), 100, TimeSpan.FromSeconds(t));
+            all.AddRange(brain.Tick(new VisionView(new GameState(TimeSpan.FromSeconds(t), W, H, 1, 1, t > 0 ? target : 0, 0),
+                [mob], [], null, Map: map, Leafy: t > 0)));
+        }
+        return all;
+    }
+
+    private static bool LeftLeaves(List<BotAction> all) => all.Any(a => a is NoteAction n && n.Text.Contains("yapraklarla"));
+
+    [Fact]
+    public void Walking_in_leaves_with_no_mob_round_it_gets_out()
+    {
+        // (A mob far off, walked to through a tree.)
+        Assert.True(LeftLeaves(Walk(new ScreenMob(new Rectangle(1160, 160, 80, 12), new Point(1200, 200)), 0)));
+    }
+
+    [Fact]
+    public void Fighting_at_a_bushs_edge_the_fight_is_not_dropped_for_the_leaves()
+    {
+        // 2026-12-12: 32 fights a day dropped for "in a tree", the character at a bush's edge, every mob in sight.
+        Assert.False(LeftLeaves(Walk(new ScreenMob(new Rectangle(860, 480, 80, 12), new Point(900, 520)), 0.8)));
+    }
+}
