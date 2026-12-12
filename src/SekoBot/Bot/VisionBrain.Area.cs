@@ -454,6 +454,14 @@ internal sealed partial class VisionBrain
         _leafySince = view.Leafy && _moves.Count > 0 ? _leafySince ?? now : view.Leafy ? _leafySince : null;
         bool stuck = _keysHeldSince is { } held && now - held >= MapStuckAfter && _movedFix is { } m && now - m.At >= MapStuckAfter;
         bool leafy = _leafySince is { } leaves && now - leaves >= LeafyMost;
+        // Leaves with mobs round the character (fighting at a bush's edge, the names seen, the place moving): not left
+        // (2026-12-12: 32 times a day a fight dropped for "in a tree", the character at the bush's edge, every mob in
+        // sight). Stuck there still is.
+        if (leafy && !stuck && Crowded(view))
+        {
+            _leafySince = null;
+            leafy = false;
+        }
         if (!stuck && !leafy)
             return false;
         // Stuck with mobs round the character: they hold it (not a tree); not kept as a bad spot (seen: such spots in
