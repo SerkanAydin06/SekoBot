@@ -336,7 +336,12 @@ internal sealed partial class BotEngine
     }
 
     /// <summary>Pictures of the game's windows kept this run (a few: to learn their layout).</summary>
-    private int _windowShotsKept;
+    private int _windowShotsKept, _rareShotsKept;
+
+    /// <summary>The pictures taken again and again (the character window each minute, the inventory's pages): their own
+    /// share of the kept ones, so a rare one (the seller not found, 2026-12-12 10:46) is still kept after them.</summary>
+    internal static bool RoutineShot(string name) =>
+        name.StartsWith("karakter-penceresi", StringComparison.Ordinal) || name.StartsWith("envanter", StringComparison.Ordinal);
 
     /// <summary>Which bag slots are taken (by the looks at the inventory and the items picked up since).</summary>
     private readonly VisionBagMap _bagMap = new();
@@ -638,9 +643,13 @@ internal sealed partial class BotEngine
 
     private void KeepWindowShot(Frame frame, string name)
     {
-        if (_windowShotsKept < 14)
+        bool routine = RoutineShot(name);
+        if (routine ? _windowShotsKept < 14 : _rareShotsKept < 30)
         {
-            _windowShotsKept++;
+            if (routine)
+                _windowShotsKept++;
+            else
+                _rareShotsKept++;
             try
             {
                 string folder = Path.Combine(Config.ProfileStore.Directory, "pencere-ornek");

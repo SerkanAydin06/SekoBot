@@ -56,6 +56,14 @@ public class VisionItemsTests
     }
 
     [Fact]
+    public void A_rare_picture_is_kept_apart_from_the_ones_taken_each_minute()
+    {
+        Assert.True(BotEngine.RoutineShot("karakter-penceresi-exp"));
+        Assert.True(BotEngine.RoutineShot("envanter-2"));
+        Assert.False(BotEngine.RoutineShot("satici-bulunamadi"));
+    }
+
+    [Fact]
     public void Out_of_the_area_for_the_bag_it_stays_out_while_looking_and_after_a_hit()
     {
         // 2026-12-12 03:23 / 03:39: hit while looking at the bag out there, walked back into the area, out again later.
