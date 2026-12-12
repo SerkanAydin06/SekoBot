@@ -210,7 +210,7 @@ internal sealed partial class MainForm
             ShowVisionMarket();
             SetLine(_engine.ReadingStall ? _engine.StallStatus
                     : s.BotRunning ? "Farm botu çalışıyor (FARM sekmesinde)."
-                    : $"Oyunda bir dükkân aç, sonra \"Dükkânı oku\" ya da {StartKey}.",
+                    : $"Sinematik modda pazarda dur, sonra \"Pazarı oku\" ya da {StartKey}.",
                 _engine.ReadingStall ? Theme.Green : Theme.Text);
             return;
         }
@@ -286,7 +286,7 @@ internal sealed partial class MainForm
         _scanMarket.Enabled = connected && !running && _engine?.ScanningArea != true;
         _scanMobs.Enabled = connected;
         var (startText, startIcon) = _mode == MarketMode && Vision
-            ? (_engine?.ReadingStall == true ? ("Okumayı durdur", "stop") : ("Dükkânı oku", "play"))
+            ? (_engine?.ReadingStall == true ? ("Okumayı durdur", "stop") : ("Pazarı oku", "play"))
             : _mode == MarketMode
             ? (_engine?.ScanningMarket == true ? ("Takibi durdur", "stop") : ("Sürekli takip", "refresh"))
             : _mode == FishingMode ? (_engine?.Fishing == true ? ("Balığı durdur", "stop") : ("Balık tut", "fish"))

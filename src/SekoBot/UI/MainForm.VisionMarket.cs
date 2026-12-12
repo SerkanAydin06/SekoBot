@@ -26,8 +26,8 @@ internal sealed partial class MainForm
         Controls.Add(_visionMarketDash);
         var card = new Card { Bounds = new Rectangle(0, 0, 760, 480), Caption = "PAZAR · DÜKKÂN FİYATLARI" };
         _visionMarketDash.Controls.Add(card);
-        _vmState = Theme.Label(card, "", new Rectangle(18, 40, 724, 24), 10f, Theme.Text, FontStyle.Bold);
-        _vmCounts = Theme.Label(card, "", new Rectangle(18, 66, 724, 20), 8.5f, Theme.Muted);
+        _vmState = Theme.Label(card, "", new Rectangle(18, 36, 724, 40), 9.5f, Theme.Text, FontStyle.Bold);
+        _vmCounts = Theme.Label(card, "", new Rectangle(18, 76, 724, 18), 8.5f, Theme.Muted);
         Theme.Label(card, "Ara:", new Rectangle(18, 96, 40, 24), 9f, Theme.Muted);
         _vmSearch = new TextBox { Bounds = new Rectangle(60, 94, 250, 26), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle };
         _vmSearch.TextChanged += (_, _) => ShowVisionMarket(force: true);
@@ -103,7 +103,7 @@ internal sealed partial class MainForm
         var book = StallBook.Shared;
         _vmState.Text = e?.ReadingStall == true ? e.StallStatus
             : e?.StallStatus is { Length: > 0 } said ? said
-            : $"Oyunda bir dükkân aç, sonra \"Dükkânı oku\"ya ({StartKey}) bas: fare her eşyanın üstüne gelip fiyatını okur.";
+            : $"Oyunda sinematik modu aç (Esc menüsü), pazarda dur, \"Pazarı oku\"ya ({StartKey}) bas: ekrandaki tezgâhlar en yakından başlayarak açılıp her eşyanın fiyatı okunur. Açık bir dükkân varsa yalnız o okunur.";
         _vmState.ForeColor = e?.ReadingStall == true ? Theme.Green : Theme.Text;
         _vmCounts.Text = $"{book.Shops} dükkân · {book.Items} eşya okundu" +
                          (book.Last is { } last ? $" · son: {(last.Owner.Length > 0 ? last.Owner : "?")} {last.Seen:HH:mm}" : "");

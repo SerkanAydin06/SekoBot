@@ -121,3 +121,21 @@ public class ScreenStallCinemaTests
         Assert.False(ScreenStall.LowerHalf([new StallItem(36, "Mızrak+9", 5_000_000, 1, "")], 45, spear));
     }
 }
+
+public class ScreenStallsTests
+{
+    [Fact]
+    public void The_stalls_round_the_character_are_found_not_the_opened_one_nor_the_character()
+    {
+        using var market = ScreenWindowTests.Screen(("pazar-tezgahlar-sinematik.png", 0, 0));
+        var stalls = ScreenStalls.Find(market);
+        Assert.InRange(stalls.Count, 150, 230);
+        // The nearest: the purple-blue stall left of the character (726, 512), not the character (780, 510).
+        Assert.InRange(stalls[0].X, 715, 740);
+        Assert.InRange(stalls[0].Y, 500, 525);
+        // The opened (pale) stall right of the character (≈ 885, 480) is not one.
+        Assert.DoesNotContain(stalls, p => Math.Abs(p.X - 885) < 20 && Math.Abs(p.Y - 480) < 20);
+        // Nothing in the bottom eighth (the fountains).
+        Assert.All(stalls, p => Assert.True(p.Y < 875));
+    }
+}

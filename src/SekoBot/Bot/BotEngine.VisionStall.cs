@@ -33,7 +33,6 @@ internal sealed partial class BotEngine
         error = BotRunning ? "Önce farm botunu durdur."
             : GameMinimized ? "Oyun simge durumunda; önce oyunu aç."
             : WithLatestFrame(f => (object)f) == null || !Win32.IsWindow(_window.Handle) ? "Oyun penceresi görünmüyor; önce oyuna bağlan."
-            : WithLatestFrame(ScreenStall.Open) != true ? "Oyunda açık bir dükkân görünmüyor; önce bir dükkâna tıklayıp aç."
             : "";
         if (error.Length > 0)
             return false;
@@ -48,7 +47,7 @@ internal sealed partial class BotEngine
         {
             string message;
             try { message = await ReadStallAsync(cts.Token); }
-            catch (OperationCanceledException) { message = "🛒 Dükkân okuma durduruldu."; }
+            catch (OperationCanceledException) { message = "🛒 Pazar okuma durduruldu (okunanlar kaydedildi)."; }
             catch (TimeoutException) { message = "🛒 Oyuna fare hareketi gönderilemedi; dükkân okunamadı."; }
             catch (Exception ex) { message = "🛒 Dükkân okunamadı: " + ex.Message; }
             _stallStatus = message;
@@ -71,6 +70,9 @@ internal sealed partial class BotEngine
         return null;
     }
 
+    /// <summary>The shop open now read (when one is open), else the stalls on the screen one by one, the nearest first:
+    /// clicked (the character walks there), its shop read when it opens, closed with its X; a stall that doesn't open in
+    /// 6 s left. Ends when no stall is left on the screen (an opened one turns pale: not found again).</summary>
     private async Task<string> ReadStallAsync(CancellationToken token)
     {
         using var input = new InputExecutor(_window, false, _log, () => null, () => null, _ => { }, _ => { });
@@ -85,49 +87,82 @@ internal sealed partial class BotEngine
             }
             if (Win32.GetForegroundWindow() != _window.Handle)
                 return "🛒 Oyun öne alınamadı; oyunun penceresine bir kez tıklayıp yeniden dene.";
-            async Task Hover(Point at, int waitMs)
+            async Task Send(BotAction action, int waitMs)
             {
                 var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                input.Enqueue(new HoverAction(at) { Completion = done });
+                input.Enqueue(action with { Completion = done });
                 await done.Task.WaitAsync(TimeSpan.FromSeconds(20), token);
                 await Task.Delay(waitMs, token);
             }
             var size = WithLatestFrame(f => new Size(f.Width, f.Height));
-            // The pointer on the window's title: no box shown (the screen every slot's is compared with).
-            var title = new Point(size.Width / 2, size.Height / 2 - (int)Math.Round(162 * size.Height / 1000.0));
-            await Hover(title, 400);
-            using var bare = await FrameAfter(Stopwatch.GetTimestamp(), token);
-            if (bare == null || !ScreenStall.Open(bare) || bare.Width != size.Width || bare.Height != size.Height)
-                return "🛒 Dükkân penceresi kapandı; okunamadı.";
-            var owner = ScreenStall.Owner(await ScreenStall.Lines(ScreenStall.CutOwner(bare)));
-            var filled = Enumerable.Range(0, ScreenStall.Slots).Where(i => ScreenStall.Filled(bare, i)).ToList();
-            _stallStatus = $"🛒 {owner?.Name ?? "Dükkân"}: {filled.Count} eşya okunuyor…";
-            _log(_stallStatus);
-            var items = new List<StallItem>();
-            int missed = 0;
-            foreach (int slot in filled)
+            double s = size.Height / 1000.0;
+            var close = new Point(size.Width / 2 + (int)Math.Round(394 * s), size.Height / 2 - (int)Math.Round(164 * s));
+            bool OpenNow() => WithLatestFrame(ScreenStall.Open);
+            if (OpenNow())
+                return (await ReadOpenShop(Send, size, token)).Message;
+
+            var owners = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var failed = new List<Point>();
+            int shops = 0, items = 0, misses = 0, closes = 0;
+            string Summary(string why) => shops == 0
+                ? "🛒 Hiçbir tezgâh okunamadı: " + why
+                : $"🛒 Pazar: {shops} dükkân, {items} eşya okundu. {why}";
+            while (true)
             {
                 token.ThrowIfCancellationRequested();
-                var r = ScreenStall.Slot(size.Width, size.Height, slot);
-                ShopItemRead? read = null;
-                // Twice at most: the box may come late (seen ~0,3 s).
-                for (int attempt = 0; attempt < 2 && read == null; attempt++)
+                using var look = await FrameAfter(Stopwatch.GetTimestamp(), token);
+                if (look == null)
+                    return Summary("Oyunun resmi alınamadı.");
+                if (ScreenStall.Open(look))
                 {
-                    await Hover(new Point(r.X + r.Width / 2, r.Y + r.Height / 2), attempt == 0 ? 350 : 700);
-                    using var shown = await FrameAfter(Stopwatch.GetTimestamp(), token);
-                    if (shown == null || !ScreenStall.Open(shown) && ScreenStall.Box(bare, shown) == null)
-                        return Finish(owner, items, " (dükkân penceresi yarıda kapandı)");
-                    if (ScreenStall.Box(bare, shown) is { } box)
-                        read = ScreenStall.Parse(await ScreenStall.Lines(ScreenStall.Cut(shown, box)));
+                    if (++closes > 3)
+                        return Summary("Dükkân penceresi kapatılamadı.");
+                    await Send(new ClickAction(close), 500);
+                    continue;
                 }
-                if (read == null)
-                    missed++;
-                else if (!ScreenStall.LowerHalf(items, slot, read))
-                    items.Add(new StallItem(slot, read.Name, read.Price, read.Count, read.Bonuses));
-                _stallStatus = $"🛒 {owner?.Name ?? "Dükkân"}: {items.Count + missed}/{filled.Count} eşyaya bakıldı.";
+                closes = 0;
+                var stalls = ScreenStalls.Find(look).Where(p => !failed.Any(f => Math.Abs(f.X - p.X) < 30 * s && Math.Abs(f.Y - p.Y) < 30 * s)).ToList();
+                if (stalls.Count == 0)
+                    return Summary("Ekranda okunmamış tezgâh kalmadı.");
+                if (misses >= 8)
+                    return Summary("Üst üste 8 tezgâh açılamadı; durdu.");
+                var stall = stalls[0];
+                _stallStatus = $"🛒 Pazar: {shops} dükkân okundu · sıradaki tezgâha gidiliyor ({stalls.Count} tezgâh görünüyor)";
+                await Send(new ClickAction(stall), 0);
+                bool opened = false;
+                for (int i = 0; i < 30 && !opened; i++)
+                {
+                    await Task.Delay(200, token);
+                    opened = OpenNow();
+                }
+                if (!opened)
+                {
+                    failed.Add(stall);
+                    misses++;
+                    continue;
+                }
+                await Task.Delay(300, token);
+                var shop = await ReadOpenShop(Send, size, token, owners);
+                if (shop.Message.Length > 0)
+                    _log(shop.Message);
+                if (shop.Owner is { Length: > 0 } who)
+                    owners.Add(who);
+                if (shop.Items > 0)
+                {
+                    shops++;
+                    items += shop.Items;
+                    misses = 0;
+                    // The character walked: the stalls left before are elsewhere on the screen now.
+                    failed.Clear();
+                }
+                else
+                {
+                    failed.Add(stall);
+                    misses++;
+                }
+                if (OpenNow())
+                    await Send(new ClickAction(close), 600);
             }
-            await Hover(title, 0);
-            return Finish(owner, items, missed > 0 ? $" ({missed} eşyanın fiyatı okunamadı)" : "");
         }
         finally
         {
@@ -135,13 +170,58 @@ internal sealed partial class BotEngine
         }
     }
 
-    private static string Finish((int Level, string Name)? owner, List<StallItem> items, string note)
+    /// <summary>The shop open now read: every filled slot hovered, its box read. A shop of an owner in
+    /// <paramref name="skip"/> (read already in this round: a pale stall clicked again) is not read again.</summary>
+    private async Task<(string Message, string? Owner, int Items)> ReadOpenShop(Func<BotAction, int, Task> send, Size size, CancellationToken token,
+        IReadOnlySet<string>? skip = null)
+    {
+        // The pointer on the window's title: no box shown (the screen every slot's is compared with).
+        var title = new Point(size.Width / 2, size.Height / 2 - (int)Math.Round(162 * size.Height / 1000.0));
+        await send(new HoverAction(title), 400);
+        using var bare = await FrameAfter(Stopwatch.GetTimestamp(), token);
+        if (bare == null || !ScreenStall.Open(bare) || bare.Width != size.Width || bare.Height != size.Height)
+            return ("🛒 Dükkân penceresi kapandı; okunamadı.", null, 0);
+        var owner = ScreenStall.Owner(await ScreenStall.Lines(ScreenStall.CutOwner(bare)));
+        if (owner is { } known && skip?.Contains(known.Name) == true)
+            return ("", known.Name, 0);
+        var filled = Enumerable.Range(0, ScreenStall.Slots).Where(i => ScreenStall.Filled(bare, i)).ToList();
+        _stallStatus = $"🛒 {owner?.Name ?? "Dükkân"}: {filled.Count} eşya okunuyor…";
+        var items = new List<StallItem>();
+        int missed = 0;
+        foreach (int slot in filled)
+        {
+            token.ThrowIfCancellationRequested();
+            var r = ScreenStall.Slot(size.Width, size.Height, slot);
+            ShopItemRead? read = null;
+            // Twice at most: the box may come late (seen ~0,3 s).
+            for (int attempt = 0; attempt < 2 && read == null; attempt++)
+            {
+                await send(new HoverAction(new Point(r.X + r.Width / 2, r.Y + r.Height / 2)), attempt == 0 ? 350 : 700);
+                using var shown = await FrameAfter(Stopwatch.GetTimestamp(), token);
+                if (shown == null || !ScreenStall.Open(shown) && ScreenStall.Box(bare, shown) == null)
+                    return Finish(owner, items, " (dükkân penceresi yarıda kapandı)");
+                if (ScreenStall.Box(bare, shown) is { } box)
+                    read = ScreenStall.Parse(await ScreenStall.Lines(ScreenStall.Cut(shown, box)));
+            }
+            if (read == null)
+                missed++;
+            else if (!ScreenStall.LowerHalf(items, slot, read))
+                items.Add(new StallItem(slot, read.Name, read.Price, read.Count, read.Bonuses));
+            _stallStatus = $"🛒 {owner?.Name ?? "Dükkân"}: {items.Count + missed}/{filled.Count} eşyaya bakıldı.";
+        }
+        await send(new HoverAction(title), 0);
+        var done = Finish(owner, items, missed > 0 ? $" ({missed} eşyanın fiyatı okunamadı)" : "");
+        _stallStatus = done.Message;
+        return done;
+    }
+
+    private static (string Message, string? Owner, int Items) Finish((int Level, string Name)? owner, List<StallItem> items, string note)
     {
         if (items.Count == 0)
-            return "🛒 Dükkândaki hiçbir eşyanın fiyatı okunamadı." + note;
+            return ("🛒 Dükkândaki hiçbir eşyanın fiyatı okunamadı." + note, owner?.Name, 0);
         var shop = new StallRead(owner?.Name ?? "", owner?.Level ?? 0, DateTime.Now, items);
         StallBook.Shared.Add(shop);
-        string cheapest = string.Join(", ", items.OrderByDescending(i => i.Price).Take(3).Select(i => $"{i.Name} {MarketBook.Yang(i.Price)}"));
-        return $"🛒 {(shop.Owner.Length > 0 ? shop.Owner : "Dükkân")}: {items.Count} eşyanın fiyatı okundu{note}. En pahalılar: {cheapest}.";
+        string dearest = string.Join(", ", items.OrderByDescending(i => i.Price).Take(3).Select(i => $"{i.Name} {MarketBook.Yang(i.Price)}"));
+        return ($"🛒 {(shop.Owner.Length > 0 ? shop.Owner : "Dükkân")}: {items.Count} eşyanın fiyatı okundu{note}. En pahalılar: {dearest}.", owner?.Name, items.Count);
     }
 }
