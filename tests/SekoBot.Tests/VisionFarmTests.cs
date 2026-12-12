@@ -616,3 +616,17 @@ public class VisionLeavesTests
         Assert.False(LeftLeaves(Walk(new ScreenMob(new Rectangle(860, 480, 80, 12), new Point(900, 520)), 0.8)));
     }
 }
+
+public class VisionFarFromAreaTests
+{
+    [Theory]
+    // 2026-12-13 02:46: started by the town, the M map said 188 m from the area (10 m limit): by the road at once.
+    [InlineData(188, 10, true)]
+    [InlineData(93, 10, true)]
+    [InlineData(25, 10, false)]
+    [InlineData(45, 30, false)]
+    public void Far_from_the_area_on_the_map_goes_back_by_the_road(double metres, double leash, bool far)
+    {
+        Assert.Equal(far, SekoBot.Bot.BotEngine.FarFromArea(metres, leash));
+    }
+}

@@ -118,9 +118,12 @@ internal sealed partial class BotEngine
         {
             if (found && _bigFix is { } fix)
             {
-                string near = FarmPlaceNow() is { } farm && farm.Map == fix.Map
-                    ? $"; farm alanının ortasına {Math.Sqrt(Math.Pow(fix.X - farm.X, 2) + Math.Pow(fix.Y - farm.Y, 2)) / 100:0} m"
-                    : "";
+                double? metres = FarmPlaceNow() is { } farm && farm.Map == fix.Map
+                    ? Math.Sqrt(Math.Pow(fix.X - farm.X, 2) + Math.Pow(fix.Y - farm.Y, 2)) / 100 : null;
+                string near = metres is double m ? $"; farm alanının ortasına {m:0} m" : "";
+                // Far from the area by the M map: gone back by the road at once, the little map's place not waited for
+                // (2026-12-13 02:46: started by the town, the area 188 m off; the little map's place lost, nothing done).
+                _farAtStart = metres is double far && FarFromArea(far, Profile.LeashMeters) ? (far, now) : null;
                 _log($"🧭 Haritada yer: {fix.Map} ({fix.X / 100:0}, {fix.Y / 100:0}){near}.");
             }
             else if (broken)

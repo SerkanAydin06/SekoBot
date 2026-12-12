@@ -67,6 +67,21 @@ public class ScreenMapSkillTests
     }
 
     [Fact]
+    public void The_area_is_known_only_by_its_own_marks_not_by_a_copy_kept_far_off()
+    {
+        // 2026-12-13: the place gone wrong on a trip, the area's ground kept again ~240 px off; from the town the area
+        // was "found" where it wasn't. Only the marks round the middle are matched.
+        var here = Ground(0, 0);
+        List<(ScreenMinimap.Disk Disk, int X, int Y)> marks = [(here, 0, 0), (Ground(8, 4), 8, 4), (here, -60, 230)];
+        var near = MinimapTracker.Round(marks, new Point(0, 0), 61);
+        Assert.Equal(2, near.Count);
+        var tracker = new MinimapTracker();
+        Assert.True(tracker.Recognize(here, near));
+        Assert.Equal((0, 0), (tracker.X, tracker.Y));
+        Assert.DoesNotContain(tracker.Marks, m => m.Y == 230);
+    }
+
+    [Fact]
     public void The_farm_area_is_kept_in_a_file_and_known_again()
     {
         var tracker = new MinimapTracker();

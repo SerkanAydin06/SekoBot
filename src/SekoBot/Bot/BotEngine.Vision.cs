@@ -254,6 +254,7 @@ internal sealed partial class BotEngine
         if (now - _mapReadAt < TimeSpan.FromMilliseconds(400))
             return;
         _mapReadAt = now;
+        _mapHeight = frame.Height;
         // Another area chosen meanwhile (the settings): this one kept, that one looked for (not on a trip).
         if (BotRunning && _sellTrip == SellTrip.None && !string.Equals(VisionAreas.Selected, _areaName, StringComparison.Ordinal))
             SwitchArea(now);
@@ -268,7 +269,11 @@ internal sealed partial class BotEngine
         {
             // The first look: the farm area kept from before known again (its middle and bad spots kept), else a new one here
             // (not found at once: looked for a few seconds more; a window over the little map at the start lost it once).
-            bool found = _savedArea is { Marks.Count: > 0 } kept && _mapTracker.Recognize(disk, kept.Marks);
+            // Only by the marks round the area: the roads to the seller were kept twice ~150 m apart (the place gone wrong on a
+            // trip), the area "found" from the town where it wasn't (2026-12-13 02:46/02:50: 90 m by the little map, 190 m by
+            // the M map; back "at the area" on a mountain side). Not round here: found by the M map and the road.
+            bool found = _savedArea is { Marks.Count: > 0 } kept
+                         && _mapTracker.Recognize(disk, MinimapTracker.Round(kept.Marks, kept.Home, AreaMarksReach(frame.Height)));
             if (!found && _savedArea is { Marks.Count: > 0 })
             {
                 // Not here: a kept area is never made anew somewhere else (the user: "o alan sürekli kayıtlı kalmalı");
@@ -312,6 +317,22 @@ internal sealed partial class BotEngine
                 SaveVisionArea(now);
             }
         }
+        // Walking back to the area: the area's own marks looked for now and then; seen, the place put right (it went
+        // wrong on a trip by ~150 m: back "at the area", walked up a mountain side for its middle, 2026-12-13 02:53).
+        else if (BotRunning && _sellTrip == SellTrip.None && _visionBrain?.ReturningSince != null && now >= _areaLookAgainAt
+                 && MinimapTracker.Round(_mapTracker.Marks, _areaHome, AreaMarksReach(frame.Height)) is { Count: > 0 } near)
+        {
+            _areaLookAgainAt = now + TimeSpan.FromSeconds(3);
+            var (wasX, wasY) = (_mapTracker.X, _mapTracker.Y);
+            if (_mapTracker.Recognize(disk, near))
+            {
+                double off = Math.Sqrt(Math.Pow(_mapTracker.X - wasX, 2) + Math.Pow(_mapTracker.Y - wasY, 2)) / MinimapTracker.PixelsPerMetre(frame.Height);
+                if (off >= 15)
+                    _log($"🧭 Küçük haritadaki yer düzeltildi: farm alanının izleri tanındı ({off:0} m kaymıştı).");
+            }
+            else
+                _mapTracker.Feed(disk);
+        }
         else
             _mapTracker.Feed(disk);
         if (BotRunning && now - _areaSavedAt >= TimeSpan.FromMinutes(1))
@@ -332,13 +353,25 @@ internal sealed partial class BotEngine
         }
     }
 
+    /// <summary>Walking back to the area: its marks looked for again then.</summary>
+    private TimeSpan _areaLookAgainAt;
+
+    /// <summary>The game window's height at the last look at the little map.</summary>
+    private int _mapHeight = 1000;
+
+    /// <summary>The farm area's marks kept this far from its middle (its pixels on the little map): the area, the edge and
+    /// the walk out to empty the bag.</summary>
+    private double AreaMarksReach(int height) => Math.Max(40, Profile.LeashMeters + 25) * MinimapTracker.PixelsPerMetre(height);
+
     /// <summary>The farm area written to its file (on another thread).</summary>
     private void SaveVisionArea(TimeSpan now)
     {
         _areaSavedAt = now;
         if (!_areaChecked || _areaSaving is { IsCompleted: false })
             return;
-        var area = new VisionAreaFile(_areaHome, [.. _mapTracker.Marks], [.. _visionBrain?.BadSpots ?? []]);
+        // The marks round the area only (the ones on the roads went wrong with the place on a trip).
+        var area = new VisionAreaFile(_areaHome, MinimapTracker.Round(_mapTracker.Marks, _areaHome, AreaMarksReach(_mapHeight)),
+            [.. _visionBrain?.BadSpots ?? []]);
         string path = VisionAreas.BinPath(_areaName);
         _areaSaving = Task.Run(() =>
         {
