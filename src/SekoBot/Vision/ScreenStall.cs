@@ -158,6 +158,27 @@ internal static class ScreenStall
         return new Piece(data, pw, ph);
     }
 
+    /// <summary>The orange "Satış Fiyatı: … Yang" line of the box (its rows with the most orange), across the box; null:
+    /// none. Read on its own, bigger: read with the rest of the box its digits were often lost ("satış Yang").</summary>
+    public static Rectangle? PriceRow(Frame f, Rectangle box)
+    {
+        box.Intersect(new Rectangle(0, 0, f.Width, f.Height));
+        var rows = new int[box.Height];
+        for (int y = 0; y < box.Height; y++)
+            for (int x = box.Left; x < box.Right; x++)
+            {
+                int i = (box.Top + y) * f.Stride + x * 4;
+                int b = f.Data[i], g = f.Data[i + 1], r = f.Data[i + 2];
+                if (r >= 160 && r - g >= 45 && g >= 60 && g - b >= 25)
+                    rows[y]++;
+            }
+        int least = Math.Max(3, box.Width / 60);
+        if (Cluster(rows, least, 2) is not var (top, bottom) || bottom - top < 4)
+            return null;
+        int pad = Math.Max(3, (bottom - top) / 3);
+        return Rectangle.FromLTRB(box.Left, Math.Max(box.Top, box.Top + top - pad), box.Right, Math.Min(box.Bottom, box.Top + bottom + pad + 1));
+    }
+
     /// <summary>The owner's piece ("Lv.51 Name").</summary>
     public static Piece CutOwner(Frame f)
     {
@@ -184,26 +205,34 @@ internal static class ScreenStall
 
     /// <summary>The box's lines read: the name (its first line), the price ("Satış Fiyatı: 124,999,999 Yang"), the
     /// bonuses (lines with a % in them). Null: no price read (not a shop item's box, or misread).</summary>
-    internal static ShopItemRead? Parse(IReadOnlyList<string> lines)
+    /// <param name="price">The price as read by its digits' shapes (<see cref="ScreenPrice"/>; the text reader's own digits
+    /// were often wrong): null, no item.</param>
+    internal static ShopItemRead? Parse(IReadOnlyList<string> lines, long? price)
     {
-        if (lines.Count < 2)
+        if (lines.Count < 2 || price is not > 0)
             return null;
-        long? price = null;
-        int priceAt = -1;
-        for (int i = 0; i < lines.Count && price == null; i++)
-            if (PriceLine.Match(lines[i]) is { Success: true } m && ScreenCharacter.Number(m.Groups["n"].Value.Replace(" ", "")) is long n && n > 0)
-                (price, priceAt) = (n, i);
-        if (price == null)
+        int priceAt = lines.Count;
+        for (int i = 0; i < lines.Count; i++)
+            if (PriceLine.IsMatch(lines[i]) || Regex.IsMatch(lines[i], @"^\s*Sat[ıi]ş\b|Yang\s*$", RegexOptions.IgnoreCase))
+            {
+                priceAt = i;
+                break;
+            }
+        // The name: the first line with a word in it (a dimmed item under the see-through box may be read as "7", "oo").
+        int at = 0;
+        while (at < priceAt && Regex.Matches(lines[at], @"\p{L}").Count < 3)
+            at++;
+        if (at >= priceAt)
             return null;
-        string name = Regex.Replace(lines[0], @"\s+", " ").Trim();
+        string name = Regex.Replace(lines[at], @"\s+", " ").Trim();
         name = Regex.Replace(name, @"\s*\+\s*(\d+)$", "+$1");
-        if (name.Length < 2 || priceAt == 0)
+        if (name.Length < 2)
             return null;
         int count = 1;
         foreach (var line in lines)
             if (CountLine.Match(line) is { Success: true } c && int.TryParse(c.Groups["n"].Value, out int k) && k > 1)
                 count = k;
-        var bonuses = lines.Take(priceAt).Skip(1).Where(l => l.Contains('%')).Select(l => Regex.Replace(l, @"\s+", " ").Trim());
+        var bonuses = lines.Take(priceAt).Skip(at + 1).Where(l => l.Contains('%')).Select(l => Regex.Replace(l, @"\s+", " ").Trim());
         return new ShopItemRead(name, price.Value, count, string.Join("; ", bonuses));
     }
 

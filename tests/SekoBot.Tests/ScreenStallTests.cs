@@ -43,13 +43,15 @@ public class ScreenStallTests
     public void The_box_lines_give_the_name_the_price_and_the_bonuses()
     {
         var item = ScreenStall.Parse(["Dolunay Kılıcı+9", "Seviye: 30", "Saldırı değeri 127", "Saldırı Hızı +%15", "Ortalama Zarar %46",
-            "Kritik Vuruş Şansı: +%8", "Savaşçı Sura Ninja", "Satış Fiyatı:124,999,999 Yang", "Öldürücü Darbe Taşı+4"]);
+            "Kritik Vuruş Şansı: +%8", "Savaşçı Sura Ninja", "Satış Fiyatı:124,999,999 Yang", "Öldürücü Darbe Taşı+4"], 124_999_999);
         Assert.NotNull(item);
         Assert.Equal("Dolunay Kılıcı+9", item!.Name);
         Assert.Equal(124_999_999, item.Price);
         Assert.Contains("Ortalama Zarar %46", item.Bonuses);
         Assert.DoesNotContain("Taşı", item.Bonuses);
-        Assert.Null(ScreenStall.Parse(["Dolunay Kılıcı+9", "Seviye: 30"]));
+        Assert.Null(ScreenStall.Parse(["Dolunay Kılıcı+9", "Seviye: 30"], null));
+        // A dimmed item under the box read first ("7"): the name is the first line with a word.
+        Assert.Equal("Tecrübe yüzüğü (1 sa.)", ScreenStall.Parse(["7", "Tecrübe yüzüğü (1 sa.)", "Savaşçı Sura Ninja Şaman", "satış Yang"], 3_988_888)!.Name);
         Assert.Equal((51, "Spiderx"), ScreenStall.Owner(["Lv.51 Spiderx"]));
     }
 }
@@ -63,8 +65,9 @@ public class ScreenStallReadTests
             return;
         using var before = ScreenWindowTests.Screen(("pazar-dukkan.png", 0, 0));
         using var after = ScreenWindowTests.Screen(("pazar-dukkan-fiyat.png", 0, 0));
-        var lines = await ScreenStall.Lines(ScreenStall.Cut(after, ScreenStall.Box(before, after)!.Value));
-        var item = ScreenStall.Parse(lines);
+        var box = ScreenStall.Box(before, after)!.Value;
+        var lines = await ScreenStall.Lines(ScreenStall.Cut(after, box));
+        var item = ScreenStall.Parse(lines, ScreenPrice.Read(after, ScreenStall.PriceRow(after, box)!.Value));
         Assert.True(item != null, string.Join(" | ", lines));
         Assert.Equal("Dolunay Kılıcı+9", item!.Name);
         Assert.Equal(124_999_999, item.Price);
@@ -138,4 +141,25 @@ public class ScreenStallsTests
         // Nothing in the bottom eighth (the fountains).
         Assert.All(stalls, p => Assert.True(p.Y < 875));
     }
+}
+
+public class ScreenPriceTests
+{
+    [Fact]
+    public void The_box_prices_are_read_by_their_digits_shapes()
+    {
+        // Price rows of the game's item boxes (2026-12-12), 40 px apart: every digit, commas, a 1 with its wide side.
+        using var rows = ScreenWindowTests.Screen(("pazar-fiyat-satirlari.png", 0, 0));
+        long[] prices = [3_988_888, 299_999, 2_222_222, 1_988_888, 14_444_444, 1_710_000, 6_100_000, 549_999, 12_500_000, 455_555, 900_000, 300_000];
+        Assert.Equal(prices.Select(p => (long?)p), prices.Select((_, k) => ScreenPrice.Read(rows, new Rectangle(0, k * 40, 361, 40))));
+    }
+
+    [Theory]
+    [InlineData("~~~~~ ~~~~~~:3,988,888 ~~~~", 3_988_888L)]
+    [InlineData("?~~~?~ 1 ,71 0,000 ?~~~~", 1_710_000L)]
+    [InlineData("?~~~?~,14,444,444 ?~~~", 14_444_444L)]
+    [InlineData("?~~~?~ ?2,500,000 ?~~~", null)]
+    [InlineData("?~~~?~ 455,5?5 ?~~~", null)]
+    public void An_unsure_digit_gives_no_price_rather_than_a_wrong_one(string shapes, long? price) =>
+        Assert.Equal(price, ScreenPrice.Number(shapes));
 }

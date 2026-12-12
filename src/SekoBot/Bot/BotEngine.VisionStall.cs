@@ -201,7 +201,12 @@ internal sealed partial class BotEngine
                 if (shown == null || !ScreenStall.Open(shown) && ScreenStall.Box(bare, shown) == null)
                     return Finish(owner, items, " (dükkân penceresi yarıda kapandı)");
                 if (ScreenStall.Box(bare, shown) is { } box)
-                    read = ScreenStall.Parse(await ScreenStall.Lines(ScreenStall.Cut(shown, box)));
+                {
+                    // The price by its digits' shapes (the text reader lost or changed digits); the rest by the reader.
+                    long? price = ScreenStall.PriceRow(shown, box) is { } row ? ScreenPrice.Read(shown, row) : null;
+                    if (price != null)
+                        read = ScreenStall.Parse(await ScreenStall.Lines(ScreenStall.Cut(shown, box)), price);
+                }
             }
             if (read == null)
                 missed++;
