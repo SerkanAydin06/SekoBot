@@ -122,7 +122,7 @@ internal sealed partial class BotEngine
                 }
                 if (read == null)
                     missed++;
-                else
+                else if (!ScreenStall.LowerHalf(items, slot, read))
                     items.Add(new StallItem(slot, read.Name, read.Price, read.Count, read.Bonuses));
                 _stallStatus = $"🛒 {owner?.Name ?? "Dükkân"}: {items.Count + missed}/{filled.Count} eşyaya bakıldı.";
             }

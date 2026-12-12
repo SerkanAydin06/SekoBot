@@ -207,6 +207,12 @@ internal static class ScreenStall
         return new ShopItemRead(name, price.Value, count, string.Join("; ", bonuses));
     }
 
+    /// <summary>The lower half of a two slots high item (a spear, an armour): the slot right above it, in the same grid,
+    /// gave the same item.</summary>
+    internal static bool LowerHalf(IEnumerable<StallItem> items, int slot, ShopItemRead read) =>
+        slot % (Columns * Rows) >= Columns &&
+        items.Any(i => i.Slot == slot - Columns && i.Name == read.Name && i.Price == read.Price);
+
     /// <summary>"Lv.51 Spiderx" → (51, "Spiderx"); null: not read.</summary>
     internal static (int Level, string Name)? Owner(IEnumerable<string> lines)
     {

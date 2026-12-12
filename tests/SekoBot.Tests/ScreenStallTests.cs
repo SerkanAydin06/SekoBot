@@ -98,3 +98,26 @@ public class StallBookTests
         }
     }
 }
+
+public class ScreenStallCinemaTests
+{
+    [Fact]
+    public void In_the_cinematic_mode_the_shop_is_known_and_its_items_found()
+    {
+        using var shop = ScreenWindowTests.Screen(("pazar-dukkan-sinematik.png", 0, 0));
+        Assert.True(ScreenStall.Open(shop));
+        var filled = Enumerable.Range(0, ScreenStall.Slots).Where(i => ScreenStall.Filled(shop, i)).ToList();
+        // A spear and an armour two slots high (0/9, 3/12); stacks with their counts on the right.
+        Assert.Equal([0, 3, 7, 9, 12, 18, 19, 26, 27, 28, 33, 34, 35, 36, 37, 39, 40, 41, 42, 43, 44, 45, 71, 80, 81, 83, 89], filled);
+    }
+
+    [Fact]
+    public void A_two_slots_high_item_is_kept_once()
+    {
+        var spear = new ShopItemRead("Mızrak+9", 5_000_000, 1, "");
+        List<StallItem> items = [new StallItem(0, "Mızrak+9", 5_000_000, 1, "")];
+        Assert.True(ScreenStall.LowerHalf(items, 9, spear));
+        Assert.False(ScreenStall.LowerHalf(items, 18, spear));
+        Assert.False(ScreenStall.LowerHalf([new StallItem(36, "Mızrak+9", 5_000_000, 1, "")], 45, spear));
+    }
+}
