@@ -193,20 +193,40 @@ internal sealed partial class BotEngine
             token.ThrowIfCancellationRequested();
             var r = ScreenStall.Slot(size.Width, size.Height, slot);
             ShopItemRead? read = null;
-            // Twice at most: the box may come late (seen ~0,3 s).
-            for (int attempt = 0; attempt < 2 && read == null; attempt++)
+            await send(new HoverAction(new Point(r.X + r.Width / 2, r.Y + r.Height / 2)), 250);
+            // The box comes in ~0,3 s (fading in: its digits not sure yet). The price taken when two pictures in a row
+            // say the same (by the digits' shapes: the text reader lost or changed digits); the rest by the reader.
+            long? last = null;
+            Frame? lastShown = null;
+            Rectangle lastBox = default;
+            var until = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 2;
+            try
             {
-                await send(new HoverAction(new Point(r.X + r.Width / 2, r.Y + r.Height / 2)), attempt == 0 ? 350 : 700);
-                using var shown = await FrameAfter(Stopwatch.GetTimestamp(), token);
-                if (shown == null || !ScreenStall.Open(shown) && ScreenStall.Box(bare, shown) == null)
-                    return Finish(owner, items, " (dükkân penceresi yarıda kapandı)");
-                if (ScreenStall.Box(bare, shown) is { } box)
+                while (read == null && Stopwatch.GetTimestamp() < until)
                 {
-                    // The price by its digits' shapes (the text reader lost or changed digits); the rest by the reader.
-                    long? price = ScreenStall.PriceRow(shown, box) is { } row ? ScreenPrice.Read(shown, row) : null;
-                    if (price != null)
-                        read = ScreenStall.Parse(await ScreenStall.Lines(ScreenStall.Cut(shown, box)), price);
+                    var shown = await FrameAfter(Stopwatch.GetTimestamp(), token);
+                    if (shown == null)
+                        break;
+                    var box = ScreenStall.Box(bare, shown, r);
+                    if (box == null && !ScreenStall.Open(shown))
+                    {
+                        shown.Dispose();
+                        return Finish(owner, items, " (dükkân penceresi yarıda kapandı)");
+                    }
+                    long? price = box is { } b && ScreenStall.PriceRow(shown, b) is { } row ? ScreenPrice.Read(shown, row) : null;
+                    lastShown?.Dispose();
+                    (lastShown, lastBox) = (shown, box ?? default);
+                    if (price != null && price == last)
+                        read = ScreenStall.Parse(await ScreenStall.Lines(ScreenStall.Cut(shown, box!.Value)), price);
+                    last = price;
+                    await Task.Delay(120, token);
                 }
+                if (read == null && lastShown != null && _stallMissesSaved++ < 12)
+                    SaveStallMiss(lastShown, lastBox, slot);
+            }
+            finally
+            {
+                lastShown?.Dispose();
             }
             if (read == null)
                 missed++;
@@ -218,6 +238,20 @@ internal sealed partial class BotEngine
         var done = Finish(owner, items, missed > 0 ? $" ({missed} eşyanın fiyatı okunamadı)" : "");
         _stallStatus = done.Message;
         return done;
+    }
+
+    private static int _stallMissesSaved;
+
+    /// <summary>A box not read kept as a picture (ekran-uyumsuz\\pazar-okunamadi-*.png, a dozen at most a run of PARDUS):
+    /// what went wrong can be seen.</summary>
+    private static void SaveStallMiss(Frame shown, Rectangle box, int slot)
+    {
+        try
+        {
+            var at = box.Width > 0 ? Rectangle.Inflate(box, 10, 10) : new Rectangle(0, 0, shown.Width, shown.Height);
+            RoadMap.SavePicture(shown, at, Path.Combine(WrongFolder, $"pazar-okunamadi-{DateTime.Now:HHmmss}-{slot}.png"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Runtime.InteropServices.ExternalException) { }
     }
 
     private static (string Message, string? Owner, int Items) Finish((int Level, string Name)? owner, List<StallItem> items, string note)

@@ -176,7 +176,8 @@ internal static class ScreenPrice
             if (s > best) { second = best; best = s; which = d; }
             else if (s > second) second = s;
         }
-        return which >= 0 && best >= 0.72 && best - second >= 0.04 ? (char)('0' + which) : '?';
+        // Sure: a close likeness, or a fair one far ahead of every other digit (a fading box's 5: 0,63 against 0,36).
+        return which >= 0 && (best >= 0.72 && best - second >= 0.04 || best >= 0.6 && best - second >= 0.2) ? (char)('0' + which) : '?';
     }
 
     /// <summary>The price in the shapes' text: the number right after the colon (else the last number), its groups of
