@@ -642,7 +642,16 @@ internal sealed partial class BotEngine
         string eta = _exp.ToLevel is { } left ? $" (bu hızla yaklaşık {VisionExpMeter.Span(left)})" : "";
         _log($"📈 EXP: son bakıştan beri +{step.Gained:N0} · bu oturumda {_exp.Gained:N0}{rate} · seviye atlamaya {sheet.Needed:N0} EXP{eta}.");
     }
-    public CharacterSheet? VisionCharacter => _sheet;
+    public CharacterSheet? VisionCharacter => Trusted(_sheet, _exp.Last);
+
+    /// <summary>The window as last read, its EXP numbers the last ones the meter took (a misread look — its two numbers
+    /// not adding up to the level's whole — is not counted, but it was shown: 2026-12-12 12:54 the panel's bar at
+    /// %0,01 instead of %70).</summary>
+    internal static CharacterSheet? Trusted(CharacterSheet? read, CharacterSheet? counted) =>
+        read is { } r && counted is { } c && c.Level == r.Level
+        && Config.CharacterSettings.Fold(c.Name) == Config.CharacterSettings.Fold(r.Name)
+            ? r with { Exp = c.Exp, Needed = c.Needed }
+            : read;
     /// <summary>Free slots of each inventory page last looked at (-1: not known).</summary>
     private readonly int[] _bagFree = [-1, -1, -1, -1];
     public int VisionBagFree => _freeNow;
