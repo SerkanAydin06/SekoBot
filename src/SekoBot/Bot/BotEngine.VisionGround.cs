@@ -146,20 +146,15 @@ internal sealed partial class BotEngine
         bool reading = BotRunning && ChatText.Available;
         // Each name followed to where its box is now: the nearest box alike in size (a short way since the last look).
         var owner = new GroundSeen?[items.Count];
-        int alike = Math.Max(3, h / 250);
         foreach (var seen in _groundSeen.OrderByDescending(s => s.Seen))
         {
             int best = -1;
             // Lost a moment (a mob over it, the character walking fast): looked for further.
             double bestApart = h * (now - seen.Seen < TimeSpan.FromMilliseconds(300) ? 0.1 : 0.3);
-            var middle = Middle(seen.Label);
             for (int j = 0; j < items.Count; j++)
             {
-                var label = items[j].Label;
-                if (owner[j] != null || Math.Abs(label.Width - seen.Label.Width) > alike || Math.Abs(label.Height - seen.Label.Height) > alike)
+                if (owner[j] != null || SameBox(seen.Label, items[j].Label, h) is not { } apart)
                     continue;
-                var m = Middle(label);
-                double apart = Math.Sqrt(Math.Pow(m.X - middle.X, 2) + Math.Pow(m.Y - middle.Y, 2));
                 if (apart <= bestApart)
                     (best, bestApart) = (j, apart);
             }
@@ -225,6 +220,30 @@ internal sealed partial class BotEngine
     /// click took a junk armour); with no reading going on, only the first few seconds.</summary>
     internal static bool StillReading(string? name, bool skipThrown, TimeSpan seenFor, bool reading) =>
         name == null && skipThrown && (reading || seenFor < GroundWait);
+
+    /// <summary>
+    /// How far a box now is from a name's box seen before, if it can be the same name's: alike in size (measured from the
+    /// middles), or its height alike and one end at the same place, the other end some way off (measured from that end).
+    /// A shiny item's picture by its name is taken in now and then (2026-12-13: "Büyük Balta+1" 81 px, then 114 px with
+    /// the axe; a new name not yet read each time: not taken, stood waiting, left as "gidip geliyordu", the user "3-4
+    /// kez üzerinden geçti alamadı").
+    /// </summary>
+    internal static double? SameBox(Rectangle seen, Rectangle box, int h)
+    {
+        int alike = Math.Max(3, h / 250);
+        if (Math.Abs(box.Height - seen.Height) > alike)
+            return null;
+        if (Math.Abs(box.Width - seen.Width) <= alike)
+            return Apart(Middle(box), Middle(seen));
+        if (Math.Abs(box.Width - seen.Width) > h * 0.05)
+            return null;
+        int y = box.Y + box.Height / 2, was = seen.Y + seen.Height / 2;
+        double ends = Math.Min(Apart(new(box.Left, y), new(seen.Left, was)), Apart(new(box.Right, y), new(seen.Right, was)));
+        // Only right by it (no other name of another width taken for it from further).
+        return ends <= h * 0.03 ? ends : null;
+    }
+
+    private static double Apart(Point a, Point b) => Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2));
 
     private static Point Middle(Rectangle r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
 

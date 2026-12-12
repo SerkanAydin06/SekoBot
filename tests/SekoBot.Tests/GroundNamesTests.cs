@@ -84,4 +84,19 @@ public class GroundNamesTests
         p.VisionImportantValue = 0;
         Assert.Null(VisionItems.Important("Deneme Kolyesi+0", p));
     }
+
+    // 2026-12-13, a "Büyük Balta+1" on the ground (1558×1000): its box 81 px, then 114 px with the axe's picture by it,
+    // then 81 again (the character walking); each time a new name not read was made of it, the axe never taken.
+    [Theory]
+    [InlineData(831, 345, 81, 18, 798, 345, 114, 18, true)]
+    [InlineData(798, 345, 114, 18, 852, 357, 81, 18, true)]
+    [InlineData(831, 345, 81, 18, 835, 346, 81, 18, true)]
+    // Another name of another width near by: not it.
+    [InlineData(831, 345, 81, 18, 700, 345, 114, 18, false)]
+    [InlineData(831, 345, 81, 18, 831, 380, 40, 18, false)]
+    [InlineData(831, 345, 81, 18, 798, 345, 114, 30, false)]
+    public void A_names_box_with_the_items_picture_taken_in_is_the_same_name(int x, int y, int w, int hh, int x2, int y2, int w2, int h2, bool same)
+    {
+        Assert.Equal(same, BotEngine.SameBox(new(x, y, w, hh), new(x2, y2, w2, h2), 1000) != null);
+    }
 }
