@@ -79,7 +79,7 @@ internal sealed partial class BotEngine
             _onSlot[(int)kind] = on;
             _quickEmpty[(int)kind] = on ? 0 : _quickEmpty[(int)kind] + 1;
         }
-        if (brain.Dead || brain.Looking || brain.Picking || _sellTrip is SellTrip.Selling or SellTrip.Ready || _mapLook != MapLook.None || brain.Starting != VisionBrain.StartStep.Done)
+        if (brain.Dead || brain.Looking || brain.Picking || SlotRefillHeld(_sellTrip) || _mapLook != MapLook.None || brain.Starting != VisionBrain.StartStep.Done)
             return false;
         foreach (var (kind, slot) in PotionSlots(p))
         {
@@ -99,6 +99,11 @@ internal sealed partial class BotEngine
         }
         return false;
     }
+
+    /// <summary>At the shop no slot is filled (its window open); once ready to go back it is (before the way back).</summary>
+    internal static bool SlotRefillHeld(SellTrip trip) => trip == SellTrip.Selling;
+    /// <summary>Waited at the seller with a slot seen empty: the slot looked at enough times to be filled there.</summary>
+    private static readonly TimeSpan ReadySlotLook = TimeSpan.FromSeconds(3.5);
 
     /// <summary>The potions wanted at the shop: each kind used (or out) under the share of the target, how many there are.</summary>
     internal List<(PotionKind Kind, int Size, int Have, int Want)> VisionPotionNeeds(bool topUp)
