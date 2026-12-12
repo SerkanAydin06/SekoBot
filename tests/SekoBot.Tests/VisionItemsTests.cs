@@ -56,6 +56,16 @@ public class VisionItemsTests
     }
 
     [Fact]
+    public void Out_of_the_area_for_the_bag_it_stays_out_while_looking_and_after_a_hit()
+    {
+        // 2026-12-12 03:23 / 03:39: hit while looking at the bag out there, walked back into the area, out again later.
+        Assert.True(BotEngine.KeepOutside(goOutside: true, outside: true, bagActive: true, retrySoon: false));
+        Assert.True(BotEngine.KeepOutside(goOutside: true, outside: true, bagActive: false, retrySoon: true));
+        Assert.False(BotEngine.KeepOutside(goOutside: true, outside: true, bagActive: false, retrySoon: false));
+        Assert.False(BotEngine.KeepOutside(goOutside: true, outside: false, bagActive: true, retrySoon: true));
+    }
+
+    [Fact]
     public void A_page_read_far_fuller_than_last_time_is_doubted_once()
     {
         // 2026-12-11 22:55: "0 boş yer (0 + 0)" after 11 + 43: every empty slot taken for the bot's.
