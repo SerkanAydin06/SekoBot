@@ -81,7 +81,10 @@ internal static class ScreenStall
     /// <summary>The item box: where the screen with the pointer over a slot differs from the one with the pointer away
     /// (the biggest cluster of changed rows, then of columns in it; only what turned dark is counted (the box is dark; the
     /// world behind moves); where the box lies over the shop window, dark too, short gaps are bridged). Null: no box.</summary>
-    public static Rectangle? Box(Frame before, Frame after)
+    /// <param name="slot">The slot hovered: the box starts by it (seen 0–10 px over its top). What changed higher up
+    /// (2026-12-12: two rows of the grid over the box, their items read as the item's name, "CJCJCJŞO") is left out
+    /// when the box reaches well under the slot.</param>
+    public static Rectangle? Box(Frame before, Frame after, Rectangle? slot = null)
     {
         if (before.Width != after.Width || before.Height != after.Height)
             return null;
@@ -103,6 +106,15 @@ internal static class ScreenStall
         int gap = Math.Max(8, h / 25), least = Math.Max(4, h / 125);
         if (Cluster(rows, least, gap) is not var (top, bottom) || bottom - top < h / 20)
             return null;
+        int margin = (int)Math.Round(12 * h / 1000.0);
+        if (slot is { } at && top < at.Top - margin && bottom > at.Bottom + 4 * margin)
+        {
+            for (int y = 0; y < at.Top - margin; y++)
+                rows[y] = 0;
+            if (Cluster(rows, least, gap) is not var (t2, b2) || b2 - t2 < h / 20)
+                return null;
+            (top, bottom) = (t2, b2);
+        }
         var cols = new int[w];
         for (int y = top; y <= bottom; y++)
             for (int x = 0; x < w; x++)

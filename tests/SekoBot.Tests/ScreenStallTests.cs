@@ -163,3 +163,23 @@ public class ScreenPriceTests
     public void An_unsure_digit_gives_no_price_rather_than_a_wrong_one(string shapes, long? price) =>
         Assert.Equal(price, ScreenPrice.Number(shapes));
 }
+
+public class ScreenStallBoxTests
+{
+    [Fact]
+    public async Task The_box_starts_by_the_slot_hovered_not_at_the_grid_rows_above_it()
+    {
+        // 2026-12-12: the box over the shop changed the two grid rows above it too; their items were read as the
+        // name ("CJCJCJŞO"). Owner and the world round the window blanked.
+        using var before = ScreenWindowTests.Screen(("pazar-kutu-once.png", 0, 0));
+        using var after = ScreenWindowTests.Screen(("pazar-kutu-sonra.png", 0, 0));
+        var slot = ScreenStall.Slot(after.Width, after.Height, 26);
+        var box = ScreenStall.Box(before, after, slot)!.Value;
+        Assert.InRange(box.Top, slot.Top - 14, slot.Top);
+        Assert.InRange(ScreenStall.Box(before, after)!.Value.Top, 0, slot.Top - 30);
+        var price = ScreenPrice.Read(after, ScreenStall.PriceRow(after, box)!.Value);
+        Assert.Equal(302_000L, price);
+        var read = ScreenStall.Parse(await ScreenStall.Lines(ScreenStall.Cut(after, box)), price);
+        Assert.EndsWith("Kolye+5", read!.Name); // (The build machine's text reader: "Altm".)
+    }
+}
