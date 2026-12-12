@@ -487,8 +487,8 @@ public class VisionBrainTests
         // The user 2026-12-11: "çöp olan yangı bırakalım" (Z or a click took the junk with it).
         var p = new BotProfile { SkillEverySec = [0, 0, 0, 0, 0], PullGroups = false };
         var brain = Started(p);
-        var yang = Item(900, 505) with { Name = "Yang" };
-        var junk = Item(905, 530) with { Name = "Giyotin Pala+0", Skip = true };
+        var yang = Item(840, 530) with { Name = "Yang" };
+        var junk = Item(845, 555) with { Name = "Giyotin Pala+0", Skip = true };
         var seen = Run(brain, 1, 3, t => View(t, items: [yang, junk]));
         Assert.False(Down(seen, p.Keys.MoveRight));
         Assert.Equal(0, Pickups(seen));
@@ -620,8 +620,66 @@ public class VisionBrainTests
     {
         // Walked to, never taken (the keys move nothing in a test): left after 4 s, not 10.
         var brain = Started();
-        var seen = Run(brain, 1, 6.5, t => View(t, items: [Item(900, 600) with { Name = "Yang" }]));
+        var seen = Run(brain, 1, 6.5, t => View(t, items: [Item(830, 560) with { Name = "Yang" }]));
         Assert.Contains(seen, a => a is NoteAction n && n.Text.Contains("kısa sürede alınamadı"));
+    }
+
+    [Fact]
+    public void A_yang_further_off_is_not_walked_to_an_item_to_sell_is()
+    {
+        // The user 2026-12-12: "yangı denk geldiğinde alsın, uğraşmasın" (a big axe missed walking to and fro for yang).
+        var far = Item(900, 600) with { Name = "Yang" };
+        var alone = Run(Started(), 1, 3, t => View(t, items: [far]));
+        Assert.False(Down(alone, Profile.Keys.MoveRight) || Down(alone, Profile.Keys.MoveBack));
+        var axe = Item(650, 600) with { Name = "Büyük Balta+0" };
+        var both = Run(Started(), 1, 3, t => View(t, items: [far, axe]));
+        Assert.True(Down(both, Profile.Keys.MoveLeft));
+        Assert.False(Down(both, Profile.Keys.MoveRight));
+    }
+
+    [Fact]
+    public void Walking_after_a_yang_another_item_near_is_taken_first()
+    {
+        var brain = Started();
+        var yang = Item(840, 530) with { Name = "Yang" };
+        Run(brain, 1, 1.5, t => View(t, items: [yang]));
+        var axe = Item(700, 560) with { Name = "Büyük Balta+0" };
+        var dd = Run(brain, 1.5, 2.5, t => View(t, items: [yang, axe]));
+        Assert.True(Down(dd, Profile.Keys.MoveLeft));
+    }
+
+    private static readonly ScreenMob Stone = new(new Rectangle(760, 470, 80, 12), new Point(800, 525), Metin: true);
+
+    /// <summary>Hit at the stone from 1 s to 4 s, its bar down to <paramref name="hp"/> by 3 s; then <paramref name="after"/>.</summary>
+    private static (VisionBrain Brain, List<BotAction> Seen) OnStone(double hp, Func<double, VisionView> after, double until)
+    {
+        var p = new BotProfile { SkillEverySec = [0, 0, 0, 0, 0], PullGroups = false, VisionPickByClick = false, Metins = MetinMode.Prefer };
+        var brain = Started(p);
+        var seen = Run(brain, 0, 4, t => View(t, target: t < 1 ? 0 : Math.Max(hp, 1 - (1 - hp) * (t - 1) / 2), mobs: [Stone]));
+        seen.AddRange(Run(brain, 4, until, after));
+        return (brain, seen);
+    }
+
+    [Fact]
+    public void A_metin_stone_whose_name_goes_under_the_mobs_is_hit_on_while_its_bar_shows()
+    {
+        // The user 2026-12-12: "metin ismi mob isimlerinin altında kalınca kesildi zannediyor ve bırakıyor".
+        var (_, seen) = OnStone(0.7, t => View(t, target: 0.7 - (t - 4) * 0.01, mobs: [Mob(830, 520), Mob(770, 540)]), 12);
+        Assert.DoesNotContain(seen, a => a is NoteAction n && n.Text.Contains("kırıldı"));
+    }
+
+    [Fact]
+    public void A_metin_stone_bar_gone_a_moment_with_much_hp_left_is_not_broken()
+    {
+        var (_, seen) = OnStone(0.7, t => View(t, target: t < 5 ? 0 : 0.69, mobs: [Mob(830, 520)]), 9);
+        Assert.DoesNotContain(seen, a => a is NoteAction n && n.Text.Contains("kırıldı"));
+    }
+
+    [Fact]
+    public void A_metin_stone_bar_gone_after_its_hp_ran_low_is_broken()
+    {
+        var (_, seen) = OnStone(0.08, t => View(t, target: 0), 7);
+        Assert.Contains(seen, a => a is NoteAction n && n.Text.Contains("Metin taşı kırıldı"));
     }
 
     [Fact]

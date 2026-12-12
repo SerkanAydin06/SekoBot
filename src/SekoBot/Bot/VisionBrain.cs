@@ -86,6 +86,15 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// wanted one's name clicked, not Z pressed (the user 2026-12-12; that night four piles of yang, a junk sword under
     /// them, Z took the sword). Two names apart (30 px) stay taken with Z (the user 2026-12-10).</summary>
     internal const double PileBy = 0.02;
+    /// <summary>Yang only this near the character (of the height) is gone for: taken in passing, never walked after (the
+    /// user 2026-12-12: "yangı denk geldiğinde alsın, uğraşmasın"; walking to and fro for yang, a big axe to be sold
+    /// missed meanwhile). Other items first.</summary>
+    internal const double YangReach = 0.08;
+    /// <summary>A Metin stone's bar gone this long while hitting it: then only broken (its HP low when last seen), else
+    /// lost a moment (misread, its name under the mobs': the user 2026-12-12 "kesildi zannediyor ve bırakıyor").</summary>
+    internal static readonly TimeSpan MetinBarGoneWait = TimeSpan.FromSeconds(1.5);
+    /// <summary>A stone's bar last seen at most this full when it went: broken.</summary>
+    internal const double MetinBrokenBelow = 0.2;
 
     /// <summary>Names piled on the item's (<see cref="PileBy"/>): one more may lie hidden under them.</summary>
     internal static bool Piled(ScreenItem it, IEnumerable<ScreenItem> items, int h) =>
@@ -632,6 +641,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             return actions;
         if (bar)
         {
+            _metinBarGoneAt = null;
             if (!pulling && Target(view, now, p, actions))
                 return actions;
         }
@@ -639,7 +649,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         {
             if (pulling)
                 _barSeen = false;
-            else
+            else if (!MetinBarLost(now, actions))
                 Killed(now, p, actions); // the target's bar gone
         }
         else if (!pulling && GoalGone(view, now))
@@ -648,6 +658,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         bool afterKill = Phase == BotPhase.Looting && _lastItem == null && _pickupTaps < 3;
         if (!bar && (!hit || afterKill) && !pulling && p.PickUpDrops && Loot(view, now, p, actions))
             return actions;
+        GrabPassing(view, now, p, actions);
         pulling = Pull(view, now, p, hp, hit, actions);
         // A trip or the bag due: no more mobs gone to, only what hits fought; standing still the engine starts it
         // (with mobs gathered all the time it never was calm: the potions ran out, no trip).
@@ -856,10 +867,29 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         int h = view.State.Height;
         var me = Stands(view.State);
         return view.Items
-            .Where(i => !i.Skip && !i.Reading && (i.Important || Distance(Lies(i, h), me) <= h * ItemReach) && (!OnMetin || i.Event)
+            .Where(i => !i.Skip && !i.Reading && (i.Important || Distance(Lies(i, h), me) <= h * (IsYang(i) ? YangReach : ItemReach))
+                        && (!OnMetin || i.Event)
                         && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04) && !TowardsBad(Lies(i, h), view))
-            .OrderByDescending(i => i.Important)
+            .OrderByDescending(i => i.Important).ThenBy(IsYang)
             .ToList();
+    }
+
+    private static bool IsYang(ScreenItem i) => i.Name == "Yang";
+
+    /// <summary>Walking (to a mob, gathering) over a yang: the pickup key pressed in passing, the walk going on (the user
+    /// 2026-12-12: "yangların üzerlerinden geçiyor ama almıyor"). Not with anything to be left lying near the feet.</summary>
+    private void GrabPassing(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
+    {
+        if (!p.PickUpDrops || OnMetin || now < _nextPickup)
+            return;
+        int h = view.State.Height;
+        var me = Stands(view.State);
+        if (!view.Items.Any(i => IsYang(i) && !i.Skip && Distance(Lies(i, h), me) <= h * PressNear)
+            || view.Items.Any(i => (i.Skip || i.Reading) && Distance(Lies(i, h), me) <= h * JunkBy))
+            return;
+        actions.Add(new KeyTapAction(p.Keys.Pickup));
+        NotePickup(view, "yürürken dibindeki yang için Z'ye basıldı");
+        _nextPickup = now + TimeSpan.FromMilliseconds(400);
     }
 
     private bool Loot(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool fight = false)
@@ -987,7 +1017,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 if (_itemSwitches.Count >= SwitchesMost)
                 {
                     _itemSwitches.Clear();
-                    foreach (var i in near.Where(i => !i.Important))
+                    // The yangs left (the items to sell kept: a big axe missed for a yang, 2026-12-12); only with no
+                    // yang about the other items.
+                    var leave = near.Any(IsYang) ? near.Where(IsYang) : near.Where(i => !i.Important);
+                    foreach (var i in leave)
                         _leftItems.Add((i.Spot, now + TimeSpan.FromSeconds(45)));
                     _lastItem = null;
                     _stillSince = null;
@@ -997,12 +1030,14 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 }
             }
         }
-        // An important one seen while walking to another: that one first.
+        // An important one seen while walking to another: that one first. Walking to a yang: any other item first.
         if (item is { Important: false } && near.FirstOrDefault(i => i.Important) is { Important: true } first)
+            item = null;
+        else if (item is { } y && IsYang(y) && near.Any(i => !IsYang(i)))
             item = null;
         if (item == null)
         {
-            item = near.OrderByDescending(i => i.Important).ThenBy(i => Distance(Lies(i, h), me)).Cast<ScreenItem?>().FirstOrDefault();
+            item = near.OrderByDescending(i => i.Important).ThenBy(IsYang).ThenBy(i => Distance(Lies(i, h), me)).Cast<ScreenItem?>().FirstOrDefault();
             if (item == null)
             {
                 _lastItem = null;
@@ -1368,7 +1403,13 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             : free.Where(b => hit && Distance(b, me) <= h * 0.25 || InArea(b, view, p) && !TowardsBad(b, view)).ToList(); // hit: those at hand fought, none run after out of the area
         Point? goal = null;
         if (_goal is Point was)
+        {
             goal = free.Where(b => Distance(b, was) <= h * 0.08).OrderBy(b => Distance(b, was)).Cast<Point?>().FirstOrDefault();
+            // Hitting a Metin stone, its bar up: stayed on it (it doesn't move), its name under the mobs' or not, no mob
+            // by it taken for it (the user 2026-12-12: "yukarıdaki hedef kısmından takip etsin canını").
+            if (_goalMetin && _nearSince != null && bar)
+                goal = was;
+        }
         // A Metin stone to break: gone to before any mob (the one hit now left), then hit till it breaks.
         if (_metin is Point stone && !(_goalMetin && goal is Point on && Distance(on, stone) <= h * 0.08))
         {
@@ -1385,7 +1426,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             actions.Add(new NoteAction("🪨 Metin taşı görüldü: önce o kırılacak (bu sırada mob toplanmıyor)."));
         }
         // Hitting it and its name gone a moment (dying, behind something): waited for (killed after a second).
-        if (goal == null && _goal != null && _nearSince != null && now - _goalSeenAt < TimeSpan.FromSeconds(1.2))
+        // (A stone's bar gone: waited for there till it is told broken or not.)
+        if (goal == null && _goal != null && _nearSince != null && (now - _goalSeenAt < TimeSpan.FromSeconds(1.2) || _metinBarGoneAt != null))
             return true;
         if (goal == null)
         {
@@ -1465,8 +1507,28 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         int h = view.State.Height;
         if (view.Mobs.Any(m => Distance(m.Body, was) <= h * 0.08))
             return false;
-        if (now - _goalSeenAt < TimeSpan.FromSeconds(1))
+        // (A Metin stone's name is often under the mobs' round it: longer.)
+        if (now - _goalSeenAt < (_goalMetin ? TimeSpan.FromSeconds(4) : TimeSpan.FromSeconds(1)))
             return false;
+        return true;
+    }
+
+    private TimeSpan? _metinBarGoneAt;
+
+    /// <summary>Hitting a Metin stone, its bar gone: true while not taken as broken (gone a short while, or gone with
+    /// much HP left: lost, hit on).</summary>
+    private bool MetinBarLost(TimeSpan now, List<BotAction> actions)
+    {
+        if (!_goalMetin || _goal == null)
+            return false;
+        _metinBarGoneAt ??= now;
+        if (now - _metinBarGoneAt.Value < MetinBarGoneWait)
+            return true;
+        _metinBarGoneAt = null;
+        if (_targetLow <= MetinBrokenBelow)
+            return false;
+        _barSeen = false;
+        actions.Add(new NoteAction($"🪨 Metin taşının can çubuğu kayboldu (canı %{_targetLow * 100:0}); kırılmadı, vurmaya devam."));
         return true;
     }
 
