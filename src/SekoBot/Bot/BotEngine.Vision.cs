@@ -39,6 +39,14 @@ internal sealed partial class BotEngine
     /// <summary>The bag-full warning in the chat: last looked for, last seen (null: not seen lately).</summary>
     private TimeSpan _chatLookedAt = TimeSpan.FromDays(-1);
     private TimeSpan? _bagFullSeenAt;
+    /// <summary>The chat's "bag full" not acted on till then: a look found room and nothing of the bot's to throw or sell
+    /// (only a two-slot item doesn't fit; 2026-12-12 11:27 / 11:29: walked out twice for nothing, 8 slots free).</summary>
+    private TimeSpan _bagFullIgnoreUntil = TimeSpan.FromDays(-1);
+    private static readonly TimeSpan BagFullIgnoreFor = TimeSpan.FromMinutes(10);
+
+    /// <summary>The look found room and nothing to do: the chat's "bag full" is a tall item not fitting.</summary>
+    internal static bool NothingToEmpty(int free, int cleanAt, int thrown, bool sellInstead, int toSell) =>
+        free > cleanAt && thrown == 0 && !sellInstead && toSell == 0;
 
     /// <summary>The chat read as text (Windows' reader, on another thread): what it told this session.</summary>
     private readonly object _chatGate = new();
@@ -972,7 +980,7 @@ internal sealed partial class BotEngine
         if (now - _chatLookedAt >= TimeSpan.FromSeconds(2))
         {
             _chatLookedAt = now;
-            if (ScreenChat.BagFull(frame))
+            if (ScreenChat.BagFull(frame) && now >= _bagFullIgnoreUntil)
             {
                 if (_bagFullSeenAt == null)
                 {
@@ -1041,6 +1049,8 @@ internal sealed partial class BotEngine
                     (_freeNow, _freeAt) = (after, DateTime.Now);
                 if (_bag.Free > Profile.VisionCleanAtFree || _bag.Thrown > 0)
                     _bagFullSeenAt = null;
+                if (NothingToEmpty(_bag.Free, Profile.VisionCleanAtFree, _bag.Thrown, _bag.SellInstead, _bagMap.BotCount))
+                    _bagFullIgnoreUntil = now + BagFullIgnoreFor;
                 // Too little room even after throwing: nothing thrown, off to the seller.
                 if (_bag.SellInstead && BotRunning)
                 {
