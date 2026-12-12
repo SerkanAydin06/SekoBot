@@ -56,6 +56,16 @@ public class VisionItemsTests
     }
 
     [Fact]
+    public void A_bag_with_room_and_nothing_of_the_bots_is_not_emptied_again_for_the_chats_warning()
+    {
+        // 2026-12-12 11:27 / 11:29: "bag full" in the chat (a spear needing two slots), 8 free, nothing to throw: walked out twice.
+        Assert.True(BotEngine.NothingToEmpty(free: 8, cleanAt: 5, thrown: 0, sellInstead: false, toSell: 0));
+        Assert.False(BotEngine.NothingToEmpty(free: 8, cleanAt: 5, thrown: 2, sellInstead: false, toSell: 0));
+        Assert.False(BotEngine.NothingToEmpty(free: 3, cleanAt: 5, thrown: 0, sellInstead: false, toSell: 0));
+        Assert.False(BotEngine.NothingToEmpty(free: 8, cleanAt: 5, thrown: 0, sellInstead: false, toSell: 4));
+    }
+
+    [Fact]
     public void An_empty_potion_slot_is_filled_at_the_seller_before_the_way_back()
     {
         // 2026-12-12 11:09: the potions ran out before the trip; the slots were filled only back among the mobs.
