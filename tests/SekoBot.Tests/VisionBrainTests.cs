@@ -547,6 +547,16 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void Walking_by_an_item_without_pressing_the_key_is_told_with_why()
+    {
+        // The user 2026-12-13: "3-4 kez üzerinden geçti, alamadı"; nothing in the log said so.
+        var brain = Started();
+        var seen = Run(brain, 1, 2, t => View(t, items: [Item(824, 521) with { Name = "Büyük Balta+0" }]));
+        seen.AddRange(Run(brain, 2, 3, t => View(t, items: [Item(869, 521) with { Name = "Büyük Balta+0" }])));
+        Assert.Contains(seen, a => a is NoteAction n && n.Text.Contains("yanından geçildi") && n.Text.Contains("Büyük Balta"));
+    }
+
+    [Fact]
     public void Piled_yangs_are_taken_with_the_key_not_clicked()
     {
         // The user 2026-12-12 evening: "üst üste yanglar var, mouse ile tıklayarak alıyor; ne gerek var, git topla"
