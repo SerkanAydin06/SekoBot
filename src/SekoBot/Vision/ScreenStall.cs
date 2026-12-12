@@ -81,10 +81,7 @@ internal static class ScreenStall
     /// <summary>The item box: where the screen with the pointer over a slot differs from the one with the pointer away
     /// (the biggest cluster of changed rows, then of columns in it; only what turned dark is counted (the box is dark; the
     /// world behind moves); where the box lies over the shop window, dark too, short gaps are bridged). Null: no box.</summary>
-    /// <param name="slot">The slot hovered: the box starts by it (seen 0–10 px over its top). What changed higher up
-    /// (2026-12-12: two rows of the grid over the box, their items read as the item's name, "CJCJCJŞO") is left out
-    /// when the box reaches well under the slot.</param>
-    public static Rectangle? Box(Frame before, Frame after, Rectangle? slot = null)
+    public static Rectangle? Box(Frame before, Frame after)
     {
         if (before.Width != after.Width || before.Height != after.Height)
             return null;
@@ -106,15 +103,6 @@ internal static class ScreenStall
         int gap = Math.Max(8, h / 25), least = Math.Max(4, h / 125);
         if (Cluster(rows, least, gap) is not var (top, bottom) || bottom - top < h / 20)
             return null;
-        int margin = (int)Math.Round(12 * h / 1000.0);
-        if (slot is { } at && top < at.Top - margin && bottom > at.Bottom + 4 * margin)
-        {
-            for (int y = 0; y < at.Top - margin; y++)
-                rows[y] = 0;
-            if (Cluster(rows, least, gap) is not var (t2, b2) || b2 - t2 < h / 20)
-                return null;
-            (top, bottom) = (t2, b2);
-        }
         var cols = new int[w];
         for (int y = top; y <= bottom; y++)
             for (int x = 0; x < w; x++)
@@ -122,7 +110,28 @@ internal static class ScreenStall
                     cols[x]++;
         if (Cluster(cols, least, gap) is not var (left, right) || right - left < w / 20)
             return null;
-        return Rectangle.FromLTRB(left, top, right + 1, bottom + 1);
+        // The top again, in the box's columns only: what moved elsewhere in the world on the rows over it (2026-12-12:
+        // the box taken 70 px higher, at the shop grid's top; the grid's items read as the item's name, "CJCJCJŞO").
+        // (Not the whole height: over the shop's dark window the box's own rows change little.)
+        var inside = new int[h];
+        for (int y = top; y <= bottom; y++)
+            for (int x = left; x <= right; x++)
+                if (changed[y * w + x])
+                    inside[y]++;
+        int start = top;
+        for (int run = 0; start < bottom; start++)
+        {
+            run = 0;
+            for (int y = start; y < Math.Min(bottom + 1, start + gap); y++)
+                run += inside[y];
+            if (run >= least)
+                break;
+        }
+        while (start < bottom && inside[start] == 0)
+            start++;
+        if (bottom - start < h / 20)
+            return null;
+        return Rectangle.FromLTRB(left, start, right + 1, bottom + 1);
     }
 
     /// <summary>The run of counts of at least <paramref name="least"/> (gaps up to <paramref name="gap"/> bridged)

@@ -167,16 +167,15 @@ public class ScreenPriceTests
 public class ScreenStallBoxTests
 {
     [Fact]
-    public async Task The_box_starts_by_the_slot_hovered_not_at_the_grid_rows_above_it()
+    public async Task The_box_is_not_taken_higher_for_what_moved_elsewhere_on_the_same_rows()
     {
-        // 2026-12-12: the box over the shop changed the two grid rows above it too; their items were read as the
-        // name ("CJCJCJŞO"). Owner and the world round the window blanked.
+        // 2026-12-12: the world moving left and right of the shop on the rows over the box: the box was taken from the
+        // shop grid's top (371 against 442), the grid's items read as the item's name ("CJCJCJŞO"). Owner blanked.
         using var before = ScreenWindowTests.Screen(("pazar-kutu-once.png", 0, 0));
         using var after = ScreenWindowTests.Screen(("pazar-kutu-sonra.png", 0, 0));
-        var slot = ScreenStall.Slot(after.Width, after.Height, 26);
-        var box = ScreenStall.Box(before, after, slot)!.Value;
-        Assert.InRange(box.Top, slot.Top - 14, slot.Top);
-        Assert.InRange(ScreenStall.Box(before, after)!.Value.Top, 0, slot.Top - 30);
+        var box = ScreenStall.Box(before, after)!.Value;
+        Assert.InRange(box.Top, 436, 448);
+        Assert.InRange(box.Bottom, 630, 670);
         var price = ScreenPrice.Read(after, ScreenStall.PriceRow(after, box)!.Value);
         Assert.Equal(302_000L, price);
         var read = ScreenStall.Parse(await ScreenStall.Lines(ScreenStall.Cut(after, box)), price);

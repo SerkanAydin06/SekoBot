@@ -207,7 +207,7 @@ internal sealed partial class BotEngine
                     var shown = await FrameAfter(Stopwatch.GetTimestamp(), token);
                     if (shown == null)
                         break;
-                    var box = ScreenStall.Box(bare, shown, r);
+                    var box = ScreenStall.Box(bare, shown);
                     if (box == null && !ScreenStall.Open(shown))
                     {
                         shown.Dispose();
