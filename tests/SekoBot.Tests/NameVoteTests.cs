@@ -53,6 +53,8 @@ public class NameVoteTests
         Assert.True(NameVote.Alike("HaViTi", "İaViTi"));
         Assert.False(NameVote.Alike("HaViTi", "İTİ"));
         Assert.False(NameVote.Alike("HaViTi", "MoYuN"));
+        Assert.True(NameVote.Alike("Nargitay", "Marnitaw"));
+        Assert.False(NameVote.Alike("Nargitay", "HaViTiXY"));
     }
 
     [Fact]
