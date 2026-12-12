@@ -499,6 +499,7 @@ internal sealed class InputExecutor : IDisposable
                 break;
             case HoverAction hover:
                 await HoverAsync(hover.Client, token);
+                hover.Completion?.TrySetResult(true);
                 break;
             case MouseDragAction drag:
                 if (drag.StillWanted?.Invoke() == false) break;

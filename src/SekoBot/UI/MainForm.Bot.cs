@@ -19,7 +19,7 @@ internal sealed partial class MainForm
     /// <summary>This tab's work going (farm, market watch or fishing).</summary>
     private bool WorkingNow() => _mode switch
     {
-        MarketMode => _engine?.ScanningMarket == true,
+        MarketMode => _engine?.ScanningMarket == true || _engine?.ReadingStall == true,
         FishingMode => _engine?.Fishing == true,
         _ => _engine?.BotRunning == true || WaitingToGoOn,
     };
@@ -65,6 +65,11 @@ internal sealed partial class MainForm
             return;
         }
         // PAZAR: the start key / button starts and stops the continuous market watch.
+        if (_mode == MarketMode && Vision)
+        {
+            ToggleStallRead();
+            return;
+        }
         if (_mode == MarketMode)
         {
             if (_engine.ScanningMarket)
