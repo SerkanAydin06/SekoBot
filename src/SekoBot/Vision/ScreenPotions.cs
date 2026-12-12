@@ -152,7 +152,11 @@ internal static class ScreenPotions
     }
 
     /// <summary>The potions of a page shown (the inventory open): HP and MP summed (null: a number not read for sure).</summary>
-    public static (int? Hp, int? Mp) InventoryPage(Frame frame, bool[,]? empty = null)
+    public static (int? Hp, int? Mp) InventoryPage(Frame frame, bool[,]? empty = null) => InventoryPage(frame, empty, false);
+
+    /// <summary>The potions of a page; <paramref name="least"/>: a stack whose number isn't read counted as none (what is
+    /// at least there) instead of the page's count not known.</summary>
+    public static (int? Hp, int? Mp) InventoryPage(Frame frame, bool[,]? empty, bool least)
     {
         int? hp = 0, mp = 0;
         for (int r = 0; r < ScreenInventory.Rows; r++)
@@ -161,6 +165,8 @@ internal static class ScreenPotions
                 if (empty != null && empty[r, c])
                     continue;
                 var (kind, count) = Inventory(frame, r, c);
+                if (least)
+                    count ??= 0;
                 if (kind == PotionKind.Hp)
                     hp = hp + count;
                 else if (kind == PotionKind.Mp)
