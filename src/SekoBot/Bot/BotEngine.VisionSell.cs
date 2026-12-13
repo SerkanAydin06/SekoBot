@@ -119,6 +119,11 @@ internal sealed partial class BotEngine
     private const int HomeFailsTold = 3;
     /// <summary>Further than this (metres) from the area's middle: back by the road at once.</summary>
     private const double FarOut = 40;
+    /// <summary>The M map at the start: this far from the farm area (m), then (gone back by the road at once).</summary>
+    private (double Metres, TimeSpan At)? _farAtStart;
+
+    /// <summary>This far from the farm area's middle (m): gone back by the road at once.</summary>
+    internal static bool FarFromArea(double metres, double leash) => metres > Math.Max(FarOut, 2 * leash);
 
     /// <summary>The side panel's button: a trip to the seller now (the bot running).</summary>
     public string SellTripNow()
@@ -182,14 +187,22 @@ internal sealed partial class BotEngine
     /// </summary>
     private bool StartHomeTripIfDue(TimeSpan now, VisionBrain brain)
     {
-        if (_sellTrip != SellTrip.None || _bag?.Active == true || brain.Dead || now < _homeTripNext || brain.ReturningSince is not { } since
+        // Seen far off on the M map at the start: kept a minute (the start's steps over first).
+        if (_farAtStart is { At: var at } && now - at > TimeSpan.FromMinutes(1))
+            _farAtStart = null;
+        var startFar = brain.Starting == VisionBrain.StartStep.Done ? _farAtStart : null;
+        if (_sellTrip != SellTrip.None || _bag?.Active == true || brain.Dead || now < _homeTripNext
+            || (brain.ReturningSince ?? (startFar != null ? now : null)) is not { } since
             || !SellRoadsKnown() || FarmPlaceNow() is not { } farm)
             return false;
         // Far out (the user: off the road the ground is rough; back to the area by the road whatever happens): at once;
         // just over the edge: walked straight back first, by the road when that doesn't get there.
         double away = brain.Seen is { Me: { } me, Home: { } home } seen && seen.Height > 0
             ? Math.Sqrt(Math.Pow(me.X - home.X, 2) + Math.Pow(me.Y - home.Y, 2)) / MinimapTracker.PixelsPerMetre(seen.Height) : 0;
-        bool far = away > Math.Max(FarOut, 2 * Profile.LeashMeters);
+        if (startFar is { Metres: var mapAway } && brain.ReturningSince == null)
+            away = mapAway;
+        _farAtStart = null;
+        bool far = FarFromArea(away, Profile.LeashMeters);
         if (!far && now - since < HomeTripAfter)
             return false;
         _homeTripNext = now + HomeTripEvery;

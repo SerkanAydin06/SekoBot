@@ -57,6 +57,11 @@ internal sealed class MinimapTracker
         return true;
     }
 
+    /// <summary>The marks within <paramref name="reach"/> (pixels) of a place.</summary>
+    public static List<(ScreenMinimap.Disk Disk, int X, int Y)> Round(IReadOnlyList<(ScreenMinimap.Disk Disk, int X, int Y)> marks,
+        Point at, double reach) =>
+        [.. marks.Where(m => Math.Sqrt(Math.Pow(m.X - at.X, 2) + Math.Pow(m.Y - at.Y, 2)) <= reach)];
+
     /// <summary>A kept area is found from this far from one of its marks (pixels of the little map; ~16 m).</summary>
     internal const int RecognizeReach = 24;
 
