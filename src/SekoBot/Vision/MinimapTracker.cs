@@ -29,6 +29,9 @@ internal sealed class MinimapTracker
     public int Y { get; private set; }
     /// <summary>The place is known (the start seen, the last looks believed).</summary>
     public bool Known { get; private set; }
+    /// <summary>New marks kept (not on a trip: a place gone wrong on the way kept the town's ground as the farm area's,
+    /// 2026-12-13 22:50).</summary>
+    public bool Keeps { get; set; } = true;
 
     /// <summary>The marks kept (the ground every few steps, where it was): saved with the farm area.</summary>
     public IReadOnlyList<(ScreenMinimap.Disk Disk, int X, int Y)> Marks => _marks;
@@ -127,7 +130,7 @@ internal sealed class MinimapTracker
             Known = false;
         else if (slid || marked)
             Known = true;
-        if (Known && slid && _marks.Count < MostMarks &&
+        if (Keeps && Known && slid && _marks.Count < MostMarks &&
             _marks.All(m => Math.Sqrt(Math.Pow(m.X - X, 2) + Math.Pow(m.Y - Y, 2)) >= MarkEvery))
             _marks.Add((disk, X, Y));
     }
