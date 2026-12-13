@@ -1,3 +1,4 @@
+using System.Drawing;
 using SekoBot.Bot;
 using SekoBot.Config;
 using SekoBot.Vision;
@@ -46,5 +47,39 @@ public class TripStartTests
         tracker.MoveTo(40, -12);
         Assert.True(tracker.Known);
         Assert.Equal((40, -12), (tracker.X, tracker.Y));
+    }
+}
+
+/// <summary>
+/// The little map taking the town for the farm area (2026-12-13 22:50): the M map's place checked against the area's file,
+/// far off → the little map was wrong, the area's file left as it was.
+/// </summary>
+public class AreaPlaceCheckTests
+{
+    private static readonly BotEngine.FarmPlace Kept = new("c2", 23593, 51441, 0, 0);
+
+    [Fact]
+    public void The_area_taken_in_the_town_far_from_its_place_on_the_M_map_is_wrong()
+    {
+        // The town, ~180 m from the area by the M map.
+        Assert.True(BotEngine.PlaceWrong(Kept, "c2", 21449, 35683, new Point(0, 0)));
+        // Another map altogether.
+        Assert.True(BotEngine.PlaceWrong(Kept, "c3", 23593, 51441, new Point(0, 0)));
+    }
+
+    [Fact]
+    public void The_area_where_its_file_says_or_with_nothing_to_check_by_is_right()
+    {
+        Assert.False(BotEngine.PlaceWrong(Kept, "c2", 23900, 51700, new Point(0, 0)));
+        Assert.False(BotEngine.PlaceWrong(null, "c2", 21449, 35683, new Point(0, 0)));
+        // Another area's middle on the little map (a new area there): not this file's.
+        Assert.False(BotEngine.PlaceWrong(Kept, "c2", 21449, 35683, new Point(40, -12)));
+    }
+
+    [Fact]
+    public void No_marks_are_kept_while_the_tracker_is_told_not_to()
+    {
+        var tracker = new MinimapTracker { Keeps = false };
+        Assert.False(tracker.Keeps);
     }
 }

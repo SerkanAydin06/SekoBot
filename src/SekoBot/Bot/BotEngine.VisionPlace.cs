@@ -48,9 +48,44 @@ internal sealed partial class BotEngine
         return _areaChecked && _farmPlace is { } place && place.HomeX == _areaHome.X && place.HomeY == _areaHome.Y ? place : null;
     }
 
+    /// <summary>The area known on the little map agrees with the M map (or nothing to check it by): its file may be written.</summary>
+    private bool _areaSure;
+    /// <summary>The little map took somewhere else for the area (the M map said far off): not taken again till the M map
+    /// puts the character near the area.</summary>
+    private bool _areaDoubted;
+    /// <summary>The little map's area this far (m) from where the M map puts it: the little map was wrong.</summary>
+    internal const double AreaWrongBy = 40;
+
+    /// <summary>The farm area's place in its file (whatever the little map says).</summary>
+    private FarmPlace? FarmPlaceOnFile()
+    {
+        FarmPlaceNow();
+        return _farmPlace;
+    }
+
+    /// <summary>
+    /// The area's middle by the little map, put on the map by the M map (<paramref name="x"/>, <paramref name="y"/>), this
+    /// far from where its file says (same area, its middle the same on the little map): the little map took somewhere
+    /// else for the area. 2026-12-13 22:50: in the town 12 s after setting off, the area "known 15 m off"; its place
+    /// written over the town, the town's ground kept as its marks, the bot "back at the area" in the town.
+    /// </summary>
+    internal static bool PlaceWrong(FarmPlace? kept, string map, double x, double y, Point home) =>
+        kept != null && kept.HomeX == home.X && kept.HomeY == home.Y
+        && (kept.Map != map || Math.Sqrt(Math.Pow(kept.X - x, 2) + Math.Pow(kept.Y - y, 2)) / 100 > AreaWrongBy);
+
+    /// <summary>The M map read while the area isn't known: near the area by its file, the little map may take it again.</summary>
+    private void DoubtCleared(BigFix fix)
+    {
+        if (_areaDoubted && FarmPlaceOnFile() is { } kept && kept.Map == fix.Map
+            && Math.Sqrt(Math.Pow(kept.X - fix.X, 2) + Math.Pow(kept.Y - fix.Y, 2)) / 100 <= AreaWrongBy)
+            _areaDoubted = false;
+    }
+
     /// <summary>The M map read near the farm area: its middle's place on the map learnt (averaged over the looks).</summary>
     private void LearnFarmPlace(BigFix fix, int height)
     {
+        if (!_areaChecked)
+            DoubtCleared(fix);
         if (!_areaChecked || !_mapTracker.Known)
             return;
         double perMetre = MinimapTracker.PixelsPerMetre(height), perUnit = perMetre / 100;
@@ -59,6 +94,22 @@ internal sealed partial class BotEngine
         double x = fix.X + (_areaHome.X - fix.MapX) / perUnit, y = fix.Y + (_areaHome.Y - fix.MapY) / perUnit;
         FarmPlaceNow();
         var old = _farmPlace;
+        if (PlaceWrong(old, fix.Map, x, y, _areaHome))
+        {
+            double off = old!.Map == fix.Map ? Math.Sqrt(Math.Pow(old.X - x, 2) + Math.Pow(old.Y - y, 2)) / 100 : double.PositiveInfinity;
+            _log($"🧭 Küçük harita burayı farm alanı ({_areaName}) sandı ama M haritasına göre alan "
+                 + (double.IsInfinity(off) ? "başka haritada" : $"{off:0} m uzakta") + "; tanıma yanlış sayıldı, alanın kaydı değiştirilmedi.");
+            _areaChecked = false;
+            _areaSure = false;
+            _areaDoubted = true;
+            _areaLookFrom = null;
+            _areaHome = Point.Empty;
+            _mapTracker.Reset();
+            _mapFix = null;
+            _savedArea = VisionAreaFile.Load(VisionAreas.BinPath(_areaName));
+            return;
+        }
+        _areaSure = true;
         bool same = old != null && old.Map == fix.Map && old.HomeX == _areaHome.X && old.HomeY == _areaHome.Y
                     && Math.Sqrt(Math.Pow(old.X - x, 2) + Math.Pow(old.Y - y, 2)) < 2500;
         var place = same ? old! with { X = old!.X * 0.8 + x * 0.2, Y = old.Y * 0.8 + y * 0.2 }

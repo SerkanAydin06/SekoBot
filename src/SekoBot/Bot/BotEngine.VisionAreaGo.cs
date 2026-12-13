@@ -30,6 +30,8 @@ internal sealed partial class BotEngine
         _areaName = VisionAreas.Selected;
         _savedArea = VisionAreaFile.Load(VisionAreas.BinPath(_areaName));
         _areaChecked = false;
+        _areaSure = false;
+        _areaDoubted = false;
         _areaLookFrom = null;
         _areaMissing = false;
         _areaGoNext = TimeSpan.Zero;
@@ -58,6 +60,7 @@ internal sealed partial class BotEngine
             return;
         }
         _areaChecked = false;
+        _areaSure = false;
         _areaLookFrom = null;
         _areaMissing = false;
         _areaGoNext = TimeSpan.Zero;

@@ -237,6 +237,8 @@ internal sealed partial class BotEngine
         _areaGoFails = 0;
         _obstaclesFedMap = "";
         _areaChecked = false;
+        _areaSure = false;
+        _areaDoubted = false;
         _areaLookFrom = null;
         _areaHome = Point.Empty;
         _areaSavedAt = _clock.Elapsed;
@@ -265,6 +267,7 @@ internal sealed partial class BotEngine
             _mapFix = null;
             return;
         }
+        _mapTracker.Keeps = _sellTrip == SellTrip.None;
         if (!_areaChecked && BotRunning)
         {
             // The first look: the farm area kept from before known again (its middle and bad spots kept), else a new one here
@@ -272,7 +275,8 @@ internal sealed partial class BotEngine
             // Only by the marks round the area: the roads to the seller were kept twice ~150 m apart (the place gone wrong on a
             // trip), the area "found" from the town where it wasn't (2026-12-13 02:46/02:50: 90 m by the little map, 190 m by
             // the M map; back "at the area" on a mountain side). Not round here: found by the M map and the road.
-            bool found = _savedArea is { Marks.Count: > 0 } kept
+            // Taken for the area wrongly before (the M map said far off): not again till the M map puts it near.
+            bool found = !_areaDoubted && _savedArea is { Marks.Count: > 0 } kept
                          && _mapTracker.Recognize(disk, MinimapTracker.Round(kept.Marks, kept.Home, AreaMarksReach(frame.Height)));
             if (!found && _savedArea is { Marks.Count: > 0 })
             {
@@ -297,6 +301,7 @@ internal sealed partial class BotEngine
                 return;
             }
             _areaChecked = true;
+            _areaSure = !found;
             if (found && _savedArea is { } saved)
             {
                 _areaMissing = false;
@@ -368,6 +373,10 @@ internal sealed partial class BotEngine
     {
         _areaSavedAt = now;
         if (!_areaChecked || _areaSaving is { IsCompleted: false })
+            return;
+        // Known by the little map alone, the M map not agreeing yet: not written (a wrong match wrote the town's ground
+        // over the area, 2026-12-13 22:50).
+        if (!_areaSure && FarmPlaceOnFile() != null)
             return;
         // The marks round the area only (the ones on the roads went wrong with the place on a trip).
         var area = new VisionAreaFile(_areaHome, MinimapTracker.Round(_mapTracker.Marks, _areaHome, AreaMarksReach(_mapHeight)),
