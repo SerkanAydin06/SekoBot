@@ -1521,6 +1521,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             _attackHeld = true;
         }
         _nearSince ??= now;
+        // The way to it timed from the last time by it (2026-12-13 03:39: a stone hit 75 s, a step off it, at once "30 sn'de
+        // varılamadı" and left with its hp 88%).
+        _goalSince = now;
         if (pulling && Touched(at, now))
             return true;
         Enter(pulling ? BotPhase.Gathering : bar ? BotPhase.Fighting : BotPhase.Searching, now);

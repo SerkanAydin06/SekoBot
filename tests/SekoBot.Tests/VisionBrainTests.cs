@@ -697,6 +697,16 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void A_metin_stone_hit_long_and_stepped_off_a_moment_is_not_left_as_not_reached()
+    {
+        // 2026-12-13 03:39: hit 75 s, a step off it: at once "30 sn'de varılamadı", left with most of its hp.
+        var (_, seen) = OnStone(0.95, t => t < 40
+            ? View(t, target: 0.95 - (t - 4) * 0.005, mobs: [Stone])
+            : View(t, target: 0, mobs: [new ScreenMob(new Rectangle(800, 520, 80, 12), new Point(840, 575), Metin: true)]), 46);
+        Assert.DoesNotContain(seen, a => a is NoteAction n && n.Text.Contains("varılamadı"));
+    }
+
+    [Fact]
     public void A_metin_stone_whose_name_goes_under_the_mobs_is_hit_on_while_its_bar_shows()
     {
         // The user 2026-12-12: "metin ismi mob isimlerinin altında kalınca kesildi zannediyor ve bırakıyor".
