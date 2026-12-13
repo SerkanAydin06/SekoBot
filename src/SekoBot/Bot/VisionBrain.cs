@@ -886,7 +886,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             return;
         int h = view.State.Height;
         var me = Stands(view.State);
-        if (!view.Items.Any(i => IsYang(i) && !i.Skip && Distance(Lies(i, h), me) <= h * PressNear)
+        // Not one left (its junk by it: the junk's name hidden a moment, the junk taken; 2026-12-13 03:39).
+        if (!view.Items.Any(i => IsYang(i) && !i.Skip && Distance(Lies(i, h), me) <= h * PressNear
+                                 && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04))
             || view.Items.Any(i => (i.Skip || i.Reading) && Distance(Lies(i, h), me) <= h * JunkBy))
             return;
         actions.Add(new KeyTapAction(p.Keys.Pickup));

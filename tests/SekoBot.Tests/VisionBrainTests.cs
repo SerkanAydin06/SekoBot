@@ -659,6 +659,21 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void A_yang_left_for_the_junk_by_it_is_not_pressed_for_in_passing_when_the_junk_is_hidden()
+    {
+        // 2026-12-13 03:39: a yang left for the junk by it; a second later, walking by, the junk's name hidden a moment, Z
+        // pressed for the yang: the junk sword taken.
+        var p = new BotProfile { SkillEverySec = [0, 0, 0, 0, 0], PullGroups = false };
+        var brain = Started(p);
+        var yang = Item(790, 520) with { Name = "Yang" };
+        var junk = Item(795, 545) with { Name = "Uzun Kılıç+0", Skip = true };
+        var left = Run(brain, 1, 2, t => View(t, items: [yang, junk]));
+        Assert.Contains(left, a => a is NoteAction n && n.Text.Contains("yang bırakıldı"));
+        var passing = Run(brain, 2, 3.5, t => View(t, mobs: [Mob(1200, 300)], items: [yang]));
+        Assert.Equal(0, Pickups(passing));
+    }
+
+    [Fact]
     public void Walking_after_a_yang_another_item_near_is_taken_first()
     {
         var brain = Started();
