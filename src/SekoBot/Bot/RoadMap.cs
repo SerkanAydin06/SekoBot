@@ -1060,6 +1060,48 @@ internal sealed partial class RoadMap
         RoadCells = Count();
     }
 
+    /// <summary>
+    /// Roads put on this map by hand (haritalar\[map].yollar-eklenen.json): lines (world units: x1, y1, x2, y2, half
+    /// width) walked as roads whatever the M map reading kept. Seen on c2 (2026-12-13): the short path from the town's
+    /// spot (a raised round square with cliffs) down to the main road was cut as a dead end; the way went across the
+    /// cliff, the bot stuck there (the user: "doğma yerinde de yolu takip etmesi lazım").
+    /// </summary>
+    public static string AddedFileOf(string folder, string map) => MapTerrain.Stem(folder, map) + ".yollar-eklenen.json";
+
+    /// <summary>Puts the roads added by hand on this net.</summary>
+    public void ApplyAdded(string folder)
+    {
+        string file = AddedFileOf(folder, Map);
+        if (!File.Exists(file))
+            return;
+        double[][]? lines;
+        try { lines = JsonSerializer.Deserialize<double[][]>(File.ReadAllText(file)); }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return; }
+        foreach (var l in lines ?? [])
+            if (l.Length >= 4)
+                AddRoad(l[0], l[1], l[2], l[3], l.Length >= 5 && l[4] > 0 ? l[4] : Cell);
+        _cost = null;
+        RoadCells = Count();
+    }
+
+    /// <summary>Marks the cells within <paramref name="half"/> of the line (x1, y1)–(x2, y2) as road.</summary>
+    internal void AddRoad(double x1, double y1, double x2, double y2, double half)
+    {
+        int c0 = (int)Math.Floor((Math.Min(x1, x2) - half - StartX) / Cell), c1 = (int)Math.Floor((Math.Max(x1, x2) + half - StartX) / Cell);
+        int r0 = (int)Math.Floor((Math.Min(y1, y2) - half - StartY) / Cell), r1 = (int)Math.Floor((Math.Max(y1, y2) + half - StartY) / Cell);
+        double dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy;
+        for (int row = Math.Max(0, r0); row <= Math.Min(Rows - 1, r1); row++)
+            for (int col = Math.Max(0, c0); col <= Math.Min(Columns - 1, c1); col++)
+            {
+                double px = StartX + (col + 0.5) * Cell, py = StartY + (row + 0.5) * Cell;
+                double t = len2 > 0 ? Math.Clamp(((px - x1) * dx + (py - y1) * dy) / len2, 0, 1) : 0;
+                double ex = x1 + t * dx - px, ey = y1 + t * dy - py;
+                if (ex * ex + ey * ey <= half * half)
+                    _road[row * Columns + col] = true;
+            }
+        _cost = null;
+    }
+
     public static RoadMap? Load(string folder, string map)
     {
         try
@@ -1070,6 +1112,7 @@ internal sealed partial class RoadMap
             var bits = new BitArray(Convert.FromBase64String(s.Bits)) { Length = s.Columns * s.Rows };
             var roads = new RoadMap(map, s.StartX, s.StartY, s.Columns, s.Rows, bits, s.Picture, s.Biggest);
             roads.ApplyRemoved(folder);
+            roads.ApplyAdded(folder);
             roads.RoadCells = roads.Count();
             roads.ReadMountains(folder);
             return roads;

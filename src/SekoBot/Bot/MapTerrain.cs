@@ -835,6 +835,7 @@ internal sealed class TerrainBook(string? folder = null)
     public void SetRoads(RoadMap roads)
     {
         roads.ApplyRemoved(Folder);
+        roads.ApplyAdded(Folder);
         roads.ReadMountains(Folder);
         try { roads.Save(Folder); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
