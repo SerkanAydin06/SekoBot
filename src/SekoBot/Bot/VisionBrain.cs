@@ -174,15 +174,14 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
 
     /// <summary>On the way (to the seller or back to the farm area), set by the engine.</summary>
     public bool OnRoad { get; set; }
-    /// <summary>Dead on the way with this many mobs on screen: back up in the town, not in the crowd (2026-12-10: died
-    /// on the way among ~30 mobs, came back up there, died 4 times; the user asked for the town then).</summary>
-    internal const int TownCrowd = 8;
-    /// <summary>Dead again this soon after coming back up: back up in the town (the same crowd).</summary>
-    internal static readonly TimeSpan AgainWithin = TimeSpan.FromMinutes(3);
     private int _mobsNow;
     private TimeSpan _backUpAt = Never;
-    /// <summary>This death: "Şehirde yeniden başla" clicked, not "Burada yeniden başla".</summary>
-    private bool _toTown;
+    /// <summary>
+    /// This death: "Şehirde yeniden başla" clicked, not "Burada yeniden başla". Never now (the user 2026-12-13: "hiç bi
+    /// şekilde şehirde başlamayacak"): the town's spot is over the river from the roads, the bot got stuck there and
+    /// never got back to the farm area. (Before: dead on the way among 8+ mobs, or again within 3 minutes.)
+    /// </summary>
+    private readonly bool _toTown = false;
     /// <summary>Came back up in the town: true once (the engine then finds the way again from there).</summary>
     private bool _backInTown;
     public bool TakeBackInTown()
@@ -238,12 +237,6 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         _nextRevive = now;
         Enter(BotPhase.Dead, now);
         actions.Add(new NoteAction(note));
-        bool crowd = OnRoad && _mobsNow >= TownCrowd, again = _backUpAt != Never && now - _backUpAt < AgainWithin;
-        _toTown = crowd || again;
-        if (_toTown)
-            actions.Add(new NoteAction(crowd
-                ? $"💀 Yolda {_mobsNow} mobun arasında ölündü; \"Şehirde yeniden başla\" seçilecek (kalabalıkta dirilmesin)."
-                : $"💀 Dirildikten {(int)(now - _backUpAt).TotalSeconds} sn sonra yine ölündü; \"Şehirde yeniden başla\" seçilecek."));
     }
     private TimeSpan _nextRevive, _recoverSince;
 
@@ -515,7 +508,6 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             actions.Add(new NoteAction(_toTown
                 ? "💀 Şehirde yeniden başlandı; can dolunca farm alanına dönülecek."
                 : "💀 Burada yeniden başlandı; can iksiriyle can dolduruluyor."));
-            _toTown = false;
         }
         // Hit: the HP went down since the last look.
         if (_lastHp is double was && hp < was - 0.02)

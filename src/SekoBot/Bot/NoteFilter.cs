@@ -33,6 +33,6 @@ internal sealed partial class NoteFilter
     public void Reset() => _written.Clear();
 
     private static bool Always(string note) =>
-        note.StartsWith('⚠') || note.StartsWith("Tehlike", StringComparison.Ordinal) || note.StartsWith("Uyarı", StringComparison.Ordinal) ||
+        note.StartsWith('⚠') || note.StartsWith("💀", StringComparison.Ordinal) || note.StartsWith("Tehlike", StringComparison.Ordinal) || note.StartsWith("Uyarı", StringComparison.Ordinal) ||
         note.Contains("öldü", StringComparison.OrdinalIgnoreCase) || note.Contains("iksiri azaldı", StringComparison.OrdinalIgnoreCase);
 }

@@ -1121,7 +1121,7 @@ internal sealed class LiveMap : Drawn
             ("Satıcı", at => { using var ring = new Pen(Theme.Green, 1.6f * u); g.DrawEllipse(ring, at.X - 5 * u, at.Y - 5 * u, 10 * u, 10 * u); }),
             ("Gidilen yol", at => { using var l = new Pen(Color.FromArgb(235, 130, 190, 255), 2.2f * u); g.DrawLine(l, at.X - 7 * u, at.Y, at.X + 7 * u, at.Y); }),
             ("Yol", at => { using var b = new SolidBrush(Color.FromArgb(176, 150, 104)); g.FillRectangle(b, at.X - 7 * u, at.Y - 3 * u, 14 * u, 6 * u); }),
-            ("Dağ (girilmez)", at => { using var b = new SolidBrush(Color.FromArgb(120, 70, 150)); g.FillRectangle(b, at.X - 7 * u, at.Y - 4 * u, 14 * u, 8 * u); }),
+            ("Dağ / su (girilmez)", at => { using var b = new SolidBrush(Color.FromArgb(120, 70, 150)); g.FillRectangle(b, at.X - 7 * u, at.Y - 4 * u, 14 * u, 8 * u); }),
             ("Engel", at => { using var b = new SolidBrush(Color.FromArgb(150, Theme.Red)); g.FillEllipse(b, at.X - 5 * u, at.Y - 5 * u, 10 * u, 10 * u); }),
         ];
         // GÖRÜNTÜ: the screen tells no one hitting, no Metin, no players apart; the caught spots only there.
