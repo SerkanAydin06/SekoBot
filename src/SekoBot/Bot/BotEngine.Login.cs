@@ -148,6 +148,13 @@ internal sealed partial class BotEngine
         LoginInput().Enqueue(new KeyTapAction(Keys.Enter) { StillWanted = () => !VisionInGame() && VisionLoginButton() == null });
     }
 
+    /// <summary>Esc once (in the game: the chat box a late Enter opened closed; the Esc menu it may open instead is closed
+    /// by the start's window check).</summary>
+    public void PressVisionEsc()
+    {
+        LoginInput().Enqueue(new KeyTapAction(Keys.Escape) { StillWanted = () => VisionInGame() });
+    }
+
     /// <summary>Presses the login button (drawn at <paramref name="button"/>, client pixels): the game in front a moment.</summary>
     public void PressLogin(Rectangle button)
     {
