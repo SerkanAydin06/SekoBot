@@ -97,6 +97,16 @@ internal sealed partial class MainForm
             if (now - _visionInGameSince < SettleInGame)
                 return;
             _visionOut = false;
+            // An Enter pressed at the character select while the game still loaded opens its chat box once in: closed first
+            // (2026-12-13 09:37: the camera's G and F typed into it, the character stood among the mobs, died twice).
+            if (_visionEnters > 0)
+            {
+                e.PressVisionEsc();
+                WriteLog("🔌 Oyuna girildi; karakter seçimindeki Enter'ın açtığı sohbet kutusu Esc ile kapatıldı.");
+            }
+            // The game comes back from its login screen small (2026-12-13 09:37: 1204×688, the M map not known at that
+            // size, the way to the farm never found): put back in its place first, as after a restart.
+            ArrangeAll();
             StartWork(e, FarmMode, "Oyundan düşmüştü, yeniden girildi");
             return;
         }
