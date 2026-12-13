@@ -207,6 +207,7 @@ internal sealed partial class VisionBrain
             }
             else
                 actions.Add(new NoteAction($"👁 Takıldı: {_tripTo} giderken küçük haritada ilerlenmiyor; bir adım geri çekilip yeniden deneniyor."));
+            Stucks++;
             actions.Add(new KeyHoldAction(p.Keys.MoveBack, 700));
             return true;
         }

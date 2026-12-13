@@ -356,6 +356,7 @@ internal sealed partial class BotEngine
                 _log("🧭 Küçük harita okunamıyor (önünde bir pencere ya da harita değişti); konum bulunana kadar alan sınırı beklemede.");
             }
         }
+        HeatTick(now, frame.Height);
     }
 
     /// <summary>Walking back to the area: its marks looked for again then.</summary>
