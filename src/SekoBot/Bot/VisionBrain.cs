@@ -1264,7 +1264,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             // Walking on: pressed only from nearer (in a crowd, where it stands, from as far as the key takes).
             var blocker = view.Items.Where(i => (i.Skip || i.Reading) && i.Spot != it.Spot && Distance(Lies(i, h), me) <= dItem + h * EarlyJunkMargin)
                 .Cast<ScreenItem?>().FirstOrDefault();
-            PassedBy(it, dItem, h, blocker, actions);
+            PassedBy(it, dItem, h, blocker, now < _nextPickup, actions);
             if (dItem <= h * (crowd && !it.Important ? PressNear : EarlyPress) && now >= _nextPickup && blocker == null)
             {
                 pressed = true;
@@ -1344,14 +1344,17 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// Walked by the item within the key's reach and on away, no key pressed: why, in the log (the user 2026-12-13: "3-4
     /// kez üzerinden geçti, alamadı; ben geçerken Z'ye bastım aldı"; nothing was told of it, the nights' checks missed it).
     /// </summary>
-    private void PassedBy(ScreenItem it, double d, int h, ScreenItem? blocker, List<BotAction> actions)
+    private void PassedBy(ScreenItem it, double d, int h, ScreenItem? blocker, bool justPressed, List<BotAction> actions)
     {
         if (d <= h * PressNear)
         {
-            string? why = d > h * EarlyPress ? $"Z için {h * EarlyPress:0} px'e kadar yaklaşılması bekleniyordu"
-                : blocker is { } b ? $"yanında {(b.Skip ? "atılacak eşya" : "adı okunmakta olan eşya")} vardı ({b.Name ?? "adı okunamayan"})" : null;
+            // (The reason at the nearest point, not one from further off: 2026-12-13 05:09 "en yakın 22 px … 30 px'e kadar
+            // yaklaşılması bekleniyordu".)
+            string? why = blocker is { } b ? $"yanında {(b.Skip ? "atılacak eşya" : "adı okunmakta olan eşya")} vardı ({b.Name ?? "adı okunamayan"})"
+                : d > h * EarlyPress ? $"Z için {h * EarlyPress:0} px'e kadar yaklaşılması bekleniyordu"
+                : justPressed ? "Z'ye az önce basılmıştı, yeniden basmak için bekleniyordu" : null;
             if (_pass is not { } was || d < was.Least)
-                _pass = (d, why ?? _pass?.Why);
+                _pass = (d, why);
             else if (why != null && was.Why == null)
                 _pass = (was.Least, why);
             return;
