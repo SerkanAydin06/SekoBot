@@ -87,6 +87,28 @@ internal sealed partial class BotEngine
     /// <summary>Where the M map last put the character: the map, its place (world units), the little map's place then.</summary>
     private sealed record BigFix(string Map, double X, double Y, int MapX, int MapY);
     private BigFix? _bigFix;
+    /// <summary>The M map look the little map's place is checked against (walked on by the M map, still on the little map).</summary>
+    private BigFix? _trackAnchor;
+
+    /// <summary>Walked this far by the M map (m): the little map's place checked against it.</summary>
+    internal const double FrozenWalk = 10;
+
+    /// <summary>
+    /// Walked <see cref="FrozenWalk"/>+ m by the M map's arrow (world units) since <paramref name="anchor"/>, the little map's
+    /// place moved less than a fifth of it: frozen; where it should be (its pixels) by the M map. Null: not frozen.
+    /// </summary>
+    internal static (int X, int Y)? Frozen((double X, double Y, int MapX, int MapY) anchor, double x, double y, int mapX, int mapY, int height)
+    {
+        double walked = Math.Sqrt(Math.Pow(x - anchor.X, 2) + Math.Pow(y - anchor.Y, 2)) / 100;
+        if (walked < FrozenWalk)
+            return null;
+        double perMetre = Math.Max(0.01, MinimapTracker.PixelsPerMetre(height));
+        double tracked = Math.Sqrt(Math.Pow(mapX - anchor.MapX, 2) + Math.Pow(mapY - anchor.MapY, 2)) / perMetre;
+        if (tracked >= walked / 5)
+            return null;
+        double perUnit = perMetre / 100;
+        return (anchor.MapX + (int)Math.Round((x - anchor.X) * perUnit), anchor.MapY + (int)Math.Round((y - anchor.Y) * perUnit));
+    }
     /// <summary>The trip's way (world units) and where it began (to come back to).</summary>
     private List<(double X, double Y)>? _tripWorld;
     private (double X, double Y)? _tripFrom;
@@ -177,7 +199,7 @@ internal sealed partial class BotEngine
              : potionsWhy != null ? $"🧪 {potionsWhy}; satıcıdan almak için gidiliyor" + (_bagMap.BotCount > 0 ? $" (botun topladığı {_bagMap.BotCount} yerlik eşya da satılacak)." : ".")
              : "💰 Satıcıya gidiliyor.");
         Camera(now, down: true);
-        OpenMap(now);
+        ClearThenMap(now);
         return true;
     }
 
@@ -235,8 +257,58 @@ internal sealed partial class BotEngine
                     _input.Enqueue(action);
     }
 
+    /// <summary>
+    /// Before the M map is opened for a trip: the windows still open (the inventory of the bag look just before) closed one
+    /// at a time. 2026-12-13 18:06: the trip began 2 s after the bag look, the inventory stayed open behind the M map over the
+    /// little map's lower part; the place on the little map stood still 13 minutes while the character walked, the bot took
+    /// itself for stuck and gave the trip up.
+    /// </summary>
+    private void ClearThenMap(TimeSpan now)
+    {
+        _tripClearUntil = now + TripClearMost;
+        _tripClearNext = now;
+        _tripClearQuiet = 0;
+    }
+    private TimeSpan? _tripClearUntil;
+    private TimeSpan _tripClearNext;
+    private int _tripClearQuiet;
+    private static readonly TimeSpan TripClearMost = TimeSpan.FromSeconds(6);
+
+    /// <summary>The windows closed before a trip's M map (the M map itself left to the trip).</summary>
+    internal static List<(string Name, BotAction Close)> TripWindows(Frame frame, bool blurred, KeyBindings keys) =>
+        [.. OpenWindows(frame, blurred, keys).Where(o => o.Name != "M haritası")];
+
+    /// <summary>The windows being closed before the trip this tick (null: done, the M map opened).</summary>
+    private List<BotAction>? TripClearTick(Frame frame, TimeSpan now, bool blurred)
+    {
+        if (_tripClearUntil is not { } until)
+            return null;
+        if (now < _tripClearNext)
+            return [];
+        var open = TripWindows(frame, blurred, Profile.Keys);
+        // Nothing seen twice in a row (a window closing fades a moment): the M map opened.
+        if (open.Count == 0 && ++_tripClearQuiet < 2)
+        {
+            _tripClearNext = now + TimeSpan.FromMilliseconds(400);
+            return [];
+        }
+        if (open.Count == 0 || now >= until)
+        {
+            if (open.Count > 0)
+                _log($"🪟 Yola çıkmadan önce {string.Join(", ", open.Select(o => o.Name))} kapatılamadı; yine de yola çıkılıyor.");
+            _tripClearUntil = null;
+            OpenMap(now);
+            return [];
+        }
+        _tripClearQuiet = 0;
+        _log($"🪟 Yola çıkmadan önce açık kalan pencere kapatılıyor: {open[0].Name}.");
+        _tripClearNext = now + ClearGap;
+        return [open[0].Close];
+    }
+
     private void OpenMap(TimeSpan now)
     {
+        _trackAnchor = null;
         _mapLook = MapLook.Opening;
         // The camera key held first (the M key pressed after it): the map waited for from then.
         _mapLookSince = now < _cameraWaitUntil ? _cameraWaitUntil : now;
@@ -380,7 +452,24 @@ internal sealed partial class BotEngine
         // The little map unread (its corner under the M map, a moment): the place found next time.
         if (!_mapTracker.Known)
             return false;
+        // The place on the little map standing still while the M map's arrow walks on (something over the little map):
+        // put where the M map says, from the last look both agreed on.
+        if (_trackAnchor is { } anchor && anchor.Map == map)
+        {
+            double walked = Math.Sqrt(Math.Pow(x - anchor.X, 2) + Math.Pow(y - anchor.Y, 2)) / 100;
+            if (Frozen((anchor.X, anchor.Y, anchor.MapX, anchor.MapY), x, y, _mapTracker.X, _mapTracker.Y, frame.Height) is { } put)
+            {
+                _mapTracker.MoveTo(put.X, put.Y);
+                _log($"🧭 Küçük haritadaki yer donmuştu (M haritasına göre {walked:0} m yürünmüş); yer M haritasından düzeltildi.");
+                _trackAnchor = null;
+            }
+            else if (walked >= FrozenWalk)
+                _trackAnchor = null;
+        }
+        else if (_trackAnchor is { } other && other.Map != map)
+            _trackAnchor = null;
         _bigFix = new BigFix(map, x, y, _mapTracker.X, _mapTracker.Y);
+        _trackAnchor ??= _bigFix;
         LearnFarmPlace(_bigFix, frame.Height);
         return true;
     }
@@ -502,7 +591,17 @@ internal sealed partial class BotEngine
             return release;
         }
         if (_sellTrip == SellTrip.None || _visionBrain is not { } brain)
+        {
+            _tripClearUntil = null;
             return null;
+        }
+        if (TripClearTick(frame, now, blurred) is { } clearing)
+        {
+            var hold = new List<BotAction>();
+            brain.Pause(hold);
+            hold.AddRange(clearing);
+            return hold;
+        }
         bool wait = MapTick(frame, now, brain);
         if (_tripCant is { } cant)
         {

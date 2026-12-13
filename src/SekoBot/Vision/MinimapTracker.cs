@@ -68,6 +68,14 @@ internal sealed class MinimapTracker
     /// <summary>Pixels of the little map in one metre, at a window this high.</summary>
     public static double PixelsPerMetre(int height) => 100 / UnitsPerPixel * height / 1000.0;
 
+    /// <summary>The place put right from elsewhere (the M map): the marks and the last look kept.</summary>
+    public void MoveTo(int x, int y)
+    {
+        (X, Y) = (x, y);
+        _misses = 0;
+        Known = true;
+    }
+
     public void Reset()
     {
         _last = null;
