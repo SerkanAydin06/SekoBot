@@ -27,6 +27,27 @@ public class MapShapeTests
     }
 
     [Fact]
+    public void Water_is_the_blue_rivers_and_never_the_grass_or_the_rock()
+    {
+        // The user 2026-12-13: "suyu geçilmez yap" (the way from the town's spot went across the river).
+        int w = 120, h = 120;
+        var p = Field(w, h);
+        for (int y = 0; y < h; y++)
+            for (int x = 50; x < 56; x++)
+                p[y * w + x] = y < 60 ? ((byte)85, (byte)100, (byte)140) : ((byte)50, (byte)70, (byte)95);
+        for (int y = 30; y < 80; y++)
+            for (int x = 80; x < 110; x++)
+                p[y * w + x] = (95, 95, 118); // rock
+        p[10 * w + 10] = (85, 100, 140); // one blue pixel alone: noise
+        var water = RoadMap.WaterPixels(p, w, h);
+        Assert.True(water[20 * w + 52]);
+        Assert.True(water[90 * w + 53]);
+        Assert.False(water[20 * w + 20]);
+        Assert.False(water[55 * w + 95]);
+        Assert.False(water[10 * w + 10]);
+    }
+
+    [Fact]
     public void A_round_grey_square_is_a_plaza_but_a_grey_line_is_not()
     {
         int w = 200, h = 200;

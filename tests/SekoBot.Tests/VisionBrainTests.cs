@@ -92,44 +92,21 @@ public class VisionBrainTests
     }
 
     [Fact]
-    public void Dead_on_the_way_among_many_mobs_it_comes_back_up_in_the_town()
+    public void Dead_anywhere_it_never_comes_back_up_in_the_town()
     {
-        // 2026-12-10 03:08: dead on the way among ~30 mobs, back up there, dead again and again.
+        // The user 2026-12-13: "hiç bi şekilde şehirde başlamayacak" (the town's spot is over the river from the roads,
+        // the bot got stuck there). On the way among many mobs, and dead again a minute after coming back up: here.
         var brain = Started();
         brain.OnRoad = true;
         var crowd = Enumerable.Range(0, 10).Select(i => Mob(600 + 30 * i, 450 + 10 * i)).ToArray();
-        var dying = Run(brain, 1, 3, t => View(t, mobs: crowd, death: DeathWindow.Waiting));
-        // The town's button clicked at once (it doesn't wait like the one here).
-        Assert.Contains(dying, a => a is ClickAction c && c.Client == ScreenDeath.TownButton(W, H));
-        Assert.DoesNotContain(dying, a => a is ClickAction c && c.Client == ScreenDeath.HereButton(W, H));
-        var up = brain.Tick(View(4, hp: 0.5));
-        Assert.Contains(up, a => a is NoteAction n && n.Text.Contains("Şehirde yeniden başlandı"));
-        Assert.True(brain.TakeBackInTown());
-        Assert.False(brain.TakeBackInTown());
-    }
-
-    [Fact]
-    public void Dead_on_the_way_with_few_mobs_or_in_the_farm_area_it_comes_back_up_here()
-    {
-        var brain = Started();
-        var crowd = Enumerable.Range(0, 10).Select(i => Mob(600 + 30 * i, 450 + 10 * i)).ToArray();
-        // In the farm area (not on the way): a crowd is what it gathers; back up here.
         var dying = Run(brain, 1, 7, t => View(t, mobs: crowd, death: t < 5 ? DeathWindow.Waiting : DeathWindow.Ready));
         Assert.Contains(dying, a => a is ClickAction c && c.Client == ScreenDeath.HereButton(W, H));
         Assert.DoesNotContain(dying, a => a is ClickAction c && c.Client == ScreenDeath.TownButton(W, H));
-        brain.Tick(View(8, hp: 0.5));
-        Assert.False(brain.TakeBackInTown());
-    }
-
-    [Fact]
-    public void Dead_again_soon_after_coming_back_up_it_comes_back_up_in_the_town()
-    {
-        var brain = Started();
-        Run(brain, 1, 7, t => View(t, death: t < 5 ? DeathWindow.Waiting : DeathWindow.Ready));
         Run(brain, 8, 60, t => View(t, hp: t < 15 ? 0.5 : 1));
-        // Dead again a minute later: the town.
-        var again = Run(brain, 60, 63, t => View(t, death: DeathWindow.Waiting));
-        Assert.Contains(again, a => a is ClickAction c && c.Client == ScreenDeath.TownButton(W, H));
+        Assert.False(brain.TakeBackInTown());
+        var again = Run(brain, 60, 68, t => View(t, death: t < 65 ? DeathWindow.Waiting : DeathWindow.Ready));
+        Assert.DoesNotContain(again, a => a is ClickAction c && c.Client == ScreenDeath.TownButton(W, H));
+        Assert.Contains(again, a => a is ClickAction c && c.Client == ScreenDeath.HereButton(W, H));
         Assert.Equal(2, brain.Deaths);
     }
 

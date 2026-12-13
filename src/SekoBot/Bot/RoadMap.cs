@@ -624,6 +624,28 @@ internal sealed partial class RoadMap
         return inner;
     }
 
+    /// <summary>
+    /// The water of a map picture (rivers, the sea): blue over green over red (c2: ~85 100 140, dark ~50 70 95), in patches
+    /// a few pixels wide (noise left out). Never walked into like the mountains (the user 2026-12-13: "suyu geçilmez yap";
+    /// from the town's spot over the river the way went straight across it, the bot stuck at the bank). The bridges are
+    /// roads: walked as before.
+    /// </summary>
+    internal static bool[] WaterPixels((byte R, byte G, byte B)[] pixels, int w, int h)
+    {
+        int n = w * h;
+        var wet = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            var (r, g, b) = pixels[i];
+            wet[i] = b - r >= 30 && g - r >= 8 && b - g >= 15 && b >= 80 ? 1 : 0;
+        }
+        var around = Box(wet, w, h, Math.Max(1, (int)Math.Round(w / 307.0)));
+        var water = new bool[n];
+        for (int i = 0; i < n; i++)
+            water[i] = wet[i] > 0 && around[i] > 0.5;
+        return water;
+    }
+
     /// <summary>The picture the roads were read from (kept beside them): the mountains come from it.</summary>
     public static string PictureOf(string folder, string map) => MapTerrain.Stem(folder, map) + ".yollar.png";
 
@@ -645,6 +667,9 @@ internal sealed partial class RoadMap
                     pixels[y * w + x] = (c.R, c.G, c.B);
                 }
             var mask = MountainPixels(pixels, w, h);
+            var water = WaterPixels(pixels, w, h);
+            for (int i = 0; i < mask.Length; i++)
+                mask[i] |= water[i];
             var mountain = new BitArray(Columns * Rows);
             for (int r = 0; r < Rows; r++)
                 for (int c = 0; c < Columns; c++)
