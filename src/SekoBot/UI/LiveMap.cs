@@ -234,7 +234,11 @@ internal sealed class LiveMap : Drawn
     /// <summary>"Engel koy" on the map itself (the small mode has no tool row; the user: "bot çalışırken ben nasıl engel
     /// koyucam burda?").</summary>
     private RectangleF _obstacleButton;
+    /// <summary>The heat map shown over the map (where the bot was, how long; the user 2026-12-13).</summary>
+    private bool _heat;
+    private RectangleF _heatButton;
     private bool OnButton(Point p) => !_centerButton.IsEmpty && _centerButton.Contains(p) || !_obstacleButton.IsEmpty && _obstacleButton.Contains(p)
+                                      || !_heatButton.IsEmpty && _heatButton.Contains(p)
                                       || !_pickButton.IsEmpty && _pickButton.Contains(p) || _toolButtons.Any(b => !b.IsEmpty && b.Contains(p));
 
     protected override void OnMouseWheel(MouseEventArgs e)
@@ -367,6 +371,11 @@ internal sealed class LiveMap : Drawn
             CenterOnMe();
         else if (click && !_obstacleButton.IsEmpty && _obstacleButton.Contains(e.Location))
             EditObstacles = !EditObstacles;
+        else if (click && !_heatButton.IsEmpty && _heatButton.Contains(e.Location))
+        {
+            _heat = !_heat;
+            Invalidate();
+        }
         else if (click && _editObstacles && e.Button == MouseButtons.Left && _editMap.Length > 0 && _scale > 0)
         {
             // A click: the obstacle under it taken away; on the ground a circle put (the circle tool; the others draw by dragging).
@@ -677,6 +686,9 @@ internal sealed class LiveMap : Drawn
                 g.DrawLine(grid, 0, At(0, y).Y, Width, At(0, y).Y);
         }
 
+        if (_heat && scene.Screen && scene.Map.Length > 0)
+            DrawHeat(g, scene.Map, At, scale, u);
+
         using var label = Sized(0.82f, FontStyle.Bold);
         // Names drawn last, over every mark (a mob dot hid part of "Farm alanı").
         var labels = new List<Action>();
@@ -950,6 +962,38 @@ internal sealed class LiveMap : Drawn
             _obstacleButton = b;
             buttonTop = b.Bottom + 6 * u;
         }
+        _heatButton = RectangleF.Empty;
+        if (scene.Screen)
+        {
+            // The heat map on / off (under "Engel koy"): gold while shown.
+            using var bold = Sized(0.85f, FontStyle.Bold);
+            string text = _heat ? "✓ Isı haritası" : "Isı haritası";
+            float w = Math.Max(84 * u, TextRenderer.MeasureText(text, bold).Width + 18 * u);
+            var b = new RectangleF(Width - 12 * u - w, buttonTop, w, 26 * u);
+            if (_heat)
+            {
+                using var path = Theme.RoundRect(b, 8 * u);
+                using var back = new SolidBrush(Color.FromArgb(230, Theme.Gold));
+                g.FillPath(back, path);
+            }
+            else
+                Glass(b);
+            TextRenderer.DrawText(g, text, bold, Rectangle.Round(b), _heat ? Color.FromArgb(20, 16, 8) : Theme.Text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            _heatButton = b;
+            buttonTop = b.Bottom + 6 * u;
+            if (_heat)
+            {
+                // What the colours are, under it.
+                using var note = Sized(0.78f);
+                const string legend = "sarı/kırmızı = yolda · mavi = farmda\nkoyu = çok kalındı · kırmızı nokta = takıldı";
+                var sz = TextRenderer.MeasureText(legend, note);
+                var nb = new RectangleF(Width - 12 * u - sz.Width - 12 * u, buttonTop, sz.Width + 12 * u, sz.Height + 8 * u);
+                Glass(nb);
+                TextRenderer.DrawText(g, legend, note, Rectangle.Round(nb), Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                buttonTop = nb.Bottom + 6 * u;
+            }
+        }
         if (ShowCenterButton && !Following)
         {
             // Back to the character (under the compass).
@@ -1026,6 +1070,44 @@ internal sealed class LiveMap : Drawn
     }
 
     /// <summary>The legend in the bottom left corner: each mark drawn as on the map, two columns.</summary>
+    /// <summary>
+    /// The heat map: each 2 m cell the bot was in, its colour by where (on the way: gold to red as the time grows; farming:
+    /// blue), its strength by how long (log scale, against the most); the cells it was caught in a red dot.
+    /// </summary>
+    private static void DrawHeat(Graphics g, string map, Func<double, double, PointF> at, double scale, float u)
+    {
+        var cells = SekoBot.Bot.VisionHeat.Shared.Cells(map);
+        if (cells.Count == 0)
+            return;
+        double most = Math.Max(1, cells.Max(c => c.Trip + c.Farm));
+        float side = Math.Max(1.5f, (float)(SekoBot.Bot.VisionHeat.CellSize * scale));
+        var smooth = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.None;
+        foreach (var c in cells)
+        {
+            double time = c.Trip + c.Farm;
+            if (time <= 0)
+                continue;
+            double k = Math.Clamp(Math.Log(1 + time) / Math.Log(1 + most), 0, 1);
+            var p = at(c.X, c.Y);
+            Color color = c.Trip >= c.Farm
+                ? Color.FromArgb((int)(70 + 170 * k), 255, (int)(220 - 180 * k), 40)
+                : Color.FromArgb((int)(60 + 160 * k), 60, (int)(170 + 60 * k), 255);
+            using var brush = new SolidBrush(color);
+            g.FillRectangle(brush, p.X - side / 2, p.Y - side / 2, side, side);
+        }
+        g.SmoothingMode = smooth;
+        using var red = new SolidBrush(Color.FromArgb(230, 235, 40, 40));
+        using var ring = new Pen(Color.FromArgb(220, 10, 10, 10), 1f);
+        foreach (var c in cells.Where(c => c.Stuck > 0))
+        {
+            var p = at(c.X, c.Y);
+            float r = Math.Max(2.5f * u, Math.Min(7 * u, (2 + c.Stuck) * u));
+            g.FillEllipse(red, p.X - r, p.Y - r, 2 * r, 2 * r);
+            g.DrawEllipse(ring, p.X - r, p.Y - r, 2 * r, 2 * r);
+        }
+    }
+
     private void DrawLegend(Graphics g, Font small, float u, Action<RectangleF> glass, bool screen)
     {
         (string Text, Action<PointF> Mark)[] all =

@@ -489,6 +489,8 @@ internal sealed partial class VisionBrain
         _lastItem = null;
         _mapGoal = null;
         Release(actions, p);
+        if (leafy || !crowded)
+            Stucks++;
         actions.Add(new NoteAction(!leafy && crowded
             ? "👁 Moblar arasında sıkıştı (küçük haritada yer değişmiyor); biraz geri çıkılıyor."
             : stuck

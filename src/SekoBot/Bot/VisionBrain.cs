@@ -1675,9 +1675,13 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         }
     }
 
+    /// <summary>Times caught walking (the heat map counts where).</summary>
+    internal int Stucks { get; private set; }
+
     private void Unstick(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, string why)
     {
         // Nothing put on the map (the obstacles are the user's: mobs holding the character were marked again and again).
+        Stucks++;
         actions.Add(new NoteAction($"👁 Takıldı: {why}; geri çekilip başka yöne dönülüyor."));
         actions.Add(new KeyHoldAction(p.Keys.MoveBack, 700));
         actions.Add(new KeyHoldAction(p.Keys.RotateCamera, p.RotateHoldMs * 2));
