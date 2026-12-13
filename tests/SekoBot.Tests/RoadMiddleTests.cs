@@ -75,4 +75,23 @@ public class RoadMiddleTests
         }
         finally { Directory.Delete(folder, true); }
     }
+
+    [Fact]
+    public void A_road_put_on_by_hand_is_walked_as_road()
+    {
+        // 2026-12-13 c2: the path from the town's spot down to the main road was cut as a dead end.
+        string folder = Path.Combine(Path.GetTempPath(), "pardus-yol-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var roads = Bend();
+            Assert.False(roads.OnRoad(2050, 3050));
+            File.WriteAllText(RoadMap.AddedFileOf(folder, "t"), "[[2050,3050,2050,6050,150]]");
+            roads.ApplyAdded(folder);
+            Assert.True(roads.OnRoad(2050, 3050));
+            Assert.True(roads.OnRoad(2050, 4500));
+            Assert.False(roads.OnRoad(2550, 4500));                      // only its width
+        }
+        finally { Directory.Delete(folder, true); }
+    }
 }
