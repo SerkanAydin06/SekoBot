@@ -354,6 +354,29 @@ public class VisionFarmTests
     }
 
     [Fact]
+    public void Hit_while_the_windows_are_looked_at_they_are_closed_and_a_potion_drunk()
+    {
+        // 2026-12-13 04:13: C and I looked at among the bears after an update, the HP from full to 0, nothing done.
+        var p = Plain(leash: 0);
+        var brain = new VisionBrain(() => p) { LookAtStart = true };
+        brain.Start(TimeSpan.FromSeconds(-10));
+        brain.Tick(View(-10));
+        double t = -10;
+        bool opened = false;
+        for (; t < 0 && !opened; t += 0.25)
+            opened = brain.Tick(View(t)).Any(a => a is KeyTapAction k && k.Key == p.Keys.Character);
+        Assert.True(opened);
+        var hit = new List<BotAction>();
+        double hp = 1;
+        for (double u = t; u < t + 6; u += 0.25, hp = Math.Max(0.1, hp - 0.03))
+            hit.AddRange(brain.Tick(View(u, hp: hp, mobs: [Mob(800, 540)])));
+        // The window closed by its key, a potion drunk, the mob hit.
+        Assert.Contains(hit, a => a is KeyTapAction k && k.Key == p.Keys.Character);
+        Assert.Contains(hit, a => a is KeyTapAction k && k.Key == p.Keys.HpPotion);
+        Assert.Contains(hit, a => a is KeyDownAction k && k.Key == p.Keys.Attack);
+    }
+
+    [Fact]
     public void At_the_start_hit_after_the_windows_the_buff_is_pressed_while_fighting()
     {
         var p = Plain(leash: 0);

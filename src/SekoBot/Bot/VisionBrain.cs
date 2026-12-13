@@ -449,11 +449,23 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         bool emptyNow = view.HpNow is int shown ? shown <= 0 : state.Hp is <= 0.005;
         if (LookBusy && !emptyNow)
         {
-            // Back up and filling: the potions go on while the windows are looked at.
-            if (_revived == Revived.Filling && state.Hp is double fillHp)
-                Potions(state, fillHp, p, actions, filling: fillHp < FullHp || _windowLow);
-            if (Look(view, now, p, actions, hit: false))
+            // Hit while the windows are looked at: they are closed and the mob fought; the potions go on meanwhile
+            // (2026-12-13 04:13: C and I looked at among the bears after an update, the HP from full to 0 in 18 s,
+            // no potion drunk, the windows left open).
+            bool lookHit = false;
+            if (_revived != Revived.Filling && state.Hp is double lookHp)
+            {
+                if (_lastHp is double before && lookHp < before - 0.02)
+                    _hitAt = now;
+                _lastHp = lookHp;
+                lookHit = now - _hitAt < HitLately;
+            }
+            if (Look(view, now, p, actions, hit: lookHit))
+            {
+                if (state.Hp is double fillHp)
+                    Potions(state, fillHp, p, actions, filling: _revived == Revived.Filling && (fillHp < FullHp || _windowLow));
                 return actions;
+            }
         }
         // No HP bar on screen (a window over it, loading): nothing is done.
         if (state.Hp is not double hp)
