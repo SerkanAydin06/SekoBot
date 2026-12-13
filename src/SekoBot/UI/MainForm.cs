@@ -654,14 +654,9 @@ internal sealed partial class MainForm : Form
         };
         Shown += (_, _) =>
         {
-            // Opened by hand: straight in the GÖRÜNTÜ mode, nothing asked (the user: "botu kapatıp açınca varsayılan
-            // olarak direk görüntü modunda başlasın"); going on by itself (an update, a crash): the last mode. The card
-            // at the top still switches it.
-            if (_resume == null && !_profile.ScreenPlay)
-            {
-                _profile.ScreenPlay = true;
-                SaveProfile();
-            }
+            // The mode it was closed in, nothing asked: after an update, a crash or opened by hand (the user 2026-12-13:
+            // "kapatılırken ne ise açılınca da o kalacak"; before, opened always in GÖRÜNTÜ, a BELLEK run going on after an
+            // update in GÖRÜNTÜ). The card at the top switches it.
             ApplyPlayMode();
             if (_profile.MiniMode)
                 BeginInvoke(new Action(GoMini));
