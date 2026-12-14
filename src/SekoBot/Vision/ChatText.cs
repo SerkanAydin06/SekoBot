@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices.WindowsRuntime;
+﻿using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.RegularExpressions;
 using SekoBot.Capture;
 using Windows.Graphics.Imaging;
@@ -205,6 +205,14 @@ internal sealed class ChatTally
     {
         string t = Folded(line);
         return t.Contains("envanterin dolu") || t.Contains("koyacak yer yok") || t.Contains("envanter dolu");
+    }
+
+    /// <summary>The game saying the item tried doesn't fit the bag ("Envanterde yeterli boşluk yok."; a two-slot one with
+    /// a few single slots free, 2026-12-15 01:57: the bot pressed for the axe again and again).</summary>
+    internal static bool NoRoom(string line)
+    {
+        string t = Folded(line);
+        return !BagFull(line) && (t.Contains("yeterli bosluk") || t.Contains("yeterli yer") || t.Contains("yeterli bos yer"));
     }
 
     /// <summary>Lower case, the Turkish letters as plain ones (the reader may read either).</summary>

@@ -128,7 +128,7 @@ internal sealed partial class VisionBrain
     private bool SeekWanted(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool hit, double hp,
         double mostMetres = double.MaxValue)
     {
-        if (_wanted.Count == 0 || !p.PickUpDrops || view.BagFull || view.Map is not { } fix || !HeadingKnown
+        if (_wanted.Count == 0 || !p.PickUpDrops || view.BagFull || _wanted.All(w => !FitsName(w.Name)) || view.Map is not { } fix || !HeadingKnown
             || hit && view.State.HasTarget || hp < p.PotionHpBelow || OnMetin)
         {
             _seeking = null;

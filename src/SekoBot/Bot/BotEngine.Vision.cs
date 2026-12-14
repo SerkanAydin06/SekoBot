@@ -138,6 +138,8 @@ internal sealed partial class BotEngine
                         BagFullSeen(now);
                     if (ChatTally.NotMine(line))
                         _visionBrain?.NotMine();
+                    if (ChatTally.NoRoom(line))
+                        NoRoomSeen(now);
                     // The game's other lines written once each (to learn their exact words).
                     if (_chatOthersTold.Count < 200 && _chatOthersTold.Add(line))
                         _log($"💬 Oyun mesajı: {line}");
@@ -622,7 +624,7 @@ internal sealed partial class BotEngine
         if (_visionBrain is { } holder)
         {
             int freeNow = VisionBagFree;
-            bool bagDue = profile.VisionCleanBag && now >= _bagNext && (freeNow >= 0 && freeNow <= profile.VisionCleanAtFree || _bagFullSeenAt != null);
+            bool bagDue = profile.VisionCleanBag && now >= _bagNext && (freeNow >= 0 && freeNow <= profile.VisionCleanAtFree || _bagFullSeenAt != null || _noRoomLook);
             bool tripDue = now >= _sellNext && (_sellNow || PotionTripWhy(now) != null) && SellRoadsKnown();
             holder.HoldPull = _sellTrip == SellTrip.None && _bag?.Active != true && (bagDue || tripDue);
             holder.GoOutside = KeepOutside(holder.GoOutside, holder.Outside, _bag?.Active == true, _bagOutRetry && now < _bagNext)
@@ -981,6 +983,22 @@ internal sealed partial class BotEngine
             _bagNext = soon;
     }
 
+    /// <summary>The chat said the item tried doesn't fit (a two-slot one, single slots free): that item left, the bag
+    /// looked at soon (its junk thrown, a sale if worth it) though more than the clean-at slots are free.</summary>
+    private void NoRoomSeen(TimeSpan now)
+    {
+        _visionBrain?.NoRoom();
+        if (now < _bagFullIgnoreUntil)
+            return;
+        _noRoomLook = true;
+        var soon = Max(now, _bagLastRun + BagFullAgain);
+        if (_bagNext > soon)
+            _bagNext = soon;
+    }
+
+    /// <summary>An item didn't fit: the bag looked at (once) though more than the clean-at slots are free.</summary>
+    private bool _noRoomLook;
+
     /// <summary>The chat saying the bag is full: looked at again no sooner than this after the last look.</summary>
     private static readonly TimeSpan BagFullAgain = TimeSpan.FromMinutes(1);
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
@@ -1136,6 +1154,10 @@ internal sealed partial class BotEngine
             if (!_bag.Active)
             {
                 _bagLastRun = now;
+                _noRoomLook = false;
+                // Room made: the items that didn't fit tried again.
+                if (_bag.Thrown > 0)
+                    _visionBrain?.RoomMade();
                 // The slots as the pages were read, the thrown ones emptied since.
                 LockBagPages();
                 int after = _bagMap.Free >= 0 ? _bagMap.Free : _bag.Free;
