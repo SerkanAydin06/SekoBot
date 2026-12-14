@@ -285,7 +285,7 @@ internal sealed partial class VisionBrain
             var slots = view.Skills;
             bool waiting = ScreenSkillsOn(view, p) && slots != null
                            && Enumerable.Range(0, Math.Min(slots.Count, _kinds.Length))
-                               .Any(i => slots[i].Filled && _kinds[i] == SkillKind.Buff && slots[i].Buffed != true);
+                               .Any(i => slots[i].Filled && _kinds[i] == SkillKind.Buff && BuffOff(i, slots[i], view));
             if (waiting && now - _startBuffSince < StartBuffMost)
             {
                 Enter(BotPhase.Searching, now);

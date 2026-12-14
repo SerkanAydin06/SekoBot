@@ -1,4 +1,4 @@
-using SekoBot.Config;
+﻿using SekoBot.Config;
 
 namespace SekoBot.Bot;
 
@@ -13,6 +13,8 @@ internal sealed class VisionSkillBook
     {
         public byte[] Icon { get; set; } = [];
         public string Kind { get; set; } = "";
+        /// <summary>A buff's picture in the row at the top left (null: not seen yet).</summary>
+        public byte[]? Row { get; set; }
     }
 
     /// <summary>Two pictures this alike (correlation) are the same skill.</summary>
@@ -57,14 +59,34 @@ internal sealed class VisionSkillBook
         }
     }
 
-    /// <summary>Learned: kept (in the file when it has one).</summary>
-    public void Learn(float[] icon, VisionBrain.SkillKind kind)
+    /// <summary>The buff's picture in the row at the top left, for the skill with this picture (null: not known).</summary>
+    public float[]? FindRow(float[] icon)
     {
-        var bytes = icon.Select(v => (byte)Math.Clamp(Math.Round(v), 0, 255)).ToArray();
+        lock (_gate)
+        {
+            double best = Alike;
+            byte[]? row = null;
+            foreach (var e in _entries)
+                if (e.Row is { Length: > 0 } r && Like(icon, e.Icon) is var c && c >= best)
+                    (best, row) = (c, r);
+            return row?.Select(v => (float)v).ToArray();
+        }
+    }
+
+    private static byte[] Bytes(float[] v) => v.Select(x => (byte)Math.Clamp(Math.Round(x), 0, 255)).ToArray();
+
+    /// <summary>Learned: kept (in the file when it has one); <paramref name="row"/>: a buff's picture in the row (kept
+    /// from before when not given).</summary>
+    public void Learn(float[] icon, VisionBrain.SkillKind kind, float[]? row = null)
+    {
+        var bytes = Bytes(icon);
+        var rowBytes = row == null ? null : Bytes(row);
         void Put(List<Entry> list)
         {
+            var kept = rowBytes ?? (kind == VisionBrain.SkillKind.Buff
+                ? list.FirstOrDefault(e => e.Row != null && Like(icon, e.Icon) >= Alike)?.Row : null);
             list.RemoveAll(e => Like(icon, e.Icon) >= Alike);
-            list.Add(new Entry { Icon = bytes, Kind = kind.ToString() });
+            list.Add(new Entry { Icon = bytes, Kind = kind.ToString(), Row = kept });
         }
         lock (_gate)
             Put(_entries);

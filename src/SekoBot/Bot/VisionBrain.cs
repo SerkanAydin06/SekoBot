@@ -8,7 +8,7 @@ namespace SekoBot.Bot;
 internal sealed record VisionView(GameState State, IReadOnlyList<ScreenMob> Mobs, IReadOnlyList<ScreenItem> Items, double? Slide,
     bool BagFull = false, DeathWindow Death = DeathWindow.None, Point? Popup = null, MapFix? Map = null,
     IReadOnlyList<ScreenSlot>? Skills = null, bool Leafy = false, bool Inventory = false, int? HpNow = null, int? HpMost = null,
-    bool KeysHeldBack = false);
+    bool KeysHeldBack = false, IReadOnlyList<float[]?>? BuffRow = null);
 
 /// <summary>Where the character is by the little map (its pixels; x east, y south), when that was read, and the farm
 /// area's middle (where the bot first started there; kept in a file).</summary>
@@ -789,6 +789,21 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         actions.Add(new NoteAction(_buffs.Count > 0
             ? $"💀 Can %{hp * 100:0}; önce buff skilleri basılıyor ({_buffs.Count} skill), sonra farma devam."
             : $"💀 Can %{hp * 100:0}; farma devam ediliyor."));
+    }
+
+    /// <summary>
+    /// The potions whatever the engine does meanwhile (the bag looked at, resting after a throw, the M map, the potion
+    /// key's slot filled, a window closed: the brain doesn't tick then; the user, 2026-12-14: "her ne olursa olsun buff
+    /// ve canı basmamız lazım"; 17:06 hit through two looks at the bag, died 40 s on). The brain's own timers: no
+    /// potion twice.
+    /// </summary>
+    internal List<BotAction> PotionGuard(TimeSpan now, double? hp, double? mp)
+    {
+        var actions = new List<BotAction>();
+        if (_dead || hp is not double h || h <= 0.005)
+            return actions;
+        Potions(new GameState(now, 0, 0, h, mp, 0, 0), h, profile(), actions);
+        return actions;
     }
 
     /// <summary>The potions by the set limits; <paramref name="filling"/>: back up, HP potions until it's full.</summary>

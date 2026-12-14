@@ -195,6 +195,16 @@ internal sealed partial class BotEngine
     private readonly double[] _slotMost = new double[ScreenSkills.Slots];
     private readonly float[]?[] _slotIcon = new float[ScreenSkills.Slots][];
     private readonly bool?[] _slotBuffed = new bool?[ScreenSkills.Slots];
+    /// <summary>Each slot's light a while ago and since when it is the same; whether it was seen dark (used) since the start.
+    /// Its lightest look isn't known at the start: one lighting up as a clock (waiting) was taken for ready each time it
+    /// got lighter (2026-12-14: F1 pressed while it waited, "Henüz bu beceriyi kullanamam", and its picture kept dark).</summary>
+    private readonly double[] _slotRef = new double[ScreenSkills.Slots];
+    private readonly TimeSpan[] _slotSteadyFrom = new TimeSpan[ScreenSkills.Slots];
+    private readonly bool[] _slotDropped = new bool[ScreenSkills.Slots];
+    /// <summary>Before a slot was seen used: ready only when its light stays the same this long (a waiting one lightens
+    /// ~0.7 a second at the slowest).</summary>
+    internal static readonly TimeSpan SlotSteadyFor = TimeSpan.FromSeconds(4);
+    private const double SlotSteadyBy = 1.0;
     private TimeSpan _buffsLookedAt = TimeSpan.FromDays(-1);
     /// <summary>The character window's first picture being read (a second one taken after it).</summary>
     private Task<bool>? _charFirstRead;
@@ -249,6 +259,9 @@ internal sealed partial class BotEngine
         Array.Clear(_slotMost);
         Array.Clear(_slotIcon);
         Array.Clear(_slotBuffed);
+        Array.Clear(_slotRef);
+        Array.Clear(_slotSteadyFrom);
+        Array.Clear(_slotDropped);
     }
 
     private void ReadMap(Frame frame, TimeSpan now)
@@ -891,11 +904,16 @@ internal sealed partial class BotEngine
                 _slotMost[i] = 0;
                 _slotIcon[i] = null;
                 _slotBuffed[i] = null;
+                _slotDropped[i] = false;
                 read.Add(new ScreenSlot(false, false, null));
                 continue;
             }
             _slotMost[i] = Math.Max(_slotMost[i], s.Light);
-            bool ready = s.Light >= _slotMost[i] * SlotReady;
+            if (Math.Abs(s.Light - _slotRef[i]) > SlotSteadyBy)
+                (_slotRef[i], _slotSteadyFrom[i]) = (s.Light, now);
+            if (s.Light < _slotMost[i] * 0.6)
+                _slotDropped[i] = true;
+            bool ready = s.Light >= _slotMost[i] * SlotReady && (_slotDropped[i] || now - _slotSteadyFrom[i] >= SlotSteadyFor);
             if (ready)
                 _slotIcon[i] = s.Icon;
             if (look && _slotIcon[i] is { } icon)
@@ -994,6 +1012,16 @@ internal sealed partial class BotEngine
                 _log("🌫 Ekran bulanık (oyunda bir pencere açık: soru, satış ya da Esc menüsü); can ve mana okunmuyor, kapanması bekleniyor.");
             }
         }
+        // The potions first, whatever the engine does below (it takes the tick from the brain at times).
+        if (BotRunning && _visionBrain is { } drinker && drinker.PotionGuard(now, bars.Hp, bars.Mp) is { Count: > 0 } drink)
+            lock (_botGate)
+                if (_input != null)
+                    foreach (var action in drink)
+                    {
+                        if (action is KeyTapAction { Again: false } tap)
+                            PotionKeyPressed(tap.Key, profile);
+                        _input.Enqueue(action);
+                    }
         // Before the farm: every window left open closed first.
         if (BotRunning && ClearTick(frame, now, profile, blurred))
             return;
@@ -1187,7 +1215,7 @@ internal sealed partial class BotEngine
         }
         var view = new VisionView(state, mobs, items, _playSlide,
             _bagFullSeenAt != null || _freeNow == 0, death, _popupClose, _mapFix, ReadSkills(frame, now), _leafy,
-            ScreenInventory.Open(frame), bars.HpNow, bars.HpMost, _input?.HeldBackLately == true);
+            ScreenInventory.Open(frame), bars.HpNow, bars.HpMost, _input?.HeldBackLately == true, ScreenBuffRow.Read(frame));
         int deaths = Vision.Deaths;
         string? stopReason = null;
         lock (_botGate)
