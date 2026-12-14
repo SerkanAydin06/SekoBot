@@ -1,4 +1,4 @@
-using SekoBot.Vision;
+﻿using SekoBot.Vision;
 using Xunit;
 
 namespace SekoBot.Tests;
@@ -106,6 +106,18 @@ public class ChatTallyTests
     public void Someone_elses_item_is_known_by_the_games_words(string line, bool notMine)
     {
         Assert.Equal(notMine, ChatTally.NotMine(line));
+    }
+
+    [Theory]
+    // The game's words (2026-12-15 01:57), a two-slot axe with single slots free.
+    [InlineData("Envanterde yeterli boşluk yok.", true)]
+    [InlineData("Envanterde yeterli bosluk yok", true)]
+    [InlineData("Envanterde yeterli yer yok.", true)]
+    [InlineData("Envanterin dolu. Eşyayı koyacak yer yok.", false)]
+    [InlineData("Büyük Balta+0 Kazandın.", false)]
+    public void An_item_not_fitting_is_known_by_the_games_words(string line, bool noRoom)
+    {
+        Assert.Equal(noRoom, ChatTally.NoRoom(line));
     }
 
     [Fact]

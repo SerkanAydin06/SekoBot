@@ -446,6 +446,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         }
         _triedMobs.RemoveAll(t => t.Until <= now);
         _leftItems.RemoveAll(t => t.Until <= now);
+        lock (_noRoomNames)
+            foreach (var n in _noRoomNames.Where(e => e.Value <= now).Select(e => e.Key).ToList())
+                _noRoomNames.Remove(n);
 
         // A window the bot opened (it may cover the bars): its look finished first.
         // Dying while a window is looked at: not waited for (the death seen below closes the windows).
@@ -908,7 +911,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         return view.Items
             .Where(i => !i.Skip && !i.Reading && (i.Important || Distance(Lies(i, h), me) <= h * (IsYang(i) ? YangReach : ItemReach))
                         && (!OnMetin || i.Event)
-                        && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04) && !TowardsBad(Lies(i, h), view))
+                        && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04) && Fits(i) && !TowardsBad(Lies(i, h), view))
             .OrderByDescending(i => i.Important).ThenBy(IsYang)
             .ToList();
     }
@@ -1006,7 +1009,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             item = view.Items
                 // One whose name isn't read yet only right where it was (its own name read anew; 2026-12-11 02:22/02:24:
                 // the yang gone, an unread junk by it followed on as the same one and pressed for).
-                .Where(i => !i.Skip && (!i.Reading || Distance(i.Spot, last) <= h * 0.02) && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04)
+                .Where(i => !i.Skip && (!i.Reading || Distance(i.Spot, last) <= h * 0.02) && !_leftItems.Any(l => Distance(l.Spot, i.Spot) <= h * 0.04) && Fits(i)
                             && Distance(i.Spot, last) <= h * 0.08)
                 .OrderBy(i => Distance(i.Spot, last)).Cast<ScreenItem?>().FirstOrDefault();
             // Gone right after the pickup key: taken (how far it was told, to learn the pickup's reach).
@@ -1139,6 +1142,19 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             return true;
         }
         _notMine = false;
+        // The chat said it doesn't fit (a two-slot one, single slots free): left, the same name too, till room is made.
+        if (_noRoom && _itemTries > 0)
+        {
+            _noRoom = false;
+            if (it.Name is { } n)
+                lock (_noRoomNames) _noRoomNames[n] = now + NoRoomFor;
+            LeaveItem(it, now, actions, "🎒 Eşya çantaya sığmıyor (sohbette \"yeterli boşluk yok\"); bırakıldı, çantada yer açılınca yeniden alınacak.");
+            // Its name not read: that spot left as long.
+            if (it.Name == null)
+                _leftItems.Add((it.Spot, now + NoRoomFor));
+            return true;
+        }
+        _noRoom = false;
         _lastItem = it.Spot;
         (_lastItemName, _lastItemImportant) = (it.Name, it.Important);
         _lastLies = Lies(it, h);
@@ -1409,6 +1425,17 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     /// <summary>The chat said an item tried isn't the character's (taken at the next look at the items).</summary>
     private volatile bool _notMine;
     internal void NotMine() => _notMine = true;
+
+    /// <summary>The chat said the item tried doesn't fit the bag (taken at the next look at the items).</summary>
+    private volatile bool _noRoom;
+    internal void NoRoom() => _noRoom = true;
+    /// <summary>Names that didn't fit the bag: not gone for till room is made (or this long).</summary>
+    private readonly Dictionary<string, TimeSpan> _noRoomNames = [];
+    internal static readonly TimeSpan NoRoomFor = TimeSpan.FromMinutes(10);
+    /// <summary>Room made in the bag (thrown, sold): the items that didn't fit tried again.</summary>
+    internal void RoomMade() { lock (_noRoomNames) _noRoomNames.Clear(); }
+    private bool Fits(ScreenItem i) => i.Name is not { } n || FitsName(n);
+    private bool FitsName(string n) { lock (_noRoomNames) return !_noRoomNames.ContainsKey(n); }
 
     /// <summary>The item walked to last seen then; its name gone a moment is waited for this long.</summary>
     private TimeSpan _itemSeenAt;

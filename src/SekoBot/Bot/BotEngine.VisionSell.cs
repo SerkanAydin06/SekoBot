@@ -689,6 +689,7 @@ internal sealed partial class BotEngine
                             Notify($"💰 Satış bitti: {_sell.Sold} eşya satıldı, +{_sell.Yang:N0} yang (vergi düşüldü).\nİksirler tamamlanıp farm alanına dönülüyor.");
                         _sellNext = now + TimeSpan.FromMinutes(2);
                         _bagFullSeenAt = null;
+                        _visionBrain?.RoomMade();
                         if (_bagMap.Free >= 0)
                             _freeNow = _bagMap.Free;
                     }

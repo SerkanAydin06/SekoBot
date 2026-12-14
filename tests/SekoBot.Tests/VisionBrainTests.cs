@@ -1,4 +1,4 @@
-using SekoBot.Bot;
+﻿using SekoBot.Bot;
 using SekoBot.Config;
 using SekoBot.Vision;
 using Xunit;
@@ -938,6 +938,23 @@ public class VisionBrainTests
         var left = brain.Tick(View(1.6, items: [Item(779, 521)]));
         Assert.Contains(left, a => a is NoteAction n && n.Text.Contains("Başkasının eşyası"));
         Assert.Equal(0, Pickups(Run(brain, 2, 4, t => View(t, items: [Item(779, 521)]))));
+    }
+
+    [Fact]
+    public void An_item_not_fitting_the_bag_is_left_till_room_is_made()
+    {
+        var brain = Started();
+        var axe = Item(779, 521) with { Name = "Büyük Balta+0" };
+        brain.Tick(View(1, items: [axe]));
+        brain.Tick(View(1.5, items: [axe]));
+        // The chat: "Envanterde yeterli boşluk yok": left, no more presses for it.
+        brain.NoRoom();
+        var left = brain.Tick(View(1.6, items: [axe]));
+        Assert.Contains(left, a => a is NoteAction n && n.Text.Contains("sığmıyor"));
+        Assert.Equal(0, Pickups(Run(brain, 2, 70, t => View(t, items: [axe]))));
+        // Room made (junk thrown): taken again.
+        brain.RoomMade();
+        Assert.True(Pickups(Run(brain, 70, 75, t => View(t, items: [axe]))) > 0);
     }
 
     [Fact]
