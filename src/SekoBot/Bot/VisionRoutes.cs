@@ -1,4 +1,4 @@
-using SekoBot.Config;
+﻿using SekoBot.Config;
 
 namespace SekoBot.Bot;
 
@@ -175,8 +175,9 @@ internal static class VisionRoutes
         return sum;
     }
 
-    /// <summary>A route joined this far from the character at most (world units, 40 m).</summary>
-    internal const double JoinReach = 4000;
+    /// <summary>A route joined this far from the character at most (world units, 150 m; the way onto it round the
+    /// mountains). 40 m before: from the west bridge (~50 m off) the taught route wasn't taken at all (2026-12-14).</summary>
+    internal const double JoinReach = 15000;
 
     /// <summary>
     /// The way from <paramref name="from"/> to <paramref name="to"/> along a taught route: the route passing within
