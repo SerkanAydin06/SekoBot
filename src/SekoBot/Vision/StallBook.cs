@@ -29,7 +29,27 @@ internal sealed class StallBook
 
     private static StallBook? _shared;
     private static readonly object SharedGate = new();
-    public static StallBook Shared { get { lock (SharedGate) return _shared ??= Load(DefaultFile); } }
+    /// <summary>The market read on every computer (read again when the file changed: the shared pool brought another's).</summary>
+    public static StallBook Shared
+    {
+        get
+        {
+            lock (SharedGate)
+            {
+                if (_shared == null || _shared.FileTime() != _shared._fileTime)
+                    _shared = Load(DefaultFile);
+                return _shared;
+            }
+        }
+    }
+
+    private DateTime _fileTime;
+
+    private DateTime FileTime()
+    {
+        try { return _file == null ? default : File.GetLastWriteTimeUtc(_file); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return _fileTime; }
+    }
 
     public int Shops { get { lock (_gate) return _shops.Count; } }
     public int Items { get { lock (_gate) return _shops.Sum(s => s.Items.Count); } }
@@ -75,6 +95,7 @@ internal sealed class StallBook
     public static StallBook Load(string file)
     {
         var book = new StallBook(file);
+        book._fileTime = book.FileTime();
         try
         {
             if (File.Exists(file) && JsonSerializer.Deserialize<List<StallRead>>(File.ReadAllText(file)) is { } shops)
@@ -95,6 +116,7 @@ internal sealed class StallBook
             lock (_gate)
                 json = JsonSerializer.Serialize(_shops, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(_file, json, new UTF8Encoding(false));
+            _fileTime = FileTime();
             File.WriteAllText(Path.ChangeExtension(_file, ".csv"), Csv(), new UTF8Encoding(true));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

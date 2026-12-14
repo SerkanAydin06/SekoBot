@@ -977,6 +977,7 @@ internal sealed partial class MainForm
             });
         Hint(advanced, "Bot yine bellekten oynar; ekrandan okunanlar günlüğe bellekteki değerle yan yana yazılır. " +
             "Sadece ekrana bakarak oynamak için en üstteki kartta GÖRÜNTÜ modunu seç.", 210);
+        BuildPoolSettings(advanced, 214);
     }
 
     /// <summary>Pencere · Başlangıç: the window layout for one game on the computer; starting with Windows.</summary>
