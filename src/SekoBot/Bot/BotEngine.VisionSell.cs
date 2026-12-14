@@ -573,7 +573,7 @@ internal sealed partial class BotEngine
             return;
         var path = _tripWorld.Select(p => ToLittleMap(fix, p.X, p.Y, height)).ToList();
         if (first)
-            brain.StartTrip(path, to);
+            brain.StartTrip(path, to, _tripSource.StartsWith("öğretilen", StringComparison.Ordinal));
         else
             brain.UpdateTrip(path);
     }

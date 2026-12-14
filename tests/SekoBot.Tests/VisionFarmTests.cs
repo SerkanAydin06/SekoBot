@@ -494,6 +494,20 @@ public class VisionFarmTests
     }
 
     [Fact]
+    public void A_taught_route_s_bend_is_not_cut_short()
+    {
+        // The user (2026-12-14): the route drawn is kept to; a later point nearer than the next isn't walked to straight.
+        foreach (bool strict in new[] { true, false })
+        {
+            var brain = Started(Plain(leash: 10));
+            brain.Tick(View(1, map: At(1, 0, 0)));
+            brain.StartTrip([new Point(0, 0), new Point(0, -40), new Point(20, -40), new Point(20, 0)], "satıcıya", strict);
+            brain.Tick(View(1.5, map: At(1.5, 0, 0)));
+            Assert.Equal(strict ? 1 : 3, brain.TripPoint);
+        }
+    }
+
+    [Fact]
     public void Dead_on_a_trip_it_walks_on_while_the_hp_fills()
     {
         // The user (2026-12-09): back up on the way, the potions drunk walking on to where it was going, no standing still.

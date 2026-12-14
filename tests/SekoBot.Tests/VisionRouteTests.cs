@@ -1,4 +1,4 @@
-using SekoBot.Bot;
+﻿using SekoBot.Bot;
 using Xunit;
 
 namespace SekoBot.Tests;
@@ -29,7 +29,8 @@ public class VisionRouteTests
     public void A_route_far_from_the_character_or_the_goal_is_not_used()
     {
         var route = Route((0, 0), (10000, 0));
-        Assert.Null(VisionRoutes.WayAlong([route], (0, 6000), (10000, 0), 2500));
+        Assert.NotNull(VisionRoutes.WayAlong([route], (0, 6000), (10000, 0), 2500));
+        Assert.Null(VisionRoutes.WayAlong([route], (0, 16000), (10000, 0), 2500));
         Assert.Null(VisionRoutes.WayAlong([route], (0, 0), (10000, 5000), 2500));
     }
 

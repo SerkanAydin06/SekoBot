@@ -1,4 +1,4 @@
-using SekoBot.Config;
+﻿using SekoBot.Config;
 using SekoBot.Vision;
 
 namespace SekoBot.Bot;
@@ -11,6 +11,11 @@ internal sealed partial class VisionBrain
 {
     private List<Point>? _trip;
     private int _tripAt;
+    /// <summary>The way is a route the user taught: kept to, its bends not cut (the user, 2026-12-14: "önüne mob
+    /// çıkmadığı sürece bu rotadan ayrılmaması lazım").</summary>
+    private bool _tripStrict;
+    /// <summary>The point of the way walked to now (tests).</summary>
+    internal int TripPoint => _tripAt;
     private TimeSpan _tripSince, _tripMapSeen;
     private string _tripTo = "";
     /// <summary>Where the little map last put the character moving on the trip, and when.</summary>
@@ -60,8 +65,9 @@ internal sealed partial class VisionBrain
     }
 
     /// <summary>A way to walk (points on the farm area's little map).</summary>
-    public void StartTrip(IReadOnlyList<Point> path, string to)
+    public void StartTrip(IReadOnlyList<Point> path, string to, bool strict = false)
     {
+        _tripStrict = strict;
         TripDone = TripFailed = TripStalled = false;
         if (path.Count == 0)
         {
@@ -79,6 +85,22 @@ internal sealed partial class VisionBrain
         _pull = PullState.Off;
         _lastItem = null;
         _goal = null;
+    }
+
+    /// <summary>The points from <paramref name="from"/> up to <paramref name="to"/> (not it) all near the line from the
+    /// character to point <paramref name="to"/>.</summary>
+    private static bool OnLine(MapFix fix, List<Point> path, int from, int to)
+    {
+        double ax = fix.X, ay = fix.Y, bx = path[to].X, by = path[to].Y;
+        double len2 = (bx - ax) * (bx - ax) + (by - ay) * (by - ay);
+        for (int k = from; k < to; k++)
+        {
+            double t = len2 == 0 ? 0 : Math.Clamp(((path[k].X - ax) * (bx - ax) + (path[k].Y - ay) * (by - ay)) / len2, 0, 1);
+            double dx = ax + t * (bx - ax) - path[k].X, dy = ay + t * (by - ay) - path[k].Y;
+            if (Math.Sqrt(dx * dx + dy * dy) > TripNear)
+                return false;
+        }
+        return true;
     }
 
     private void EndTrip(List<BotAction> actions, BotProfile p, bool done, string note)
@@ -140,8 +162,9 @@ internal sealed partial class VisionBrain
         // çok yaklaşmalı npc ye").
         while (_tripAt < path.Count && Far(fix, path[_tripAt]) < TripNear)
             _tripAt++;
+        // On a taught route only when the points skipped lie on the straight line there (no bend cut short).
         for (int i = _tripAt + 1; i < Math.Min(path.Count, _tripAt + 6); i++)
-            if (Far(fix, path[i]) < Far(fix, path[_tripAt]))
+            if (Far(fix, path[i]) < Far(fix, path[_tripAt]) && (!_tripStrict || OnLine(fix, path, _tripAt, i)))
                 _tripAt = i;
         if (_tripAt >= path.Count)
         {
