@@ -252,6 +252,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     private TimeSpan _clickQuiet = TimeSpan.MinValue;
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
     private Point? _lastItem;
+    /// <summary>The followed item's name and whether it is an important one.</summary>
+    private string? _lastItemName;
+    private bool _lastItemImportant;
     /// <summary>Where the followed item lies on the ground (over its name).</summary>
     private Point _lastLies;
     /// <summary>When the item walked to was lost from sight (not taken) lately.</summary>
@@ -285,6 +288,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         _moves.Clear();
         _triedMobs.Clear();
         _leftItems.Clear();
+        _wanted.Clear();
+        _seeking = null;
         // The skills: each at once, then by its timer.
         _skillAt = new TimeSpan[profile().Keys.Skills.Length];
         Array.Fill(_skillAt, now);
@@ -616,6 +621,8 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         // Just started: C, then I, closed, the buffs: then the farm.
         if (_start != StartStep.Done && StartSteps(view, now, p, actions, hit))
             return actions;
+        // The important items on the screen kept in mind by their place (gone back to when out of sight).
+        KeepWanted(view, now, actions);
         // On the way to the seller (or back): walked on.
         if (Trip(view, now, p, actions, hit))
             return actions;
@@ -647,6 +654,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         // gidip alacağız"; before only the important ones were), the HP above the potion limit; the fight goes on after.
         // The important ones wherever on the screen, the others near.
         bool fighting = bar || hit || pulling;
+        // An important item's name gone off the screen (a fight, the area's limit, the bag emptied): gone back for it.
+        if (_lastItem == null && SeekWanted(view, now, p, actions, hit, hp))
+            return actions;
         if (p.PickUpDrops && hp >= p.PotionHpBelow && (_lastItem != null || fighting && Takeable(view).Count > 0)
             && Loot(view, now, p, actions, fight: fighting))
             return actions;
@@ -985,7 +995,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             if (item == null && now - _pickedAt <= (p.VisionPickByClick ? TimeSpan.FromSeconds(3) : TimeSpan.FromSeconds(1.5)))
             {
                 actions.Add(new NoteAction(p.VisionPickByClick ? "👁 Eşya tıklanarak alındı."
-                    : $"👁 Eşya Z ile alındı (karaktere uzaklığı: yatay {_pickedOff.X} px, dikey {_pickedOff.Y} px)."));
+                    : $"👁 Eşya Z ile alındı{(_lastItemName is { } took ? $" ({took})" : "")} (karaktere uzaklığı: yatay {_pickedOff.X} px, dikey {_pickedOff.Y} px)."));
+                if (_lastItemImportant)
+                    WantedTaken(_lastItemName, view);
                 _itemSwitches.Clear();
             }
             // Lost from sight without being taken: another one is gone to. Often within a short while: going to and fro
@@ -1110,6 +1122,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         }
         _notMine = false;
         _lastItem = it.Spot;
+        (_lastItemName, _lastItemImportant) = (it.Name, it.Important);
         _lastLies = Lies(it, h);
         Enter(BotPhase.Looting, now);
         var at = Lies(it, h);
@@ -1262,7 +1275,13 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             var blocker = view.Items.Where(i => (i.Skip || i.Reading) && i.Spot != it.Spot && Distance(Lies(i, h), me) <= dItem + h * EarlyJunkMargin)
                 .Cast<ScreenItem?>().FirstOrDefault();
             PassedBy(it, dItem, h, blocker, now < _nextPickup, actions);
-            if (dItem <= h * (crowd && !it.Important ? PressNear : EarlyPress) && now >= _nextPickup && blocker == null)
+            // Right by it a moment after the last press: pressed again (it walked on past it in the wait: 62 times a day
+            // "Z'ye az önce basılmıştı"); an important one also from the key's whole reach once it gets no nearer (43
+            // times "Z için 30 px'e kadar yaklaşılması bekleniyordu", walked past it).
+            bool ready = now >= _nextPickup || dItem <= h * EarlyPress && now - _pickedAt >= PressAgain;
+            bool passing = it.Important && dItem <= h * PressNear && _lastDItem is double was && dItem >= was;
+            _lastDItem = dItem;
+            if ((dItem <= h * (crowd && !it.Important ? PressNear : EarlyPress) || passing) && ready && blocker == null)
             {
                 pressed = true;
                 _pass = null;
@@ -1364,6 +1383,11 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         }
     }
 
+    /// <summary>The followed item's distance last tick (px; null: not walking to one).</summary>
+    private double? _lastDItem;
+    /// <summary>Right by the item: the pickup key pressed again this soon after the last press.</summary>
+    internal static readonly TimeSpan PressAgain = TimeSpan.FromMilliseconds(200);
+
     /// <summary>The chat said an item tried isn't the character's (taken at the next look at the items).</summary>
     private volatile bool _notMine;
     internal void NotMine() => _notMine = true;
@@ -1377,7 +1401,7 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     internal static readonly TimeSpan HiddenWait = TimeSpan.FromSeconds(1.5);
 
     /// <summary>Walking to an item (nothing else that uses the game started meanwhile: a window, a skill).</summary>
-    public bool Picking => _lastItem != null;
+    public bool Picking => _lastItem != null || _seeking != null;
 
     /// <summary>A point of the item's name no other name on the ground covers and no mob is by (its middle first, then
     /// towards its ends): a click on a mob there goes for the mob (the user: "tıkladığı anda ters yöne hareket ediyor").</summary>
@@ -1426,6 +1450,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
         _leftItems.Add((it.Spot, now + TimeSpan.FromSeconds(it.Important ? 15 : it.Owned ? 30 : 60)));
         if (it.Important)
             note = $"⭐ Önemli eşya ({it.Name}) alınamadı: " + note.Replace("👁 ", "") + " Az sonra yeniden denenecek.";
+        // Which one, in the log (what was missed counted: the user 2026-12-14).
+        else if (note.StartsWith("👁 Eşya ", StringComparison.Ordinal))
+            note = $"👁 Eşya ({it.Name ?? "adı okunamayan"}) " + note["👁 Eşya ".Length..];
         _lastItem = null;
         _stillSince = null;
         SetMoves([], actions);
