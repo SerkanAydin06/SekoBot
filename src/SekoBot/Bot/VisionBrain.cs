@@ -623,6 +623,9 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             return actions;
         // The important items on the screen kept in mind by their place (gone back to when out of sight).
         KeepWanted(view, now, actions);
+        // On the way: an important item on the screen (an event item dropped by a mob fought there) taken first.
+        if (_trip != null && TripLoot(view, now, p, actions, hit, hp))
+            return actions;
         // On the way to the seller (or back): walked on.
         if (Trip(view, now, p, actions, hit))
             return actions;

@@ -1,4 +1,4 @@
-using SekoBot.Bot;
+﻿using SekoBot.Bot;
 using SekoBot.Config;
 using SekoBot.Vision;
 using Xunit;
@@ -95,6 +95,38 @@ public class VisionWantedTests
         for (double end = t + 2; t < end; t += 0.5)
             acts.AddRange(brain.Tick(View(t, At(t, 0, 10))));
         Assert.True(Note(acts, "yerine geri dönülüyor"));
+    }
+
+    [Fact]
+    public void On_the_way_to_the_seller_an_important_item_is_taken_then_the_way_walked_on()
+    {
+        // The user (2026-12-14): a mob fought on the way dropped its items, the trip walked on and left them.
+        var (brain, t) = Walking();
+        brain.StartTrip([new Point(0, -60)], "satıcıya");
+        brain.Tick(View(t, At(t, 0, 0)));
+        Assert.True(brain.TripWalking);
+        t += 0.25;
+        var feet = new Point(W / 2, (int)Math.Round(H * VisionBrain.StandsAt));
+        Keys z = Plain().Keys.Pickup;
+        // A plain item on the way: walked on, not taken.
+        var plain = brain.Tick(View(t, At(t, 0, -2), [new ScreenItem(new Rectangle(feet.X - 30, feet.Y + 8, 60, 16), Name: "Kara Yıkım Yayı+1")]));
+        Assert.DoesNotContain(plain, a => a is KeyTapAction k && k.Key == z);
+        Assert.True(brain.TripWalking);
+        // An event item: taken first.
+        var all = new List<BotAction>();
+        for (double end = t + 1; t < end; t += 0.25)
+            all.AddRange(brain.Tick(View(t, At(t, 0, -2), [Precious(feet.X, feet.Y)])));
+        Assert.True(Note(all, "Yolda önemli eşya (Futbol Topu)"));
+        Assert.Contains(all, a => a is KeyTapAction k && k.Key == z);
+        Assert.False(brain.TripWalking);
+        all.AddRange(brain.Tick(View(t, At(t, 0, -2))));
+        Assert.True(Note(all, "Z ile alındı (Futbol Topu)"));
+        // Then the way again, to its end.
+        t += 0.25;
+        for (int y = -2; y >= -60 && !brain.TripDone; y -= 4, t += 0.4)
+            all.AddRange(brain.Tick(View(t, At(t, 0, y))));
+        Assert.True(brain.TripDone);
+        Assert.False(brain.TripFailed);
     }
 
     [Fact]
