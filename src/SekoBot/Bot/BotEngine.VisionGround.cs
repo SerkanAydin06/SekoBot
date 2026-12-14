@@ -154,7 +154,7 @@ internal sealed partial class BotEngine
                 if (owner[j] is { Name: null, Looked: false } unread)
                 {
                     unread.Looked = true;
-                    if (GroundPrint.Of(frame, items[j].Label) is { } print && GroundNameBook.Shared.Know(h, print) is { } byPicture)
+                    if (GroundPrint.Of(frame, items[j].Label) is { } print && KnownPicture(h, print) is { } byPicture)
                     {
                         _groundByPicture++;
                         unread.Asked = true;
@@ -217,6 +217,13 @@ internal sealed partial class BotEngine
     /// </summary>
     private void TakeRead(GroundSeen seen, string result, int h, TimeSpan now, BotProfile profile, bool byReader)
     {
+        // The reader read no item's name (a mob's name, a gold pile over it): its picture asked of the book, whole or
+        // with part of it hidden.
+        if (byReader && GroundItem(result) == null && seen.Print is { } asked && KnownPicture(h, asked) is { } byPicture)
+        {
+            _groundByPicture++;
+            (result, byReader) = (byPicture, false);
+        }
         // A name much shorter than its box: part of two labels over each other read (seen: "Hilal" of "Hilal
         // kılıç+0" under another one, taken for the pet "Hilal" and gone to): not a name; read again.
         string read = PartOfWider(result, seen.Label.Width, h) ? "" : result;
@@ -248,6 +255,11 @@ internal sealed partial class BotEngine
         if (byReader && item is { Sure: true } got && (got.Info != null || got.Name == "Yang") && seen.Print is { } print)
             GroundNameBook.Shared.Learn(h, print, got.Name);
     }
+
+    /// <summary>The name a ground name's picture is of, by the book: the whole picture, else the picture with part of it
+    /// hidden (null: not known).</summary>
+    private static string? KnownPicture(int h, GroundPrint print) =>
+        GroundNameBook.Shared.Know(h, print) ?? GroundNameBook.Shared.KnowCovered(h, print);
 
     /// <summary>A ground name not read yet: the item not gone for. While the names are being read it stays so till its
     /// tries are done (2026-12-10 23:59: an unread name past 5 s, many names in the queue, taken for one to pick; the

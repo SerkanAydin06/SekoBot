@@ -1,4 +1,4 @@
-using System.Drawing.Imaging;
+﻿using System.Drawing.Imaging;
 using SekoBot.Capture;
 using SekoBot.Vision;
 using Xunit;
@@ -70,6 +70,66 @@ public class GroundNameBookTests
             book.Learn(1000, Print("yer-adi-yang-1.png"), name, t.AddMinutes(1));
         }
         Assert.Null(book.Know(1000, Print("yer-adi-yang-2.png")));
+    }
+
+    /// <summary>A print with some of its pixels hidden (something over it), cut to what is left as the screen's would be.</summary>
+    private static GroundPrint Hide(GroundPrint p, Func<int, int, bool> hidden)
+    {
+        int left = p.Width, right = -1, top = p.Height, bottom = -1;
+        for (int y = 0; y < p.Height; y++)
+            for (int x = 0; x < p.Width; x++)
+                if (p.On[y * p.Width + x] && !hidden(x, y))
+                    (left, right, top, bottom) = (Math.Min(left, x), Math.Max(right, x), Math.Min(top, y), Math.Max(bottom, y));
+        int w = right - left + 1, h = bottom - top + 1;
+        var on = new bool[w * h];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                on[y * w + x] = p.On[(y + top) * p.Width + x + left] && !hidden(x + left, y + top);
+        return new GroundPrint(w, h, on);
+    }
+
+    private static GroundNameBook Trusted(params (string File, string Name)[] known)
+    {
+        var book = new GroundNameBook(null);
+        var t = new DateTime(2026, 12, 14, 22, 0, 0);
+        foreach (var (file, name) in known)
+        {
+            book.Learn(1000, Print(file), name, t);
+            book.Learn(1000, Print(file), name, t.AddMinutes(1));
+        }
+        return book;
+    }
+
+    [Fact]
+    public void A_name_with_its_lower_or_upper_part_hidden_is_known_by_the_rest()
+    {
+        // The user (2026-12-14): an owner's green name over the lower half of a name: never read before.
+        var book = Trusted(("yer-adi-amija-2.png", "Amija+0"), ("yer-adi-yang-1.png", "Yang"));
+        var amija = Print("yer-adi-amija-1.png");
+        var lower = Hide(amija, (x, y) => y >= amija.Height * 0.65);
+        Assert.Null(book.Know(1000, lower));
+        Assert.Equal("Amija+0", book.KnowCovered(1000, lower));
+        var yang = Print("yer-adi-yang-2.png");
+        Assert.Equal("Yang", book.KnowCovered(1000, Hide(yang, (x, y) => y < yang.Height * 0.3)));
+        // Something over it that adds writing of its own: not a part of it.
+        var added = Hide(amija, (x, y) => y >= amija.Height * 0.65);
+        var more = (bool[])added.On.Clone();
+        for (int y = 0; y < added.Height; y += 2)
+            more[y * added.Width + added.Width / 2] = more[y * added.Width + added.Width / 2 + 1] = true;
+        Assert.Null(book.KnowCovered(1000, new GroundPrint(added.Width, added.Height, more)));
+    }
+
+    [Fact]
+    public void A_name_with_an_end_hidden_is_not_taken_for_the_longer_name()
+    {
+        // "Abanoz" of "Abanoz Küpe+0", "+0" not seen: the end may be another name's or another upgrade.
+        var book = Trusted(("yer-adi-amija-2.png", "Amija+0"));
+        var amija = Print("yer-adi-amija-1.png");
+        Assert.Null(book.KnowCovered(1000, Hide(amija, (x, y) => x >= amija.Width - 8)));
+        Assert.Null(book.KnowCovered(1000, Hide(amija, (x, y) => x < 8)));
+        // The whole name is no "part" of itself.
+        Assert.Null(book.KnowCovered(1000, amija));
+        Assert.Equal("Amija+0", book.Know(1000, amija));
     }
 
     [Fact]

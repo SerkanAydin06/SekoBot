@@ -113,6 +113,72 @@ internal sealed class GroundPrint
         return best;
     }
 
+    /// <summary>
+    /// Whether this writing is a name's whole writing <paramref name="whole"/> with part of it hidden (the user,
+    /// 2026-12-14: "yarısı örtülü adı tanıma"; seen: an owner's green name over the lower half of "Geniş kılıç+1", never
+    /// read): as wide (the ends seen: no shorter name taken for a longer one), at a place where it adds next to nothing
+    /// (a hiding thing takes pixels away, adds none), something hidden, every letter's stretch still partly seen (a
+    /// hidden "+0" not taken for "+1"), no stretch with more than a few pixels of its own (another digit). The pixels
+    /// hidden (share of the whole's in the rows seen); null: not so.
+    /// </summary>
+    public double? PartOf(GroundPrint whole)
+    {
+        if (Math.Abs(Width - whole.Width) > 2 || Height > whole.Height + 1 || Height * 2 < whole.Height || Ink * 100 < whole.Ink * 40)
+            return null;
+        int span = Math.Max(3, whole.Height * 2 / 3);
+        double? best = null;
+        int w = whole.Width;
+        var extra = new int[w + 6];
+        var have = new int[w + 6];
+        var seen = new int[w + 6];
+        for (int dy = -1; dy <= whole.Height - Height + 1; dy++)
+            for (int dx = -2; dx <= 2; dx++)
+            {
+                Array.Clear(extra);
+                Array.Clear(have);
+                Array.Clear(seen);
+                int added = 0, hidden = 0, rowsInk = 0;
+                // My pixels on the whole: none where it has none.
+                for (int y = 0; y < Height; y++)
+                    for (int x = 0; x < Width; x++)
+                        if (On[y * Width + x] && !whole.At(x + dx, y + dy))
+                        {
+                            added++;
+                            extra[Math.Clamp(x + dx + 2, 0, w + 5)]++;
+                        }
+                // The whole's pixels in the rows I cover: how many hidden, letter by letter.
+                for (int y = Math.Max(0, dy); y < Math.Min(whole.Height, dy + Height); y++)
+                    for (int x = 0; x < w; x++)
+                        if (whole.On[y * w + x])
+                        {
+                            rowsInk++;
+                            have[x + 2]++;
+                            if (At(x - dx, y - dy))
+                                seen[x + 2]++;
+                            else
+                                hidden++;
+                        }
+                if (rowsInk == 0 || added > Ink * 0.06)
+                    continue;
+                double hiddenShare = hidden / (double)rowsInk + (whole.Ink - rowsInk) / (double)whole.Ink;
+                if (hiddenShare < 0.12)
+                    continue;
+                bool fine = true;
+                int runExtra = 0, runHave = 0, runSeen = 0;
+                for (int x = 0; x < extra.Length && fine; x++)
+                {
+                    runExtra += extra[x] - (x >= span ? extra[x - span] : 0);
+                    runHave += have[x] - (x >= span ? have[x - span] : 0);
+                    runSeen += seen[x] - (x >= span ? seen[x - span] : 0);
+                    // A stretch a letter wide: of its own at most a few pixels; of the whole's, a part seen.
+                    fine = runExtra <= 3 && (runHave < 4 || runSeen * 10 >= runHave * 3);
+                }
+                if (fine && (best is not { } b || hiddenShare < b))
+                    best = hiddenShare;
+            }
+        return best;
+    }
+
     /// <summary>The pixels written as text (kept in a file).</summary>
     public string Bits()
     {
