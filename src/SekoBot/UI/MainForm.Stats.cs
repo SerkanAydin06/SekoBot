@@ -47,6 +47,9 @@ internal sealed partial class MainForm
         bool known = CharacterSettings.Load(name, _profile);
         if (!known)
             CharacterSettings.Fresh(_profile);
+        // The shared pool's general settings over the character's own (they are everyone's).
+        if (Pool.SharedSettings.On)
+            Pool.SharedSettings.Apply(_profile);
         ProfileStore.Character = name;
         SaveProfile();
         ReloadSettings();

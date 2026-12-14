@@ -46,6 +46,9 @@ internal static class SharedFile
         }
     }
 
+    /// <summary>The lock other SekoBots wait on while this one writes the file (null: not got in a second).</summary>
+    public static FileStream? Hold(string lockPath) => Acquire(lockPath);
+
     private static FileStream? Acquire(string path)
     {
         for (int attempt = 0; attempt < 20; attempt++)

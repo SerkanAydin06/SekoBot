@@ -23,18 +23,34 @@ internal sealed class VisionIconBook(string path)
         return (i > 0 ? name[..i] : name).Trim();
     }
 
+    private DateTime _fileTime;
+
+    private DateTime FileTime()
+    {
+        try { return File.GetLastWriteTimeUtc(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return _fileTime; }
+    }
+
+    /// <summary>The entries, read again when the file changed (the shared pool brought another computer's).</summary>
     private List<Entry> Entries()
     {
-        if (_entries != null)
+        if (_entries != null && FileTime() == _fileTime)
             return _entries;
         _entries = [];
         try
         {
+            _fileTime = FileTime();
             if (File.Exists(path))
                 _entries = JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(path)) ?? [];
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
         return _entries;
+    }
+
+    private void Write(List<Entry> all)
+    {
+        File.WriteAllText(path, JsonSerializer.Serialize(all));
+        _fileTime = FileTime();
     }
 
     public int Count { get { lock (_gate) return Entries().Count; } }
@@ -273,7 +289,7 @@ internal sealed class VisionIconBook(string path)
                     removed = true;
                 }
                 if (dropped > 0)
-                    File.WriteAllText(path, JsonSerializer.Serialize(all));
+                    Write(all);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             return dropped > 0 || removed;
@@ -301,7 +317,7 @@ internal sealed class VisionIconBook(string path)
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, JsonSerializer.Serialize(all));
+                Write(all);
                 SaveOnce();
                 Directory.CreateDirectory(PictureFolder);
                 var copy = new Bitmap(picture);
@@ -354,7 +370,7 @@ internal sealed class VisionIconBook(string path)
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, JsonSerializer.Serialize(all));
+                Write(all);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             return true;

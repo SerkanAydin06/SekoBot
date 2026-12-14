@@ -630,6 +630,7 @@ internal static class ProfileStore
             File.Move(temp, ProfilePath, true);
             if (Character.Length > 0)
                 CharacterSettings.Save(Character, profile);
+            Pool.SharedSettings.Keep(profile);
         }
     }
 
