@@ -1,4 +1,4 @@
-using SekoBot.Config;
+﻿using SekoBot.Config;
 using SekoBot.Vision;
 
 namespace SekoBot.Bot;
@@ -125,7 +125,8 @@ internal sealed partial class VisionBrain
     /// An important item kept in mind and its name not on the screen: walked back to its place (its name seen again, it
     /// is taken as any other). Not while a mob hits with its bar showing, the HP low, or the bag full (emptied first).
     /// </summary>
-    private bool SeekWanted(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool hit, double hp)
+    private bool SeekWanted(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool hit, double hp,
+        double mostMetres = double.MaxValue)
     {
         if (_wanted.Count == 0 || !p.PickUpDrops || view.BagFull || view.Map is not { } fix || !HeadingKnown
             || hit && view.State.HasTarget || hp < p.PotionHpBelow || OnMetin)
@@ -141,6 +142,11 @@ internal sealed partial class VisionBrain
         }
         var go = _wanted.OrderBy(w => Apart(w.At, (fix.X, fix.Y))).First();
         double perMetre = MinimapTracker.PixelsPerMetre(view.State.Height);
+        if (Apart(go.At, (fix.X, fix.Y)) > mostMetres * perMetre)
+        {
+            _seeking = null;
+            return false;
+        }
         if (_seeking != go)
         {
             _seeking = go;
@@ -159,6 +165,55 @@ internal sealed partial class VisionBrain
         WalkMap(mx, my, view, now, p, actions, "önemli eşyanın yerine giderken yürüyemiyor");
         return true;
     }
+
+    /// <summary>On the way an important item kept in mind is gone back to from at most this far (m).</summary>
+    internal const double TripWantedMetres = 20;
+    private bool _tripLootTold;
+
+    /// <summary>
+    /// On the way to the seller or back: an important item on the screen (an event item dropped by a mob fought on the
+    /// way; before the trip walked on and left it: the user 2026-12-14 "5. maddeyi de kapat") taken, or one just out of
+    /// sight gone back to; then the way walked on (its clock not counting the while).
+    /// </summary>
+    private bool TripLoot(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions, bool hit, double hp)
+    {
+        if (!p.PickUpDrops || hp < p.PotionHpBelow || view.BagFull || hit && view.State.HasTarget)
+            return false;
+        bool precious = view.Items.Any(i => i.Important && !i.Skip && !i.Reading);
+        bool busy;
+        if (precious || _lastItem != null && _lastItemImportant)
+        {
+            if (!_tripLootTold && view.Items.FirstOrDefault(i => i.Important && !i.Skip) is { Name: { } name })
+                actions.Add(new NoteAction($"⭐ Yolda önemli eşya ({name}): yoldan çıkılıp alınıyor, sonra yola devam edilecek."));
+            _tripLootTold = true;
+            busy = Loot(view, now, p, actions);
+        }
+        else
+        {
+            if (_lastItem != null)
+            {
+                _lastItem = null;
+                SetMoves([], actions);
+            }
+            busy = SeekWanted(view, now, p, actions, hit, hp, TripWantedMetres);
+        }
+        if (!busy)
+        {
+            _tripLootTold = false;
+            return false;
+        }
+        // The way's clocks wait meanwhile (no "not getting nearer", no "stuck").
+        _tripBestAt = now;
+        _tripMoved = null;
+        var gap = view.State.Time - _tripLootAt;
+        if (_tripSince != TimeSpan.MinValue && gap > TimeSpan.Zero && gap < TimeSpan.FromSeconds(2))
+            _tripSince += gap;
+        _tripLootAt = view.State.Time;
+        TripWalking = false;
+        return true;
+    }
+
+    private TimeSpan _tripLootAt;
 
     /// <summary>Following an important item (on the screen or kept in mind) not too far out: the area's limit waits.</summary>
     private bool ChasingPrecious(VisionView view, BotProfile p)
