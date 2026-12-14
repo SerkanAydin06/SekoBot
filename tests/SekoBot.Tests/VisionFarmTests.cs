@@ -1,4 +1,4 @@
-using SekoBot.Bot;
+﻿using SekoBot.Bot;
 using SekoBot.Config;
 using SekoBot.Vision;
 using Xunit;
@@ -587,6 +587,31 @@ public class VisionFarmTests
         Assert.True(brain.TripStalled);
         Assert.True(Note(all, "2 dakikadır yaklaşılmıyor"));
         Assert.False(brain.HeadingKnown);
+    }
+
+    [Fact]
+    public void The_forward_key_walking_nowhere_the_way_is_learned_with_another_key()
+    {
+        // 2026-12-14: the forward key walked into a bridge's railing; only forward was pressed to learn the keys' way, the
+        // place never moved, the bot stood there over an hour.
+        var p = Plain(leash: 0);
+        var brain = Started(p);
+        var all = brain.Tick(View(1, map: At(1, 0, 0)));
+        brain.StartTrip([new Point(0, -80)], "satıcıya");
+        double t = 1.5;
+        for (; t < 4.5; t += 0.25)
+            all.AddRange(brain.Tick(View(t, map: At(t, 0, 0), slide: 0)));
+        Assert.True(Down(all, p.Keys.MoveForward));
+        Assert.True(Down(all, p.Keys.MoveRight));
+        Assert.True(Note(all, "başka tuşla deneniyor"));
+        Assert.False(brain.HeadingKnown);
+        // The right key walks east on the little map: the way learned, then walked by it (north: forward, the camera not turned).
+        int x = 0;
+        var after = new List<BotAction>();
+        for (; t < 7 && !brain.HeadingKnown; t += 0.25)
+            after.AddRange(brain.Tick(View(t, map: At(t, x += 2, 0), slide: 4)));
+        Assert.True(brain.HeadingKnown);
+        Assert.InRange(brain.Heading!.Value, -0.3, 0.3);
     }
 
     [Fact]
