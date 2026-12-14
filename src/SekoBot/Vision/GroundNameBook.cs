@@ -102,6 +102,28 @@ internal sealed class GroundNameBook
         }
     }
 
+    /// <summary>The name a picture with part of it hidden is of (a mob's or an owner's name over it): the one trusted
+    /// name whose whole picture it is a part of (null: none, or more than one).</summary>
+    public string? KnowCovered(int screenHeight, GroundPrint print)
+    {
+        lock (_gate)
+        {
+            ReadOnce();
+            if (!_all.TryGetValue(Key(screenHeight), out var list))
+                return null;
+            string? name = null;
+            foreach (var e in list)
+            {
+                if (e.Seen < TrustedAfter || e.Print is not { } whole || e.Name == name || print.PartOf(whole) == null)
+                    continue;
+                if (name != null)
+                    return null;
+                name = e.Name;
+            }
+            return name;
+        }
+    }
+
     /// <summary>How unlike two pictures are when alike enough to be the same name (null: not).</summary>
     internal static double? Alike(GroundPrint a, GroundPrint b) =>
         a.Unlike(b) is { } u && u.Share <= SameShare && u.Letter <= SameLetterMost ? u.Share : null;
