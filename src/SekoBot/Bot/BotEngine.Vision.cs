@@ -1020,6 +1020,11 @@ internal sealed partial class BotEngine
         // (here, before any work of the engine's takes the tick).
         if (_visionBrain is { } watcher)
             WindowWatchTick(frame, now, profile, blurred, watcher);
+        // Dead: looked at every tick, whatever the engine does (the user, 2026-12-14: "ölüm kontrolü sürekli yapılıyor mu,
+        // her an biri öldürebilir"; the bag, the potion key, the M map's look and the seller took the tick before, the death
+        // window not looked at till they ended). Seen a second: that work dropped, the brain (the revive) goes on.
+        var death = ScreenDeath.Read(frame);
+        bool deadNow = DeathTick(death, now, blurred);
         if (now - _playThumbAt >= TimeSpan.FromSeconds(1))
         {
             var thumb = ScreenMotion.Thumb(frame);
@@ -1150,7 +1155,7 @@ internal sealed partial class BotEngine
         if (LocateTick(frame, now, Vision))
             return;
         // A potion key's slot empty: filled from the bag (the brain waits a moment).
-        if (BotRunning && PotionSlotTick(frame, now, Vision, blurred))
+        if (BotRunning && !deadNow && PotionSlotTick(frame, now, Vision, blurred))
             return;
         if (SellTripTick(frame, now, blurred, bars.Hp) is { } sellActions)
         {
@@ -1170,7 +1175,6 @@ internal sealed partial class BotEngine
         }
         items = ReadGround(frame, items, now, profile);
         mobs = MarkMetins(frame, mobs, now, profile);
-        var death = ScreenDeath.Read(frame);
         // The death window's first picture of a while kept (one picture was once taken for it while farming).
         if (death != DeathWindow.None && now - _deathKeptAt > TimeSpan.FromMinutes(2) && _visionDeathKept < 5)
         {
