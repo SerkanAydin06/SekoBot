@@ -1,4 +1,4 @@
-using SekoBot.Config;
+﻿using SekoBot.Config;
 using SekoBot.Vision;
 
 namespace SekoBot.Bot;
@@ -26,6 +26,12 @@ internal sealed partial class VisionBrain
     private (double X, double Y)? _mapGoal;
     private TimeSpan _mapGoalSince;
     private bool _toldLearning;
+    /// <summary>Learning the keys' way: which key is held (forward, right, back, left in turn) and where the little map's
+    /// place was when it began; the place still a while: the next key (2026-12-14: the forward key walked into a bridge's
+    /// railing, the place never moved, the way never learned, the bot stood there for over an hour).</summary>
+    private int _learnTurn;
+    private (double X, double Y, TimeSpan At)? _learnFrom;
+    internal static readonly TimeSpan LearnTurnAfter = TimeSpan.FromSeconds(2.5);
 
     /// <summary>Two looks agree on how far the keys turn: walking by the little map can be done.</summary>
     internal bool HeadingKnown => _heading != null && _headingVotes >= 2;
@@ -46,6 +52,7 @@ internal sealed partial class VisionBrain
     {
         _heading = null;
         _headingVotes = _headingOdd = 0;
+        (_learnTurn, _learnFrom) = (0, null);
         _lastFix = null;
         _home = null;
         _returning = false;
@@ -64,6 +71,7 @@ internal sealed partial class VisionBrain
     {
         _heading = null;
         _headingVotes = _headingOdd = 0;
+        (_learnTurn, _learnFrom) = (0, null);
         _movesChangedAt = now;
     }
 
@@ -269,10 +277,13 @@ internal sealed partial class VisionBrain
                 _toldLearning = true;
                 actions.Add(new NoteAction("🧭 Tuşların küçük haritada hangi yöne yürüttüğü öğreniliyor (biraz ileri yürünüyor)."));
             }
-            SetMoves([p.Keys.MoveForward], actions);
+            SetMoves([LearnKey(view, now, p, actions)], actions);
         }
         else
+        {
+            _learnFrom = null;
             SetMoves(MapWay(mx, my, p, view, actions), actions);
+        }
         // On a trip the M map's window lies still on the screen (the ground's slide misread): stuck told by the little
         // map instead (Trip).
         if (_trip != null)
@@ -286,6 +297,33 @@ internal sealed partial class VisionBrain
             Release(actions, p);
             Unstick(view, now, p, actions, stuck);
         }
+    }
+
+    /// <summary>The key held to learn the keys' way: forward first; the little map's place still for
+    /// <see cref="LearnTurnAfter"/> (something in the way): the next one (right, back, left).</summary>
+    private Keys LearnKey(VisionView view, TimeSpan now, BotProfile p, List<BotAction> actions)
+    {
+        if (view.Map is { } fix)
+        {
+            if (_learnFrom is not { } from)
+                _learnFrom = (fix.X, fix.Y, now);
+            else if (now - from.At >= LearnTurnAfter)
+            {
+                if (Math.Abs(fix.X - from.X) + Math.Abs(fix.Y - from.Y) < 3)
+                {
+                    _learnTurn++;
+                    actions.Add(new NoteAction("🧭 Bu yöne yürünemiyor (küçük haritada yer değişmiyor); yön öğrenmek için başka tuşla deneniyor."));
+                }
+                _learnFrom = (fix.X, fix.Y, now);
+            }
+        }
+        return (_learnTurn % 4) switch
+        {
+            1 => p.Keys.MoveRight,
+            2 => p.Keys.MoveBack,
+            3 => p.Keys.MoveLeft,
+            _ => p.Keys.MoveForward,
+        };
     }
 
     /// <summary>

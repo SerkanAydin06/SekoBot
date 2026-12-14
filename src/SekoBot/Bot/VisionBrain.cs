@@ -1,4 +1,4 @@
-using SekoBot.Config;
+﻿using SekoBot.Config;
 using SekoBot.Vision;
 
 namespace SekoBot.Bot;
@@ -314,7 +314,12 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
     public List<BotAction> Tick(VisionView view)
     {
         _mobsNow = view.Mobs.Count;
+        var (expStep, expAt) = (_expStep, _expAt);
         var actions = TickCore(view);
+        // The EXP's look begun (C pressed) and this tick taken by something else (a trip began: the window stayed open,
+        // the watcher let it be while "looking"; 2026-12-14 the C window lay open over the play the whole way): ended.
+        if (_expStep > 0 && _expStep == expStep && _expAt == expAt)
+            ExpPeek(view, view.State.Time, profile(), actions, 1);
         WatchIdle(view, actions);
         return actions;
     }
