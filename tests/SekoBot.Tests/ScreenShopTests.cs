@@ -56,6 +56,20 @@ public class ScreenShopTests
     }
 
     [Fact]
+    public void The_seller_at_the_bottom_over_the_chat_is_found_and_walked_to_first()
+    {
+        // 2026-12-14 02:17: "Satıcı" at ~(860, 910), over the skill bar; names weren't looked for below 84%, the trip
+        // went back unsold. Its body there is the chat: the ground on the way to it is clicked, above the chat.
+        var frame = ScreenWindowTests.Screen(("satici-altta.png", 0, 0));
+        var labels = ScreenNpcs.Labels(frame);
+        var seller = Assert.Single(labels, l => l.Contains(860, 910));
+        Assert.True(ScreenNpcs.Body(seller, frame.Height).Y > frame.Height * ScreenNpcs.ClickLowest);
+        var go = ScreenNpcs.Toward(seller, frame.Width, frame.Height);
+        Assert.True(go.Y <= frame.Height * 0.78 + 1 && go.Y > frame.Height * 0.6);
+        Assert.InRange(go.X, 779, 860);
+    }
+
+    [Fact]
     public async Task The_seller_is_found_by_its_green_name()
     {
         var frame = ScreenWindowTests.Screen(("satici-kasaba.png", 600, 340));
