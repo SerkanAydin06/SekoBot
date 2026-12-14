@@ -1,4 +1,4 @@
-using SekoBot.Capture;
+﻿using SekoBot.Capture;
 using SekoBot.Config;
 
 namespace SekoBot.Bot;
@@ -23,17 +23,31 @@ internal sealed partial class BotEngine
     /// M map is the bot's on its way).</summary>
     private static readonly string[] Watched = ["karakter penceresi", "envanter", "eşya menüsü", "satıcı penceresi"];
 
-    /// <summary>A window left open while the bot uses none: closed (its own key, or Esc).</summary>
+    /// <summary>After the work using a window ends, its own closing let finish this long first (a press of the same
+    /// key on a window just closing would open it again).</summary>
+    private static readonly TimeSpan WindowsAfterUse = TimeSpan.FromSeconds(3);
+    private TimeSpan _windowsUsedAt = TimeSpan.FromDays(-1);
+
+    /// <summary>Something of the bot's uses the game's windows now (the look at C / I, the bag emptied, a potion put on its
+    /// key, the seller, an item taught, a stall read, the windows closed at the start or before a trip).</summary>
+    private bool WindowsInUse(VisionBrain brain) =>
+        brain.Looking || _bag?.Active == true || _visionPotions?.Active == true || _sellTrip == SellTrip.Selling
+        || _sell?.Active == true || Volatile.Read(ref _teaching) == 1 || ReadingStall || _clearFrom != null || _tripClearUntil != null;
+
+    /// <summary>
+    /// A window left open while the bot uses none: closed (its own key, or Esc). Looked at in every state while the bot
+    /// runs (the user, 2026-12-14: "farm yaparken, satış yaparken, yürürken, eşya atarken hiç bir koşulda ihtiyaç olmadığı
+    /// sürece … kapalı kalmalı"; seen: the C window open over the play the whole way to the seller, the watcher
+    /// let alone on a trip, while dead, at the start and whenever the engine's own work took the tick).
+    /// </summary>
     private void WindowWatchTick(Frame frame, TimeSpan now, BotProfile profile, bool blurred, VisionBrain brain)
     {
+        if (WindowsInUse(brain))
+            _windowsUsedAt = now;
         if (now - _windowsLookedAt < WindowsEvery)
             return;
         _windowsLookedAt = now;
-        // On the way (to the seller, back to the area) too: an inventory left open there lay over the little map, the
-        // place stood still while walking on (2026-12-09).
-        bool onTheWay = _sellTrip is SellTrip.Going or SellTrip.Back && _mapLook is MapLook.None or MapLook.Open;
-        if (!BotRunning || brain.Looking || brain.Dead || brain.Starting != VisionBrain.StartStep.Done || _bag?.Active == true
-            || _sellTrip != SellTrip.None && !onTheWay || _mapLook != MapLook.None && !onTheWay || _visionPotions?.Active == true || _clearFrom != null)
+        if (!BotRunning || Paused || now - _windowsUsedAt < WindowsAfterUse)
         {
             (_windowSeen, _windowSeenTimes) = (null, 0);
             return;

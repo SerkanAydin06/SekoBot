@@ -1,4 +1,4 @@
-using SekoBot.Capture;
+﻿using SekoBot.Capture;
 using SekoBot.Config;
 using SekoBot.Vision;
 
@@ -1016,6 +1016,10 @@ internal sealed partial class BotEngine
             }
             return;
         }
+        // A window left open (a missed key turned the closing press into an opening one): closed, whatever the bot does
+        // (here, before any work of the engine's takes the tick).
+        if (_visionBrain is { } watcher)
+            WindowWatchTick(frame, now, profile, blurred, watcher);
         if (now - _playThumbAt >= TimeSpan.FromSeconds(1))
         {
             var thumb = ScreenMotion.Thumb(frame);
@@ -1156,9 +1160,6 @@ internal sealed partial class BotEngine
                         _input.Enqueue(action);
             return;
         }
-        // A window left open (a missed key turned the closing press into an opening one): closed.
-        if (_visionBrain is { } watcher)
-            WindowWatchTick(frame, now, profile, blurred, watcher);
         // The M map open on the way: what is read inside its window is no mob nor item.
         var mobs = ScreenMobs.Find(frame, bars.TargetArea);
         var items = ScreenItems.Find(frame, bars.TargetArea);
