@@ -41,7 +41,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
 
     private Step _step;
     private TimeSpan _started, _waitUntil, _stepSince;
-    private int _page, _row, _column, _npcTries, _opens, _findTries, _closeTries;
+    private int _page, _row, _column, _npcTries, _opens, _findTries, _closeTries, _closer;
     /// <summary>The selling couldn't be done (already told why).</summary>
     private bool _failed;
     /// <summary>How long the shop is waited for after the click (longer when the seller stood further off).</summary>
@@ -70,7 +70,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
         Sold = 0;
         Yang = 0;
         _started = now;
-        _page = _npcTries = _opens = _findTries = _closeTries = 0;
+        _page = _npcTries = _opens = _findTries = _closeTries = _closer = 0;
         _failed = false;
         _buyLooked = _recount = false;
         _buyRounds = 0;
@@ -175,6 +175,16 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                     break;
                 }
                 var body = ScreenNpcs.Body(seller.Label, _h);
+                if (body.Y > _h * ScreenNpcs.ClickLowest && _closer < 3)
+                {
+                    // Seen at the bottom of the screen, over the chat: walked nearer first, then looked for again.
+                    _closer++;
+                    log("💰 Satıcı ekranın en altında (sohbetin üstünde); ona doğru biraz yürünüp yeniden bakılıyor.");
+                    actions.Add(new ClickAction(ScreenNpcs.Toward(seller.Label, _w, _h)));
+                    _findTries = Math.Max(0, _findTries - 1);
+                    Go(Step.FindNpc, now, TimeSpan.FromSeconds(2));
+                    break;
+                }
                 // Not near yet: the click walks the character there first (the shop opens on arriving): waited longer,
                 // not clicked again meanwhile.
                 double far = Math.Sqrt(Math.Pow(body.X - _w / 2.0, 2) + Math.Pow(body.Y - _h * 0.54, 2)) / _h;

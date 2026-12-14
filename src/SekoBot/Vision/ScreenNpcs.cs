@@ -22,8 +22,10 @@ internal static class ScreenNpcs
         int cw = w / cell, ch = h / cell;
         var on = new bool[cw, ch];
         var d = frame.Data;
-        // Not the little map (top right), the chat and the bars (bottom).
-        int bottom = (int)(h * 0.84), right = (int)(w * 0.85);
+        // Not the little map (top right), the bars (bottom). Over the chat too (2026-12-14 02:17: the seller's name stood
+        // at ~91% of the height, just over the skill bar, not looked for; the trip went back unsold): a player's green
+        // name there is read and left (only "Satıcı" is taken).
+        int bottom = (int)(h * Lowest), right = (int)(w * 0.85);
         for (int cy = 0; cy < bottom / cell; cy++)
             for (int cx = 0; cx < cw; cx++)
             {
@@ -90,6 +92,22 @@ internal static class ScreenNpcs
                 data[o] = data[o + 1] = data[o + 2] = v;
             }
         return new Piece(data, pw, ph);
+    }
+
+    /// <summary>How low names are looked for (of the height): over the skill bar.</summary>
+    internal const double Lowest = 0.935;
+    /// <summary>A name's body clicked only above this (of the height): lower is the chat (a click there opens no shop).</summary>
+    internal const double ClickLowest = 0.84;
+
+    /// <summary>
+    /// Where to click to walk nearer an NPC too low on the screen to click (its body over the chat): the ground on the way
+    /// to it, above the chat.
+    /// </summary>
+    public static Point Toward(Rectangle label, int width, int height)
+    {
+        double cx = width / 2.0, cy = height * 0.505, tx = label.X + label.Width / 2.0, ty = label.Bottom;
+        double y = height * 0.78, t = ty - cy > 1 ? Math.Clamp((y - cy) / (ty - cy), 0, 1) : 1;
+        return new((int)Math.Round(cx + (tx - cx) * t), (int)Math.Round(Math.Min(y, cy + (ty - cy) * t)));
     }
 
     /// <summary>Where to click an NPC whose name is there: its body, right under the name (seen: ~25 px).</summary>
