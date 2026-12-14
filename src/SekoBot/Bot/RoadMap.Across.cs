@@ -59,7 +59,7 @@ internal sealed partial class RoadMap
     }
 
     /// <summary>A way's length and how much of it is on the road (looked at every half metre).</summary>
-    private Across Measured((double X, double Y) from, List<(double X, double Y)> corners)
+    internal Across Measured((double X, double Y) from, List<(double X, double Y)> corners)
     {
         double metres = 0;
         int all = 0, onRoad = 0;

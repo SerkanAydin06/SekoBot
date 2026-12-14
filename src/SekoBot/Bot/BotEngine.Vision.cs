@@ -1087,6 +1087,7 @@ internal sealed partial class BotEngine
         if (_input != null)
             _input.KeepFront = BotRunning && Profile.KeepGameInFront;
         ReadMap(frame, now);
+        RouteRecordTick(frame, now);
         ReadLeaves(frame, now);
         // Emptying the bag: the brain waits (its keys let go when it began); hit meanwhile: stopped, fought, again later.
         if (_bag?.Active == true)

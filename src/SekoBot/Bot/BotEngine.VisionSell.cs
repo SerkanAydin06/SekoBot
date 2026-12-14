@@ -1,4 +1,4 @@
-using SekoBot.Capture;
+﻿using SekoBot.Capture;
 using SekoBot.Config;
 using SekoBot.Memory;
 using SekoBot.Vision;
@@ -513,8 +513,14 @@ internal sealed partial class BotEngine
             .ToList();
         // And the obstacles kept on this map (caught twice, or a tree), by every PARDUS.
         caught.AddRange(VisionObstacles.On(map).Where(s => s.Sure).SelectMany(s => s.Discs(VisionObstacles.Reach)));
-        return roads.TripWay(from, to, caught);
+        if (PlanWay(map, roads, from, to, EndReach(_sellTrip == SellTrip.Going), caught) is not { } plan)
+            return null;
+        _tripSource = plan.Source;
+        return plan.Way;
     }
+
+    /// <summary>Where the trip's way came from (a taught route, the heat map, the roads), in words.</summary>
+    private string _tripSource = "";
 
     /// <summary>The place first found: the way there (the seller, or back where the trip began) found and started.</summary>
     private void FindWay(VisionBrain brain, int height)
@@ -555,7 +561,7 @@ internal sealed partial class BotEngine
             return;
         }
         _tripWorld = across.Corners;
-        _log($"🗺 M haritasından yer bulundu ({fix.Map}: {here.X / 100:0}, {here.Y / 100:0}); {to} {across.Metres:0} m yürünecek, "
+        _log($"🗺 M haritasından yer bulundu ({fix.Map}: {here.X / 100:0}, {here.Y / 100:0}); {to} {across.Metres:0} m yürünecek {_tripSource}, "
              + $"yolun %{across.RoadShare * 100:0} kadarı yol üstünde ({across.Corners.Count} köşe), harita açık kalacak.");
         SendWay(brain, height, to, true);
     }
