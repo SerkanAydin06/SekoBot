@@ -1,5 +1,6 @@
 ﻿using SekoBot.Capture;
 using SekoBot.Config;
+using SekoBot.Vision;
 
 namespace SekoBot.Bot;
 
@@ -22,6 +23,59 @@ internal sealed partial class BotEngine
     /// <summary>The windows watched during the farm (the Esc menu and the game's own windows are closed elsewhere; the
     /// M map is the bot's on its way).</summary>
     private static readonly string[] Watched = ["karakter penceresi", "envanter", "eşya menüsü", "satıcı penceresi"];
+
+    /// <summary>The death window seen since (null: not seen at the last look).</summary>
+    private TimeSpan? _deathSeenSince;
+    /// <summary>The death window seen this long before the engine's work is dropped for it (one picture was once taken
+    /// for it while farming).</summary>
+    internal static readonly TimeSpan DeathSure = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// The death window this look: seen <see cref="DeathSure"/> while the bot runs, the engine's own work (the bag, the
+    /// rest after throwing, the potion key, the M map's look at the start, the selling) dropped at once, the brain left to
+    /// revive. True: dead (sure).
+    /// </summary>
+    private bool DeathTick(DeathWindow death, TimeSpan now, bool blurred)
+    {
+        if (death == DeathWindow.None || !BotRunning)
+        {
+            _deathSeenSince = null;
+            return false;
+        }
+        _deathSeenSince ??= now;
+        if (now - _deathSeenSince.Value < DeathSure)
+            return false;
+        var dropped = new List<string>();
+        if (_bag?.Active == true)
+        {
+            Enqueue(_bag.Abort("karakter öldü", blurred));
+            _bagNext = now + TimeSpan.FromMinutes(1);
+            dropped.Add("çanta boşaltma");
+        }
+        if (now < _restUntil)
+            _restUntil = TimeSpan.Zero;
+        if (_visionPotions?.Active == true)
+        {
+            _visionPotions.Reset();
+            dropped.Add("iksiri tuşa koyma");
+        }
+        if (_locating && _visionBrain is { } brain)
+        {
+            _locating = false;
+            if (_mapLook is MapLook.Open or MapLook.Opening)
+                CloseMap(now);
+            brain.MapLooked();
+            dropped.Add("M haritasına bakma");
+        }
+        if (_sell?.Active == true)
+        {
+            Enqueue(_sell.Abort("karakter öldü", blurred));
+            dropped.Add("satış");
+        }
+        if (dropped.Count > 0)
+            _log($"💀 Ölüm penceresi görüldü; yarıda bırakıldı: {string.Join(", ", dropped)}.");
+        return true;
+    }
 
     /// <summary>After the work using a window ends, its own closing let finish this long first (a press of the same
     /// key on a window just closing would open it again).</summary>
