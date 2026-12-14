@@ -1,4 +1,4 @@
-using SekoBot.Capture;
+﻿using SekoBot.Capture;
 using SekoBot.Config;
 using SekoBot.Memory;
 using SekoBot.Vision;
@@ -17,7 +17,8 @@ internal sealed partial class BotEngine
     private TimeSpan _groundReadAt = TimeSpan.FromDays(-1), _groundCountFrom = TimeSpan.FromDays(-1);
     /// <summary>When each name was told last (the same item lies there a while: told once).</summary>
     private readonly Dictionary<string, TimeSpan> _groundTold = [];
-    private int _groundKnown, _groundUnknown;
+    private int _groundKnown, _groundUnknown, _groundByPicture;
+    private TimeSpan _groundBookSavedAt;
     private static readonly TimeSpan GroundEvery = TimeSpan.FromSeconds(1.5), GroundToldAgain = TimeSpan.FromSeconds(45),
         GroundCountEvery = TimeSpan.FromMinutes(10);
     private const int GroundMost = 6;
@@ -74,6 +75,10 @@ internal sealed partial class BotEngine
         public bool Skip;
         /// <summary>One of the game's event items.</summary>
         public bool Event;
+        /// <summary>The picture of its name when last asked of the text reader (learnt with the name read).</summary>
+        public GroundPrint? Print;
+        /// <summary>Its picture looked up in the book (once).</summary>
+        public bool Looked;
     }
 
     private readonly List<GroundSeen> _groundSeen = [];
@@ -101,37 +106,7 @@ internal sealed partial class BotEngine
             _groundReading = null;
             if (done.IsCompletedSuccessfully)
                 for (int i = 0; i < done.Result.Count && i < _groundAsked.Count; i++)
-                {
-                    var seen = _groundAsked[i];
-                    // A name much shorter than its box: part of two labels over each other read (seen: "Hilal" of "Hilal
-                    // kılıç+0" under another one, taken for the pet "Hilal" and gone to): not a name; read again.
-                    string read = PartOfWider(done.Result[i], seen.Label.Width, h) ? "" : done.Result[i];
-                    // Maybe the start of a longer name (the label's end under another one; 2026-12-10: "Abanoz" of
-                    // "Abanoz Kolye+0" taken for the stone to keep, "Beyaz Altın" of "Beyaz Altın Küpe+0" for an item to
-                    // sell): a name read before kept; else read again, taken only when read so each time.
-                    if (CutShort(read))
-                    {
-                        if (seen.Name is { Length: > 0 } || ++seen.Short < GroundTries)
-                            continue;
-                        // Read so each time, but its box clearly wider than the name (2026-12-11 03:51: "YeşimTaşı" gone
-                        // for, the junk "YeşimTaşı Küpe+0" taken; seen three times a night): not that name.
-                        if (PartOfWider(read, seen.Label.Width, h, 1.0))
-                            read = "";
-                    }
-                    var (item, skip) = TellGround(read, now, profile);
-                    // Read again and not read this time (half hidden, a mob over it): what was read before kept.
-                    if (item == null && seen.Name is { Length: > 0 })
-                        continue;
-                    // Not read: tried again a few times before it counts as unreadable (seen: an unread junk item picked up).
-                    if (item == null && ++seen.Failed < GroundTries)
-                        continue;
-                    // Yang kept by its name (picked up); "" = not read after the tries, or the game's own writing.
-                    seen.Name = item?.Info != null || item?.Name == "Yang" ? item!.Value.Name : "";
-                    seen.Why = item is { Info: not null } known && profile.VisionGrabImportant
-                        ? SekoBot.Bot.VisionItems.Important(known.Name, profile, VisionMarket, known.Sure) : null;
-                    seen.Skip = skip && seen.Why == null;
-                    seen.Event = item?.Info is { } read2 && SekoBot.Bot.VisionItems.IsEvent(read2);
-                }
+                    TakeRead(_groundAsked[i], done.Result[i], h, now, profile, true);
             _groundAsked = [];
         }
         if (_groundCountFrom < TimeSpan.Zero)
@@ -140,8 +115,9 @@ internal sealed partial class BotEngine
         {
             if (_groundKnown + _groundUnknown > 0)
                 _log($"🔤 Yerdeki adlar (son {GroundCountEvery.TotalMinutes:0} dk): {_groundKnown} ad tanındı ({_groundSkipped} tanesi atılacağı için alınmadı), " +
-                     $"{_groundUnknown} yazı okunamadı ya da eşya değildi.");
-            (_groundKnown, _groundUnknown, _groundSkipped, _groundCountFrom) = (0, 0, 0, now);
+                     $"{_groundUnknown} yazı okunamadı ya da eşya değildi; {_groundByPicture} ad okunmadan resminden hemen tanındı " +
+                     $"(defterde {GroundNameBook.Shared.Count(h)} ad resmi).");
+            (_groundKnown, _groundUnknown, _groundSkipped, _groundByPicture, _groundCountFrom) = (0, 0, 0, 0, now);
         }
         bool reading = BotRunning && ChatText.Available;
         // Each name followed to where its box is now: the nearest box alike in size (a short way since the last look).
@@ -172,6 +148,25 @@ internal sealed partial class BotEngine
             for (int j = 0; j < items.Count; j++)
                 if (owner[j] == null)
                     _groundSeen.Add(owner[j] = new GroundSeen(items[j].Label, now));
+        // A name not read yet known by its picture at once (the text reader not waited for).
+        if (reading)
+            for (int j = 0; j < items.Count; j++)
+                if (owner[j] is { Name: null, Looked: false } unread)
+                {
+                    unread.Looked = true;
+                    if (GroundPrint.Of(frame, items[j].Label) is { } print && GroundNameBook.Shared.Know(h, print) is { } byPicture)
+                    {
+                        _groundByPicture++;
+                        unread.Asked = true;
+                        unread.ReadAt = now;
+                        TakeRead(unread, byPicture, h, now, profile, false);
+                    }
+                }
+        if (now - _groundBookSavedAt >= TimeSpan.FromMinutes(1))
+        {
+            _groundBookSavedAt = now;
+            Task.Run(() => GroundNameBook.Shared.SaveNow());
+        }
         var marked = items.ToList();
         for (int j = 0; j < items.Count; j++)
             if (owner[j] is { } seen)
@@ -202,6 +197,7 @@ internal sealed partial class BotEngine
             var seen = owner[j]!;
             seen.Asked = true;
             seen.ReadAt = now;
+            seen.Print = GroundPrint.Of(frame, items[j].Label);
             return seen;
         })];
         var pieces = ask.Select(j => ScreenGroundNames.Cut(frame, items[j].Label)).ToList();
@@ -213,6 +209,44 @@ internal sealed partial class BotEngine
             return names;
         });
         return marked;
+    }
+
+    /// <summary>
+    /// A name read for a box followed on the ground, by the text reader (<paramref name="byReader"/>: then its picture
+    /// learnt when it is an item's whole name) or known by its picture in the book.
+    /// </summary>
+    private void TakeRead(GroundSeen seen, string result, int h, TimeSpan now, BotProfile profile, bool byReader)
+    {
+        // A name much shorter than its box: part of two labels over each other read (seen: "Hilal" of "Hilal
+        // kılıç+0" under another one, taken for the pet "Hilal" and gone to): not a name; read again.
+        string read = PartOfWider(result, seen.Label.Width, h) ? "" : result;
+        // Maybe the start of a longer name (the label's end under another one; 2026-12-10: "Abanoz" of
+        // "Abanoz Kolye+0" taken for the stone to keep, "Beyaz Altın" of "Beyaz Altın Küpe+0" for an item to
+        // sell): a name read before kept; else read again, taken only when read so each time.
+        if (CutShort(read))
+        {
+            if (seen.Name is { Length: > 0 } || ++seen.Short < GroundTries)
+                return;
+            // Read so each time, but its box clearly wider than the name (2026-12-11 03:51: "YeşimTaşı" gone
+            // for, the junk "YeşimTaşı Küpe+0" taken; seen three times a night): not that name.
+            if (PartOfWider(read, seen.Label.Width, h, 1.0))
+                read = "";
+        }
+        var (item, skip) = TellGround(read, now, profile);
+        // Read again and not read this time (half hidden, a mob over it): what was read before kept.
+        if (item == null && seen.Name is { Length: > 0 })
+            return;
+        // Not read: tried again a few times before it counts as unreadable (seen: an unread junk item picked up).
+        if (item == null && ++seen.Failed < GroundTries)
+            return;
+        // Yang kept by its name (picked up); "" = not read after the tries, or the game's own writing.
+        seen.Name = item?.Info != null || item?.Name == "Yang" ? item!.Value.Name : "";
+        seen.Why = item is { Info: not null } known && profile.VisionGrabImportant
+            ? SekoBot.Bot.VisionItems.Important(known.Name, profile, VisionMarket, known.Sure) : null;
+        seen.Skip = skip && seen.Why == null;
+        seen.Event = item?.Info is { } read2 && SekoBot.Bot.VisionItems.IsEvent(read2);
+        if (byReader && item is { Sure: true } got && (got.Info != null || got.Name == "Yang") && seen.Print is { } print)
+            GroundNameBook.Shared.Learn(h, print, got.Name);
     }
 
     /// <summary>A ground name not read yet: the item not gone for. While the names are being read it stays so till its
