@@ -1,4 +1,4 @@
-using System.Drawing.Drawing2D;
+﻿using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using SekoBot.Bot;
 using SekoBot.Config;
@@ -48,6 +48,11 @@ internal sealed class LiveMap : Drawn
         {
             bool was = _editObstacles;
             _editObstacles = value;
+            if (value)
+            {
+                _routes = false;
+                _drawing.Clear();
+            }
             Cursor = value ? Cursors.Cross : Cursors.Default;
             Invalidate();
             if (was != value)
@@ -73,6 +78,7 @@ internal sealed class LiveMap : Drawn
         : this(() => SceneNow(engine(), profile(), screen()), map => engine()?.RoadsOf(map) ?? SavedRoads(map), profile)
     {
         _saved = () => screen() && engine() is not { BotRunning: true } ? SavedScene(profile()) : null;
+        _engine = engine;
     }
 
     /// <summary>
@@ -128,6 +134,7 @@ internal sealed class LiveMap : Drawn
             middle.X, middle.Y, null, [], [], [], null, area, caught, caught.Count > 0 ? $"{caught.Count} engel" : "engel yok", Screen: true, Saved: true)
         {
             Shapes = VisionObstacles.On(map).Where(s => s.Sure).ToList(),
+            Planned = _engine?.Invoke()?.PlannedWay() is { } plan && plan.Map == map ? (plan.From, plan.Corners, plan.Source) : null,
         };
     }
 
@@ -237,8 +244,24 @@ internal sealed class LiveMap : Drawn
     /// <summary>The heat map shown over the map (where the bot was, how long; the user 2026-12-13).</summary>
     private bool _heat;
     private RectangleF _heatButton;
+    /// <summary>
+    /// The routes edited on the map (the user, 2026-12-14: "hem oyuncu kendi yürüyerek öğretebilsin hem haritadan
+    /// çizebilsin"): drawn a click a corner, walked by hand (the bot stopped), taken away with a click on one.
+    /// </summary>
+    private bool _routes;
+    private RectangleF _routesButton, _heatClearButton;
+    /// <summary>The route tool: 0 draw (a click a corner), 1 take away (a click on a route).</summary>
+    private int _routeTool;
+    private readonly List<(double X, double Y)> _drawing = [];
+    /// <summary>The route row's buttons: draw, walk, take away, keep the drawn one, drop it.</summary>
+    private readonly RectangleF[] _routeButtons = new RectangleF[5];
+    private readonly Func<BotEngine?>? _engine;
+    /// <summary>A route kept or taken away, the heat map cleared: the words for the log.</summary>
+    public event Action<string>? RouteNote;
     private bool OnButton(Point p) => !_centerButton.IsEmpty && _centerButton.Contains(p) || !_obstacleButton.IsEmpty && _obstacleButton.Contains(p)
                                       || !_heatButton.IsEmpty && _heatButton.Contains(p)
+                                      || !_routesButton.IsEmpty && _routesButton.Contains(p) || !_heatClearButton.IsEmpty && _heatClearButton.Contains(p)
+                                      || _routeButtons.Any(b => !b.IsEmpty && b.Contains(p))
                                       || !_pickButton.IsEmpty && _pickButton.Contains(p) || _toolButtons.Any(b => !b.IsEmpty && b.Contains(p));
 
     protected override void OnMouseWheel(MouseEventArgs e)
@@ -295,7 +318,7 @@ internal sealed class LiveMap : Drawn
     {
         base.OnMouseDoubleClick(e);
         // Not while editing (two quick clicks put and take away obstacles there).
-        if (!_editObstacles)
+        if (!_editObstacles && !_routes)
             ToggleWhole();
     }
 
@@ -321,10 +344,10 @@ internal sealed class LiveMap : Drawn
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        var cursor = OnButton(e.Location) ? Cursors.Hand : _editObstacles ? Cursors.Cross : Cursors.Default;
+        var cursor = OnButton(e.Location) ? Cursors.Hand : _editObstacles || _routes ? Cursors.Cross : Cursors.Default;
         if (Cursor != cursor)
             Cursor = cursor;
-        if (_editObstacles && _scale > 0)
+        if ((_editObstacles || _routes) && _scale > 0)
         {
             _mouseWorld = World(e.Location);
             Invalidate();
@@ -371,6 +394,29 @@ internal sealed class LiveMap : Drawn
             CenterOnMe();
         else if (click && !_obstacleButton.IsEmpty && _obstacleButton.Contains(e.Location))
             EditObstacles = !EditObstacles;
+        else if (click && Array.FindIndex(_routeButtons, b => !b.IsEmpty && b.Contains(e.Location)) is int routeButton && routeButton >= 0)
+            RouteButton(routeButton);
+        else if (click && !_routesButton.IsEmpty && _routesButton.Contains(e.Location))
+        {
+            _routes = !_routes;
+            _drawing.Clear();
+            _routeTool = 0;
+            if (_routes && _editObstacles)
+                EditObstacles = false;
+            Invalidate();
+        }
+        else if (click && !_heatClearButton.IsEmpty && _heatClearButton.Contains(e.Location))
+            ClearHeat();
+        else if (click && _routes && e.Button == MouseButtons.Left && _editMap.Length > 0 && _scale > 0)
+        {
+            // Drawing: a corner put; taking away: the route under the click (14 px) taken away.
+            var (x, y) = World(e.Location);
+            if (_routeTool == 0)
+                _drawing.Add((x, y));
+            else if (VisionRoutes.RemoveNear(_editMap, x, y, 14 * Math.Max(1f, Font.Height / 15f) / _scale))
+                RouteNote?.Invoke("🛣 Haritadaki rota silindi.");
+            Invalidate();
+        }
         else if (click && !_heatButton.IsEmpty && _heatButton.Contains(e.Location))
         {
             _heat = !_heat;
@@ -389,6 +435,64 @@ internal sealed class LiveMap : Drawn
             }
             Invalidate();
         }
+    }
+
+    /// <summary>A button of the route row clicked: draw, walk (start / end), take away, keep the drawn one, drop it.</summary>
+    private void RouteButton(int i)
+    {
+        var engine = _engine?.Invoke();
+        switch (i)
+        {
+            case 0:
+                _routeTool = 0;
+                break;
+            case 1:
+                if (engine == null)
+                    RouteNote?.Invoke("🚶 Yürüyerek rota kaydı için oyun açık ve PARDUS'a bağlı olmalı.");
+                else if (engine.RecordingRoute)
+                {
+                    var (kept, text) = engine.StopRouteRecording(true);
+                    if (!kept)
+                        RouteNote?.Invoke("🚶 " + text);
+                }
+                else if (engine.BotRunning)
+                    RouteNote?.Invoke("🚶 Yürüyerek rota kaydı için önce botu durdur: yolu sen yürüyeceksin.");
+                else
+                    engine.StartRouteRecording();
+                break;
+            case 2:
+                _routeTool = 1;
+                _drawing.Clear();
+                break;
+            case 3:
+                if (_drawing.Count >= 2 && _editMap.Length > 0)
+                {
+                    double metres = VisionRoutes.Length(_drawing) / 100;
+                    var route = VisionRoutes.Add(_editMap, _drawing, "çizim");
+                    RouteNote?.Invoke($"🛣 Rota kaydedildi: {route.Name}, {metres:0} m. Bot satışa giderken ve dönerken bundan sonra bu rotayı kullanacak.");
+                    _drawing.Clear();
+                }
+                break;
+            case 4:
+                if (engine is { RecordingRoute: true })
+                    RouteNote?.Invoke("🚶 " + engine.StopRouteRecording(false).Text);
+                _drawing.Clear();
+                break;
+        }
+        Invalidate();
+    }
+
+    /// <summary>The heat map emptied, asked first (the user: "ısı haritasını sıfırlama da yapalım").</summary>
+    private void ClearHeat()
+    {
+        if (!AskBox.Ask(FindForm(), "Isı haritasını sıfırla", "Isı haritası tamamen silinsin mi?",
+                "Botun nerede ne kadar kaldığı ve nerelerde takıldığı bütün haritalarda silinir; geri alınamaz. "
+                + "Bot ısı haritasından yol da bulduğu için bu yollar da unutulur. Ortak havuzdaysan diğer bilgisayarlarda da silinir.",
+                "Sıfırla", "Vazgeç", AskBox.Kind.Danger))
+            return;
+        SekoBot.Bot.VisionHeat.Shared.Clear();
+        RouteNote?.Invoke("🌡 Isı haritası sıfırlandı.");
+        Invalidate();
     }
 
     /// <summary>
@@ -752,6 +856,61 @@ internal sealed class LiveMap : Drawn
                 g.DrawEllipse(caughtEdge, c.X - r, c.Y - r, 2 * r, 2 * r);
             }
 
+        // The routes taught (drawn or walked): teal lines, their names while editing them; the one being drawn gold, dashed,
+        // to the mouse; the one being walked orange.
+        if (scene.Screen && scene.Map.Length > 0)
+        {
+            using var routeUnder = new Pen(Color.FromArgb(120, 8, 20, 20), 6f * u) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+            using var routeLine = new Pen(Color.FromArgb(235, 70, 215, 190), 2.6f * u) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+            foreach (var route in VisionRoutes.On(scene.Map))
+            {
+                PointF[] line = [.. route.Line.Select(p => At(p.X, p.Y))];
+                if (line.Length < 2)
+                    continue;
+                g.DrawLines(routeUnder, line);
+                g.DrawLines(routeLine, line);
+                if (_routes)
+                    Tag(route.Name, line[0], Color.FromArgb(120, 230, 210), 5 * u);
+            }
+            if (_engine?.Invoke() is { RecordingRoute: true } rec && rec.RecordedMap == scene.Map && rec.RecordedSoFar is { Count: > 0 } walked)
+            {
+                PointF[] line = [.. walked.Select(p => At(p.X, p.Y))];
+                using var walkPen = new Pen(Color.FromArgb(240, 255, 150, 50), 3f * u) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+                if (line.Length >= 2)
+                    g.DrawLines(walkPen, line);
+                using var dot = new SolidBrush(Color.FromArgb(255, 255, 170, 70));
+                float r = 5 * u;
+                g.FillEllipse(dot, line[^1].X - r, line[^1].Y - r, 2 * r, 2 * r);
+            }
+            if (_routes && _drawing.Count > 0)
+            {
+                var line = _drawing.Select(p => At(p.X, p.Y)).ToList();
+                if (_mouseWorld is { } m)
+                    line.Add(At(m.X, m.Y));
+                using var dashed = new Pen(Theme.GoldLight, 2.4f * u) { DashStyle = DashStyle.Dash, LineJoin = LineJoin.Round };
+                if (line.Count >= 2)
+                    g.DrawLines(dashed, [.. line]);
+                using var corner = new SolidBrush(Theme.Gold);
+                foreach (var p in _drawing.Select(p => At(p.X, p.Y)))
+                    g.FillEllipse(corner, p.X - 4 * u, p.Y - 4 * u, 8 * u, 8 * u);
+            }
+        }
+
+        // The way the bot would take to the seller from here (not on a trip; the user: "normal zamanda da göstersen gideceği
+        // yolu"): a dashed green line, its length at the seller.
+        if (scene.Way is not { Count: > 0 } && scene.Planned is { } planned && planned.Corners.Count > 0)
+        {
+            var line = new List<PointF> { At(planned.From.X, planned.From.Y) };
+            line.AddRange(planned.Corners.Select(p => At(p.X, p.Y)));
+            using var under = new Pen(Color.FromArgb(90, 10, 30, 10), 5f * u) { LineJoin = LineJoin.Round };
+            using var pen = new Pen(Color.FromArgb(220, 120, 230, 120), 2f * u) { DashStyle = DashStyle.Dash, LineJoin = LineJoin.Round };
+            g.DrawLines(under, [.. line]);
+            g.DrawLines(pen, [.. line]);
+            var all = new List<(double X, double Y)> { planned.From };
+            all.AddRange(planned.Corners);
+            Tag($"Satıcıya ≈ {VisionRoutes.Length(all) / 100:0} m", line[^1], Color.FromArgb(150, 240, 150), -24 * u);
+        }
+
         // The shops known on this map: a small round badge, the name when close.
         foreach (var shop in scene.Map.Length > 0 ? NpcBook.Shared.On(scene.Map) : [])
         {
@@ -994,6 +1153,39 @@ internal sealed class LiveMap : Drawn
                 buttonTop = nb.Bottom + 6 * u;
             }
         }
+        _routesButton = RectangleF.Empty;
+        _heatClearButton = RectangleF.Empty;
+        if (scene.Screen)
+        {
+            using var bold = Sized(0.85f, FontStyle.Bold);
+            // The heat map emptied (beside its button, while shown).
+            if (_heat && !_heatButton.IsEmpty)
+            {
+                const string clear = "Sıfırla";
+                float cw = TextRenderer.MeasureText(clear, bold).Width + 18 * u;
+                var cb = new RectangleF(_heatButton.X - 6 * u - cw, _heatButton.Y, cw, _heatButton.Height);
+                Glass(cb);
+                TextRenderer.DrawText(g, clear, bold, Rectangle.Round(cb), Theme.Red,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                _heatClearButton = cb;
+            }
+            // The routes taught: shown, drawn, walked, taken away (under the heat map's button): gold while editing.
+            string text = _routes ? "✓ Rotalar" : "Rotalar";
+            float w = Math.Max(84 * u, TextRenderer.MeasureText(text, bold).Width + 18 * u);
+            var b = new RectangleF(Width - 12 * u - w, buttonTop, w, 26 * u);
+            if (_routes)
+            {
+                using var path = Theme.RoundRect(b, 8 * u);
+                using var back = new SolidBrush(Color.FromArgb(230, Theme.Gold));
+                g.FillPath(back, path);
+            }
+            else
+                Glass(b);
+            TextRenderer.DrawText(g, text, bold, Rectangle.Round(b), _routes ? Color.FromArgb(20, 16, 8) : Theme.Text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            _routesButton = b;
+            buttonTop = b.Bottom + 6 * u;
+        }
         if (ShowCenterButton && !Following)
         {
             // Back to the character (under the compass).
@@ -1049,6 +1241,82 @@ internal sealed class LiveMap : Drawn
         }
         else
             Array.Clear(_toolButtons);
+        Array.Clear(_routeButtons);
+        if (_routes && !_editObstacles)
+        {
+            // What a click does, over the map's top middle, the route tools under it.
+            using var bold = Sized(0.9f, FontStyle.Bold);
+            var rec = _engine?.Invoke();
+            bool recording = rec is { RecordingRoute: true };
+            string text = !scene.Screen ? "Rotalar sadece görüntü modunda kullanılır."
+                : recording ? "🚶 " + rec!.RouteRecordText
+                : _editMap.Length == 0 ? "Haritanın yeri henüz bilinmiyor: bot M haritasına bakınca rota çizebilirsin."
+                : _routeTool == 1 ? "Silmek istediğin rotaya (yeşil çizgi) tıkla."
+                : "Haritaya tıklayarak rotanın köşelerini koy (satıcı ile farm alanı arası), sonra ✓ Kaydet.  ·  "
+                  + "Ya da botu durdur, \"Yürüyerek kaydet\"e bas ve yolu oyunda kendin yürü.  ·  Bot satışa giderken ve dönerken bu rotaları izler.";
+            if (!recording && scene.Planned is { } p)
+                text += $"\nŞu an satıcıya giden yol: {p.Source}.";
+            int most = Math.Max(120, (int)(Width - 40 * u));
+            var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
+            var sz = TextRenderer.MeasureText(text, bold, new Size(most, int.MaxValue), flags);
+            float top = 30 * u + title.Height + small.Height;
+            if (!_routesButton.IsEmpty)
+                top = Math.Max(top, _routesButton.Bottom + 8 * u);
+            if (!_centerButton.IsEmpty)
+                top = Math.Max(top, _centerButton.Bottom + 8 * u);
+            var box = new RectangleF((Width - sz.Width) / 2f - 14 * u, top, sz.Width + 28 * u, sz.Height + 14 * u);
+            Glass(box);
+            TextRenderer.DrawText(g, text, bold, Rectangle.Round(box), recording ? Color.FromArgb(255, 190, 110) : Theme.GoldLight, flags);
+            if (scene.Screen)
+            {
+                string[] names = ["✎  Çiz", recording ? "■  Kaydı bitir" : "🚶  Yürüyerek kaydet", "🗑  Sil", "✓  Kaydet", "✕  İptal"];
+                bool[] shown = [!recording && _editMap.Length > 0, true, !recording && _editMap.Length > 0, !recording && _drawing.Count >= 2, recording || _drawing.Count > 0];
+                bool[] on = [_routeTool == 0 && !recording, recording, _routeTool == 1 && !recording, false, false];
+                var widths = names.Select((n, k) => shown[k] ? TextRenderer.MeasureText(n, bold).Width + 20 * u : 0).ToArray();
+                // In rows as wide as the map lets (the side panel's map is narrow).
+                float gap = 6 * u, bh = 26 * u, room = Width - 16 * u;
+                var rows = new List<List<int>> { new() };
+                float used = 0;
+                for (int k = 0; k < names.Length; k++)
+                {
+                    if (!shown[k])
+                        continue;
+                    if (rows[^1].Count > 0 && used + gap + widths[k] > room)
+                    {
+                        rows.Add([]);
+                        used = 0;
+                    }
+                    used += (rows[^1].Count > 0 ? gap : 0) + widths[k];
+                    rows[^1].Add(k);
+                }
+                var place = new Dictionary<int, RectangleF>();
+                for (int row = 0; row < rows.Count; row++)
+                {
+                    float total = rows[row].Sum(k => widths[k]) + gap * (rows[row].Count - 1), x0 = (Width - total) / 2;
+                    foreach (int k in rows[row])
+                    {
+                        place[k] = new RectangleF(x0, box.Bottom + 6 * u + row * (bh + gap), widths[k], bh);
+                        x0 += widths[k] + gap;
+                    }
+                }
+                for (int k = 0; k < names.Length; k++)
+                {
+                    if (!place.TryGetValue(k, out var r))
+                        continue;
+                    if (on[k])
+                    {
+                        using var path = Theme.RoundRect(r, 8 * u);
+                        using var back = new SolidBrush(Color.FromArgb(230, recording && k == 1 ? Color.FromArgb(230, 120, 40) : Theme.Gold));
+                        g.FillPath(back, path);
+                    }
+                    else
+                        Glass(r);
+                    TextRenderer.DrawText(g, names[k], bold, Rectangle.Round(r), on[k] ? Color.FromArgb(20, 16, 8) : k == 3 ? Theme.Green : Theme.Text,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                    _routeButtons[k] = r;
+                }
+            }
+        }
         DrawLegend(g, small, u, Glass, scene.Screen);
         {
             double metres = Math.Pow(10, Math.Floor(Math.Log10(Math.Max(1, 80 * u / (scale * 100)))));
@@ -1119,6 +1387,8 @@ internal sealed class LiveMap : Drawn
             ("Oyuncu / düşman", at => { using var b = new SolidBrush(Theme.Blue); using var r = new SolidBrush(Theme.Red); g.FillPolygon(b, [new PointF(at.X - 4 * u, at.Y - 5 * u), new PointF(at.X, at.Y + 4 * u), new PointF(at.X - 8 * u, at.Y + 4 * u)]); g.FillPolygon(r, [new PointF(at.X + 5 * u, at.Y - 5 * u), new PointF(at.X + 9 * u, at.Y + 4 * u), new PointF(at.X + 1 * u, at.Y + 4 * u)]); }),
             ("Yerdeki eşya", at => { using var b = new SolidBrush(Theme.GoldLight); g.FillPolygon(b, [new PointF(at.X, at.Y - 4 * u), new PointF(at.X + 4 * u, at.Y), new PointF(at.X, at.Y + 4 * u), new PointF(at.X - 4 * u, at.Y)]); }),
             ("Satıcı", at => { using var ring = new Pen(Theme.Green, 1.6f * u); g.DrawEllipse(ring, at.X - 5 * u, at.Y - 5 * u, 10 * u, 10 * u); }),
+            ("Öğretilen rota", at => { using var l = new Pen(Color.FromArgb(235, 70, 215, 190), 2.6f * u); g.DrawLine(l, at.X - 7 * u, at.Y, at.X + 7 * u, at.Y); }),
+            ("Satıcıya gideceği yol", at => { using var l = new Pen(Color.FromArgb(220, 120, 230, 120), 2f * u) { DashStyle = DashStyle.Dash }; g.DrawLine(l, at.X - 7 * u, at.Y, at.X + 7 * u, at.Y); }),
             ("Gidilen yol", at => { using var l = new Pen(Color.FromArgb(235, 130, 190, 255), 2.2f * u); g.DrawLine(l, at.X - 7 * u, at.Y, at.X + 7 * u, at.Y); }),
             ("Yol", at => { using var b = new SolidBrush(Color.FromArgb(176, 150, 104)); g.FillRectangle(b, at.X - 7 * u, at.Y - 3 * u, 14 * u, 6 * u); }),
             ("Dağ / su (girilmez)", at => { using var b = new SolidBrush(Color.FromArgb(120, 70, 150)); g.FillRectangle(b, at.X - 7 * u, at.Y - 4 * u, 14 * u, 8 * u); }),
@@ -1126,7 +1396,7 @@ internal sealed class LiveMap : Drawn
         ];
         // GÖRÜNTÜ: the screen tells no one hitting, no Metin, no players apart; the caught spots only there.
         string[] memoryOnly = ["Sana vuran mob", "Metin taşı", "Oyuncu / düşman"];
-        var keys = screen ? all.Where(k => !memoryOnly.Contains(k.Text)).ToArray() : all.Where(k => k.Text != "Engel").ToArray();
+        var keys = screen ? all.Where(k => !memoryOnly.Contains(k.Text)).ToArray() : all.Where(k => k.Text is not ("Engel" or "Öğretilen rota" or "Satıcıya gideceği yol")).ToArray();
         float row = small.Height + 5 * u, colW = 0;
         foreach (var k in keys)
             colW = Math.Max(colW, TextRenderer.MeasureText(k.Text, small).Width);

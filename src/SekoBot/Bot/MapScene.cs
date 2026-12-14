@@ -1,4 +1,4 @@
-namespace SekoBot.Bot;
+﻿namespace SekoBot.Bot;
 
 /// <summary>
 /// What the live map draws, from wherever the bot knows it (world units, 1 m = 100): the memory (BELLEK) or the screen
@@ -17,6 +17,9 @@ internal sealed record MapScene(string Map, string Head, string Sub, double X, d
 {
     /// <summary>The user's obstacles with their shapes (circles, lines, boxes); null: <see cref="Caught"/>'s circles drawn.</summary>
     public IReadOnlyList<VisionObstacles.Spot>? Shapes { get; init; }
+
+    /// <summary>The way the bot would take to the seller from where it is (shown when not on a trip): from, corners, where it came from.</summary>
+    public ((double X, double Y) From, IReadOnlyList<(double X, double Y)> Corners, string Source)? Planned { get; init; }
 
     internal readonly record struct Mob(double X, double Y, bool Hits = false, bool Metin = false, bool Target = false);
     internal readonly record struct Player(double X, double Y, string Name, bool Enemy, bool Gm);

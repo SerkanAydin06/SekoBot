@@ -1,4 +1,4 @@
-using SekoBot.Bot;
+﻿using SekoBot.Bot;
 
 namespace SekoBot.UI;
 
@@ -205,6 +205,7 @@ internal sealed partial class MainForm
             var obstacles = Tool("Engel düzenle", "alert", 562, 150, () =>
 _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows EditingChanged
             _liveMap.ObstacleEdited += ObstacleLog;
+            _liveMap.RouteNote += WriteLog;
             _liveMap.EditingChanged += () =>
             {
                 obstacles.Text = _liveMap.EditObstacles ? "Düzenlemeyi bitir" : "Engel düzenle";

@@ -1,4 +1,4 @@
-namespace SekoBot.Pool;
+﻿namespace SekoBot.Pool;
 
 /// <summary>How a pooled file is brought together when two computers changed it.</summary>
 internal enum PoolKind
@@ -59,6 +59,7 @@ internal static class PoolFiles
         new("etkinlik-esyalari.json", PoolKind.Json, TimeSpan.FromMinutes(5)),
         // Market.
         new("pazar/gorunum-pazar.json", PoolKind.Json, TimeSpan.FromMinutes(2)),
+        new("gorunum-rotalar.json", PoolKind.Json, TimeSpan.Zero),
     ];
 
     /// <summary>The rule for a path (the first that fits); null: not pooled.</summary>

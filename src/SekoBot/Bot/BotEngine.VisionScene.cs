@@ -1,4 +1,4 @@
-using SekoBot.Vision;
+﻿using SekoBot.Vision;
 
 namespace SekoBot.Bot;
 
@@ -96,6 +96,8 @@ internal sealed partial class BotEngine
         string counts = $"ekranda {seen.MobsOnScreen} mob  ·  {seen.ItemsOnScreen} eşya" + (seen.MobsOnScreen > mobs.Count ? "  ·  ekran ölçüsü öğrenilince haritada görünür" : "")
                         + (caught.Count > 0 ? $"  ·  {caught.Count} engel" : "");
         var shapes = map.Length > 0 ? VisionObstacles.On(map).Where(s => s.Sure).ToList() : null;
-        return new MapScene(map, head, sub, here.X, here.Y, yaw, mobs, items, [], way, area, caught, counts, Screen: true) { Shapes = shapes };
+        var planned = way == null && PlannedWay() is { } plan && plan.Map == map ? (plan.From, (IReadOnlyList<(double X, double Y)>)plan.Corners, plan.Source) : default((
+            (double X, double Y) From, IReadOnlyList<(double X, double Y)> Corners, string Source)?);
+        return new MapScene(map, head, sub, here.X, here.Y, yaw, mobs, items, [], way, area, caught, counts, Screen: true) { Shapes = shapes, Planned = planned };
     }
 }
