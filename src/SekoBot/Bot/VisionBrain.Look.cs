@@ -1,4 +1,4 @@
-using SekoBot.Config;
+﻿using SekoBot.Config;
 
 namespace SekoBot.Bot;
 
@@ -130,6 +130,8 @@ internal sealed partial class VisionBrain
     {
         // At the start a mob's bar may show from before (selected earlier, nothing hitting): only the HP going down counts.
         Calm = !hit && (_start == StartStep.Look || !view.State.HasTarget) && !_attackHeld && _pull != PullState.Pulling && _lastItem == null
+               // An important item kept in mind: gone for first (the bag full: emptied first, it is kept in mind).
+               && (_wanted.Count == 0 || view.BagFull)
                && Phase is BotPhase.Searching or BotPhase.Moving or BotPhase.Turning
                && (_start == StartStep.Look || !MobClose(view));
         if (!LookBusy)
