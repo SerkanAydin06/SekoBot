@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -556,6 +556,26 @@ internal sealed partial class MainForm
         }
         Win32.SetForegroundWindow(window);
         Thread.Sleep(400);
+        // Refused (2026-12-15 13:23: with the USB board no Alt is sent, the desktop kept the focus, the button never
+        // pressed): the input of the window in front shared a moment, then Windows lets the launcher come forward.
+        for (int attempt = 0; attempt < 3 && Win32.GetForegroundWindow() != window; attempt++)
+        {
+            nint front = Win32.GetForegroundWindow();
+            uint frontThread = front != 0 ? Win32.GetWindowThreadProcessId(front, out _) : 0;
+            uint me = Win32.GetCurrentThreadId();
+            bool attached = frontThread != 0 && frontThread != me && Win32.AttachThreadInput(me, frontThread, true);
+            try
+            {
+                Win32.BringWindowToTop(window);
+                Win32.SetForegroundWindow(window);
+            }
+            finally
+            {
+                if (attached)
+                    Win32.AttachThreadInput(me, frontThread, false);
+            }
+            Thread.Sleep(200);
+        }
         if (Win32.GetForegroundWindow() != window) return (false, null);
         bool ReadyAtTarget()
         {
