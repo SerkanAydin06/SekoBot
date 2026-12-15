@@ -657,7 +657,7 @@ internal sealed partial class BotEngine
                     return [];
                 }
                 _sell ??= new VisionSell(() => Profile, _log, VisionMarket, (page, row, column) => _tripSells && _bagMap.IsBot(page, row, column), _bagMap.Emptied, _pagesLocked, KeepWindowShot,
-                    () => VisionPotionNeeds(topUp: true), BagPageSeen, Potions.Left, kind => CouldntBuyVision(kind, _clock.Elapsed), Icons, _bagMap.Release);
+                    () => VisionPotionNeeds(topUp: true), BagPageSeen, Potions.Left, kind => CouldntBuyVision(kind, _clock.Elapsed), Icons, _bagMap.Release, VisionPotionsUnknown);
                 _sell.Start(now);
                 _sellHp = hp;
                 _sellTrip = SellTrip.Selling;

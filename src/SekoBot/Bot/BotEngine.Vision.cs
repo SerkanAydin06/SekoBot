@@ -928,6 +928,8 @@ internal sealed partial class BotEngine
     /// <summary>A window the game opened over the play: last looked for, its close button (null: none).</summary>
     private TimeSpan _popupLookedAt = TimeSpan.FromDays(-1);
     private Point? _popupClose;
+    /// <summary>A death window seen at the shop without the red kept once (to see what it was).</summary>
+    private bool _shopDeathKept;
     private int _popupFramesKept;
 
     /// <summary>Playing from the picture (the GÖRÜNTÜ mode): its numbers for the window and the side panel.</summary>
@@ -1070,6 +1072,19 @@ internal sealed partial class BotEngine
         // her an biri öldürebilir"; the bag, the potion key, the M map's look and the seller took the tick before, the death
         // window not looked at till they ended). Seen a second: that work dropped, the brain (the revive) goes on.
         var death = ScreenDeath.Read(frame);
+        // At the shop, its window open: the death window only with the death's red over the screen (2026-12-15 11:54:
+        // a death seen while buying potions, none there; the buying broken off, the potions not topped up).
+        if (death != DeathWindow.None && _sellTrip == SellTrip.Selling && ScreenShop.Open(frame) && !ScreenDeath.Tinted(frame))
+        {
+            if (!_shopDeathKept)
+            {
+                _shopDeathKept = true;
+                _framesKept--;
+                if (KeepFrame(frame, "olum-supheli-dukkan") == null)
+                    _framesKept++;
+            }
+            death = DeathWindow.None;
+        }
         bool deadNow = DeathTick(death, now, blurred);
         if (now - _playThumbAt >= TimeSpan.FromSeconds(1))
         {

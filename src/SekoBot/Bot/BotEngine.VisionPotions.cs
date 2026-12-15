@@ -1,4 +1,4 @@
-using SekoBot.Capture;
+﻿using SekoBot.Capture;
 using SekoBot.Config;
 using SekoBot.Vision;
 
@@ -126,6 +126,18 @@ internal sealed partial class BotEngine
                 needs.Add((kind, kind == PotionKind.Hp ? p.BuyHpPotionSize : p.BuyMpPotionSize, have, want));
         }
         return needs;
+    }
+
+    /// <summary>A potion bought whose number isn't known (a page not counted for sure): counted at the shop first.</summary>
+    internal bool VisionPotionsUnknown()
+    {
+        var p = Profile;
+        if (!p.BuyPotions || _visionPotions is not { } potions)
+            return false;
+        foreach (var (kind, _) in PotionSlots(p))
+            if ((kind == PotionKind.Hp || potions.MpUsed) && potions.Left(kind) == null)
+                return true;
+        return false;
     }
 
     /// <summary>Running low on a potion bought lately (not failed at the shop within the hour): a trip is due.</summary>

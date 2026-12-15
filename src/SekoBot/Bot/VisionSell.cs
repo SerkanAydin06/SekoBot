@@ -1,4 +1,4 @@
-using SekoBot.Capture;
+﻿using SekoBot.Capture;
 using SekoBot.Config;
 using SekoBot.Vision;
 
@@ -16,7 +16,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
     Func<int, int, int, bool> junkSlot, Action<int, int, int, bool> emptied, bool[] pagesLocked, Action<Frame, string>? keep = null,
     Func<List<(PotionKind Kind, int Size, int Have, int Want)>>? potionNeeds = null, Action<int, Frame>? pageSeen = null,
     Func<PotionKind, int?>? potionsLeft = null, Action<PotionKind>? couldntBuy = null, VisionIconBook? icons = null,
-    Action<int, int, int, bool>? release = null)
+    Action<int, int, int, bool>? release = null, Func<bool>? potionsUnknown = null)
 {
     private enum Step { FindNpc, ReadNames, AwaitShop, Inventory, Tab, ReadPage, Pick, AwaitQuestion, ReadQuestion, Verify, Buy, BuyWait, Recount, Close, CloseCheck }
 
@@ -25,6 +25,9 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
     private readonly Dictionary<PotionKind, int> _before = [];
     /// <summary>The potions looked at for buying (once a visit); the pages counted again after buying.</summary>
     private bool _buyLooked, _recount;
+    /// <summary>The potions' number not known at the shop (2026-12-15 09:21: nothing bought, nothing said): the shop
+    /// closed, the pages counted (the shop open greys them), then bought as when still short. Once a visit.</summary>
+    private bool _countFirst, _countedFirst;
     /// <summary>The buying done again this many times this visit (still short after the count: the rest bought).</summary>
     private int _buyRounds;
     private const int BuyRoundsMost = 2;
@@ -72,7 +75,7 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
         _started = now;
         _page = _npcTries = _opens = _findTries = _closeTries = _closer = 0;
         _failed = false;
-        _buyLooked = _recount = false;
+        _buyLooked = _recount = _countFirst = _countedFirst = false;
         _buyRounds = 0;
         _buys.Clear();
         _before.Clear();
@@ -229,7 +232,9 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                         _closeTries = 0;
                         // Counted again: still short of the number set (a pack not taken…): the rest bought, the shop
                         // opened again (the user: "sonra kontrol etsin. Eksik olan potu tamamlasın ayardaki sayıya").
-                        if (TellBought() && StillShort() is { } shortOf && _buyRounds < BuyRoundsMost && !_failed)
+                        bool bought = TellBought(), first = _countFirst;
+                        _countFirst = false;
+                        if ((bought || first) && StillShort() is { } shortOf && _buyRounds < BuyRoundsMost && !_failed)
                         {
                             _buyRounds++;
                             _buyLooked = false;
@@ -243,6 +248,17 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
                     else if (!_buyLooked && !_failed && PlanBuys(frame))
                     {
                         Go(Step.Buy, now, TimeSpan.Zero);
+                        break;
+                    }
+                    else if (!_failed && !_countedFirst && potionsUnknown?.Invoke() == true)
+                    {
+                        _countFirst = _countedFirst = true;
+                        log("🧪 İksir sayısı bilinmiyor (dükkân açıkken envanterdeki iksirler gri görünüyor); dükkân kapatılıp sayılıyor, eksikse sonra alınacak.");
+                        _recount = true;
+                        _closeTries = _opens = 0;
+                        if (ScreenShop.Open(frame))
+                            actions.Add(new ClickAction(ScreenShop.Close(frame)));
+                        Go(Step.Recount, now, GoneShows);
                         break;
                     }
                     actions.Add(new ClickAction(ScreenInventory.Tab(_w, _h, 0)));
@@ -465,7 +481,12 @@ internal sealed class VisionSell(Func<BotProfile> profile, Action<string> log, F
     {
         _buyLooked = true;
         if (potionNeeds?.Invoke() is not { Count: > 0 } needs || !ScreenShop.Open(frame))
+        {
+            // Why none bought, in the log (the user 2026-12-15: "potlarını neden tamamlamıyor").
+            if (profile().BuyPotions && potionsUnknown?.Invoke() != true && potionsLeft != null)
+                log($"🧪 İksir alınmadı: yeterli (can {potionsLeft(PotionKind.Hp)?.ToString() ?? "?"}, mana {potionsLeft(PotionKind.Mp)?.ToString() ?? "?"}; ayar {Math.Max(1, profile().BuyPotionsUpTo)}).");
             return false;
+        }
         var packs = ScreenPotions.Shop(frame);
         foreach (var (kind, size, have, want) in needs)
         {

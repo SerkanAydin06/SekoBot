@@ -1,4 +1,4 @@
-using SekoBot.Bot;
+﻿using SekoBot.Bot;
 using SekoBot.Capture;
 using SekoBot.Config;
 using SekoBot.Vision;
@@ -95,5 +95,30 @@ public class VisionSellTests
         }
         Assert.Contains(said, s => s.Contains("hâlâ eksik"));
         Assert.True(said.Count(s => s.Contains("alınıyor:")) >= 2, string.Join(" / ", said));
+    }
+
+    [Fact]
+    public void Potions_not_counted_are_counted_with_the_shop_closed_then_bought()
+    {
+        // 2026-12-15 09:21: the number not known at the shop, nothing bought and nothing said.
+        var p = new BotProfile();
+        var said = new List<string>();
+        int? left = null;
+        var sell = new VisionSell(() => p, said.Add, _ => null, (_, _, _) => false, (_, _, _, _) => { }, new bool[] { false, true, true, true },
+            potionNeeds: () => left is int n && n < 100 ? [(PotionKind.Hp, 0, n, 100)] : [],
+            // Counted only once the shop is closed (open, the potions are greyed).
+            pageSeen: (_, _) => { if (said.Any(s => s.Contains("bilinmiyor"))) left ??= 30; },
+            potionsLeft: _ => left, potionsUnknown: () => left == null);
+        using var shop = ScreenWindowTests.Screen(("satici-dukkan-2.png", 0, 0));
+        var all = new List<BotAction>();
+        sell.Start(TimeSpan.Zero);
+        for (double t = 0; t < 60 && sell.Active; t += 0.25)
+        {
+            all.AddRange(sell.Tick(shop, TimeSpan.FromSeconds(t)));
+            if (said.Any(s => s.Contains("alınıyor:")))
+                break;
+        }
+        Assert.Contains(said, s => s.Contains("bilinmiyor"));
+        Assert.Contains(said, s => s.Contains("30 var, 100 olacak"));
     }
 }
