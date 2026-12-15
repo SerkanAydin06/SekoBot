@@ -1033,9 +1033,10 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
                 // left as "gidip geliyordu"). Not with anything to be left lying by it, nor after a click on it.
                 if (!p.VisionPickByClick && _clickStop == null && Distance(_lastLies, me) <= h * PressNear
                     // Nothing to be left by the item nor by the character (the key takes what lies nearest the character:
-                    // 2026-12-11 23:56 a pelt 37 px off the feet on the item's other side taken).
-                    && !view.Items.Any(i => (i.Skip || i.Reading)
-                        && (Distance(Lies(i, h), _lastLies) <= h * JunkBy || Distance(Lies(i, h), me) <= h * JunkBy)))
+                    // 2026-12-11 23:56 a pelt 37 px off the feet on the item's other side taken). An important one: pressed
+                    // for all the same (the user 2026-12-15: a junk taken is thrown later, the event item is not missed).
+                    && (_lastItemImportant || !view.Items.Any(i => (i.Skip || i.Reading)
+                        && (Distance(Lies(i, h), _lastLies) <= h * JunkBy || Distance(Lies(i, h), me) <= h * JunkBy))))
                 {
                     SetMoves([], actions);
                     if (now >= _nextPickup)
@@ -1306,16 +1307,19 @@ internal sealed partial class VisionBrain(Func<BotProfile> profile)
             double dItem = Distance(lies, me);
             bool pressed = false;
             // Walking on: pressed only from nearer (in a crowd, where it stands, from as far as the key takes).
-            var blocker = view.Items.Where(i => (i.Skip || i.Reading) && i.Spot != it.Spot && Distance(Lies(i, h), me) <= dItem + h * EarlyJunkMargin)
+            // An important one: no junk keeps the key back (the user 2026-12-15: an event item with junk dropped by it was
+            // waited at so long the user took it; a junk taken is thrown later, the event item is worth far more).
+            var blocker = it.Important ? null : view.Items.Where(i => (i.Skip || i.Reading) && i.Spot != it.Spot && Distance(Lies(i, h), me) <= dItem + h * EarlyJunkMargin)
                 .Cast<ScreenItem?>().FirstOrDefault();
             PassedBy(it, dItem, h, blocker, now < _nextPickup, actions);
             // Right by it a moment after the last press: pressed again (it walked on past it in the wait: 62 times a day
             // "Z'ye az önce basılmıştı"); an important one also from the key's whole reach once it gets no nearer (43
             // times "Z için 30 px'e kadar yaklaşılması bekleniyordu", walked past it).
-            bool ready = now >= _nextPickup || dItem <= h * EarlyPress && now - _pickedAt >= PressAgain;
+            bool ready = now >= _nextPickup || dItem <= h * (it.Important ? PressNear : EarlyPress) && now - _pickedAt >= PressAgain;
             bool passing = it.Important && dItem <= h * PressNear && _lastDItem is double was && dItem >= was;
             _lastDItem = dItem;
-            if ((dItem <= h * (crowd && !it.Important ? PressNear : EarlyPress) || passing) && ready && blocker == null)
+            // An important one: from the key's whole reach at once, again and again while walking on to it.
+            if ((dItem <= h * (crowd || it.Important ? PressNear : EarlyPress) || passing) && ready && blocker == null)
             {
                 pressed = true;
                 _pass = null;
