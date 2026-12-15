@@ -901,6 +901,22 @@ public class VisionBrainTests
     }
 
     [Fact]
+    public void An_important_item_with_junk_by_it_is_pressed_for_at_once_not_clicked()
+    {
+        // The user 2026-12-15: an event item with junk dropped by it was waited at (stop, then a click on its name) so
+        // long the user took it; a junk taken is thrown later, the event item is worth far more.
+        var junk = Item(840, 545) with { Name = "Giyotin Pala+0", Skip = true };
+        var important = Item(819, 521) with { Name = "Münzevi Tavsiyesi", Important = true };
+        var brain = Started();
+        var actions = Run(brain, 1, 1.6, t => View(t, items: [important, junk]));
+        Assert.True(Pickups(actions) >= 1);
+        Assert.DoesNotContain(actions, a => a is ClickAction);
+        // A plain one so: the key held back for the junk.
+        var plain = Started();
+        Assert.Equal(0, Pickups(Run(plain, 1, 1.6, t => View(t, items: [important with { Important = false }, junk]))));
+    }
+
+    [Fact]
     public void An_important_item_is_tried_longer_before_it_is_left()
     {
         var brain = Started();
