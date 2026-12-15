@@ -1,4 +1,4 @@
-using SekoBot.Capture;
+﻿using SekoBot.Capture;
 
 namespace SekoBot.Vision;
 
@@ -35,6 +35,16 @@ internal static class ScreenPopup
     private static readonly double[] Centered = Center(Template, out TemplateNorm);
     private static readonly double TemplateNorm;
 
+    /// <summary>The big event window's close button (2026-12-15 03:22, "Yakamoz Sandığı" after logging in again: a dark
+    /// blue square with a gold X, 70 px at a 1000 px high screen; not known, the bot died under it 606 times in 4 hours),
+    /// its light in cells of <see cref="GoldCell"/> px.</summary>
+    private static readonly double[] Gold = [27,100,57,57,58,55,57,58,56,56,54,57,52,101,99,67,23,31,27,26,26,26,26,27,28,28,28,34,22,95,63,22,21,26,28,28,28,28,29,28,27,27,26,33,50,34,23,21,25,29,37,28,27,27,28,34,27,26,24,53,28,23,19,22,96,144,44,26,25,113,136,26,24,22,49,27,21,18,20,41,153,146,31,91,157,70,22,21,18,48,27,19,16,20,24,48,146,148,162,89,22,21,18,15,38,25,18,14,17,21,24,101,164,156,26,21,19,16,14,35,24,17,13,15,16,55,125,123,147,99,17,15,13,13,34,21,16,12,14,41,71,72,14,56,85,72,13,12,12,32,19,14,12,14,63,79,16,15,12,51,72,11,11,11,30,18,13,11,12,12,15,13,12,10,9,13,10,10,11,23,18,9,8,10,11,11,10,9,9,9,9,9,9,13,26,16,8,9,11,12,11,11,11,11,11,11,11,11,9,39];
+    private const double GoldCell = 4.6;
+    /// <summary>How alike the gold button must be.</summary>
+    internal const double GoldLeast = 0.8;
+    private static readonly double[] GoldCentered = Center(Gold, out GoldNorm);
+    private static readonly double GoldNorm;
+
     private static double[] Center(double[] t, out double norm)
     {
         double mean = t.Average();
@@ -47,16 +57,27 @@ internal static class ScreenPopup
     public static (Point Close, double Score)? Find(Frame frame)
     {
         var (close, score) = Best(frame);
-        return score >= Least ? (close, score) : null;
+        if (score >= Least)
+            return (close, score);
+        var (gold, goldScore) = BestGold(frame);
+        return goldScore >= GoldLeast ? (gold, goldScore) : null;
     }
 
-    internal static (Point Close, double Score) Best(Frame frame)
+    internal static (Point Close, double Score) Best(Frame frame) =>
+        Best(frame, Centered, TemplateNorm, 2.0, 0.45, 0.03);
+
+    /// <summary>The big event window's gold X (its corner further right and higher than the ads').</summary>
+    internal static (Point Close, double Score) BestGold(Frame frame) =>
+        Best(frame, GoldCentered, GoldNorm, GoldCell, 0.6, 0);
+
+    private static (Point Close, double Score) Best(Frame frame, double[] centered, double templateNorm, double cell,
+        double right, double top)
     {
         int w = frame.Width, h = frame.Height;
         if (w < 200 || h < 150)
             return (default, 0);
-        double f = 2.0 * h / 1000; // one template cell, in screen pixels
-        int x0 = w / 2, x1 = Math.Min(w, w / 2 + (int)(0.45 * h)), y0 = (int)(0.03 * h), y1 = (int)(0.45 * h);
+        double f = cell * h / 1000; // one template cell, in screen pixels
+        int x0 = w / 2, x1 = Math.Min(w, w / 2 + (int)(right * h)), y0 = (int)(top * h), y1 = (int)(0.45 * h);
         int cw = (int)((x1 - x0) / f), ch = (int)((y1 - y0) / f);
         if (cw < TW || ch < TH)
             return (default, 0);
@@ -99,13 +120,13 @@ internal static class ScreenPopup
                         double v = cells[row + tx];
                         sum += v;
                         sq += v * v;
-                        cross += v * Centered[trow + tx];
+                        cross += v * centered[trow + tx];
                     }
                 }
                 double var = sq - sum * sum / count;
                 if (var <= 1e-6)
                     continue;
-                double score = cross / (Math.Sqrt(var) * TemplateNorm);
+                double score = cross / (Math.Sqrt(var) * templateNorm);
                 if (score > best)
                     (best, bi, bj) = (score, i, j);
             }
