@@ -1,4 +1,4 @@
-using System.Drawing.Imaging;
+﻿using System.Drawing.Imaging;
 using SekoBot.Capture;
 using SekoBot.Vision;
 using Xunit;
@@ -52,5 +52,16 @@ public class ScreenNumbersTests
         Assert.InRange(found.Value.Close.Y, 218, 232);
         using var plain = Screen("can-sayi.png", 40, 950);
         Assert.Null(ScreenPopup.Find(plain));
+    }
+
+    [Fact]
+    public void The_big_event_windows_gold_close_button_is_found()
+    {
+        // 2026-12-15 03:22, after logging in again: the window over the whole play, its X gold on dark blue.
+        using var frame = Screen("etkinlik-penceresi.png", 820, 0);
+        var found = ScreenPopup.Find(frame);
+        Assert.NotNull(found);
+        Assert.InRange(found!.Value.Close.X, 1190, 1215);
+        Assert.InRange(found.Value.Close.Y, 44, 68);
     }
 }
