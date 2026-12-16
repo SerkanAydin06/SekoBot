@@ -999,6 +999,26 @@ internal sealed partial class Brain
     /// <returns>True when this tick was spent on loot.</returns>
     /// <summary>Fighting with a wanted item lying right at our feet: keep hitting and press the
     /// pickup key now and then, so it is taken without stopping the fight.</summary>
+    private readonly HashSet<int> _besideUs = [];
+    private TimeSpan _besideDiedAt = Never;
+    /// <summary>Looked at every tick: see <see cref="NearMobDying"/>.</summary>
+    private bool _mobDying;
+    /// <summary>A mob this near (world units) drops its items at our feet; with this little HP left it may die any moment; its
+    /// items are in the game's list this long after it died at the latest.</summary>
+    internal const double DropsAtFeet = 500, AboutToDie = 0.35;
+    internal const int DropsShownMs = 1200;
+
+    private bool NearMobDying(GameState state)
+    {
+        var all = state.Targets.Select(t => t.Id).ToHashSet();
+        if (_besideUs.Any(id => !all.Contains(id)))
+            _besideDiedAt = state.Time;
+        var near = state.Targets.Where(t => t.Distance <= DropsAtFeet).ToList();
+        _besideUs.Clear();
+        _besideUs.UnionWith(near.Select(t => t.Id));
+        return _besideDiedAt != Never && state.Time - _besideDiedAt < Ms(DropsShownMs) || near.Any(t => t.MaxHp > 0 && t.Hp < t.MaxHp * AboutToDie);
+    }
+
     private void PickUpUnderFeet(GameState state, BotProfile p, List<BotAction> actions, double radius)
     {
         var now = state.Time;
@@ -1009,9 +1029,11 @@ internal sealed partial class Brain
                                           Math.Sqrt(Math.Pow(d.Spot.X - cx, 2) + Math.Pow(d.Spot.Y - cy, 2)) <= radius * 0.6);
         // Mobs dying around drop new items at our feet all the time: with any unwanted one this close the key isn't
         // pressed in the fight (2026-11-30: 73 of 134 unwanted items came in so); the wanted one is walked onto after.
-        if (!close || JunkClose(state))
+        // Nor with a mob beside us about to die or just dead: its junk falls at our feet before the press gets to the game
+        // (the user, 2026-12-17: "mobu öldürür öldürmez düşen çöp eşya direkt alınıyor").
+        if (_mobDying || !close || JunkClose(state))
             return;
-        actions.Add(new KeyTapAction(p.Keys.Pickup));
+        actions.Add(new KeyTapAction(p.Keys.Pickup) { StillWanted = () => LatestState?.Invoke() is not { } live || !JunkClose(live) });
         LastPickupWhy = "dövüşte ayak dibindeki eşya";
         _lastDropTap = now;
     }
@@ -1140,9 +1162,15 @@ internal sealed partial class Brain
         else if (distance <= radius * 0.5)
         {
             SetMoves([], p, actions, refresh);
-            if (now - _lastDropTap >= Ms(400))
+            // An ordinary item: a moment for the junk of a mob just dead beside us to show first (stepped round then).
+            if (now - _lastDropTap >= Ms(400) && (drop.Special || _besideDiedAt == Never || now - _besideDiedAt >= Ms(DropsShownMs)))
             {
-                actions.Add(new KeyTapAction(p.Keys.Pickup));
+                // Looked at again as the key goes out: junk fallen closer meanwhile isn't taken for an ordinary item.
+                actions.Add(new KeyTapAction(p.Keys.Pickup)
+                {
+                    StillWanted = () => drop.Special || LatestState?.Invoke() is not { } live || live.Drops.FirstOrDefault(d => d.Id == drop.Id) is { Id: not 0 } lying &&
+                        (CleanPick(live, lying) || live.Position is Vec3 at && lying.At is Vec3 spot && at.DistanceXY(spot) <= DropOnTop && !JunkOnTop(live, lying.Spot)),
+                });
                 LastPickupWhy = drop.Special ? "özel eşyaya yürüyüp (yanında çöp olabilir)" : "eşyaya yürüyüp";
                 _lastDropTap = now;
             }
@@ -1356,12 +1384,6 @@ internal sealed partial class Brain
     private TimeSpan _junkStepSince = Never;
     private long _junkStepDrop;
 
-    /// <summary>A wanted item lies around this tick (on the screen, within the loot range) and no unwanted one closer.</summary>
-    private bool _wantedDropsAround;
-
-    /// <summary>An unwanted item lies within <see cref="JunkClearMetres"/> of the character this tick.</summary>
-    private bool _junkClose;
-
     /// <summary>With an unwanted item this close (metres) the pickup key isn't pressed in a fight, and an ordinary
     /// wanted item is stepped right onto before it is.</summary>
     internal const double JunkClearMetres = 3;
@@ -1414,11 +1436,8 @@ internal sealed partial class Brain
             actions.Add(new KeyTapAction(p.Keys.Pickup) { Completion = _firstPickup });
             LastPickupWhy = "eşya toplama kapalıyken dövüş sonu";
         }
-        else if (_wantedDropsAround && !_junkClose)
-        {
-            actions.Add(new KeyTapAction(p.Keys.Pickup));
-            LastPickupWhy = "dövüş sonu";
-        }
+        // With picking up on, nothing is pressed here: the mob just killed drops its junk at our feet this very moment, and
+        // that was taken (2026-12-17). A wanted item is walked to right after.
         _lastLootTap = now;
     }
 

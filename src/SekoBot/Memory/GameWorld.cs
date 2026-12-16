@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 namespace SekoBot.Memory;
 
@@ -425,7 +425,10 @@ internal sealed partial class GameWorldReader : IDisposable
                 if (name.Length == 0)
                     continue;
                 ItemBook.Learn(new ItemInfo(key, name, ReadFString(item + 0x18, 40), ReadFString(item + 0x28, 40),
-                    BitConverter.ToInt32(chunk, at + 8 + 0x80)));
+                    BitConverter.ToInt32(chunk, at + 8 + 0x80),
+                    // The limit's kind ("LEVEL") and value, and who can't wear it (seen 2026-12-17: Kaplan Plaka Zırh 18, Dolunay Kılıcı 30).
+                    ReadFString(item + 0x98, 16) == "LEVEL" && BitConverter.ToInt32(chunk, at + 8 + 0xA8) is > 0 and <= 300 and var level ? level : 0,
+                    ReadFString(item + 0x40, 256)));
                 read++;
             }
         }

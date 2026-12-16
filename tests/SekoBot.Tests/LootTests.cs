@@ -116,6 +116,19 @@ public class LootWhileFightingTests
     }
 
     [Fact]
+    public void Nothing_is_picked_up_as_a_mob_beside_us_dies()
+    {
+        // Its junk falls at our feet that very moment and would be taken instead (the user, 2026-12-17).
+        var (brain, p) = Ready();
+        TargetInfo Mob(int id, int hp) => new(id, new Point(Center.X + 20, Center.Y), 80, 130, 103, hp, 305, 56, true, true);
+        GroundSpot[] drop = [new GroundSpot(7, new Point(Center.X + 10, Center.Y + 10))];
+        bool Pressed(List<BotAction> did) => did.Any(a => a is KeyTapAction k && k.Key == p.Keys.Pickup);
+        Assert.False(Pressed(Run(brain, 0, 1500, [Mob(1, 60), Mob(2, 305)], drop)));      // about to die
+        Assert.False(Pressed(Run(brain, 1500, 2500, [Mob(2, 305)], drop)));               // just dead
+        Assert.True(Pressed(Run(brain, 2500, 4500, [Mob(2, 305)], drop)));                // its items are on the screen by now
+    }
+
+    [Fact]
     public void Lets_go_of_attack_and_goes_for_the_items_when_no_mob_is_left()
     {
         var (brain, p) = Ready();
@@ -155,6 +168,21 @@ public class AlwaysLootTests
     }
 
     [Fact]
+    public void An_item_above_the_highest_level_is_not_picked_up_for_its_bonuses()
+    {
+        ItemBook.Learn(new ItemInfo(95021, "Xqw Otuz+0", "ITEM_ARMOR", "ARMOR_NECK", 500, 30, "NONE"));
+        ItemBook.Learn(new ItemInfo(95022, "Xqw Otuzdört+0", "ITEM_ARMOR", "ARMOR_NECK", 500, 34, "NONE"));
+        var p = new BotProfile { LootYang = false, LootOther = false, LootEquipment = false, LootEquipmentMinGold = 3000, LootOwnClass = false,
+            LootBonuses = [new BonusWant { Type = 10, Min = 1000 }], LootBonusMaxLevel = 30 };
+        Assert.True(BotEngine.WantedLoot(new GroundItem(1, default, 95021), p));
+        Assert.False(BotEngine.WantedLoot(new GroundItem(1, default, 95022), p));
+        p.LootBonusMaxLevel = 0; // no limit
+        Assert.True(BotEngine.WantedLoot(new GroundItem(1, default, 95022), p));
+        // What is in the bag to sell counts as yang for the potions.
+        Assert.Equal(200, BotEngine.SaleValue([new InventoryItem(12, 95021, 1), new InventoryItem(13, 95022, 2), new InventoryItem(14, 95021, 1)], i => i.Slot != 12 || i.Vnum != 95021 ? i.Vnum == 95022 : false));
+    }
+
+    [Fact]
     public void A_warrior_picks_up_only_what_a_warrior_wears()
     {
         // The user: no daggers, fans, bells or bows for a warrior; accessories fit everybody.
@@ -171,7 +199,7 @@ public class AlwaysLootTests
         Assert.True(Loot.FitsClass(95005, "warrior"));
         Assert.False(Loot.FitsClass(95006, "warrior"));
         // A sura's suit is called "… Zırh" too (a made-up name: the item book is shared with the name reading tests).
-        ItemBook.Learn(new ItemInfo(11600, "Xqw Zırh Wqx+0", "ITEM_ARMOR", "ARMOR_BODY", 600));
+        ItemBook.Learn(new ItemInfo(11600, "Xqw Zırh Wqx+0", "ITEM_ARMOR", "ARMOR_BODY", 600, 9, "ANTI_MUSA | ANTI_ASSASSIN | ANTI_MUDANG | ANTI_WOLFMAN"));
         Assert.False(Loot.FitsClass(11600, "warrior"));
         Assert.True(Loot.FitsClass(11600, "sura"));
         Assert.True(Loot.FitsClass(95002, "shaman"));

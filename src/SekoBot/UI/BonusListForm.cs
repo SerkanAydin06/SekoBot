@@ -1,4 +1,4 @@
-using SekoBot.Bot;
+﻿using SekoBot.Bot;
 using SekoBot.Config;
 using SekoBot.Memory;
 
@@ -33,6 +33,7 @@ internal sealed class BonusListForm : Form
     private readonly TextBox _filter;
     private readonly CheckedListBox _items;
     private readonly Label _allNote;
+    private readonly NumericUpDown _maxLevel;
     private Choice? _current;
     private bool _filling;
     private List<(string Group, string Name)> _itemRows = [];
@@ -185,6 +186,14 @@ internal sealed class BonusListForm : Form
             _filling = false;
             ShowChoice();
         };
+        Theme.Label(this, "En fazla kaç seviyelik eşya (0 = sınırsız)", new Rectangle(368, 576, 250, 32), 9f, Theme.Text).Anchor =
+            AnchorStyles.Bottom | AnchorStyles.Left;
+        _maxLevel = new NumericUpDown
+        {
+            Bounds = new Rectangle(622, 580, 66, 26), Minimum = 0, Maximum = 120, Value = Math.Clamp(profile.LootBonusMaxLevel, 0, 120),
+            BackColor = Theme.Inset, ForeColor = Theme.Text, Anchor = AnchorStyles.Bottom | AnchorStyles.Left,
+        };
+        Controls.Add(_maxLevel);
         FormClosing += (_, _) => Save();
 
         // Start on the first ticked bonus (else the most seen one).
@@ -321,5 +330,6 @@ internal sealed class BonusListForm : Form
         {
             Type = c.Type, Min = Math.Max(0, c.Min), Items = string.Join(", ", c.Items.Order(StringComparer.CurrentCulture)),
         })];
+        _profile.LootBonusMaxLevel = (int)_maxLevel.Value;
     }
 }

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using SekoBot.Bot;
 using SekoBot.Capture;
@@ -166,6 +166,7 @@ internal sealed partial class MainForm
                 ? "Efsun listesi boş: silah / zırh sadece fiyatına göre alınır."
                 : "Efsun listesi: " + string.Join(", ", _profile.LootBonuses.Select(w =>
                       $"{Memory.ItemBonuses.NameOf(w.Type)} ≥ {w.Min}" + (w.ItemNames().Length > 0 ? $" (sadece {w.Items})" : ""))) +
+                  (_profile.LootBonusMaxLevel > 0 ? $"; en fazla {_profile.LootBonusMaxLevel} seviyelik eşyalar" : "") +
                   ". Yalnız bu efsunların gelebildiği eşyalar alınır, efsunu tutmayanlar geri atılır.");
             // A name typed that is no item the game has (a typo): said at once.
             if (Memory.ItemBook.Count > 0)

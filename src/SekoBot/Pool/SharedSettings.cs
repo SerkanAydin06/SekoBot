@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SekoBot.Config;
@@ -21,7 +21,7 @@ internal static class SharedSettings
         nameof(BotProfile.VisionStayNames), nameof(BotProfile.VisionOtherItems), nameof(BotProfile.VisionStayItems),
         nameof(BotProfile.VisionSellItems), nameof(BotProfile.VisionThrowItems), nameof(BotProfile.VisionGrabImportant),
         nameof(BotProfile.VisionImportantValue), nameof(BotProfile.VisionSkipThrown), nameof(BotProfile.VisionThrowOutside),
-        nameof(BotProfile.LootBonuses), nameof(BotProfile.EventLoot),
+        nameof(BotProfile.LootBonuses), nameof(BotProfile.LootBonusMaxLevel), nameof(BotProfile.EventLoot),
         // Targets.
         nameof(BotProfile.Metins), nameof(BotProfile.OnlyMobs), nameof(BotProfile.SkipMobs),
         // Selling and buying potions.
