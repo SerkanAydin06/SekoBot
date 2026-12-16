@@ -1,4 +1,4 @@
-using SekoBot.Bot;
+﻿using SekoBot.Bot;
 using SekoBot.Config;
 using SekoBot.Memory;
 using SekoBot.Vision;
@@ -170,6 +170,10 @@ public class AlwaysLootTests
         Assert.True(Loot.FitsClass(95004, "warrior"));
         Assert.True(Loot.FitsClass(95005, "warrior"));
         Assert.False(Loot.FitsClass(95006, "warrior"));
+        // A sura's suit is called "… Zırh" too (a made-up name: the item book is shared with the name reading tests).
+        ItemBook.Learn(new ItemInfo(11600, "Xqw Zırh Wqx+0", "ITEM_ARMOR", "ARMOR_BODY", 600));
+        Assert.False(Loot.FitsClass(11600, "warrior"));
+        Assert.True(Loot.FitsClass(11600, "sura"));
         Assert.True(Loot.FitsClass(95002, "shaman"));
         Assert.True(Loot.FitsClass(95003, ""));          // class not known yet: as before
         Assert.Equal("warrior", Loot.ClassOf("Warrior_C"));

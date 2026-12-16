@@ -1,4 +1,4 @@
-using SekoBot.Bot;
+﻿using SekoBot.Bot;
 using SekoBot.Config;
 using SekoBot.Memory;
 using SekoBot.Vision;
@@ -417,6 +417,19 @@ public class FullBagLootTests
 public class PickedItemsTests
 {
     private static InventoryItem I(int slot, int vnum) => new(slot, vnum, 1);
+
+    [Fact]
+    public void An_events_item_is_gone_for_before_a_nearer_ticked_one()
+    {
+        var p = new BotProfile { PickUpDrops = true, EventLoot = true, LootPick = [30027, 50096] };
+        var me = new Vec3(10000, 10000, 1800);
+        var camera = new CameraView(me with { Z = me.Z + 1000 }, -90, 0, 0, 90);
+        var world = new WorldSnapshot(me, camera, [], 0, "c2",
+            Drops: [new GroundItem(1, new Vec3(10100, 10000, 1800), 30027, 1), new GroundItem(2, new Vec3(10000, 10400, 1800), 50096, 1)]);
+        Loot.AllEventItems = [50096];
+        try { Assert.Equal([2L, 1L], BotEngine.MemoryView(world, p, 1920, 1080)!.Value.Drops.Select(d => d.Id)); }
+        finally { Loot.AllEventItems = []; }
+    }
 
     [Fact]
     public void What_comes_in_while_the_bot_runs_is_the_bots_moves_keep_their_owner()

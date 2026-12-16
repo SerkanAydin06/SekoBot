@@ -1,4 +1,4 @@
-namespace SekoBot;
+﻿namespace SekoBot;
 
 internal static class Program
 {
@@ -22,6 +22,7 @@ internal static class Program
         }
         // The item list changes asked for in chat, put in before the settings are read.
         Config.ListFixes.Apply(Config.ProfileStore.Directory);
+        Config.ListFixes.ApplyOrder(Config.ProfileStore.Directory);
         // An error ends PARDUS (noted) instead of leaving it on an error box: the watcher then opens it again.
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => UI.Watchdog.NoteCrash(e.ExceptionObject);
