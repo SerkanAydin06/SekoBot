@@ -1,4 +1,4 @@
-using SekoBot.Config;
+﻿using SekoBot.Config;
 using SekoBot.Memory;
 
 namespace SekoBot.Bot;
@@ -61,7 +61,7 @@ internal sealed partial class BotEngine
         lock (_social)
         {
             notices = _social.Update(social, profile, world.Level, DateTime.Now);
-            _brain.GameSaid(_social.NotOurs, _social.SkillWaits);
+            _brain.GameSaid(_social.NotOurs, _social.SkillWaits, _social.NoRooms);
             // Every event's reward, not only the one going on now (an item may still drop or lie around).
             KeepEventItems(_social.EventItems);
             Loot.AllEventItems = [.. _knownEventItems];

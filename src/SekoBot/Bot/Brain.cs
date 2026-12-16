@@ -1,4 +1,4 @@
-using SekoBot.Config;
+﻿using SekoBot.Config;
 using SekoBot.Vision;
 
 namespace SekoBot.Bot;
@@ -88,6 +88,37 @@ internal sealed partial class Brain
         return true;
     }
 
+    /// <summary>Potions only, while something else (a trip to the market NPC) drives the character.</summary>
+    public IReadOnlyList<BotAction> PotionTick(GameState state)
+    {
+        var actions = new List<BotAction>();
+        if (Phase != BotPhase.Stopped && !state.Dead && !state.Typing)
+            Drink(state, _profile(), actions);
+        return actions;
+    }
+
+    /// <summary>The HP and MP potions, when the bars have been low for a moment.</summary>
+    private void Drink(GameState state, BotProfile p, List<BotAction> actions)
+    {
+        var now = state.Time;
+        var confirm = Ms(Math.Max(0, p.BarConfirmMs));
+        double? hp = state.Hp;
+        if (Confirmed(hp < p.PotionHpBelow, ref _hpLowSince, now, confirm) &&
+            now - _lastHpPotion >= Ms(p.PotionCooldownMs))
+        {
+            actions.Add(new KeyTapAction(p.Keys.HpPotion));
+            _lastHpPotion = now;
+            Potions++;
+        }
+        if (Confirmed(state.Mp < p.PotionMpBelow, ref _mpLowSince, now, confirm) &&
+            now - _lastMpPotion >= Ms(p.PotionCooldownMs))
+        {
+            actions.Add(new KeyTapAction(p.Keys.MpPotion));
+            _lastMpPotion = now;
+            Potions++;
+        }
+    }
+
     public IReadOnlyList<BotAction> Tick(GameState state)
     {
         if (Phase == BotPhase.Stopped)
@@ -173,23 +204,8 @@ internal sealed partial class Brain
             return actions;
 
         // Low HP never stops the bot: stopping would let the mobs finish us off anyway. Potions
-        // below, and if we die anyway the death handling above revives us.
-        var confirm = Ms(Math.Max(0, p.BarConfirmMs));
-        double? hp = state.Hp;
-        if (Confirmed(hp < p.PotionHpBelow, ref _hpLowSince, now, confirm) &&
-            now - _lastHpPotion >= Ms(p.PotionCooldownMs))
-        {
-            actions.Add(new KeyTapAction(p.Keys.HpPotion));
-            _lastHpPotion = now;
-            Potions++;
-        }
-        if (Confirmed(state.Mp < p.PotionMpBelow, ref _mpLowSince, now, confirm) &&
-            now - _lastMpPotion >= Ms(p.PotionCooldownMs))
-        {
-            actions.Add(new KeyTapAction(p.Keys.MpPotion));
-            _lastMpPotion = now;
-            Potions++;
-        }
+        // now, and if we die anyway the death handling above revives us.
+        Drink(state, p, actions);
 
         // Stunned: nothing can be done until it wears off. Waiting isn't being stuck: the timers
         // that tell "stuck" / "can't reach" are held back (the 6 s pauses seen among attackers).

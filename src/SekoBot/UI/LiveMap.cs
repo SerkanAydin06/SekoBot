@@ -63,6 +63,8 @@ internal sealed class LiveMap : Drawn
     private bool _editObstacles;
     /// <summary>The map an obstacle is put on (the GÖRÜNTÜ scene's, "" when not known).</summary>
     private string _editMap = "";
+    /// <summary>The map routes are drawn on (both modes; obstacles only in GÖRÜNTÜ).</summary>
+    private string _routeMap = "";
 
     /// <summary>Editing the obstacles began or ended (the bot paused meanwhile).</summary>
     public event Action? EditingChanged;
@@ -407,13 +409,13 @@ internal sealed class LiveMap : Drawn
         }
         else if (click && !_heatClearButton.IsEmpty && _heatClearButton.Contains(e.Location))
             ClearHeat();
-        else if (click && _routes && e.Button == MouseButtons.Left && _editMap.Length > 0 && _scale > 0)
+        else if (click && _routes && e.Button == MouseButtons.Left && _routeMap.Length > 0 && _scale > 0)
         {
             // Drawing: a corner put; taking away: the route under the click (14 px) taken away.
             var (x, y) = World(e.Location);
             if (_routeTool == 0)
                 _drawing.Add((x, y));
-            else if (VisionRoutes.RemoveNear(_editMap, x, y, 14 * Math.Max(1f, Font.Height / 15f) / _scale))
+            else if (VisionRoutes.RemoveNear(_routeMap, x, y, 14 * Math.Max(1f, Font.Height / 15f) / _scale))
                 RouteNote?.Invoke("🛣 Haritadaki rota silindi.");
             Invalidate();
         }
@@ -465,10 +467,10 @@ internal sealed class LiveMap : Drawn
                 _drawing.Clear();
                 break;
             case 3:
-                if (_drawing.Count >= 2 && _editMap.Length > 0)
+                if (_drawing.Count >= 2 && _routeMap.Length > 0)
                 {
                     double metres = VisionRoutes.Length(_drawing) / 100;
-                    var route = VisionRoutes.Add(_editMap, _drawing, "çizim");
+                    var route = VisionRoutes.Add(_routeMap, _drawing, "çizim");
                     RouteNote?.Invoke($"🛣 Rota kaydedildi: {route.Name}, {metres:0} m. Bot satışa giderken ve dönerken bundan sonra bu rotayı kullanacak.");
                     _drawing.Clear();
                 }
@@ -739,6 +741,7 @@ internal sealed class LiveMap : Drawn
             return;
         }
         _editMap = scene.Screen ? scene.Map : "";
+        _routeMap = scene.Map;
         var ground = scene.Map.Length > 0 ? Ground(scene.Map) : null;
         if (scene.Map.Length == 0)
             _roads = null;
@@ -858,7 +861,7 @@ internal sealed class LiveMap : Drawn
 
         // The routes taught (drawn or walked): teal lines, their names while editing them; the one being drawn gold, dashed,
         // to the mouse; the one being walked orange.
-        if (scene.Screen && scene.Map.Length > 0)
+        if (scene.Map.Length > 0)
         {
             using var routeUnder = new Pen(Color.FromArgb(120, 8, 20, 20), 6f * u) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
             using var routeLine = new Pen(Color.FromArgb(235, 70, 215, 190), 2.6f * u) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
@@ -1155,7 +1158,7 @@ internal sealed class LiveMap : Drawn
         }
         _routesButton = RectangleF.Empty;
         _heatClearButton = RectangleF.Empty;
-        if (scene.Screen)
+        if (scene.Map.Length > 0 || scene.Screen)
         {
             using var bold = Sized(0.85f, FontStyle.Bold);
             // The heat map emptied (beside its button, while shown).
@@ -1248,9 +1251,8 @@ internal sealed class LiveMap : Drawn
             using var bold = Sized(0.9f, FontStyle.Bold);
             var rec = _engine?.Invoke();
             bool recording = rec is { RecordingRoute: true };
-            string text = !scene.Screen ? "Rotalar sadece görüntü modunda kullanılır."
-                : recording ? "🚶 " + rec!.RouteRecordText
-                : _editMap.Length == 0 ? "Haritanın yeri henüz bilinmiyor: bot M haritasına bakınca rota çizebilirsin."
+            string text = recording ? "🚶 " + rec!.RouteRecordText
+                : _routeMap.Length == 0 ? "Haritanın yeri henüz bilinmiyor: bot M haritasına bakınca rota çizebilirsin."
                 : _routeTool == 1 ? "Silmek istediğin rotaya (yeşil çizgi) tıkla."
                 : "Haritaya tıklayarak rotanın köşelerini koy (satıcı ile farm alanı arası), sonra ✓ Kaydet.  ·  "
                   + "Ya da botu durdur, \"Yürüyerek kaydet\"e bas ve yolu oyunda kendin yürü.  ·  Bot satışa giderken ve dönerken bu rotaları izler.";
@@ -1267,10 +1269,9 @@ internal sealed class LiveMap : Drawn
             var box = new RectangleF((Width - sz.Width) / 2f - 14 * u, top, sz.Width + 28 * u, sz.Height + 14 * u);
             Glass(box);
             TextRenderer.DrawText(g, text, bold, Rectangle.Round(box), recording ? Color.FromArgb(255, 190, 110) : Theme.GoldLight, flags);
-            if (scene.Screen)
             {
                 string[] names = ["✎  Çiz", recording ? "■  Kaydı bitir" : "🚶  Yürüyerek kaydet", "🗑  Sil", "✓  Kaydet", "✕  İptal"];
-                bool[] shown = [!recording && _editMap.Length > 0, true, !recording && _editMap.Length > 0, !recording && _drawing.Count >= 2, recording || _drawing.Count > 0];
+                bool[] shown = [!recording && _routeMap.Length > 0, true, !recording && _routeMap.Length > 0, !recording && _drawing.Count >= 2, recording || _drawing.Count > 0];
                 bool[] on = [_routeTool == 0 && !recording, recording, _routeTool == 1 && !recording, false, false];
                 var widths = names.Select((n, k) => shown[k] ? TextRenderer.MeasureText(n, bold).Width + 20 * u : 0).ToArray();
                 // In rows as wide as the map lets (the side panel's map is narrow).

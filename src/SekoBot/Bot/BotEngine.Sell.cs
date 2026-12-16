@@ -1,4 +1,4 @@
-using SekoBot.Config;
+﻿using SekoBot.Config;
 using SekoBot.Input;
 using SekoBot.Memory;
 
@@ -123,6 +123,8 @@ internal sealed partial class BotEngine
             return null;
         }
         _selling = true;
+        _taughtTold = null;
+        _tripDropsTried.Clear();
         _sellAsked = false;
         _sellCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
         var token = _sellCts.Token;
@@ -647,6 +649,8 @@ internal sealed partial class BotEngine
         var started = _clock.Elapsed;
         var lastMove = started;
         var stuckHere = new List<MapTerrain.Circle>();
+        _onTaught = false;
+        _tripWalking = true;
         Vec3? last = null;
         List<Vec3>? way = null, walked = null;
         var wayAt = TimeSpan.FromDays(-1);
@@ -710,6 +714,21 @@ internal sealed partial class BotEngine
                 var me = world.Player;
                 if (me.DistanceXY(target) < near)
                     break;
+                if (TripDrop(world) is { } precious)
+                {
+                    // An important item by the way: picked up first; the walk's time stands still meanwhile.
+                    Let([]);
+                    var leftAt = _clock.Elapsed;
+                    bool onTaught = _onTaught;
+                    await TakeOnTripAsync(input, precious, token);
+                    _onTaught = onTaught;
+                    _tripWalking = true;
+                    started += _clock.Elapsed - leftAt;
+                    way = walked = null;
+                    last = stillAt = null;
+                    lastMove = _clock.Elapsed;
+                    continue;
+                }
                 closest = Math.Min(closest, me.DistanceXY(target));
                 if (stillAt is not Vec3 still || me.DistanceXY(still) > FrozenMoves)
                 {
@@ -836,9 +855,12 @@ internal sealed partial class BotEngine
                     // round them, once walked, is taken instead.
                     var shun = _obstacles.Sized(world.MapName, me, me.DistanceXY(target) + 3000)
                         .Select(o => new MapTerrain.Circle(o.X, o.Y, o.Radius)).Concat(stuckHere).ToList();
-                    walked = _terrain.Of(world.MapName)?.Roads != null ? null : _walked.Way(world.MapName, me, target, shun);
                     var avoid = stuckHere.ToList();
-                    way = walked ?? await Task.Run(() => Route(world, target, avoid), token);
+                    // A route the user taught before everything else.
+                    var taught = await Task.Run(() => Taught(world, target, avoid), token);
+                    _onTaught = taught != null;
+                    walked = taught != null || _terrain.Of(world.MapName)?.Roads != null ? null : _walked.Way(world.MapName, me, target, shun);
+                    way = taught ?? walked ?? await Task.Run(() => Route(world, target, avoid), token);
                     wayAt = _clock.Elapsed;
                     if (walked != null && !_toldWalkedWay)
                     {
@@ -853,6 +875,8 @@ internal sealed partial class BotEngine
                     int k = Enumerable.Range(0, walked.Count).MinBy(i => walked[i].DistanceXY(me));
                     aim = walked[Math.Min(k + 1, walked.Count - 1)];
                 }
+                else if (_onTaught && way is { Count: > 0 })
+                    aim = AimAlong(way, me);
                 else
                     aim = way is { Count: > 0 } && _terrain.Of(world.MapName) is { } map ? map.Aim(way, me) : target;
                 var (right, up) = camera.ToScreenDirection(aim.X - me.X, aim.Y - me.Y);
@@ -869,6 +893,7 @@ internal sealed partial class BotEngine
         }
         finally
         {
+            _tripWalking = false;
             foreach (var k in held)
                 input.Enqueue(new KeyUpAction(k));
             CameraBack();
@@ -903,16 +928,40 @@ internal sealed partial class BotEngine
             .Concat(stuckHere).ToList();
         // A mob right by the character is kept away from too, with a smaller circle (it was left out, the character
         // walked into it and got held up): never one the character stands in, which the way would leave out.
-        var mobs = world.Mobs.Where(m => m.Hp > 0 && m.Position.DistanceXY(me) < reach)
-            .Select(m => new MapTerrain.Circle(m.Position.X, m.Position.Y,
-                Math.Min(PassMobsBy, Math.Max(MobBody, m.Position.DistanceXY(me) - MapTerrain.Margin - 30))))
-            // The town's NPCs too (the one we go to stands in the goal's circle and doesn't count).
-            .Concat((world.TownNpcs ?? []).Where(n => n.Position.DistanceXY(me) < reach)
-                .Select(n => new MapTerrain.Circle(n.Position.X, n.Position.Y, PassNpcsBy))).ToList();
+        var mobs = InTheWay(world, reach);
         return map.WayTo(me, target, avoid: learned, roads: true, mobs: mobs)
                ?? map.WayTo(me, target, avoid: learned, roads: true)
                ?? map.WayTo(me, target, avoid: stuckHere)
                ?? map.WayTo(me, target);
+    }
+
+    /// <summary>The living mobs within <paramref name="reach"/> and the town's NPCs (the one we go to stands in the goal's
+    /// circle and doesn't count), as circles to walk round.</summary>
+    private static List<MapTerrain.Circle> InTheWay(WorldSnapshot world, double reach)
+    {
+        var me = world.Player;
+        return [.. world.Mobs.Where(m => m.Hp > 0 && m.Position.DistanceXY(me) < reach)
+            .Select(m => new MapTerrain.Circle(m.Position.X, m.Position.Y,
+                Math.Min(PassMobsBy, Math.Max(MobBody, m.Position.DistanceXY(me) - MapTerrain.Margin - 30))))
+            .Concat((world.TownNpcs ?? []).Where(n => n.Position.DistanceXY(me) < reach)
+                .Select(n => new MapTerrain.Circle(n.Position.X, n.Position.Y, PassNpcsBy)))];
+    }
+
+    /// <summary>The way along a route the user taught (see <see cref="TaughtWay"/>); null: none fits.</summary>
+    private List<Vec3>? Taught(WorldSnapshot world, Vec3 target, IReadOnlyList<MapTerrain.Circle> stuckHere)
+    {
+        if (_tripLooting || _terrain.Of(world.MapName) is not { } map)
+            return null;
+        var around = InTheWay(world, world.Player.DistanceXY(target) + 3000).Concat(stuckHere)
+            .Where(c => !c.Holds(target, MapTerrain.Margin) && !c.Holds(world.Player, MapTerrain.Margin)).ToList();
+        if (TaughtWay(map, VisionRoutes.On(world.MapName), world.Player, target, around, _onTaught) is not { } taught)
+            return null;
+        if (_taughtTold != taught.Name)
+        {
+            _taughtTold = taught.Name;
+            _log($"🛣 Öğretilen rotadan gidiliyor ({taught.Name}, {MapTerrain.Length(world.Player, taught.Way) / 100:0} m).");
+        }
+        return taught.Way;
     }
 
     private string Failed(string why)

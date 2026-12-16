@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
@@ -279,6 +279,8 @@ internal sealed partial class BotEngine : IDisposable
                             PriorityMobs = view?.Priority ?? [],
                             Drops = view?.Drops ?? [],
                             Junk = view?.Junk ?? [],
+                            FarDrops = FarDrops(world, profile, frame.Width, frame.Height, now),
+                            FreeSlots = world?.Progress?.FreeSlots(),
                             NearbyPickupId = profile.PickUpDrops ? null : NearbyPickup(world, profile, DumpSpot(now)),
                             JunkNearMetres = NearestJunkMetres(world, profile, DumpSpot(now)),
                             Attackers = view?.Attackers ?? [],
@@ -327,6 +329,7 @@ internal sealed partial class BotEngine : IDisposable
                                 TrackPicked(world, now);
                                 NoticeTownNpcs(world, now);
                                 WatchMapNpcs(world, now);
+                                RouteRecordWorld(world, now);
                             }
                             WatchMarket(world, now);
                             WatchTerrain(world, now);
@@ -396,7 +399,7 @@ internal sealed partial class BotEngine : IDisposable
                 bool guard = !state.Dead && !_selling && !_cleaner.Active && !_refill.Active && !_tidying
                     && !(_leftoverCheckUntil > DateTime.Now && _bagLayout is { } remaining && LeftOpen(remaining))
                     && !_whisper.Active && _channelSince == null && (state.WindowsUnreadable || state.PopupTarget != null || state.Typing);
-                actions = guard ? _brain.Tick(state) : _selling ? [] : PvpTick(state, Profile) ?? CrowdTick(state, Profile) ?? WhisperTick(state, Profile) ?? RefillTick(state, Profile) ?? CleanTick(state, Profile) ?? _brain.Tick(state);
+                actions = guard ? _brain.Tick(state) : _selling ? _tripWalking ? _brain.PotionTick(state) : [] : PvpTick(state, Profile) ?? CrowdTick(state, Profile) ?? WhisperTick(state, Profile) ?? RefillTick(state, Profile) ?? CleanTick(state, Profile) ?? _brain.Tick(state);
             }
             phase = _brain.Phase;
             // Throwing items away, putting a potion on its key: the game (and the cursor) stay for all the clicks,

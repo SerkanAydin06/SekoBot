@@ -1,4 +1,4 @@
-using SekoBot.Config;
+﻿using SekoBot.Config;
 using SekoBot.Memory;
 
 namespace SekoBot.Bot;
@@ -45,6 +45,9 @@ internal sealed class SocialWatch
     /// <summary>From the last update: how many times the game said "WAIT!" (a skill pressed before it was ready).</summary>
     public int SkillWaits { get; private set; }
 
+    /// <summary>From the last update: how many times the game said the item doesn't fit the bag ("Envanterde yeterli boşluk yok.").</summary>
+    public int NoRooms { get; private set; }
+
     private string _announcement = "";
     private readonly HashSet<string> _toldAnnouncements = [];
 
@@ -79,7 +82,7 @@ internal sealed class SocialWatch
     {
         _announcement = "";
         _toldAnnouncements.Clear();
-        NotOurs = SkillWaits = 0;
+        NotOurs = SkillWaits = NoRooms = 0;
         _threads.Clear();
         _requests.Clear();
         _questions.Clear();
@@ -136,6 +139,7 @@ internal sealed class SocialWatch
         // The game's own lines the bot acts on.
         NotOurs = social.NewChat.Count(IsNotOurs);
         SkillWaits = social.NewChat.Count(IsSkillWait);
+        NoRooms = social.NewChat.Count(l => FromGame(l) && SekoBot.Vision.ChatTally.NoRoom(l.Message));
         foreach (var line in social.NewChat)
             if (KillOf(line) is var (killer, victim))
                 Kills.Add((killer, victim, now));
