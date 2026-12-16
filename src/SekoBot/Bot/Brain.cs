@@ -132,8 +132,7 @@ internal sealed partial class Brain
         LeaveBadDropSpots(state);
         HearGame(state, actions);
         NoteWalking(state);
-        _wantedDropsAround = state.Drops.Any(d => CleanPick(state, d));
-        _junkClose = JunkClose(state);
+        _mobDying = NearMobDying(state);
         CheckSecondPickup(state, p, actions);
 
         // The message window is open (the user writing a message): no key at all, held ones let go.

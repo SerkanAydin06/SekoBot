@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace SekoBot.Config;
@@ -14,7 +14,7 @@ internal static class LootPresets
     [
         nameof(BotProfile.PickUpDrops), nameof(BotProfile.LootYang), nameof(BotProfile.LootPotions),
         nameof(BotProfile.LootEquipment), nameof(BotProfile.LootOther), nameof(BotProfile.LootEquipmentMinGold),
-        nameof(BotProfile.LootBonuses), nameof(BotProfile.LootAlways), nameof(BotProfile.LootPick),
+        nameof(BotProfile.LootBonuses), nameof(BotProfile.LootBonusMaxLevel), nameof(BotProfile.LootAlways), nameof(BotProfile.LootPick),
         nameof(BotProfile.LootSkip), nameof(BotProfile.LootThrow), nameof(BotProfile.EventLoot),
         nameof(BotProfile.DropRangeMetres), nameof(BotProfile.ThrowWhenInventoryFull),
         nameof(BotProfile.SellToNpc),

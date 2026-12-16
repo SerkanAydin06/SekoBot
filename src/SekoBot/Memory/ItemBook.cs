@@ -1,4 +1,4 @@
-using SekoBot.Bot;
+﻿using SekoBot.Bot;
 using System.Collections.Concurrent;
 using System.Text.Json;
 
@@ -6,7 +6,9 @@ namespace SekoBot.Memory;
 
 /// <summary>What the game says about an item: its name, type ("ITEM_WEAPON", "ITEM_USE", …),
 /// sub-type ("USE_POTION", "ARMOR_EAR", …) and what a shop pays for it.</summary>
-internal sealed record ItemInfo(int Vnum, string Name, string Type, string SubType, int Gold)
+/// <param name="Level">The level it takes to wear it (0: none, or not known).</param>
+/// <param name="Anti">Who can't wear it and the like, as the game says ("ANTI_SURA | ANTI_MUDANG"; "NONE"; empty: not known).</param>
+internal sealed record ItemInfo(int Vnum, string Name, string Type, string SubType, int Gold, int Level = 0, string Anti = "")
 {
     /// <summary>
     /// What a shop pays for it: a fifth of the game's price (seen: 8000 → 1600 for a +0, a little

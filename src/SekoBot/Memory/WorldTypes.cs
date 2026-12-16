@@ -161,6 +161,10 @@ internal static class Loot
         string cls = characterClass ?? CharacterClass;
         if (cls.Length == 0 || ItemBook.Get(vnum) is not { } info)
             return true;
+        // The game says who can't wear it (a sura's suit is called "… Plaka Zırh" too).
+        string anti = cls switch { "warrior" => "ANTI_MUSA", "ninja" => "ANTI_ASSASSIN", "sura" => "ANTI_SURA", "shaman" => "ANTI_MUDANG", _ => "" };
+        if (anti.Length > 0 && info.Anti.Contains(anti, StringComparison.Ordinal))
+            return false;
         if (info.Type == "ITEM_WEAPON")
             return info.SubType switch
             {
@@ -172,9 +176,8 @@ internal static class Loot
                 "WEAPON_CLAW" => false,
                 _ => true,
             };
-        // The other classes' suits, whatever their names (the sura's are "… Plaka Zırh" too): ninja 114xx, sura 116xx, shaman 118xx.
-        if (info.Type == "ITEM_ARMOR" && info.SubType == "ARMOR_BODY" && cls == "warrior" && vnum is >= 11400 and < 12000)
-            return false;
+        if (info.Type == "ITEM_ARMOR" && info.Anti.Length > 0)
+            return true;
         if (info.Type == "ITEM_ARMOR" && info.SubType is "ARMOR_BODY" or "ARMOR_HEAD" && cls == "warrior")
             return info.Name.Contains("Plaka", StringComparison.OrdinalIgnoreCase) || info.Name.Contains("Zırh", StringComparison.OrdinalIgnoreCase)
                 || info.Name.Contains("Miğfer", StringComparison.OrdinalIgnoreCase) || info.Name.Contains("Kask", StringComparison.OrdinalIgnoreCase);

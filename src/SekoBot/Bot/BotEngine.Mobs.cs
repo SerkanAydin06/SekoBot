@@ -259,7 +259,7 @@ internal sealed partial class BotEngine
 
     internal static bool MayCarryWantedBonus(int vnum, BotProfile profile)
     {
-        if (profile.LootBonuses.Count == 0)
+        if (profile.LootBonuses.Count == 0 || profile.LootBonusMaxLevel > 0 && ItemBook.Get(vnum)?.Level > profile.LootBonusMaxLevel)
             return false;
         var book = BonusKnowledge;
         // A line with item names is only about those items ("EXP on Deri Çizme": only Deri Çizme is picked up).

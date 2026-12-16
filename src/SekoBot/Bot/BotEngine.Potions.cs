@@ -1,4 +1,4 @@
-using SekoBot.Config;
+﻿using SekoBot.Config;
 using SekoBot.Input;
 using SekoBot.Memory;
 using SekoBot.Vision;
@@ -32,7 +32,7 @@ internal sealed partial class BotEngine
         var needs = new List<PotionNeed>();
         if (!p.BuyPotions || !BagRead(world))
             return needs;
-        long yang = world.Progress?.Yang ?? 0;
+        long yang = (world.Progress?.Yang ?? 0) + SaleValue(world, p);
         foreach (var (kind, key) in new[] { ("HP", p.Keys.HpPotion), ("MP", p.Keys.MpPotion) })
             if (Potion(world, key) is { Vnum: int vnum } potion
                 && (!_unconfirmedPotions.TryGetValue((CharacterName, vnum), out int previous)
@@ -80,11 +80,26 @@ internal sealed partial class BotEngine
         if (!p.BuyPotions || _selling || SellWaiting || World is not { } world || state.Dead || state.Attackers.Count > 0
             || state.Targets.Any(t => t.AttacksMe))
             return false; // on the way to the farm area too: the potions first (the user), then on to the area
-        return PotionNeeds(world, p).Count > 0 && PotionShop(world) != null && SpareYang(world, p) >= MinPotionYang;
+        return PotionNeeds(world, p).Count > 0 && PotionShop(world) != null && CanPay(world, p);
     }
+
+    /// <summary>What the shop pays for the things in the bag to sell (they are sold before the potions are bought).</summary>
+    private long SaleValue(WorldSnapshot world, BotProfile p) => !p.SellToNpc ? 0 :
+        SaleValue(world.Progress?.Inventory ?? [], i => ShouldSell(i, p, BotLooted) || ShouldThrow(i, p, BotPicked));
+
+    internal static long SaleValue(IEnumerable<InventoryItem> bag, Func<InventoryItem, bool> sold) =>
+        bag.Where(i => i.Slot >= CharacterProgress.FirstBagSlot && i.Count > 0 && sold(i)).Sum(i => (long)(ItemBook.Get(i.Vnum)?.Sell ?? 0) * i.Count);
+
+    /// <summary>Worth going for potions: enough yang over the yang to keep, with what the sale brings (2026-12-17: the last
+    /// potion drunk with 3 000 yang not there and the bag full of things to sell).</summary>
+    private bool CanPay(WorldSnapshot world, BotProfile p) => SpareYang(world, p) + SaleValue(world, p) >= MinPotionYang;
 
     /// <summary>The yang that may be spent: what there is over the yang to keep (the user's setting).</summary>
     private static long SpareYang(WorldSnapshot world, BotProfile p) => (world.Progress?.Yang ?? 0) - Math.Max(0, p.KeepYang);
+
+    /// <summary>At the shop, a purchase that doesn't go through is tried this many times; then again after this long.</summary>
+    internal const int BuySlips = 8;
+    internal static readonly TimeSpan SlipRetry = TimeSpan.FromMinutes(3);
 
     /// <summary>Not worth the walk with less yang than this.</summary>
     internal const long MinPotionYang = 3000;
@@ -103,25 +118,46 @@ internal sealed partial class BotEngine
         var bought = new List<string>();
         if (World is not { } world)
             return "";
-        foreach (var need in PotionNeeds(world, p, topUp: true))
+        bool hpMissed = false;
+        foreach (var need in PotionNeeds(world, p, topUp: true)) // the HP potions first
         {
+            // The HP potions not got by a slip: their yang isn't spent on mana (2026-12-16: 90 mana potions for 10 800 yang,
+            // not one HP potion, and the bot ran dry an hour later).
+            if (hpMissed && need.Kind == "MP")
+            {
+                _log("🧪 Kırmızı iksir eksik kaldı; yang ona kalsın diye mavi iksir alınmadı.");
+                continue;
+            }
+            string why = "";
+            int slips = 0;
+            bool slipped = false;
+            async Task<bool> TryAgain(string what)
+            {
+                why = what;
+                slipped = ++slips >= BuySlips;
+                await Task.Delay(400, token);
+                return !slipped;
+            }
             // The potion chosen in the settings (small by default), not the one on the key: that may be one a new
             // character is given, which no shop sells.
             int size = need.Kind == "HP" ? p.BuyHpPotionSize : p.BuyMpPotionSize;
             string wanted = PotionToBuyName(need.Kind, size);
-            string why = "";
             int have = need.Have, got = 0;
             var key = (CharacterName, need.Vnum);
             bool pending = false;
             long spent = 0;
-            for (int round = 0; round < 25 && have < need.Want; round++)
+            for (int round = 0; round < 25 + BuySlips && have < need.Want; round++)
             {
                 token.ThrowIfCancellationRequested();
                 NpcShopScreen? shop;
                 lock (_worldGate)
                     shop = _world?.ReadNpcShop();
                 if (shop == null)
+                {
+                    if (await TryAgain("dükkân penceresi okunamadı"))
+                        continue;
                     break;
+                }
                 // The biggest pack not overshooting much (200 / 20 / 5).
                 var packs = shop.Slots.Where(s => PotionToBuy(ItemBook.Get(s.Vnum)?.Name, need.Kind, size))
                     .OrderByDescending(s => s.Count).ToList();
@@ -168,8 +204,12 @@ internal sealed partial class BotEngine
                         Right: true, StillWanted: SlotStillValid), token))
                 {
                     _unconfirmedPotions.TryRemove(key, out _);
+                    // The shop's window still settling after the sale (2026-12-16 22:58): not given up at the first click.
+                    if (await TryAgain("dükkândaki yerine tıklanamadı"))
+                        continue;
                     break;
                 }
+                slips = 0;
                 // Bought: the bag shows more of it within a moment.
                 int? observed = null;
                 for (int wait = 0; wait < 12 && !(observed > before); wait++)
@@ -188,6 +228,7 @@ internal sealed partial class BotEngine
                 spent += (long)pack.Price * (now - before);
                 have = now;
             }
+            hpMissed |= need.Kind == "HP" && slipped && have < p.BuyPotionsBelow;
             if (got > 0)
             {
                 bought.Add($"{got} {wanted} ({spent:N0} yang)");
@@ -197,8 +238,11 @@ internal sealed partial class BotEngine
             {
                 // Remembered: no trip for this one alone for a while (the loop of 2026-12-01).
                 bool told = _couldntBuy.ContainsKey(key);
-                _couldntBuy[key] = (DateTime.Now, World?.Progress?.Yang ?? 0);
-                if (!told)
+                // A slip is tried again soon; not sold or not enough yang: in an hour.
+                _couldntBuy[key] = (slipped ? DateTime.Now - CouldntBuyFor + SlipRetry : DateTime.Now, World?.Progress?.Yang ?? 0);
+                if (slipped)
+                    _log($"🧪 {wanted} alınamadı ({why}); {SlipRetry.TotalMinutes:0} dakika sonra yeniden denenecek.");
+                else if (!told)
                     _log($"🧪 {wanted} alınamadı ({(why.Length > 0 ? why : "dükkânda yok, yang yetmiyor ya da çanta dolu")}); " +
                          $"{CouldntBuyFor.TotalMinutes:0} dakika sadece bunun için dükkâna gidilmeyecek (yang artarsa daha önce).");
             }

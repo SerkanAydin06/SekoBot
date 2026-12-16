@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace SekoBot.Config;
@@ -349,6 +349,8 @@ internal sealed class BotProfile
     public bool LootRewards { get; set; } = true;
     /// <summary>Which loot upgrade the character's choices had (see <see cref="CharacterSettings.UpgradeLoot"/>).</summary>
     public int LootVersion { get; set; }
+    /// <summary>Items are picked up to see their bonuses only up to this level (0 = any level).</summary>
+    public int LootBonusMaxLevel { get; set; }
     /// <summary>Items ticked "Alma" in the item list: never walked to (item numbers).</summary>
     public List<int> LootSkip { get; set; } = [];
     /// <summary>Items ticked "At" in the item list: thrown away when the bag is full, never picked up (item numbers).</summary>
@@ -660,7 +662,7 @@ internal static class CharacterSettings
         nameof(BotProfile.AttackersFirst), nameof(BotProfile.MaxMobLevel), nameof(BotProfile.OnlyMobs),
         nameof(BotProfile.SkipMobs), nameof(BotProfile.Metins), nameof(BotProfile.PickUpDrops),
         nameof(BotProfile.LootYang), nameof(BotProfile.LootPotions), nameof(BotProfile.LootEquipment),
-        nameof(BotProfile.LootOther), nameof(BotProfile.LootEquipmentMinGold), nameof(BotProfile.LootBonuses),
+        nameof(BotProfile.LootOther), nameof(BotProfile.LootEquipmentMinGold), nameof(BotProfile.LootBonuses), nameof(BotProfile.LootBonusMaxLevel),
         nameof(BotProfile.LootAlways), nameof(BotProfile.LootPick), nameof(BotProfile.LootSkip),
         nameof(BotProfile.LootThrow), nameof(BotProfile.DropRangeMetres), nameof(BotProfile.EventLoot), nameof(BotProfile.LootVersion),
         nameof(BotProfile.LootOwnClass), nameof(BotProfile.LootRewards),
