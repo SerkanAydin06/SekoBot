@@ -70,8 +70,10 @@ internal sealed partial class BotEngine
                          camera.ToScreen(item.Position, width, height) is PointF p && OnPlayfield(p, width, height))
                     drops.Add(new GroundSpot(item.Id, Point.Round(p), At: item.Position));
             }
-        // Special items first.
-        drops = [.. drops.OrderByDescending(d => d.Special)];
+        // An event's items before everything (the user: "toplanacak en önemli şey etkinlik malzemeleri"), then the other
+        // special ones; the nearest first in each.
+        var events = (world.Drops ?? []).Where(d => Array.IndexOf(Loot.AllEventItems, d.Vnum) >= 0).Select(d => d.Id).ToHashSet();
+        drops = [.. drops.OrderByDescending(d => d.Special && events.Contains(d.Id)).ThenByDescending(d => d.Special)];
         // The items not wanted, close by: the pickup key takes the closest item, so it is pressed
         // only when a wanted one is closer than these.
         var junk = new List<Point>();

@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 namespace SekoBot.Memory;
 
@@ -172,6 +172,9 @@ internal static class Loot
                 "WEAPON_CLAW" => false,
                 _ => true,
             };
+        // The other classes' suits, whatever their names (the sura's are "… Plaka Zırh" too): ninja 114xx, sura 116xx, shaman 118xx.
+        if (info.Type == "ITEM_ARMOR" && info.SubType == "ARMOR_BODY" && cls == "warrior" && vnum is >= 11400 and < 12000)
+            return false;
         if (info.Type == "ITEM_ARMOR" && info.SubType is "ARMOR_BODY" or "ARMOR_HEAD" && cls == "warrior")
             return info.Name.Contains("Plaka", StringComparison.OrdinalIgnoreCase) || info.Name.Contains("Zırh", StringComparison.OrdinalIgnoreCase)
                 || info.Name.Contains("Miğfer", StringComparison.OrdinalIgnoreCase) || info.Name.Contains("Kask", StringComparison.OrdinalIgnoreCase);

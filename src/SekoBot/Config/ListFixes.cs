@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace SekoBot.Config;
@@ -55,6 +55,51 @@ internal static class ListFixes
         {
             Trouble.Tell("Eşya listesi düzeltmesi yapılamadı", e);
         }
+    }
+
+    /// <summary>A change to this computer's settings only, left in this file: which settings files, what is taken out of
+    /// their lists and what is set. Put in once, at the start, then the file is renamed.</summary>
+    internal const string OrderFile = "ayar-degisikligi.json";
+
+    public static void ApplyOrder(string folder)
+    {
+        string order = Path.Combine(folder, OrderFile);
+        try
+        {
+            if (!File.Exists(order))
+                return;
+            if (JsonNode.Parse(File.ReadAllText(order)) is JsonObject what && what["Files"] is JsonArray files)
+                foreach (var name in files.Select(n => n!.GetValue<string>()))
+                {
+                    string file = Path.GetFullPath(Path.Combine(folder, name));
+                    if (file.StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && File.Exists(file))
+                    {
+                        File.Copy(file, file + ".onceki", true);
+                        File.WriteAllText(file, Ordered(File.ReadAllText(file), what));
+                    }
+                }
+            File.Move(order, order + ".yapildi", true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        {
+            Trouble.Tell("Ayar değişikliği yapılamadı", e);
+        }
+    }
+
+    /// <summary>The settings with "Remove" (list → numbers taken out) and "Set" (setting → its new value) done.</summary>
+    internal static string Ordered(string json, JsonObject what)
+    {
+        var root = JsonNode.Parse(json)!.AsObject();
+        foreach (var (key, gone) in what["Remove"] as JsonObject ?? [])
+            if (root[key] is JsonArray list && gone is JsonArray numbers)
+            {
+                var take = numbers.Select(n => n!.GetValue<int>()).ToHashSet();
+                foreach (var node in list.Where(n => take.Contains(n!.GetValue<int>())).ToList())
+                    list.Remove(node);
+            }
+        foreach (var (key, value) in what["Set"] as JsonObject ?? [])
+            root[key] = value?.DeepClone();
+        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
     }
 
     /// <summary>The settings with the fixes made (null: nothing to change, no item lists in it).</summary>
