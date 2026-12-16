@@ -1,0 +1,145 @@
+﻿using SekoBot.Bot;
+using SekoBot.Config;
+using SekoBot.Memory;
+using SekoBot.Vision;
+using Xunit;
+
+namespace SekoBot.Tests;
+
+/// <summary>BELLEK mode: taught routes on the trips, important items gone back for, what doesn't fit the bag left.</summary>
+public class MemoryTripTests
+{
+    private static readonly MapTerrain Open = new("t", [], DateTime.Now);
+
+    private static VisionRoutes.Route Route(params (double X, double Y)[] points) =>
+        new() { Name = "Yürünen rota", Points = [.. points.Select(p => new[] { p.X, p.Y })] };
+
+    [Fact]
+    public void A_trip_goes_along_the_taught_route_both_ways()
+    {
+        // Round a corner (the bridge), not straight across.
+        var route = Route((0, 0), (20000, 0), (20000, 20000));
+        var seller = new Vec3(20300, 20100, 0);
+        var farm = new Vec3(300, 500, 0);
+        var there = BotEngine.TaughtWay(Open, [route], farm, seller, [], on: false);
+        Assert.Contains(there!.Value.Way, c => c.DistanceXY(new Vec3(20000, 0, 0)) < 100);
+        Assert.Equal(seller, there.Value.Way[^1]);
+        var back = BotEngine.TaughtWay(Open, [route], seller, farm, [], on: false);
+        Assert.Contains(back!.Value.Way, c => c.DistanceXY(new Vec3(20000, 0, 0)) < 100);
+        Assert.Equal(farm, back.Value.Way[^1]);
+    }
+
+    [Fact]
+    public void A_farm_area_off_the_route_still_uses_it_and_a_short_walk_or_another_place_does_not()
+    {
+        var route = Route((0, 0), (20000, 0), (20000, 20000));
+        var offIt = new Vec3(-9000, 0, 0);
+        Assert.NotNull(BotEngine.TaughtWay(Open, [route], new Vec3(20000, 20000, 0), offIt, [], on: false));
+        Assert.Null(BotEngine.TaughtWay(Open, [route], new Vec3(0, 0, 0), new Vec3(2000, 0, 0), [], on: false));      // 20 m
+        Assert.Null(BotEngine.TaughtWay(Open, [route], new Vec3(0, 60000, 0), new Vec3(90000, 60000, 0), [], on: false));
+        Assert.Null(BotEngine.TaughtWay(Open, [], new Vec3(0, 0, 0), new Vec3(20000, 20000, 0), [], on: false));
+    }
+
+    private static WorldSnapshot World(Vec3 me, params GroundItem[] drops) => new(me, null, [], 0, "c2", Drops: drops);
+
+    [Fact]
+    public void An_important_item_is_remembered_until_it_is_gone()
+    {
+        ItemBook.Learn(new ItemInfo(95001, "Define Sandığı", "ITEM_TREASURE_BOX", "", 0));
+        var p = new BotProfile { LootRewards = true };
+        var card = new GroundItem(5, new Vec3(0, 0, 0), 95001, 1);
+        var yang = new GroundItem(6, new Vec3(0, 0, 0), 1, 40);
+        var precious = new PreciousDrops();
+        precious.See(World(new Vec3(500, 0, 0), card, yang), p, TimeSpan.Zero);
+        var away = World(new Vec3(4000, 0, 0));
+        precious.See(away, p, TimeSpan.FromSeconds(60));
+        Assert.Equal(5, Assert.Single(precious.Far(away, 1500)).Id);
+        Assert.Empty(precious.Far(World(new Vec3(9000, 0, 0)), 1500)); // too far now
+        // Back there and it isn't in the game's list: gone after a moment.
+        var back = World(new Vec3(500, 0, 0));
+        precious.See(back, p, TimeSpan.FromSeconds(70));
+        Assert.Single(precious.Far(back, 1500));
+        precious.See(back, p, TimeSpan.FromSeconds(73));
+        Assert.Empty(precious.Far(away, 1500));
+        // Ticked "Alma": never.
+        p.LootSkip.Add(95001);
+        precious.See(World(new Vec3(500, 0, 0), card), p, TimeSpan.FromSeconds(80));
+        Assert.Empty(precious.Far(away, 1500));
+    }
+
+    private static (Brain Brain, BotProfile P) Started()
+    {
+        var p = new BotProfile { LeashMeters = 15, SkillEverySec = new int[5], AutoSkills = false, PickUpDrops = true, PullGroups = false };
+        var brain = new Brain(() => p);
+        brain.Start(TimeSpan.Zero);
+        return (brain, p);
+    }
+
+    private static GameState State(double ms) => new(TimeSpan.FromMilliseconds(ms), 1920, 1080, 1, 1, 0, 1)
+    {
+        Position = new Vec3(0, 0, 0), Camera = new CameraView(new Vec3(0, 0, 1200), -82, -90, 0, 60), Walking = true, AttackPower = 189, FreeSlots = 3,
+    };
+
+    [Fact]
+    public void The_bot_goes_back_for_an_item_left_behind_once_nothing_attacks()
+    {
+        TargetInfo attacker = new(30, new Point(1000, 540), 90, 130, 365, 400, 585, 56, false, AttacksMe: true);
+        List<BotAction> Run(bool attacked, double metres)
+        {
+            var (brain, _) = Started();
+            var all = new List<BotAction>();
+            for (double t = 0; t < 3000; t += 100)
+                all.AddRange(brain.Tick(State(t) with
+                {
+                    Targets = attacked ? [attacker] : [], Attackers = attacked ? [attacker.Spot] : [], MobCandidates = attacked ? [attacker.Spot] : [],
+                    FarDrops = [new GroundSpot(9, new Point(2900, 540), true, new Vec3(metres * 100, 0, 0), Far: true, Name: "Define Sandığı")],
+                }));
+            return all;
+        }
+        var back = Run(attacked: false, 30);
+        Assert.Contains(back, a => a is NoteAction n && n.Text.Contains("Define Sandığı: yerine geri dönülüyor (30 m)"));
+        Assert.Contains(back, a => a is KeyDownAction d && d.Key == Keys.D);
+        Assert.DoesNotContain(Run(attacked: true, 30), a => a is NoteAction n && n.Text.Contains("geri dönülüyor"));
+        Assert.DoesNotContain(Run(attacked: false, 50), a => a is NoteAction n && n.Text.Contains("geri dönülüyor")); // too far outside the area
+    }
+
+    [Fact]
+    public void An_item_that_does_not_fit_is_left_until_the_bag_has_more_room()
+    {
+        var (brain, _) = Started();
+        var axe = new GroundSpot(9, new Point(965, 545), At: new Vec3(5, 5, 0));
+        int Taps(double from, double to, int free)
+        {
+            int taps = 0;
+            for (double t = from; t < to; t += 100)
+                taps += brain.Tick(State(t) with { Drops = [axe], FreeSlots = free }).Count(a => a is KeyTapAction k && k.Key == Keys.Z);
+            return taps;
+        }
+        Assert.True(Taps(0, 2000, 3) > 0);
+        brain.GameSaid(0, 0, 1);
+        Assert.Equal(0, Taps(2000, 6000, 3));
+        Assert.True(Taps(6000, 8000, 8) > 0);
+    }
+
+    [Fact]
+    public void The_game_saying_there_is_no_room_is_heard()
+    {
+        var watch = new SocialWatch();
+        var p = new BotProfile();
+        SocialSnapshot Social(params ChatLine[] chat) => new("Ben", [], [], [], chat, [], 0, 0, "");
+        watch.Update(Social(), p, 28, DateTime.Now);
+        watch.Update(Social(new ChatLine(-1, "", 0, "Envanterde yeterli boşluk yok."), new ChatLine(12, "Mert", 30, "Envanterde yeterli boşluk yok.")), p, 28, DateTime.Now);
+        Assert.Equal(1, watch.NoRooms);
+    }
+
+    [Fact]
+    public void Potions_are_drunk_while_a_trip_walks()
+    {
+        var (brain, p) = Started();
+        var actions = new List<BotAction>();
+        for (double t = 0; t < 2000; t += 100)
+            actions.AddRange(brain.PotionTick(State(t) with { Hp = 0.2 }));
+        Assert.Contains(actions, a => a is KeyTapAction k && k.Key == p.Keys.HpPotion);
+        Assert.All(actions, a => Assert.IsType<KeyTapAction>(a));
+    }
+}

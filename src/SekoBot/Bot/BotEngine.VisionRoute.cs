@@ -116,7 +116,8 @@ internal sealed partial class BotEngine
     {
         _recording = [];
         (_recMap, _recFix, _recLast) = (null, null, null);
-        RouteRecordText = "Kayıt başladı: önce oyunda M haritasını aç (M tuşu), sonra yürümeye başla. Harita açık kalabilir.";
+        RouteRecordText = Profile.ScreenPlay ? "Kayıt başladı: önce oyunda M haritasını aç (M tuşu), sonra yürümeye başla. Harita açık kalabilir."
+            : "Kayıt başladı: oyunda yürümeye başla, bitince \"Kaydı bitir\".";
         _log("🚶 Rota kaydı başladı: karakteri satıcıya (ya da farm alanına) kendin yürüt; bitince \"Kaydı bitir\".");
     }
 
@@ -168,6 +169,22 @@ internal sealed partial class BotEngine
                 : "Yer bulunamıyor: küçük harita görünmüyor ya da M haritası kapalı; M haritasını aç.";
             return;
         }
+        KeepRoutePoint(points, p);
+    }
+
+    /// <summary>BELLEK mode: the walked route kept from the character's place in the game's memory (no M map needed).</summary>
+    private void RouteRecordWorld(SekoBot.Memory.WorldSnapshot world, TimeSpan now)
+    {
+        if (_recording is not { } points || now - _recLookAt < TimeSpan.FromMilliseconds(250) || world.MapName.Length == 0)
+            return;
+        _recLookAt = now;
+        _recMap ??= world.MapName;
+        if (_recMap == world.MapName)
+            KeepRoutePoint(points, (world.Player.X, world.Player.Y));
+    }
+
+    private void KeepRoutePoint(List<(double X, double Y)> points, (double X, double Y) p)
+    {
         if (_recLast is { } last)
         {
             double d = Math.Sqrt(Math.Pow(p.X - last.X, 2) + Math.Pow(p.Y - last.Y, 2));

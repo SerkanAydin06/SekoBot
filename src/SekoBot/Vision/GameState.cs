@@ -1,4 +1,4 @@
-using SekoBot.Memory;
+﻿using SekoBot.Memory;
 
 namespace SekoBot.Vision;
 
@@ -52,7 +52,8 @@ internal sealed record TargetInfo(int Id, Point Spot, double Distance, double Re
 /// <summary>An item on the ground and where it is on screen.</summary>
 /// <param name="Special">Ticked "Topla" / on the "always pick up" names: gone for even while mobs attack us.</param>
 /// <param name="At">Where it lies in the world (from memory), for the way round the map's obstacles.</param>
-internal readonly record struct GroundSpot(long Id, Point Spot, bool Special = false, Vec3? At = null);
+/// <param name="Far">Further off than items are gone for: an important one to go back for.</param>
+internal readonly record struct GroundSpot(long Id, Point Spot, bool Special = false, Vec3? At = null, bool Far = false, string Name = "");
 
 /// <summary>Everything the bot knows about one moment. The brain never sees pixels or memory.</summary>
 /// <param name="Hp">The character's HP (0..1), from memory; null when it can't be read.</param>
@@ -106,6 +107,12 @@ internal sealed record GameState(
 
     /// <summary>Items on the ground close to the character (on screen).</summary>
     public IReadOnlyList<GroundSpot> Drops { get; init; } = [];
+
+    /// <summary>Important items seen before, further off (see <see cref="Bot.PreciousDrops"/>), nearest first.</summary>
+    public IReadOnlyList<GroundSpot> FarDrops { get; init; } = [];
+
+    /// <summary>Empty slots in the bag (null: not known).</summary>
+    public int? FreeSlots { get; init; }
 
     /// <summary>Items on the ground not wanted (on screen, may be off the playfield).</summary>
     public IReadOnlyList<Point> Junk { get; init; } = [];

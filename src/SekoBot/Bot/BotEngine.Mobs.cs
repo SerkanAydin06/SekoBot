@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using SekoBot.Config;
 using SekoBot.Memory;
 using SekoBot.Vision;
@@ -95,6 +95,24 @@ internal sealed partial class BotEngine
                 f.Mob.AttacksMe, groups.GetValueOrDefault(f.Mob.Id), f.Mob.Position, f.Mob.Ranged))
             .ToList();
         return (mobs, priority, drops, attackers, targets, junk);
+    }
+
+    private readonly PreciousDrops _precious = new();
+
+    /// <summary>The important items seen before that lie further off than items are gone for (see <see cref="PreciousDrops"/>).</summary>
+    private IReadOnlyList<GroundSpot> FarDrops(WorldSnapshot? world, BotProfile profile, int width, int height, TimeSpan now)
+    {
+        if (!BotRunning || !profile.PickUpDrops)
+        {
+            _precious.Clear();
+            return [];
+        }
+        if (world?.Camera is not { } camera)
+            return [];
+        _precious.See(world, profile, now, DumpSpot(now));
+        return [.. _precious.Far(world, Math.Max(profile.DropRangeMetres * 100, SpecialDropRange))
+            .Select(i => new GroundSpot(i.Id, OffScreenSpot(camera, world.Player, i.Position, width, height), Special: true, At: i.Position,
+                Far: true, Name: ItemBook.NameOf(i.Vnum)))];
     }
 
     /// <summary>

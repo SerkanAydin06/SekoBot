@@ -61,6 +61,8 @@ internal sealed partial class Brain
         _specialNoted = false;
         _dropSince = _lastDropTap = Never;
         _ignoredDrops.Clear();
+        _noRoomDrops.Clear();
+        _farTold.Clear();
         _sidestepUntil = _notMovingSince = _walkStartedAt = _blockCheckedAt = _attackReleasedAt = Never;
         _sidestepKeys = [];
         _sidesteps = 0;
@@ -410,6 +412,9 @@ internal sealed partial class Brain
             return;
         }
         _specialNoted = false;
+        // An important item left behind (the fight, the area's edge, the bag emptied): back to it once nothing is after us.
+        if (GoBackForDrop(state, p, actions, refresh, radius))
+            return;
 
         // Stay in the area we started in (position from memory): walking back when too far.
         // Mobs hitting us close by are fought first: they would only follow and hit us on the way.
@@ -826,6 +831,8 @@ internal sealed partial class Brain
     private bool _specialNoted;
     /// <summary>How long an item has been gone for (only the ticks spent on it count).</summary>
     private TimeSpan _dropTrying;
+    /// <summary>The item gone for now is given up after this long.</summary>
+    private int _dropMostMs = DropGiveUpMs;
     private readonly Dictionary<long, TimeSpan> _ignoredDrops = [];
 
     /// <summary>Going for an item this long without getting it: left for DropRetryMs, then tried again.</summary>
@@ -912,12 +919,17 @@ internal sealed partial class Brain
     }
 
     /// <summary>The game's own chat lines since the last tick (set from the memory loop).</summary>
-    private int _notOursHeard, _skillWaitsHeard;
+    private int _notOursHeard, _skillWaitsHeard, _noRoomHeard;
+    /// <summary>Items the game said don't fit the bag, with the empty slots then: left until there are more.</summary>
+    private readonly Dictionary<long, int> _noRoomDrops = [];
+    internal const int NoRoomMs = 10 * 60_000;
 
     /// <summary>The game said (in the chat) an item isn't ours <paramref name="notOurs"/> times and
     /// "WAIT!" (a skill pressed too soon) <paramref name="skillWaits"/> times.</summary>
-    public void GameSaid(int notOurs, int skillWaits)
+    public void GameSaid(int notOurs, int skillWaits, int noRoom = 0)
     {
+        if (noRoom > 0)
+            Interlocked.Add(ref _noRoomHeard, noRoom);
         if (notOurs > 0)
             Interlocked.Add(ref _notOursHeard, notOurs);
         if (skillWaits > 0)
@@ -927,6 +939,27 @@ internal sealed partial class Brain
     private void HearGame(GameState state, List<BotAction> actions)
     {
         var now = state.Time;
+        foreach (var (id, free) in _noRoomDrops.ToList())
+            if (state.FreeSlots > free)
+            {
+                _noRoomDrops.Remove(id);
+                _ignoredDrops.Remove(id);
+            }
+        if (Interlocked.Exchange(ref _noRoomHeard, 0) > 0 && now - _lastDropTap < Ms(4000))
+        {
+            // "Envanterde yeterli boşluk yok": the item tried doesn't fit (two slots, one under the other); tried again
+            // once the bag has more room. The smaller ones go on being picked up.
+            var tried = state.Drops.Where(d => !_ignoredDrops.ContainsKey(d.Id))
+                .OrderBy(d => Math.Pow(d.Spot.X - state.Width / 2.0, 2) + Math.Pow(d.Spot.Y - state.Height / 2.0, 2)).FirstOrDefault();
+            if (tried.Id != 0)
+            {
+                if (tried.Id == _dropId)
+                    _dropId = 0;
+                _ignoredDrops[tried.Id] = now + Ms(NoRoomMs);
+                _noRoomDrops[tried.Id] = state.FreeSlots ?? 0;
+                actions.Add(new NoteAction("Eşya çantaya sığmıyor (oyun \"yeterli boşluk yok\" dedi); çantada yer açılana kadar bırakıldı."));
+            }
+        }
         if (Interlocked.Exchange(ref _notOursHeard, 0) > 0 && now - _lastDropTap < Ms(4000))
         {
             // The pickup key takes the item closest to the character: that one is someone else's.
@@ -983,6 +1016,29 @@ internal sealed partial class Brain
         _lastDropTap = now;
     }
 
+    /// <summary>An important item is gone back for up to this far outside the area (metres).</summary>
+    internal const double FarOutsideArea = 25;
+    /// <summary>Going back for a far item without getting closer this long (a way round takes a while): given up.</summary>
+    internal const int FarNoProgressMs = 12000;
+    private readonly HashSet<long> _farTold = [];
+
+    private bool GoBackForDrop(GameState state, BotProfile p, List<BotAction> actions, bool refresh, double radius)
+    {
+        if (state.FarDrops.Count == 0 || !p.PickUpDrops || _pulling || state.Follow != null || WantsClean || state.Hp < p.PotionHpBelow
+            || state.Attackers.Count > 0 || state.Targets.Any(t => t.AttacksMe))
+            return false;
+        var far = state.FarDrops.FirstOrDefault(d => !_ignoredDrops.ContainsKey(d.Id) &&
+            (p.LeashMeters <= 0 || _home is Vec3 home && d.At is Vec3 at && at.DistanceXY(home) <= (p.LeashMeters + FarOutsideArea) * 100));
+        if (far.Id == 0 || !GoForDrop(state, p, actions, refresh, radius, far))
+            return false;
+        if (_farTold.Add(far.Id))
+            actions.Add(new NoteAction($"⭐ {far.Name}: yerine geri dönülüyor" +
+                (state.Position is Vec3 me && far.At is Vec3 there ? $" ({me.DistanceXY(there) / 100:0} m)." : ".")));
+        FinishFight(p, actions, state.Time);
+        CheckBlocked(state, p, actions);
+        return true;
+    }
+
     private bool GoForDrop(GameState state, BotProfile p, List<BotAction> actions, bool refresh, double radius, GroundSpot? only = null)
     {
         var now = state.Time;
@@ -999,7 +1055,7 @@ internal sealed partial class Brain
             // Behind a wall or a rock with no way round (the map's obstacles): not walked to at all.
             if (!DropReachable(state, drop))
             {
-                _ignoredDrops[drop.Id] = now + Ms(DropRetryMs);
+                _ignoredDrops[drop.Id] = now + Ms(drop.Far ? DropRetryMs * 3 : DropRetryMs);
                 actions.Add(new NoteAction("Yerdeki eşyaya yol yok (duvar ya da kaya arkasında); bırakıldı."));
                 return false;
             }
@@ -1008,6 +1064,8 @@ internal sealed partial class Brain
             _dropTrying = TimeSpan.Zero;
             _dropBest = double.MaxValue;
             _dropProgressAt = now;
+            // A far one gets the time to walk there too (2 m a second, ways round included).
+            _dropMostMs = !drop.Special ? DropGiveUpMs : 20000 + (drop.Far && state.Position is Vec3 from && drop.At is Vec3 goal ? (int)(from.DistanceXY(goal) * 5) : 0);
         }
         else if (now - _dropTriedAt < Ms(1000))
             _dropTrying += now - _dropTriedAt;
@@ -1023,7 +1081,7 @@ internal sealed partial class Brain
                 _dropBest = Math.Min(_dropBest, away);
                 _dropProgressAt = now;
             }
-            else if (now - _dropProgressAt > Ms(drop.Special ? SpecialNoProgressMs : DropNoProgressMs))
+            else if (now - _dropProgressAt > Ms(drop.Far ? FarNoProgressMs : drop.Special ? SpecialNoProgressMs : DropNoProgressMs))
             {
                 DropFailed(drop, now, actions, stuck: true);
                 SetMoves([], p, actions, refresh);
@@ -1032,7 +1090,7 @@ internal sealed partial class Brain
         }
         // Someone else's item is told by the game ("toplayamazsın", see HearGame). One that still
         // isn't taken after a while (something in the way): left for a little, then tried again.
-        if (_dropTrying > Ms(drop.Special ? 20000 : DropGiveUpMs))
+        if (_dropTrying > Ms(_dropMostMs))
         {
             DropFailed(drop, now, actions);
             return false;
@@ -1046,7 +1104,7 @@ internal sealed partial class Brain
         // Only an unwanted item lying closer than this one matters here (the key takes the closest). Any junk within
         // JunkClearMetres made it step right onto the item too, and with the 8 walking directions it circled round
         // it (2026-11-30): that rule stays for the presses in a fight only.
-        bool junkCloser = JunkCloser(state, drop.Spot);
+        bool junkCloser = !drop.Far && JunkCloser(state, drop.Spot);
         // Standing on it (from memory): it is the closest now, whatever the screen shows — pressed, no circling.
         if (junkCloser && state.Position is Vec3 feet && drop.At is Vec3 lies && feet.DistanceXY(lies) <= DropOnTop)
             junkCloser = false;
