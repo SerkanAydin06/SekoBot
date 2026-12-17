@@ -16,9 +16,17 @@ internal sealed class PreciousDrops
     /// <summary>This near (world units, 12 m) an item still there is surely in the game's list.</summary>
     internal const double SureRange = 1200;
 
+    /// <summary>Weapons and armour picked up for their price are noted from this near (world units, 15 m).</summary>
+    internal const double ValuableRange = 1500;
+    /// <summary>Last seen with the character this near (world units, 2 m) and gone then: picked up.</summary>
+    internal const double TakenRange = 200;
+
     private sealed class Kept
     {
         public required GroundItem Item;
+        public bool Valuable;
+        public double LastAway;
+        public string Why = "";
         public TimeSpan SeenAt;
         public TimeSpan? MissingSince;
     }
@@ -31,9 +39,36 @@ internal sealed class PreciousDrops
         item.Vnum > 1 && !p.LootSkip.Contains(item.Vnum) && !p.LootThrow.Contains(item.Vnum) && BotEngine.AlwaysLoot(item.Vnum, p)
         && (Array.IndexOf(Loot.AllEventItems, item.Vnum) >= 0 || Loot.IsReward(item.Vnum));
 
+    /// <summary>A weapon or armour wanted for its price ("en az … yang"): gone back for after the fight, never in the middle of it.</summary>
+    internal static bool Valuable(GroundItem item, BotProfile p) =>
+        item.Vnum > 1 && p.LootEquipmentMinGold > 0 && item.Kind == LootKind.Equipment && ItemBook.Get(item.Vnum)?.Sell >= p.LootEquipmentMinGold
+        && !BotEngine.AlwaysLoot(item.Vnum, p) && BotEngine.WantedLoot(item, p);
+
+    private readonly HashSet<string> _told = [];
+    private readonly List<string> _notes = [];
+
+    /// <summary>What is to be told in the log about the valuable ones since the last call.</summary>
+    public IReadOnlyList<string> TakeNotes()
+    {
+        if (_notes.Count == 0)
+            return [];
+        string[] notes = [.. _notes];
+        _notes.Clear();
+        return notes;
+    }
+
+    // The game makes a new object for an item when we come back near it: told once per item and place.
+    private void Tell(string kind, GroundItem item, string text)
+    {
+        if (_told.Count > 500)
+            _told.Clear();
+        if (_told.Add($"{kind}:{item.Vnum}:{Math.Round(item.Position.X / 200)}:{Math.Round(item.Position.Y / 200)}"))
+            _notes.Add(text);
+    }
+
     public void Clear() => _kept.Clear();
 
-    public void See(WorldSnapshot world, BotProfile p, TimeSpan now, Vec3? dump = null)
+    public void See(WorldSnapshot world, BotProfile p, TimeSpan now, Vec3? dump = null, string why = "")
     {
         if (world.MapName != _map)
         {
@@ -43,28 +78,66 @@ internal sealed class PreciousDrops
         if (world.Drops is not { } drops)
             return;
         foreach (var item in drops)
-            if (item.Takeable != false && Important(item, p) && !(dump is Vec3 at && item.Position.DistanceXY(at) <= BotEngine.DumpRange))
-                _kept[item.Id] = new Kept { Item = item, SeenAt = now };
+        {
+            if (dump is Vec3 at && item.Position.DistanceXY(at) <= BotEngine.DumpRange)
+                continue;
+            double away = item.Position.DistanceXY(world.Player);
+            bool known = _kept.TryGetValue(item.Id, out var before);
+            bool valuable = Valuable(item, p) && (known || away <= ValuableRange);
+            if (!valuable && !Important(item, p))
+                continue;
+            if (item.Takeable == false)
+            {
+                if (valuable)
+                    Tell("sahipli", item, $"💎 Yerde: {ItemBook.NameOf(item.Vnum)} ({away / 100:0} m) — başkasının; sahipliği bitince alınacak.");
+                continue;
+            }
+            // The same item under a new number (we were away and came back).
+            foreach (var old in _kept.Where(k => k.Key != item.Id && k.Value.Item.Vnum == item.Vnum && k.Value.Item.Position.DistanceXY(item.Position) <= 50
+                                                 && drops.All(d => d.Id != k.Key)).Select(k => k.Key).ToList())
+                _kept.Remove(old);
+            bool fits = world.Progress?.Fits(item.Vnum) != false;
+            if (valuable && !known)
+                Tell("düştü", item, $"💎 Yere düştü: {ItemBook.NameOf(item.Vnum)} ({away / 100:0} m, {ItemBook.Get(item.Vnum)?.Sell:N0} yang) — " +
+                                    (fits ? "alınacak." : "çantada ona yer yok, alınamıyor."));
+            _kept[item.Id] = new Kept { Item = item, SeenAt = now, Valuable = valuable, LastAway = away, Why = !fits ? "çantada ona yer yoktu" : why.Length > 0 ? why : before?.Why ?? "" };
+        }
         var there = drops.Select(d => d.Id).ToHashSet();
         foreach (var (id, kept) in _kept.ToList())
         {
             if (now - kept.SeenAt > KeepFor)
+            {
                 _kept.Remove(id);
+                Missed(kept, "6 dakika içinde yerine dönülemedi");
+            }
             else if (there.Contains(id) || kept.Item.Position.DistanceXY(world.Player) > SureRange)
                 kept.MissingSince = null;
             else if (now - (kept.MissingSince ??= now) >= GoneAfter)
+            {
                 _kept.Remove(id); // picked up, or gone
+                if (kept.LastAway > TakenRange)
+                    Missed(kept, "artık yerde yok");
+            }
         }
     }
 
+    private void Missed(Kept kept, string what)
+    {
+        if (kept.Valuable)
+            Tell("kaçtı", kept.Item, $"💎 Alınamadı: {ItemBook.NameOf(kept.Item.Vnum)} — {what}{(kept.Why.Length > 0 ? $" (son sebep: {kept.Why})" : "")}.");
+    }
+
     /// <summary>The items further than <paramref name="from"/> (nearer ones in the game's list are gone for anyway), and
-    /// the nearer ones not seen right now, nearest first.</summary>
-    public IReadOnlyList<GroundItem> Far(WorldSnapshot world, double from)
+    /// the nearer ones not seen right now: the important ones first, then the nearest. A valuable one is given as soon as
+    /// it isn't one of those gone for anyway (<paramref name="near"/>).</summary>
+    public IReadOnlyList<(GroundItem Item, bool Valuable)> Far(WorldSnapshot world, double from, Func<GroundItem, bool>? near = null)
     {
         var there = (world.Drops ?? []).Select(d => d.Id).ToHashSet();
-        return [.. _kept.Values.Select(k => k.Item)
-            .Where(i => i.Position.DistanceXY(world.Player) is var d && (d > from || !there.Contains(i.Id)) && d <= Reach
-                && world.Progress?.Fits(i.Vnum) != false)
-            .OrderBy(i => i.Position.DistanceXY(world.Player))];
+        return [.. _kept.Values
+            .Where(k => k.Item.Position.DistanceXY(world.Player) is var d && d <= Reach
+                && (!there.Contains(k.Item.Id) || (k.Valuable ? near?.Invoke(k.Item) != true : d > from))
+                && world.Progress?.Fits(k.Item.Vnum) != false)
+            .OrderBy(k => k.Valuable).ThenBy(k => k.Item.Position.DistanceXY(world.Player))
+            .Select(k => (k.Item, k.Valuable))];
     }
 }
