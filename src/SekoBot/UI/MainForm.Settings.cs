@@ -966,19 +966,7 @@ internal sealed partial class MainForm
         machine.Click += (_, _) => OpenMachineWindow();
         var openFolder = Theme.Button(advanced, "📁  Ayar klasörü", new Rectangle(478, 60, 214, 30), Theme.Secondary, Theme.SecondaryHover);
         openFolder.Click += (_, _) => OpenProfileFolder();
-        // ── Reading the screen beside memory (a measure; playing from the picture alone is the GÖRÜNTÜ mode at the top) ──
-        Section(advanced, "EKRAN KARŞILAŞTIRMASI", 150);
-        Check(advanced, "Bellekten oynarken ekranı da oku ve bellekle karşılaştır (günlüğe yazar)", 0, 174, 918,
-            () => _profile.ScreenReading, v =>
-            {
-                _profile.ScreenReading = v;
-                WriteLog(v
-                    ? "👁 Ekran karşılaştırması açık: can, mana, hedef barı, moblar, eşyalar ve yürüme ekrandan okunup bellekle karşılaştırılacak."
-                    : "👁 Ekran karşılaştırması kapandı.");
-            });
-        Hint(advanced, "Bot yine bellekten oynar; ekrandan okunanlar günlüğe bellekteki değerle yan yana yazılır. " +
-            "Sadece ekrana bakarak oynamak için en üstteki kartta GÖRÜNTÜ modunu seç.", 210);
-        BuildPoolSettings(advanced, 214);
+        BuildPoolSettings(advanced, 150);
     }
 
     /// <summary>Pencere · Başlangıç: the window layout for one game on the computer; starting with Windows.</summary>
