@@ -8,20 +8,24 @@ using SekoBot.Memory;
 namespace SekoBot.Bot;
 
 /// <summary>Prices of one price group (see <see cref="MarketPrice.Key"/>) over the shops that sell it (per piece).</summary>
-/// <param name="Name">The price group: the item's name, for a bonused item with its kinds of bonus after " ✦ ".</param>
+/// <param name="Name">The price group: the item's name, for a bonused item with its bonuses and their values after " ✦ ".</param>
 /// <param name="Average">The market price (see <see cref="MarketPrice"/>): the middle of the sellers' cheapest pieces,
 /// parked prices (100m for a 1m item, 9999999999) left out — not an average any more, kept under this name.</param>
 /// <param name="Low">The usual range's cheap end (a quarter of the sellers cheaper).</param>
 /// <param name="High">The usual range's dear end (a quarter of the sellers dearer).</param>
 /// <param name="Sellers">Different sellers (each counted once).</param>
 /// <param name="Parked">Listings left out as parked (over 3× the middle price).</param>
-/// <param name="TypicalBonus">A bonused group: the usual value of each bonus.</param>
+/// <param name="Floor">A bonused group with too few sellers: what it is worth at least (see <see cref="MarketPrice.Floor"/>); 0: unknown.</param>
+/// <param name="FloorSellers">The sellers that came from.</param>
 internal sealed record ItemStats(string Name, int Shops, int Listings, long Pieces, double Min, string MinSeller, int MinShop,
     double Average, double Median, double Max, int Sellers = 0, double Low = 0, double High = 0, int Parked = 0,
-    IReadOnlyDictionary<string, int>? TypicalBonus = null)
+    double Floor = 0, int FloorSellers = 0)
 {
     /// <summary>Sellers enough for "the usual price" (older saved lists: by shops).</summary>
     public bool Sure => (Sellers > 0 ? Sellers : Shops) >= MarketPrice.SureSellers;
+
+    /// <summary>The price to measure a listing by: its group's own, else (too few sellers) what it is worth at least; null: neither.</summary>
+    [JsonIgnore] public ItemStats? Comparable => Sure ? this : Floor > 0 ? this with { Average = Floor, Sellers = FloorSellers } : null;
 }
 
 /// <summary>One item for sale, found in the market list: what, for how much, in which shop and where.</summary>
@@ -63,6 +67,8 @@ internal sealed class MarketBook
     }
 
     public string Map { get; }
+    /// <summary>The folder it was read from (its game server's): saved there again, also after the game went to another server.</summary>
+    public string? Folder { get; set; }
     /// <summary>When something changed last.</summary>
     public DateTime Updated { get; private set; } = DateTime.Now;
     public bool Changed { get; private set; }
@@ -262,17 +268,22 @@ internal sealed class MarketBook
         lock (_gate)
             return [.. _shops.Values.SelectMany(s => s.Items.Select(i => (Item: i, Shop: s)))
                 .GroupBy(x => MarketPrice.Key(x.Item.Name, x.Item.Bonuses), NameComparer)
-                .Select(g =>
+                .Select(g => (Group: g, Bonuses: g.First().Item.Bonuses,
+                    Listings: (IReadOnlyList<(double, string)>)[.. g.Select(x => (x.Item.UnitPrice, x.Shop.Owner))]))
+                .GroupBy(x => x.Group.First().Item.Name, NameComparer)
+                .SelectMany(same => same.Select(x =>
                 {
+                    var g = x.Group;
                     var prices = g.Select(x => x.Item.UnitPrice).Order().ToList();
                     var cheapest = g.MinBy(x => x.Item.UnitPrice);
-                    var price = MarketPrice.Of(g.Select(x => (x.Item.UnitPrice, x.Shop.Owner)))!;
-                    bool bonused = g.Key.Contains(MarketPrice.BonusMark, StringComparison.Ordinal);
+                    var price = MarketPrice.Of(x.Listings);
+                    var floor = x.Bonuses.Length > 0 && (price?.Sellers ?? 0) < MarketPrice.SureSellers
+                        ? MarketPrice.Floor(x.Bonuses, same.Select(o => (o.Bonuses, o.Listings)))
+                        : null;
                     return new ItemStats(g.Key, g.Select(x => x.Shop.Id).Distinct().Count(), prices.Count, g.Sum(x => (long)x.Item.Count),
-                        prices[0], cheapest.Shop.Owner, cheapest.Shop.Id, price.Market, prices[prices.Count / 2], prices[^1],
-                        price.Sellers, price.Low, price.High, price.Parked,
-                        bonused ? MarketPrice.TypicalBonuses(g.Select(x => x.Item.Bonuses)) : null);
-                })
+                        prices[0], cheapest.Shop.Owner, cheapest.Shop.Id, price?.Market ?? 0, prices[prices.Count / 2], prices[^1],
+                        price?.Sellers ?? 0, price?.Low ?? 0, price?.High ?? 0, price?.Parked ?? 0, floor?.Market ?? 0, floor?.Sellers ?? 0);
+                }))
                 .OrderBy(s => s.Name, StringComparer.Create(Turkish, true))];
     }
 

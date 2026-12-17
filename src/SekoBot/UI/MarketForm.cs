@@ -563,10 +563,10 @@ internal sealed class MarketForm : Form
         _engine()?.World?.Player is { } me && (l.X != 0 || l.Y != 0) ? Math.Sqrt((l.X - me.X) * (l.X - me.X) + (l.Y - me.Y) * (l.Y - me.Y)) / 100 : null;
 
     /// <summary>The price against its group's market price (-0.3 = 30 % under; a bonused item against those with the same
-    /// kinds of bonus); null with too few sellers to say.</summary>
+    /// bonuses; too few of them: the nearest poorer ones, only when it is cheaper than even those); null: can't say.</summary>
     private static double? Versus(MarketListing l, IReadOnlyDictionary<string, ItemStats>? stats) =>
-        stats != null && stats.TryGetValue(MarketPrice.Key(l.Name, l.Bonuses), out var s) && s.Sure && s.Average > 0
-            ? l.UnitPrice / s.Average - 1
+        stats != null && stats.TryGetValue(MarketPrice.Key(l.Name, l.Bonuses), out var s) && s.Comparable is { Average: > 0 } c && (s.Sure || l.UnitPrice < c.Average)
+            ? l.UnitPrice / c.Average - 1
             : null;
 
     private static string Ago(DateTime at)
@@ -632,10 +632,13 @@ internal sealed class MarketForm : Form
         var same = book?.Listings(l.Name) ?? [];
         if (Stats() is { } stats && stats.TryGetValue(MarketPrice.Key(l.Name, l.Bonuses), out var s))
         {
-            string where = Versus(l, stats) is double v
+            string where = !s.Sure && s.Floor > 0
+                ? $"Birebir aynısını satan az. Daha zayıf efsunluları {BotEngine.MarketYang(s.Floor)} ({s.FloorSellers} satıcı); bu en az o kadar eder." +
+                  (Versus(l, stats) is double under ? $" Bu fiyat onun da %{-under * 100:0} altında." : "")
+                : Versus(l, stats) is double v
                 ? (v < -0.005 ? $"Bu fiyat piyasanın %{-v * 100:0} altında." : v > 0.005 ? $"Bu fiyat piyasanın %{v * 100:0} üstünde." : "Bu fiyat piyasada.")
                 : "Satıcı az; piyasa fiyatı için en az 3 farklı satıcı gerekiyor.";
-            string group = l.Bonuses.Length > 0 ? $"Aynı efsun türleriyle kıyaslandı ({s.Name[(s.Name.IndexOf(MarketPrice.BonusMark, StringComparison.Ordinal) + MarketPrice.BonusMark.Length)..]}).\n" : "";
+            string group = l.Bonuses.Length > 0 ? $"Aynı efsun ve değerle kıyaslandı ({s.Name[(s.Name.IndexOf(MarketPrice.BonusMark, StringComparison.Ordinal) + MarketPrice.BonusMark.Length)..]}).\n" : "";
             _dMarket.Text = group + $"{s.Listings} ilan, {(s.Sellers > 0 ? s.Sellers : s.Shops)} satıcı, toplam {s.Pieces:N0} adet" +
                             (s.Parked > 0 ? $"; {s.Parked} uçuk ilan (yer tutma) sayılmadı" : "") + ".\n" +
                             $"Piyasa {BotEngine.MarketYang(s.Average)} · normal aralık {BotEngine.MarketYang(s.Low)} – {BotEngine.MarketYang(s.High)} · en ucuz {BotEngine.MarketYang(s.Min)} ({s.MinSeller}).\n" + where;
@@ -654,7 +657,7 @@ internal sealed class MarketForm : Form
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var area = Rectangle.Inflate(_chart.ClientRectangle, -8, -10);
-        var days = _picked == null ? [] : History()?.Of(_picked.Name) ?? [];
+        var days = _picked == null ? [] : History()?.Of(MarketPrice.Key(_picked.Name, _picked.Bonuses)) ?? [];
         days = [.. days.TakeLast(30)];
         if (days.Count == 0)
         {
@@ -824,7 +827,7 @@ internal sealed class MarketForm : Form
         Theme.Label(view, "%", new Rectangle(708, 376, 30, 24), 9f, Theme.Muted);
         deals.CheckedChanged += (_, _) => { _profile.MarketDeals = deals.Checked; _save(); };
         percent.ValueChanged += (_, _) => { _profile.MarketDealPercent = (int)percent.Value; _save(); };
-        Theme.Label(view, $"Piyasa fiyatına göre: en az {MarketPrice.SureSellers} farklı satıcı, uçuk (yer tutma) fiyatlar sayılmaz; efsunlu eşya aynı efsun türleriyle ve en az onlar kadar iyiyse kıyaslanır. Her ilan bir kez bildirilir.",
+        Theme.Label(view, $"Piyasa fiyatına göre: en az {MarketPrice.SureSellers} farklı satıcı, uçuk (yer tutma) fiyatlar sayılmaz; efsunlu eşya aynı efsun ve değerdekilerle, onlar azsa daha zayıflarıyla kıyaslanır. Her ilan bir kez bildirilir.",
             new Rectangle(0, 402, 900, 20), 8.5f, Theme.Muted);
 
         Theme.Label(view, "SÜREKLİ TAKİP", new Rectangle(0, 440, 900, 20), 8.5f, Theme.Accent, FontStyle.Bold);

@@ -136,9 +136,12 @@ const seen = t => { const d = new Date(t), m = Math.round((Date.now() - d) / 600
   return m < 1 ? 'şimdi' : m < 60 ? m + ' dk önce' : m < 1440 ? Math.round(m / 60) + ' sa önce' : d.toLocaleDateString('tr-TR'); };
 const shopsById = new Map(D.shops.map(s => [s.id, s]));
 const listings = D.shops.flatMap(s => s.items.map(i => ({...i, shop: s, unit: unit(i)})));
-const byName = new Map();
-for (const l of listings) { if (!byName.has(l.name)) byName.set(l.name, []); byName.get(l.name).push(l); }
-const stats = D.stats;
+// A price group: the item's name (with its +level); a bonused one with its bonuses, in one order on both sides.
+const MARK = ' ✦ ', inOrder = b => b.split(', ').map(x => x.trim()).filter(Boolean).sort().join(', ');
+const group = (name, bonuses) => bonuses ? name + MARK + inOrder(bonuses) : name;
+const stats = D.stats.map(s => { const at = s.name.indexOf(MARK); return at < 0 ? s : {...s, name: group(s.name.slice(0, at), s.name.slice(at + MARK.length))}; });
+const byName = new Map(stats.map(s => [s.name, []]));
+for (const l of listings) { l.group = group(l.name, l.bonuses); if (!byName.has(l.group)) byName.set(l.group, []); byName.get(l.group).push(l); }
 const bonusText = new Map([...byName].map(([n, ls]) => [n, low(ls.map(l => l.bonuses).join(' '))]));
 
 // ── header ──
@@ -215,7 +218,7 @@ function showShop(id) {
   document.getElementById('modal').innerHTML = `<span class="x" id="cx">✕</span><h3 style="margin:0">${esc(s.owner)} <span class="muted">Sv ${s.level}</span></h3>
     <div class="muted">${esc(s.title || '')} · dükkan ${s.id} · ${s.items.length} ürün · toplam ${yang(s.items.reduce((a, i) => a + i.price, 0))}</div>
     <div class="tablewrap" style="margin-top:10px;max-height:66vh"><table><thead><tr><th>Eşya</th><th class="num">Adet</th><th class="num">Fiyat</th><th class="num">Tanesi</th></tr></thead><tbody>
-    ${items.map(i => `<tr><td class="name"><a data-name="${esc(i.name)}">${esc(i.name)}</a>${i.bonuses ? `<div class="bon">${esc(i.bonuses)}</div>` : ''}</td>
+    ${items.map(i => `<tr><td class="name"><a data-name="${esc(group(i.name, i.bonuses))}">${esc(i.name)}</a>${i.bonuses ? `<div class="bon">${esc(i.bonuses)}</div>` : ''}</td>
       <td class="num">${tr.format(i.count)}</td><td class="num">${yang(i.price)}</td><td class="num">${yang(unit(i))}</td></tr>`).join('')}</tbody></table></div>`;
   const ov = document.getElementById('ov'); ov.style.display = 'flex';
   document.getElementById('cx').onclick = () => ov.style.display = 'none';
