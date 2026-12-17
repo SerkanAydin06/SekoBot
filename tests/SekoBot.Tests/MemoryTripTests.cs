@@ -53,7 +53,7 @@ public class MemoryTripTests
         precious.See(World(new Vec3(500, 0, 0), card, yang), p, TimeSpan.Zero);
         var away = World(new Vec3(4000, 0, 0));
         precious.See(away, p, TimeSpan.FromSeconds(60));
-        Assert.Equal(5, Assert.Single(precious.Far(away, 1500)).Id);
+        Assert.Equal(5, Assert.Single(precious.Far(away, 1500)).Item.Id);
         Assert.Empty(precious.Far(World(new Vec3(9000, 0, 0)), 1500)); // too far now
         // Back there and it isn't in the game's list: gone after a moment.
         var back = World(new Vec3(500, 0, 0));
@@ -65,6 +65,74 @@ public class MemoryTripTests
         p.LootSkip.Add(95001);
         precious.See(World(new Vec3(500, 0, 0), card), p, TimeSpan.FromSeconds(80));
         Assert.Empty(precious.Far(away, 1500));
+    }
+
+    [Fact]
+    public void A_weapon_worth_its_price_is_remembered_and_told_when_lost()
+    {
+        ItemBook.Learn(new ItemInfo(95080, "Büyük Kazma+0", "ITEM_WEAPON", "WEAPON_TWO_HANDED", 20000, 40, "ANTI_SURA"));
+        ItemBook.Learn(new ItemInfo(95081, "Küçük Kazma+0", "ITEM_WEAPON", "WEAPON_TWO_HANDED", 5000, 40, "ANTI_SURA"));
+        var p = new BotProfile { LootEquipment = false, LootEquipmentMinGold = 3000, LootOwnClass = false };
+        var axe = new GroundItem(5, new Vec3(0, 0, 0), 95080, 1);
+        var cheap = new GroundItem(6, new Vec3(0, 0, 0), 95081, 1);
+        var precious = new PreciousDrops();
+        precious.See(World(new Vec3(3000, 0, 0), axe), p, TimeSpan.Zero);
+        Assert.Empty(precious.TakeNotes()); // 30 m off: not ours to run after
+        var near = World(new Vec3(1000, 0, 0), axe, cheap);
+        precious.See(near, p, TimeSpan.FromSeconds(1), why: "saldıran mob vardı");
+        Assert.Contains("Yere düştü: Büyük Kazma+0 (10 m", Assert.Single(precious.TakeNotes()));
+        Assert.True(Assert.Single(precious.Far(near, 1500)).Valuable);
+        Assert.Empty(precious.Far(near, 1500, _ => true)); // given with the near ones already
+        // Back under a new number: the same item, nothing lost.
+        var again = World(new Vec3(1000, 0, 0), axe with { Id = 15 });
+        precious.See(again, p, TimeSpan.FromSeconds(20), why: "saldıran mob vardı");
+        Assert.Equal(15, Assert.Single(precious.Far(again, 1500)).Item.Id);
+        Assert.Empty(precious.TakeNotes());
+        // Gone with us 10 m off: told, with why it wasn't gone for.
+        for (int s = 21; s < 25; s++)
+            precious.See(World(new Vec3(1000, 0, 0)), p, TimeSpan.FromSeconds(s));
+        Assert.Contains("Alınamadı: Büyük Kazma+0 — artık yerde yok (son sebep: saldıran mob vardı)", Assert.Single(precious.TakeNotes()));
+        // Picked up: nothing to tell.
+        var other = axe with { Id = 25, Position = new Vec3(5000, 0, 0) };
+        precious.See(World(new Vec3(5050, 0, 0), other), p, TimeSpan.FromSeconds(30));
+        precious.TakeNotes();
+        for (int s = 31; s < 35; s++)
+            precious.See(World(new Vec3(5050, 0, 0)), p, TimeSpan.FromSeconds(s));
+        Assert.Empty(precious.TakeNotes());
+        Assert.Empty(precious.Far(World(new Vec3(5050, 0, 0)), 1500));
+    }
+
+    [Fact]
+    public void A_valuable_weapon_is_taken_with_the_junk_on_it_but_only_after_the_fight()
+    {
+        TargetInfo attacker = new(30, new Point(1000, 540), 90, 130, 365, 400, 585, 56, false, AttacksMe: true);
+        int Taps(bool valuable)
+        {
+            var (brain, _) = Started();
+            var axe = new GroundSpot(9, new Point(965, 545), At: new Vec3(5, 5, 0), Name: "Balta", Valuable: valuable);
+            int taps = 0;
+            for (double t = 0; t < 2000; t += 100)
+                taps += brain.Tick(State(t) with { Drops = [axe], Junk = [axe.Spot] }).Count(a => a is KeyTapAction k && k.Key == Keys.Z);
+            return taps;
+        }
+        Assert.True(Taps(true) > 0);
+        Assert.Equal(0, Taps(false));
+
+        bool Walks(bool attacked)
+        {
+            var (brain, _) = Started();
+            var all = new List<BotAction>();
+            for (double t = 0; t < 2000; t += 100)
+                all.AddRange(brain.Tick(State(t) with
+                {
+                    Targets = attacked ? [attacker] : [], Attackers = attacked ? [attacker.Spot] : [], MobCandidates = attacked ? [attacker.Spot] : [],
+                    FarDrops = [new GroundSpot(9, new Point(2900, 540), At: new Vec3(1200, 0, 0), Far: true, Name: "Balta", Valuable: true)],
+                }));
+            Assert.Equal(attacked ? "saldıran mob vardı" : "", brain.FarWait);
+            return all.Any(a => a is NoteAction n && n.Text.Contains("Balta: yerine geri dönülüyor"));
+        }
+        Assert.True(Walks(false));
+        Assert.False(Walks(true));
     }
 
     private static (Brain Brain, BotProfile P) Started()

@@ -53,7 +53,7 @@ internal sealed record TargetInfo(int Id, Point Spot, double Distance, double Re
 /// <param name="Special">Ticked "Topla" / on the "always pick up" names: gone for even while mobs attack us.</param>
 /// <param name="At">Where it lies in the world (from memory), for the way round the map's obstacles.</param>
 /// <param name="Far">Further off than items are gone for: an important one to go back for.</param>
-internal readonly record struct GroundSpot(long Id, Point Spot, bool Special = false, Vec3? At = null, bool Far = false, string Name = "");
+internal readonly record struct GroundSpot(long Id, Point Spot, bool Special = false, Vec3? At = null, bool Far = false, string Name = "", bool Valuable = false);
 
 /// <summary>Everything the bot knows about one moment. The brain never sees pixels or memory.</summary>
 /// <param name="Hp">The character's HP (0..1), from memory; null when it can't be read.</param>

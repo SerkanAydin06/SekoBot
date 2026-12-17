@@ -68,12 +68,12 @@ internal sealed partial class BotEngine
                             : OffScreenSpot(camera, world.Player, item.Position, width, height), Special: true, At: item.Position));
                 else if (away <= profile.DropRangeMetres * 100 &&
                          camera.ToScreen(item.Position, width, height) is PointF p && OnPlayfield(p, width, height))
-                    drops.Add(new GroundSpot(item.Id, Point.Round(p), At: item.Position));
+                    drops.Add(new GroundSpot(item.Id, Point.Round(p), At: item.Position, Name: ItemBook.NameOf(item.Vnum), Valuable: PreciousDrops.Valuable(item, profile)));
             }
         // An event's items before everything (the user: "toplanacak en önemli şey etkinlik malzemeleri"), then the other
-        // special ones; the nearest first in each.
+        // special ones, then the weapons and armour worth their price; the nearest first in each.
         var events = (world.Drops ?? []).Where(d => Array.IndexOf(Loot.AllEventItems, d.Vnum) >= 0).Select(d => d.Id).ToHashSet();
-        drops = [.. drops.OrderByDescending(d => d.Special && events.Contains(d.Id)).ThenByDescending(d => d.Special)];
+        drops = [.. drops.OrderByDescending(d => d.Special && events.Contains(d.Id)).ThenByDescending(d => d.Special).ThenByDescending(d => d.Valuable)];
         // The items not wanted, close by: the pickup key takes the closest item, so it is pressed
         // only when a wanted one is closer than these.
         var junk = new List<Point>();
@@ -111,10 +111,16 @@ internal sealed partial class BotEngine
         }
         if (world?.Camera is not { } camera)
             return [];
-        _precious.See(world, profile, now, DumpSpot(now));
-        return [.. _precious.Far(world, Math.Max(profile.DropRangeMetres * 100, SpecialDropRange))
-            .Select(i => new GroundSpot(i.Id, OffScreenSpot(camera, world.Player, i.Position, width, height), Special: true, At: i.Position,
-                Far: true, Name: ItemBook.NameOf(i.Vnum)))];
+        _precious.See(world, profile, now, DumpSpot(now), _brain.FarWait);
+        _brain.FarWait = "bot başka bir iş yapıyordu";
+        foreach (string note in _precious.TakeNotes())
+            _log(note);
+        // The ones MemoryView gives already (close by and on the screen).
+        bool Near(GroundItem i) => i.Position.DistanceXY(world.Player) <= profile.DropRangeMetres * 100 &&
+            camera.ToScreen(i.Position, width, height) is PointF p && OnPlayfield(p, width, height);
+        return [.. _precious.Far(world, Math.Max(profile.DropRangeMetres * 100, SpecialDropRange), Near)
+            .Select(f => new GroundSpot(f.Item.Id, OffScreenSpot(camera, world.Player, f.Item.Position, width, height), Special: !f.Valuable, At: f.Item.Position,
+                Far: true, Name: ItemBook.NameOf(f.Item.Vnum), Valuable: f.Valuable))];
     }
 
     /// <summary>

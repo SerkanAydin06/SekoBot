@@ -1043,16 +1043,33 @@ internal sealed partial class Brain
     /// <summary>Going back for a far item without getting closer this long (a way round takes a while): given up.</summary>
     internal const int FarNoProgressMs = 12000;
     private readonly HashSet<long> _farTold = [];
+    /// <summary>Why the items left behind weren't gone for just now (told when one of them is lost).</summary>
+    internal string FarWait = "";
 
     private bool GoBackForDrop(GameState state, BotProfile p, List<BotAction> actions, bool refresh, double radius)
     {
-        if (state.FarDrops.Count == 0 || !p.PickUpDrops || _pulling || state.Follow != null || WantsClean || state.Hp < p.PotionHpBelow
-            || state.Attackers.Count > 0 || state.Targets.Any(t => t.AttacksMe))
+        // The weapons and armour worth their price close by too: before the walk back into the area and the next gathering.
+        List<GroundSpot> left = [.. state.FarDrops.Where(d => d.Special), .. state.Drops.Where(d => d.Valuable), .. state.FarDrops.Where(d => !d.Special)];
+        if (left.Count == 0 || !p.PickUpDrops)
             return false;
-        var far = state.FarDrops.FirstOrDefault(d => !_ignoredDrops.ContainsKey(d.Id) &&
-            (p.LeashMeters <= 0 || _home is Vec3 home && d.At is Vec3 at && at.DistanceXY(home) <= (p.LeashMeters + FarOutsideArea) * 100));
+        FarWait = state.Attackers.Count > 0 || state.Targets.Any(t => t.AttacksMe) ? "saldıran mob vardı"
+            : _pulling ? "mob toplanıyordu" : WantsClean ? "çanta boşaltılıyordu" : state.Hp < p.PotionHpBelow ? "can azdı"
+            : state.Follow != null ? "birinin peşindeydi" : "";
+        if (FarWait.Length > 0)
+            return false;
+        var reachable = left.Where(d => !_ignoredDrops.ContainsKey(d.Id)).ToList();
+        var far = reachable.FirstOrDefault(d =>
+            p.LeashMeters <= 0 || _home is Vec3 home && d.At is Vec3 at && at.DistanceXY(home) <= (p.LeashMeters + FarOutsideArea) * 100);
         if (far.Id == 0 || !GoForDrop(state, p, actions, refresh, radius, far))
+        {
+            FarWait = reachable.Count == 0 || far.Id != 0 ? "yanına ulaşılamadı" : "alan sınırının çok dışındaydı";
             return false;
+        }
+        if (!far.Far)
+        {
+            FinishFight(p, actions, state.Time);
+            return true;
+        }
         if (_farTold.Add(far.Id))
             actions.Add(new NoteAction($"⭐ {far.Name}: yerine geri dönülüyor" +
                 (state.Position is Vec3 me && far.At is Vec3 there ? $" ({me.DistanceXY(there) / 100:0} m)." : ".")));
@@ -1087,7 +1104,7 @@ internal sealed partial class Brain
             _dropBest = double.MaxValue;
             _dropProgressAt = now;
             // A far one gets the time to walk there too (2 m a second, ways round included).
-            _dropMostMs = !drop.Special ? DropGiveUpMs : 20000 + (drop.Far && state.Position is Vec3 from && drop.At is Vec3 goal ? (int)(from.DistanceXY(goal) * 5) : 0);
+            _dropMostMs = !drop.Special && !drop.Valuable ? DropGiveUpMs : 20000 + (drop.Far && state.Position is Vec3 from && drop.At is Vec3 goal ? (int)(from.DistanceXY(goal) * 5) : 0);
         }
         else if (now - _dropTriedAt < Ms(1000))
             _dropTrying += now - _dropTriedAt;
@@ -1103,7 +1120,7 @@ internal sealed partial class Brain
                 _dropBest = Math.Min(_dropBest, away);
                 _dropProgressAt = now;
             }
-            else if (now - _dropProgressAt > Ms(drop.Far ? FarNoProgressMs : drop.Special ? SpecialNoProgressMs : DropNoProgressMs))
+            else if (now - _dropProgressAt > Ms(drop.Far ? FarNoProgressMs : drop.Special || drop.Valuable ? SpecialNoProgressMs : DropNoProgressMs))
             {
                 DropFailed(drop, now, actions, stuck: true);
                 SetMoves([], p, actions, refresh);
@@ -1140,11 +1157,12 @@ internal sealed partial class Brain
         if (junkCloser && _junkStepSince == Never)
             _junkStepSince = now;
         // Couldn't get closer to it than the unwanted one, or junk lies right on it: a special item is taken with
-        // the junk (thrown away later); an ordinary one is left — not worth filling the bag with junk (the user:
+        // the junk (thrown away later), so is a weapon worth its price (the user, 2026-12-18); an ordinary one is left — not worth filling the bag with junk (the user:
         // daggers, fans and bows came in this way, and the bag was emptied every 7 minutes).
+        bool withJunk = false;
         if (junkCloser && now - _junkStepSince > Ms(JunkStepMaxMs) || !junkCloser && JunkOnTop(state, drop.Spot))
         {
-            if (!drop.Special)
+            if (!drop.Special && !drop.Valuable)
             {
                 // Left a while; the second time for good (before, it came back to it every 20 s).
                 int fails = _dropFails[drop.Id] = _dropFails.GetValueOrDefault(drop.Id) + 1;
@@ -1154,6 +1172,7 @@ internal sealed partial class Brain
                 return false;
             }
             junkCloser = false;
+            withJunk = true;
         }
         if (junkCloser && distance > radius * 0.08)
         {
@@ -1168,10 +1187,10 @@ internal sealed partial class Brain
                 // Looked at again as the key goes out: junk fallen closer meanwhile isn't taken for an ordinary item.
                 actions.Add(new KeyTapAction(p.Keys.Pickup)
                 {
-                    StillWanted = () => drop.Special || LatestState?.Invoke() is not { } live || live.Drops.FirstOrDefault(d => d.Id == drop.Id) is { Id: not 0 } lying &&
+                    StillWanted = () => drop.Special || withJunk || LatestState?.Invoke() is not { } live || live.Drops.FirstOrDefault(d => d.Id == drop.Id) is { Id: not 0 } lying &&
                         (CleanPick(live, lying) || live.Position is Vec3 at && lying.At is Vec3 spot && at.DistanceXY(spot) <= DropOnTop && !JunkOnTop(live, lying.Spot)),
                 });
-                LastPickupWhy = drop.Special ? "özel eşyaya yürüyüp (yanında çöp olabilir)" : "eşyaya yürüyüp";
+                LastPickupWhy = drop.Special || withJunk ? "özel eşyaya yürüyüp (yanında çöp olabilir)" : "eşyaya yürüyüp";
                 _lastDropTap = now;
             }
         }
