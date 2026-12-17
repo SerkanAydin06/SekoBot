@@ -29,6 +29,9 @@ internal sealed class MarketHistory
         lock (_gate)
             foreach (var s in stats)
             {
+                // One-of-a-kind bonused items have no price to follow (thousands of them would only fill the file).
+                if (!s.Sure && s.Name.Contains(MarketPrice.BonusMark, StringComparison.Ordinal))
+                    continue;
                 if (!_items.TryGetValue(s.Name, out var days))
                     _items[s.Name] = days = [];
                 days.RemoveAll(d => d.Day == day || string.CompareOrdinal(d.Day, oldest) < 0);
@@ -68,6 +71,9 @@ internal sealed class MarketHistory
         return before == null || before.Average <= 0 ? null : last.Average / before.Average - 1;
     }
 
+    private static bool ByKindsOnly(string key) => MarketPrice.NameOf(key) is { } name && name.Length < key.Length &&
+        MarketPrice.Bonuses(key[(name.Length + MarketPrice.BonusMark.Length)..]).All(b => b.Value == 0);
+
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     public static string File(string folder, string map) =>
@@ -91,7 +97,9 @@ internal sealed class MarketHistory
             if (System.IO.File.Exists(file) &&
                 JsonSerializer.Deserialize<Dictionary<string, List<DayPrice>>>(System.IO.File.ReadAllText(file), Json) is { } items)
                 foreach (var (name, days) in items)
-                    history._items[name] = days;
+                    // Before 2026-12-17 bonused items were told apart by the kinds alone ("… ✦ Max. HP"): not comparable.
+                    if (!ByKindsOnly(name))
+                        history._items[name] = days;
         }
         catch (Exception ex) when (ex is IOException or JsonException) { }
         return history;

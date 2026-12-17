@@ -53,7 +53,7 @@ public class MarketPriceTests
     }
 
     [Fact]
-    public void Bonused_items_are_priced_apart_from_plain_ones_and_by_their_kinds_of_bonus()
+    public void Bonused_items_are_priced_apart_by_plus_bonus_and_value()
     {
         var book = Book(
             Shop(1, "a", ("Kılıç+9", 2_000_000, ""), ("Kılıç+9", 50_000_000, "EXP bonusu +10")),
@@ -61,21 +61,85 @@ public class MarketPriceTests
             Shop(3, "c", ("Kılıç+9", 1_900_000, ""), ("Kılıç+9", 3_000_000, "Ortalama zarar +5")),
             Shop(4, "d", ("Kılıç+7", 900_000, "")));
         var stats = book.Stats().ToDictionary(s => s.Name);
-        Assert.Equal(["Kılıç+7", "Kılıç+9", "Kılıç+9 ✦ EXP bonusu", "Kılıç+9 ✦ Ortalama zarar"], stats.Keys.Order().ToArray());
+        Assert.Equal(["Kılıç+7", "Kılıç+9", "Kılıç+9 ✦ EXP bonusu +10", "Kılıç+9 ✦ EXP bonusu +12", "Kılıç+9 ✦ Ortalama zarar +5"], stats.Keys.Order().ToArray());
         Assert.InRange(stats["Kılıç+9"].Average, 1_900_000, 2_100_000);
-        Assert.Equal(11, stats["Kılıç+9 ✦ EXP bonusu"].TypicalBonus!["EXP bonusu"]);
-        Assert.Equal(stats["Kılıç+9 ✦ EXP bonusu"].Name, MarketPrice.Key("Kılıç+9", "EXP bonusu +12"));
-        // The order of the bonuses doesn't make another group.
-        Assert.Equal(MarketPrice.Key("Kılıç+9", "Ortalama zarar +5, EXP bonusu +10"), MarketPrice.Key("Kılıç+9", "EXP bonusu +8, Ortalama zarar +3"));
+        // The order of the bonuses doesn't make another group; a value does.
+        Assert.Equal(MarketPrice.Key("Kılıç+9", "Ortalama zarar +5, EXP bonusu +10"), MarketPrice.Key("Kılıç+9", "EXP bonusu +10, Ortalama zarar +5"));
+        Assert.NotEqual(MarketPrice.Key("Kılıç+9", "EXP bonusu +10"), MarketPrice.Key("Kılıç+9", "EXP bonusu +12"));
+        Assert.Equal([("Ortalama zarar", 26), ("Beceri hasarı", -13)], MarketPrice.Bonuses("Ortalama zarar +26, Beceri hasarı -13"));
     }
 
     [Fact]
-    public void A_cheap_bonused_item_is_a_deal_only_when_its_bonuses_are_as_good_as_usual()
+    public void A_better_bonus_is_priced_by_its_own_value_or_at_least_as_the_nearest_poorer_ones()
     {
-        var typical = new Dictionary<string, int> { ["EXP bonusu"] = 10, ["Beceri hasarı"] = -14 };
-        Assert.True(MarketPrice.AsGoodAsUsual("EXP bonusu +12, Beceri hasarı -13", typical));
-        Assert.False(MarketPrice.AsGoodAsUsual("EXP bonusu +6", typical));
-        Assert.False(MarketPrice.AsGoodAsUsual("EXP bonusu +12", null));
-        Assert.Equal([("Ortalama zarar", 26), ("Beceri hasarı", -13)], MarketPrice.Bonuses("Ortalama zarar +26, Beceri hasarı -13"));
+        var book = Book(
+            Shop(1, "a", ("Ayakkabı+0", 200_000, "Max. HP +1000"), ("Ayakkabı+0", 300_000, "Max. HP +1500")),
+            Shop(2, "b", ("Ayakkabı+0", 210_000, "Max. HP +1000"), ("Ayakkabı+0", 320_000, "Max. HP +1500")),
+            Shop(3, "c", ("Ayakkabı+0", 190_000, "Max. HP +1000"), ("Ayakkabı+0", 310_000, "Max. HP +1500")),
+            Shop(4, "d", ("Ayakkabı+0", 3_300_000, "Max. HP +2000"), ("Ayakkabı+0", 100_000, "Max. HP +500")));
+        var stats = book.Stats().ToDictionary(s => s.Name);
+        var own = stats["Ayakkabı+0 ✦ Max. HP +1000"];
+        Assert.Equal(200_000, own.Comparable!.Average);
+        var best = stats["Ayakkabı+0 ✦ Max. HP +2000"];
+        Assert.False(best.Sure);
+        Assert.Equal(310_000, best.Comparable!.Average); // the +1500 ones, not the +1000
+        // Written down and read back with such prices in it.
+        Assert.Equal(8, MarketBook.FromJson(book.ToJson())!.Items);
+        // The poorest has nothing under it: the better ones' prices say nothing of it.
+        Assert.Null(stats["Ayakkabı+0 ✦ Max. HP +500"].Comparable);
+        Assert.False(BotEngine.IsDeal(190_000, own.Comparable, 40));
+        Assert.True(BotEngine.IsDeal(150_000, best.Comparable, 40));
+    }
+
+    [Fact]
+    public void A_minus_bonus_isnt_taken_for_better_than_none()
+    {
+        IReadOnlyList<(double, string)> plain = [(1_000_000, "a"), (1_000_000, "b"), (1_000_000, "c")];
+        Assert.Equal(1_000_000, MarketPrice.Floor("EXP bonusu +10", [("EXP bonusu +8", plain)])!.Market);
+        Assert.Null(MarketPrice.Floor("EXP bonusu +10, Beceri hasarı -13", [("EXP bonusu +10", plain)]));
+        Assert.Null(MarketPrice.Floor("EXP bonusu +10", [("", plain)])); // plain ones don't count
+        Assert.Null(MarketPrice.Floor("EXP bonusu +10", [("EXP bonusu +12", plain), ("Zeka +2", plain)]));
+        Assert.Null(MarketPrice.Floor("EXP bonusu +10", [("EXP bonusu +8", [(1_000_000, "a"), (900_000, "a"), (1_000_000, "b")])]));
+    }
+
+    [Fact]
+    public void Another_servers_prices_never_go_into_this_ones_list()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "sekobot-sunucu-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string one = MarketServers.FolderOf(root, "Tuva"), two = MarketServers.FolderOf(root, "Yakamoz");
+            Assert.NotEqual(one, two);
+            Book(Shop(1, "a", ("Kılıç+9", 2_000_000, ""))).Save(one);
+            Book(Shop(1, "b", ("Kılıç+9", 9_000_000, ""))).Save(two);
+            Assert.Equal(2_000_000, MarketBook.Load(one, "shop").Stats().Single().Average);
+            Assert.Equal(9_000_000, MarketBook.Load(two, "shop").Stats().Single().Average);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void Old_histories_by_kinds_alone_are_left_out_and_lone_bonused_items_arent_kept()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "sekobot-gecmis-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            ItemStats S(string name, int sellers) => new(name, sellers, sellers, sellers, 1, "x", 1, 5, 5, 5, Sellers: sellers);
+            var history = new MarketHistory();
+            history.Record([S("Kılıç+9", 1), S("Kılıç+9 ✦ EXP bonusu", 4), S("Kılıç+9 ✦ EXP bonusu +10", 4), S("Kılıç+9 ✦ EXP bonusu +15", 1)], DateTime.Now);
+            history.Save(folder, "shop");
+            var back = MarketHistory.Load(folder, "shop");
+            Assert.Equal(2, back.Items);
+            Assert.Single(back.Of("Kılıç+9 ✦ EXP bonusu +10"));
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+                Directory.Delete(folder, true);
+        }
     }
 }

@@ -116,7 +116,8 @@ internal sealed partial class BotEngine
                     SaveMarket(old);
                 _marketFolder = MarketFolder;
                 _market = MarketBook.Load(_marketFolder, map);
-                _history = MarketHistory.Load(MarketFolder, map);
+                _market.Folder = _marketFolder;
+                _history = MarketHistory.Load(_marketFolder, map);
                 _marketStatsAt = DateTime.MinValue;
                 lock (_worldGate)
                     _market.Skills = _world?.ReadSkillNames() ?? [];
@@ -130,7 +131,8 @@ internal sealed partial class BotEngine
     {
         try
         {
-            string folder = _market == book && _marketFolder != null ? _marketFolder : MarketFolder;
+            // Its own server's folder: a scan ended by a change of server would write that server's shops into the new one's.
+            string folder = book.Folder ?? MarketFolder;
             string report = book.Save(folder, MapReport.Outlines(_terrain.Of(book.Map)));
             // Today's prices into the price history.
             var history = _history;
@@ -167,6 +169,9 @@ internal sealed partial class BotEngine
                 SaveMarket(old);
             _market = null;
             _history = null;
+            // Another server's prices aren't shown while its own are read.
+            _marketStats = new Dictionary<string, ItemStats>();
+            _marketStatsAt = DateTime.MinValue;
         }
     }
 
@@ -478,6 +483,11 @@ internal sealed partial class BotEngine
                     await Task.Delay(500, token);
                     continue;
                 }
+                if (book.Folder != MarketFolder)
+                {
+                    why = "sunucu değişti";
+                    break;
+                }
                 if (world.MapName != start.MapName)
                 {
                     why = "harita değişti";
@@ -777,17 +787,15 @@ internal sealed partial class BotEngine
             string bonuses = item.Bonuses.Count == 0 ? "" : ItemBonuses.Describe(item.Bonuses);
             string key = MarketPrice.Key(name, bonuses);
             // A skill book / spirit stone whose skill isn't known: all of them share the name, their price says nothing.
-            if (!PricedByName(name) || !stats.TryGetValue(key, out var s))
+            // Against those with the very same bonuses; too few of them: against the nearest poorer ones (worth no less).
+            if (!PricedByName(name) || !stats.TryGetValue(key, out var group) || group.Comparable is not { } s)
                 continue;
+            bool poorer = !group.Sure;
             // The usual price: today's market price with the last week's days (a day of odd prices doesn't move it).
             double usual = MarketPrice.Usual(s.Average, history?.WeekBefore(key, DateTime.Now) ?? []);
-            // A bonused item: only against others with the same kinds of bonus, and only when its bonuses are as good
-            // as theirs usually are (else it is cheap for being a poorer roll, not a deal).
-            if (bonuses.Length > 0 && !MarketPrice.AsGoodAsUsual(bonuses, s.TypicalBonus))
-                continue;
             if (!IsDeal(item.UnitPrice, s with { Average = usual }, profile.MarketDealPercent) || !FirstTime($"deal|{shop.Id}|{item.Vnum}|{item.Price}|{bonuses}"))
                 continue;
-            found.Add($"{name}{(bonuses.Length > 0 ? $" ({bonuses})" : "")} — tanesi {MarketBook.Yang(item.UnitPrice)} yang (piyasa {MarketBook.Yang(usual)}, " +
+            found.Add($"{name}{(bonuses.Length > 0 ? $" ({bonuses})" : "")} — tanesi {MarketBook.Yang(item.UnitPrice)} yang ({(poorer ? "daha zayıf efsunluları" : "piyasa")} {MarketBook.Yang(usual)}, " +
                       $"{(s.Sellers > 0 ? s.Sellers : s.Shops)} satıcıya göre, %{(1 - item.UnitPrice / usual) * 100:0} ucuz){(item.Count > 1 ? $", {item.Count} adet" : "")}");
         }
         if (found.Count == 0)

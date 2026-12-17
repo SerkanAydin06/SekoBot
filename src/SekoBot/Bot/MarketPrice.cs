@@ -11,7 +11,7 @@ namespace SekoBot.Bot;
 /// those under 1/<see cref="ParkFactor"/>, which stay deals to tell but say nothing of the usual price;</item>
 /// <item>the usual range: the middle half of the sellers left (a quarter cheaper, a quarter dearer).</item>
 /// </list>
-/// Items with bonuses are priced apart from the plain ones and by their kinds of bonus (see <see cref="Key"/>).
+/// Items with bonuses are priced apart from the plain ones and by their bonuses and values (see <see cref="Key"/>).
 /// </summary>
 internal static class MarketPrice
 {
@@ -66,10 +66,13 @@ internal static class MarketPrice
 
     /// <summary>
     /// The price group of a listing: a plain item by its name ("Zehir Kılıcı+9" — the +level is in the name); a bonused
-    /// one by its name and the kinds of its bonuses, alphabetical ("Tunç Ayakkabı+0 ✦ EXP bonusu"). A +9 with EXP and a
-    /// +2 with a poor bonus, or a +5 with EXP and a plain +7, are never in one group.
+    /// one by its name and its bonuses with their values, alphabetical ("Tunç Ayakkabı+0 ✦ Max. HP +2000"). By the kinds
+    /// alone the +1000 and the +2000 shared one price (200.000 and 3,3 million yang, seen).
     /// </summary>
-    public static string Key(string name, string bonuses) => bonuses.Length == 0 ? name : name + BonusMark + string.Join(", ", Kinds(bonuses));
+    public static string Key(string name, string bonuses) => bonuses.Length == 0 ? name : name + BonusMark + string.Join(", ",
+        bonuses.Split(", ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Order(Alphabet));
+
+    private static readonly StringComparer Alphabet = StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"), true);
 
     public const string BonusMark = " ✦ ";
 
@@ -92,21 +95,54 @@ internal static class MarketPrice
         return list;
     }
 
-    private static IEnumerable<string> Kinds(string bonuses) =>
-        Bonuses(bonuses).Select(b => b.Kind).Distinct().Order(StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"), true));
-
-    /// <summary>A bonused group's usual value of each bonus (the middle of its sellers' items).</summary>
-    public static Dictionary<string, int> TypicalBonuses(IEnumerable<string> bonusTexts)
+    /// <summary>
+    /// What a bonused item is worth at least, when too few sell one with the very same bonuses: the market price of the
+    /// nearest poorer ones (the same item with the same or fewer bonuses, none higher), taken nearest first until
+    /// <see cref="SureSellers"/> sellers are in. A "+2000 HP" is worth no less than the "+1500" ones.
+    /// Plain ones don't count (a plain Tahta Küpe stood at 50 million to hold its stall, any poor bonus looked a deal).
+    /// </summary>
+    public static Result? Floor(string bonuses, IEnumerable<(string Bonuses, IReadOnlyList<(double Price, string Seller)> Listings)> others)
     {
-        var values = new Dictionary<string, List<double>>();
-        foreach (var text in bonusTexts)
-            foreach (var (kind, value) in Bonuses(text))
-                (values.TryGetValue(kind, out var l) ? l : values[kind] = []).Add(value);
-        return values.ToDictionary(kv => kv.Key, kv => (int)Math.Round(Median([.. kv.Value.Order()])));
+        var mine = Values(bonuses);
+        var poorer = others.Where(o => o.Bonuses.Length > 0).Select(o => (Far: Behind(mine, Values(o.Bonuses)), o.Listings)).Where(o => o.Far > 0).OrderBy(o => o.Far).ToList();
+        var taken = new List<(double Price, string Seller)>();
+        var sellers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        double last = 0;
+        foreach (var (far, listings) in poorer)
+        {
+            // Equally near ones go in together (their order means nothing).
+            if (sellers.Count >= SureSellers && far > last + 1e-9)
+                break;
+            last = far!.Value;
+            taken.AddRange(listings);
+            sellers.UnionWith(listings.Where(l => l.Price > 0).Select(l => l.Seller));
+        }
+        return sellers.Count >= SureSellers ? Of(taken) : null;
     }
 
-    /// <summary>A bonused item at least as good as its group's usual: every bonus as high as the usual value (higher is
-    /// better, also for the minus ones: -13 beats -14). Only then its low price is a deal, not a poorer roll.</summary>
-    public static bool AsGoodAsUsual(string bonuses, IReadOnlyDictionary<string, int>? typical) =>
-        typical is { Count: > 0 } && Bonuses(bonuses).All(b => !typical.TryGetValue(b.Kind, out int usual) || b.Value >= usual);
+    private static Dictionary<string, int> Values(string bonuses) =>
+        Bonuses(bonuses).GroupBy(b => b.Kind).ToDictionary(g => g.Key, g => g.Sum(b => b.Value));
+
+    /// <summary>How far <paramref name="theirs"/> is behind <paramref name="mine"/> (a bonus missing: 1; a lower one: its
+    /// share); null when it isn't the poorer one everywhere (a bonus more, a higher one, or mine has a minus they don't).</summary>
+    private static double? Behind(Dictionary<string, int> mine, Dictionary<string, int> theirs)
+    {
+        if (theirs.Keys.Any(k => !mine.ContainsKey(k)))
+            return null;
+        double far = 0;
+        foreach (var (kind, value) in mine)
+        {
+            if (!theirs.TryGetValue(kind, out int other))
+            {
+                if (value < 0)
+                    return null;
+                far += 1;
+            }
+            else if (other > value)
+                return null;
+            else
+                far += (double)(value - other) / Math.Max(1, Math.Abs(value));
+        }
+        return far;
+    }
 }
