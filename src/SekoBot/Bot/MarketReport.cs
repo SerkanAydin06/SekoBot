@@ -153,17 +153,22 @@ document.getElementById('kpis').innerHTML =
   kpi(tr.format(listings.length), 'Ürün') + kpi(tr.format(stats.length), 'Farklı eşya') + kpi(yang(total), 'Toplam değer (yang)');
 
 // ── wanted ──
-function matches(name, want) { return low(name).includes(low(want.name.trim())); }
+function matches(name, want) {
+  const at = name.indexOf(MARK), item = at < 0 ? name : name.slice(0, at), has = at < 0 ? [] : name.slice(at + MARK.length).split(', ');
+  return low(item).includes(low(want.name.trim())) && (want.bonuses || []).every(b => has.some(h => {
+    const k = h.lastIndexOf(' '); return low(h.slice(0, k)) === low(b.name) && +h.slice(k + 1).replace('%', '') >= b.min; }));
+}
+const label = w => w.name + ((w.bonuses || []).length ? ` (${w.bonuses.map(b => b.min ? b.name + ' ≥ ' + b.min : b.name).join(', ')})` : '');
 if (D.wanted && D.wanted.length) {
   document.getElementById('wanted').style.display = '';
   document.getElementById('wcards').innerHTML = D.wanted.map((w, k) => {
     const found = stats.filter(s => matches(s.name, w));
-    if (!found.length) return `<div class="card none"><div class="n">${esc(w.name)}</div><div class="p">Bulunamadı</div>
+    if (!found.length) return `<div class="card none"><div class="n">${esc(label(w))}</div><div class="p">Bulunamadı</div>
       <div class="m">${w.maxPrice > 0 ? 'en fazla ' + yang(w.maxPrice) + ' · ' : ''}okunan dükkanlarda yok</div></div>`;
     const best = found.reduce((a, b) => a.min <= b.min ? a : b);
     const ok = w.maxPrice > 0 ? (best.min <= w.maxPrice ? '<span class="badge ok">fiyatı uygun</span>' : '<span class="badge no">pahalı</span>') : '';
     const pieces = found.reduce((a, s) => a + s.pieces, 0), shops = new Set(found.flatMap(s => byName.get(s.name).map(l => l.shop.id))).size;
-    return `<div class="card" data-name="${esc(best.name)}"><div class="n">${esc(w.name)} ${ok}</div>
+    return `<div class="card" data-name="${esc(best.name)}"><div class="n">${esc(label(w))} ${ok}</div>
       <div class="p">${yang(best.min)} <span class="muted" style="font-size:13px">/ tanesi</span></div>
       <div class="m">en ucuz: <b>${esc(best.minSeller)}</b> · ${esc(best.name)}<br>ortalama ${yang(best.average)} · ${shops} dükkan, ${tr.format(pieces)} adet${w.maxPrice > 0 ? ' · hedef ≤ ' + yang(w.maxPrice) : ''}</div></div>`;
   }).join('');
@@ -197,6 +202,7 @@ function select(name, scroll) {
       <div class="chip"><b class="cheap">${yang(s.min)}</b><span>en ucuz</span></div>
       <div class="chip"><b>${yang(s.average)}</b><span>ortalama</span></div>
       <div class="chip"><b>${yang(s.median)}</b><span>orta fiyat</span></div>
+      ${s.estimate > 0 ? `<div class="chip"><b>≈ ${yang(s.estimate)}</b><span>tahmini değer</span></div>` : ''}
       <div class="chip"><b>${yang(s.max)}</b><span>en pahalı</span></div>
       <div class="chip"><b>${s.shops}</b><span>dükkan</span></div>
       <div class="chip"><b>${tr.format(s.pieces)}</b><span>adet</span></div>

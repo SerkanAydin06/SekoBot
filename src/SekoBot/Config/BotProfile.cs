@@ -856,6 +856,26 @@ public sealed class MarketWant
     public string Name { get; set; } = "";
     /// <summary>Told about only at this price per piece or cheaper (0 = any price).</summary>
     public long MaxPrice { get; set; }
+    /// <summary>The bonuses it must have, each at least this high (none: any bonuses, or plain).</summary>
+    public List<MarketBonus> Bonuses { get; set; } = [];
 
-    public bool Matches(string itemName) => Name.Length > 0 && itemName.Contains(Name.Trim(), StringComparison.CurrentCultureIgnoreCase);
+    public bool Matches(string itemName) => Name.Trim().Length > 0 && itemName.Contains(Name.Trim(), StringComparison.CurrentCultureIgnoreCase);
+
+    /// <param name="bonuses">The item's bonuses as written ("Max. HP +1500, EXP bonusu +10").</param>
+    public bool Matches(string itemName, string bonuses) =>
+        Matches(itemName) && Bonuses.All(b => Bot.BonusBook.ValueOf(bonuses, b.Name) is int value && value >= b.Min);
+
+    /// <summary>The same item with the same bonuses asked for (its price may differ): one entry of the list.</summary>
+    public bool SameAs(MarketWant other) => string.Equals(Name.Trim(), other.Name.Trim(), StringComparison.CurrentCultureIgnoreCase) &&
+        Bonuses.Select(b => (b.Name, b.Min)).Order().SequenceEqual(other.Bonuses.Select(b => (b.Name, b.Min)).Order());
+
+    /// <summary>"Tunç Ayakkabı (Max. HP ≥ 1500)".</summary>
+    public string Label() => Name.Trim() + (Bonuses.Count == 0 ? "" : $" ({string.Join(", ", Bonuses.Select(b => b.Min == 0 ? b.Name : $"{b.Name} ≥ {b.Min}"))})");
+}
+
+/// <summary>A bonus a wanted item must have, at least this high.</summary>
+public sealed class MarketBonus
+{
+    public string Name { get; set; } = "";
+    public int Min { get; set; }
 }

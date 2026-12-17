@@ -28,10 +28,10 @@ public class MarketBoardTests
         var wants = MarketBoard.Wants(
             [new MarketWant { Name = "Kavrama Taşı", MaxPrice = 300_000 }, new MarketWant { Name = "Zehir Kılıcı", MaxPrice = 5_000_000 },
              new MarketWant { Name = "Işınlama Yüzüğü", MaxPrice = 0 }, new MarketWant { Name = "  " }],
-            name => name switch
+            want => want.Name switch
             {
-                "Kavrama Taşı" => Sale(name, 336_000, "Veli"),
-                "Zehir Kılıcı" => Sale(name, 4_500_000, "Ahmet"),
+                "Kavrama Taşı" => Sale(want.Name, 336_000, "Veli"),
+                "Zehir Kılıcı" => Sale(want.Name, 4_500_000, "Ahmet"),
                 _ => null,
             });
         Assert.Equal(["Zehir Kılıcı", "Kavrama Taşı", "Işınlama Yüzüğü"], wants.Select(w => w.Name));
