@@ -304,8 +304,8 @@ internal sealed partial class BotEngine : IDisposable
                         // showed them empty a moment now and then).
                         if (!vision)
                             Volatile.Write(ref _state, state);
-                        if (profile.ScreenReading && !vision)
-                            CompareScreen(frame, world, now);
+                        if (world != null && !vision)
+                            KeepDeathScreens(frame, world);
                         // Playing from the picture: memory does nothing for the bot (it is only compared with).
                         if (profile.ScreenPlay)
                             VisionTick(frame, now, profile);

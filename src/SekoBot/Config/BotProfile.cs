@@ -219,12 +219,6 @@ internal sealed class BotProfile
     /// (its picture) in the screen's top left corner, PARDUS beside it, the small mode a panel at its side.</summary>
     public bool SingleGame { get; set; } = true;
 
-    /// <summary>
-    /// The picture read beside memory: the bars, mobs, items and walking read off the screen are written to the log
-    /// beside what memory says, to see how right they are (the bot plays from memory unless <see cref="ScreenPlay"/>).
-    /// </summary>
-    public bool ScreenReading { get; set; }
-
     /// <summary>Farm from the picture alone (being tried): memory isn't used for what the bot does.</summary>
     public bool ScreenPlay { get; set; } = true;
 

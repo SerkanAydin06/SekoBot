@@ -32,6 +32,7 @@ internal static class Program
             Background.Quiet("Beklenmeyen arka plan görevi hatası", e.Exception.Flatten());
             e.SetObserved();
         };
+        Bot.OldPictures.KeepClean(Config.ProfileStore.Directory);
         UI.Watchdog.StartWatching();
         Application.Run(new UI.MainForm());
         UI.Watchdog.ClosedOnPurpose();
