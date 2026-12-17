@@ -37,9 +37,9 @@ internal sealed record MarketBoard(
     internal static TimeSpan? Eta(int left, double perMinute) => perMinute > 0 && left > 0 ? TimeSpan.FromMinutes(left / perMinute) : null;
 
     /// <summary>The wanted items against the list: the cheapest piece of each, those for sale at their price first.</summary>
-    internal static List<Want> Wants(IEnumerable<MarketWant> wanted, Func<string, MarketListing?> cheapest) =>
+    internal static List<Want> Wants(IEnumerable<MarketWant> wanted, Func<MarketWant, MarketListing?> cheapest) =>
         [.. wanted.Where(w => w.Name.Trim().Length > 0)
-            .Select(w => cheapest(w.Name.Trim()) is { } l ? new Want(w.Name.Trim(), w.MaxPrice, l.UnitPrice, l.Owner) : new Want(w.Name.Trim(), w.MaxPrice, null, ""))
+            .Select(w => cheapest(w) is { } l ? new Want(w.Label(), w.MaxPrice, l.UnitPrice, l.Owner) : new Want(w.Label(), w.MaxPrice, null, ""))
             .OrderByDescending(w => w.Hit).ThenBy(w => w.Over ?? double.MaxValue)];
 
     /// <summary>

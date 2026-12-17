@@ -17,9 +17,11 @@ namespace SekoBot.Bot;
 /// <param name="Parked">Listings left out as parked (over 3× the middle price).</param>
 /// <param name="Floor">A bonused group with too few sellers: what it is worth at least (see <see cref="MarketPrice.Floor"/>); 0: unknown.</param>
 /// <param name="FloorSellers">The sellers that came from.</param>
+/// <param name="Estimate">An item with many bonuses: about what it is worth (see <see cref="MarketEstimate"/>); 0: unknown.</param>
+/// <param name="EstimateSpread">Three of four such guesses are within this many times the price.</param>
 internal sealed record ItemStats(string Name, int Shops, int Listings, long Pieces, double Min, string MinSeller, int MinShop,
     double Average, double Median, double Max, int Sellers = 0, double Low = 0, double High = 0, int Parked = 0,
-    double Floor = 0, int FloorSellers = 0)
+    double Floor = 0, int FloorSellers = 0, double Estimate = 0, double EstimateSpread = 0)
 {
     /// <summary>Sellers enough for "the usual price" (older saved lists: by shops).</summary>
     public bool Sure => (Sellers > 0 ? Sellers : Shops) >= MarketPrice.SureSellers;
@@ -154,8 +156,19 @@ internal sealed class MarketBook
 
     /// <summary>The wanted items this shop sells at the wanted price or cheaper.</summary>
     public List<(MarketWant Want, string Item, double UnitPrice)> WantedIn(OpenShop shop) =>
-        [.. shop.Items.SelectMany(i => Wanted.Where(w => w.Matches(Name(i)) && (w.MaxPrice <= 0 || i.UnitPrice <= w.MaxPrice))
-                                              .Select(w => (w, Name(i), i.UnitPrice)))];
+        [.. shop.Items.Select(i => (Item: i, Name: Name(i), Bonuses: i.Bonuses.Count == 0 ? "" : ItemBonuses.Describe(i.Bonuses)))
+            .SelectMany(i => Wanted.Where(w => w.Matches(i.Name, i.Bonuses) && (w.MaxPrice <= 0 || i.Item.UnitPrice <= w.MaxPrice))
+                .Select(w => (w, w.Bonuses.Count > 0 ? $"{i.Name} ({i.Bonuses})" : i.Name, i.Item.UnitPrice)))];
+
+    /// <summary>The cheapest piece for sale of a wanted item (with the bonuses asked for); null: none.</summary>
+    public MarketListing? Cheapest(MarketWant want)
+    {
+        lock (_gate)
+            return _shops.Values.SelectMany(s => s.Items.Where(i => want.Matches(i.Name, i.Bonuses)).Select(i => (Item: i, Shop: s)))
+                .OrderBy(x => x.Item.UnitPrice).FirstOrDefault() is { Item: { } i, Shop: { } s }
+                ? new MarketListing(i.Name, i.Count, i.Price, i.UnitPrice, i.Bonuses, s.Id, s.Owner, s.X, s.Y, s.Seen)
+                : null;
+    }
 
     /// <summary>The items matching the search: name / bonus words, item group, a bonus of at least a value; ordered as asked.</summary>
     /// <param name="allowEmpty">An empty search gives everything (the market window), not nothing.</param>
@@ -265,6 +278,7 @@ internal sealed class MarketBook
 
     public List<ItemStats> Stats()
     {
+        var estimate = Estimate();
         lock (_gate)
             return [.. _shops.Values.SelectMany(s => s.Items.Select(i => (Item: i, Shop: s)))
                 .GroupBy(x => MarketPrice.Key(x.Item.Name, x.Item.Bonuses), NameComparer)
@@ -280,11 +294,32 @@ internal sealed class MarketBook
                     var floor = x.Bonuses.Length > 0 && (price?.Sellers ?? 0) < MarketPrice.SureSellers
                         ? MarketPrice.Floor(x.Bonuses, same.Select(o => (o.Bonuses, o.Listings)))
                         : null;
+                    double about = x.Bonuses.Length > 0 ? estimate?.Of(g.First().Item.Name, x.Bonuses) ?? 0 : 0;
                     return new ItemStats(g.Key, g.Select(x => x.Shop.Id).Distinct().Count(), prices.Count, g.Sum(x => (long)x.Item.Count),
                         prices[0], cheapest.Shop.Owner, cheapest.Shop.Id, price?.Market ?? 0, prices[prices.Count / 2], prices[^1],
-                        price?.Sellers ?? 0, price?.Low ?? 0, price?.High ?? 0, price?.Parked ?? 0, floor?.Market ?? 0, floor?.Sellers ?? 0);
+                        price?.Sellers ?? 0, price?.Low ?? 0, price?.High ?? 0, price?.Parked ?? 0, floor?.Market ?? 0, floor?.Sellers ?? 0,
+                        about, about > 0 ? estimate!.Spread : 0);
                 }))
                 .OrderBy(s => s.Name, StringComparer.Create(Turkish, true))];
+    }
+
+    private MarketEstimate? _estimate;
+    private DateTime _estimatedAt;
+
+    /// <summary>What the bonuses are worth, learnt again every 10 minutes at most (the list changes a little at a time).</summary>
+    private MarketEstimate? Estimate()
+    {
+        List<(string, string, double, string)> listings;
+        lock (_gate)
+        {
+            if (DateTime.Now - _estimatedAt < TimeSpan.FromMinutes(10))
+                return _estimate;
+            _estimatedAt = DateTime.Now;
+            listings = [.. _shops.Values.SelectMany(s => s.Items.Where(i => i.Bonuses.Length > 0).Select(i => (i.Name, i.Bonuses, i.UnitPrice, s.Owner)))];
+        }
+        var learnt = MarketEstimate.Learn(listings);
+        lock (_gate)
+            return _estimate = learnt;
     }
 
     /// <summary>The average of sorted prices without a tenth at each end (from 5 prices on).</summary>

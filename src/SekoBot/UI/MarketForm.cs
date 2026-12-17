@@ -547,7 +547,7 @@ internal sealed class MarketForm : Form
             0 => l => l.Name,
             1 => l => l.Score,
             2 => l => l.Count,
-            4 => l => Versus(l, stats) ?? double.MaxValue,
+            4 => l => Versus(l, stats)?.Off ?? double.MaxValue,
             5 => l => l.Owner,
             6 => l => Away(l) ?? double.MaxValue,
             7 => l => l.Seen,
@@ -563,10 +563,13 @@ internal sealed class MarketForm : Form
         _engine()?.World?.Player is { } me && (l.X != 0 || l.Y != 0) ? Math.Sqrt((l.X - me.X) * (l.X - me.X) + (l.Y - me.Y) * (l.Y - me.Y)) / 100 : null;
 
     /// <summary>The price against its group's market price (-0.3 = 30 % under; a bonused item against those with the same
-    /// bonuses; too few of them: the nearest poorer ones, only when it is cheaper than even those); null: can't say.</summary>
-    private static double? Versus(MarketListing l, IReadOnlyDictionary<string, ItemStats>? stats) =>
-        stats != null && stats.TryGetValue(MarketPrice.Key(l.Name, l.Bonuses), out var s) && s.Comparable is { Average: > 0 } c && (s.Sure || l.UnitPrice < c.Average)
-            ? l.UnitPrice / c.Average - 1
+    /// bonuses; too few of them: the nearest poorer ones, only when it is cheaper than even those); an item with many bonuses against what
+    /// they are worth, about (<see cref="MarketEstimate"/>: Guess); null: can't say.</summary>
+    private static (double Off, bool Guess)? Versus(MarketListing l, IReadOnlyDictionary<string, ItemStats>? stats) =>
+        stats != null && stats.TryGetValue(MarketPrice.Key(l.Name, l.Bonuses), out var s)
+            ? !s.Sure && s.Estimate > 0 ? (l.UnitPrice / s.Estimate - 1, true)
+            : s.Comparable is { Average: > 0 } c && (s.Sure || l.UnitPrice < c.Average) ? (l.UnitPrice / c.Average - 1, false)
+            : null
             : null;
 
     private static string Ago(DateTime at)
@@ -586,7 +589,7 @@ internal sealed class MarketForm : Form
             return new ListViewItem(["", "", "", "", "", "", "", ""]);
         var l = _rows[i];
         var stats = Stats();
-        string versus = Versus(l, stats) is double v ? (Math.Abs(v) < 0.005 ? "ortalama" : $"{(v < 0 ? "−" : "+")}%{Math.Abs(v) * 100:0}") : "";
+        string versus = Versus(l, stats) is var (v, guess) ? (Math.Abs(v) < 0.005 ? "ortalama" : $"{(v < 0 ? "−" : "+")}%{Math.Abs(v) * 100:0}") + (guess ? " ≈" : "") : "";
         string bonus = l.BonusValue is int value && Query().Bonus is string b
             ? $"{b} {(value < 0 ? "-" : "+")}{Math.Abs(value)} · {Short(l.Bonuses)}"
             : Short(l.Bonuses);
@@ -632,14 +635,18 @@ internal sealed class MarketForm : Form
         var same = book?.Listings(l.Name) ?? [];
         if (Stats() is { } stats && stats.TryGetValue(MarketPrice.Key(l.Name, l.Bonuses), out var s))
         {
-            string where = !s.Sure && s.Floor > 0
-                ? $"Birebir aynısını satan az. Daha zayıf efsunluları {BotEngine.MarketYang(s.Floor)} ({s.FloorSellers} satıcı); bu en az o kadar eder." +
-                  (Versus(l, stats) is double under ? $" Bu fiyat onun da %{-under * 100:0} altında." : "")
-                : Versus(l, stats) is double v
+            string where = !s.Sure && s.Estimate > 0
+                ? $"≈ Tahmini değeri {BotEngine.MarketYang(s.Estimate)}\n(genelde {BotEngine.MarketYang(s.Estimate / s.EstimateSpread)} – {BotEngine.MarketYang(s.Estimate * s.EstimateSpread)} arası; efsunlarından hesaplandı)." +
+                  (Versus(l, stats) is var (off, _) ? $"\nBu fiyat tahminin %{Math.Abs(off) * 100:0} {(off < 0 ? "altında" : "üstünde")}." : "")
+                : !s.Sure && s.Floor > 0
+                ? $"Daha zayıf efsunluları {BotEngine.MarketYang(s.Floor)} ({s.FloorSellers} satıcı); en az o kadar eder." +
+                  (Versus(l, stats) is var (under, _) ? $" Bu fiyat onun da %{-under * 100:0} altında." : "")
+                : Versus(l, stats) is var (v, _)
                 ? (v < -0.005 ? $"Bu fiyat piyasanın %{-v * 100:0} altında." : v > 0.005 ? $"Bu fiyat piyasanın %{v * 100:0} üstünde." : "Bu fiyat piyasada.")
                 : "Satıcı az; piyasa fiyatı için en az 3 farklı satıcı gerekiyor.";
             string group = l.Bonuses.Length > 0 ? $"Aynı efsun ve değerle kıyaslandı ({s.Name[(s.Name.IndexOf(MarketPrice.BonusMark, StringComparison.Ordinal) + MarketPrice.BonusMark.Length)..]}).\n" : "";
-            _dMarket.Text = group + $"{s.Listings} ilan, {(s.Sellers > 0 ? s.Sellers : s.Shops)} satıcı, toplam {s.Pieces:N0} adet" +
+            // Few sell the very same: the guess is what tells something, the numbers of one or two sellers don't.
+            _dMarket.Text = !s.Sure && (s.Estimate > 0 || s.Floor > 0) ? where : group + $"{s.Listings} ilan, {(s.Sellers > 0 ? s.Sellers : s.Shops)} satıcı, toplam {s.Pieces:N0} adet" +
                             (s.Parked > 0 ? $"; {s.Parked} uçuk ilan (yer tutma) sayılmadı" : "") + ".\n" +
                             $"Piyasa {BotEngine.MarketYang(s.Average)} · normal aralık {BotEngine.MarketYang(s.Low)} – {BotEngine.MarketYang(s.High)} · en ucuz {BotEngine.MarketYang(s.Min)} ({s.MinSeller}).\n" + where;
         }
@@ -706,11 +713,17 @@ internal sealed class MarketForm : Form
         if (_picked == null)
             return;
         long max = (long)Math.Ceiling(_picked.UnitPrice);
-        _profile.MarketWanted.RemoveAll(w => string.Equals(w.Name, _picked.Name, StringComparison.CurrentCultureIgnoreCase));
-        _profile.MarketWanted.Add(new MarketWant { Name = _picked.Name, MaxPrice = max });
+        // A bonused item: one with the same bonuses, as high or higher (any other with the name is another item).
+        var want = new MarketWant
+        {
+            Name = _picked.Name, MaxPrice = max,
+            Bonuses = [.. MarketPrice.Bonuses(_picked.Bonuses).Select(b => new MarketBonus { Name = b.Kind, Min = b.Value })],
+        };
+        _profile.MarketWanted.RemoveAll(want.SameAs);
+        _profile.MarketWanted.Add(want);
         _save();
         ShowWanted();
-        _log($"🎯 Aranana eklendi: {_picked.Name}, tanesi {BotEngine.MarketYang(max)} yang ya da daha ucuza çıkınca haber verilecek.");
+        _log($"🎯 Aranana eklendi: {want.Label()}, tanesi {BotEngine.MarketYang(max)} yang ya da daha ucuza çıkınca haber verilecek.");
     }
 
     // ── Prices ──
@@ -771,9 +784,25 @@ internal sealed class MarketForm : Form
         var max = Theme.Number(view, new Rectangle(488, 28, 160, 24), 0, 10_000_000_000, 0, 0, 100_000);
         max.ThousandsSeparator = true;
         var add = Theme.Button(view, "➕  Ekle", new Rectangle(656, 26, 100, 28), Theme.Primary, Theme.PrimaryHover);
+        // The bonuses it must have (up to two), each at least this high.
+        Theme.Label(view, "Efsun şartı", new Rectangle(0, 60, 76, 28), 9f, Theme.Muted);
+        (ComboBox Kind, NumericUpDown Min) Condition(int x)
+        {
+            var kind = Pick(view, new Rectangle(x, 61, 220, 26));
+            kind.Items.Add("Yok (hepsi)");
+            kind.SelectedIndex = 0;
+            kind.DropDown += (_, _) =>
+            {
+                if (kind.Items.Count == 1)
+                    kind.Items.AddRange([.. BonusBook.Shared.Names().Order(StringComparer.CurrentCulture)]);
+            };
+            Theme.Label(view, "en az", new Rectangle(x + 226, 60, 40, 28), 8.5f, Theme.Muted);
+            return (kind, Theme.Number(view, new Rectangle(x + 266, 62, 66, 24), -100, 100_000, 0));
+        }
+        (ComboBox Kind, NumericUpDown Min)[] conditions = [Condition(78), Condition(424)];
         _wantList = new ListBox
         {
-            Bounds = new Rectangle(0, 62, 756, 240), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
+            Bounds = new Rectangle(0, 96, 756, 206), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
             Font = new Font("Segoe UI", 10f), IntegralHeight = false,
         };
         view.Controls.Add(_wantList);
@@ -784,8 +813,16 @@ internal sealed class MarketForm : Form
             string n = name.Text.Trim();
             if (n.Length == 0)
                 return;
-            _profile.MarketWanted.RemoveAll(w => string.Equals(w.Name, n, StringComparison.CurrentCultureIgnoreCase));
-            _profile.MarketWanted.Add(new MarketWant { Name = n, MaxPrice = (long)max.Value });
+            var want = new MarketWant
+            {
+                Name = n, MaxPrice = (long)max.Value,
+                Bonuses = [.. conditions.Where(c => c.Kind.SelectedIndex > 0).DistinctBy(c => c.Kind.SelectedItem)
+                    .Select(c => new MarketBonus { Name = (string)c.Kind.SelectedItem!, Min = (int)c.Min.Value })],
+            };
+            _profile.MarketWanted.RemoveAll(want.SameAs);
+            _profile.MarketWanted.Add(want);
+            foreach (var (kind, min) in conditions)
+                (kind.SelectedIndex, min.Value) = (0, 0);
             _save();
             name.Text = "";
             max.Value = 0;
@@ -811,6 +848,16 @@ internal sealed class MarketForm : Form
             Show(0);
             ClearFilters(keepText: false);
             _find.Text = w.Name;
+            // The search takes one bonus: the first asked for.
+            if (w.Bonuses.FirstOrDefault() is { } bonus)
+            {
+                FillBonuses();
+                if (_bonus.Items.IndexOf(bonus.Name) is > 0 and var at)
+                {
+                    _bonus.SelectedIndex = at;
+                    _minValue.Value = Math.Clamp(bonus.Min, _minValue.Minimum, _minValue.Maximum);
+                }
+            }
             if (w.MaxPrice > 0)
                 _maxPrice.Value = Math.Min(_maxPrice.Maximum, w.MaxPrice);
             Search();
@@ -819,7 +866,7 @@ internal sealed class MarketForm : Form
         Theme.Label(view, "KELEPİR", new Rectangle(0, 352, 900, 20), 8.5f, Theme.Accent, FontStyle.Bold);
         var deals = new CheckBox
         {
-            Text = "Efsunsuz bir eşya (taş, kitap, malzeme…) pazar ortalamasının şu kadar altında satışa çıkınca haber ver:",
+            Text = "Bir eşya (taş, kitap, malzeme, efsunlu…) pazar ortalamasının şu kadar altında satışa çıkınca haber ver:",
             Bounds = new Rectangle(0, 376, 640, 24), ForeColor = Theme.Text, BackColor = Theme.Background, Checked = _profile.MarketDeals,
         };
         view.Controls.Add(deals);
@@ -827,7 +874,7 @@ internal sealed class MarketForm : Form
         Theme.Label(view, "%", new Rectangle(708, 376, 30, 24), 9f, Theme.Muted);
         deals.CheckedChanged += (_, _) => { _profile.MarketDeals = deals.Checked; _save(); };
         percent.ValueChanged += (_, _) => { _profile.MarketDealPercent = (int)percent.Value; _save(); };
-        Theme.Label(view, $"Piyasa fiyatına göre: en az {MarketPrice.SureSellers} farklı satıcı, uçuk (yer tutma) fiyatlar sayılmaz; efsunlu eşya aynı efsun ve değerdekilerle, onlar azsa daha zayıflarıyla kıyaslanır. Her ilan bir kez bildirilir.",
+        Theme.Label(view, $"Piyasa fiyatına göre: en az {MarketPrice.SureSellers} farklı satıcı, uçuk (yer tutma) fiyatlar sayılmaz; efsunlular aynı (azsa daha zayıf) efsunlularla kıyaslanır. Her ilan bir kez.",
             new Rectangle(0, 402, 900, 20), 8.5f, Theme.Muted);
 
         Theme.Label(view, "SÜREKLİ TAKİP", new Rectangle(0, 440, 900, 20), 8.5f, Theme.Accent, FontStyle.Bold);
@@ -845,7 +892,7 @@ internal sealed class MarketForm : Form
     {
         _wantList.Items.Clear();
         foreach (var w in _profile.MarketWanted)
-            _wantList.Items.Add(w.MaxPrice > 0 ? $"{w.Name}  —  tanesi ≤ {BotEngine.MarketYang(w.MaxPrice)} yang" : $"{w.Name}  —  her fiyat");
+            _wantList.Items.Add(w.MaxPrice > 0 ? $"{w.Label()}  —  tanesi ≤ {BotEngine.MarketYang(w.MaxPrice)} yang" : $"{w.Label()}  —  her fiyat");
         if (_profile.MarketWanted.Count == 0)
             _wantList.Items.Add("(boş — İlanlar'da bir satış seçip \"🎯 Bu fiyattan haber ver\"e de basabilirsin)");
     }

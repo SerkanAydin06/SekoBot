@@ -756,7 +756,7 @@ internal sealed partial class MainForm
         {
             wantList.Items.Clear();
             foreach (var w in _profile.MarketWanted)
-                wantList.Items.Add(w.MaxPrice > 0 ? $"{w.Name}  —  tanesi ≤ {BotEngine.MarketYang(w.MaxPrice)}" : $"{w.Name}  —  her fiyat");
+                wantList.Items.Add(w.MaxPrice > 0 ? $"{w.Label()}  —  tanesi ≤ {BotEngine.MarketYang(w.MaxPrice)}" : $"{w.Label()}  —  her fiyat");
             if (_profile.MarketWanted.Count == 0)
                 wantList.Items.Add("(boş)");
         }
@@ -765,8 +765,9 @@ internal sealed partial class MainForm
             string name = wantName.Text.Trim();
             if (name.Length == 0)
                 return;
-            _profile.MarketWanted.RemoveAll(w => string.Equals(w.Name, name, StringComparison.CurrentCultureIgnoreCase));
-            _profile.MarketWanted.Add(new MarketWant { Name = name, MaxPrice = (long)wantMax.Value });
+            var want = new MarketWant { Name = name, MaxPrice = (long)wantMax.Value };
+            _profile.MarketWanted.RemoveAll(want.SameAs);
+            _profile.MarketWanted.Add(want);
             SaveProfile();
             wantName.Text = "";
             wantMax.Value = 0;

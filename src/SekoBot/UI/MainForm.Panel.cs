@@ -679,8 +679,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         var book = e.CurrentMarket();
         if (book != null && (now - _boardCache.At > TimeSpan.FromSeconds(10) || _boardCache.Map != book.Map))
         {
-            var wants = MarketBoard.Wants(_profile.MarketWanted, name => book.Find(name, 60)
-                .FirstOrDefault(l => l.Name.Contains(name, StringComparison.CurrentCultureIgnoreCase)));
+            var wants = MarketBoard.Wants(_profile.MarketWanted, book.Cheapest);
             var (down, up) = e.CurrentHistory() is { } history ? MarketBoard.Movers(e.MarketStats().Values, history.Trend) : ([], []);
             var (onMap, never) = book.Coverage();
             _boardCache = (now, book.Map, wants, down, up, onMap, never, book.OldestRead(), book.Shops, book.Items);
