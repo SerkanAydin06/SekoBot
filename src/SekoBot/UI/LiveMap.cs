@@ -736,7 +736,12 @@ internal sealed class LiveMap : Drawn
         if (scene == null)
         {
             using var big = Sized(1.2f, FontStyle.Bold);
-            TextRenderer.DrawText(g, empty, big, ClientRectangle, Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            // What will be here, under the reason (an empty dark box said nothing).
+            var top = ClientRectangle with { Height = Height / 2 + big.Height / 2 };
+            TextRenderer.DrawText(g, empty, big, top, Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.Bottom | TextFormatFlags.SingleLine);
+            TextRenderer.DrawText(g, "Oyun açılınca harita, karakter ve moblar burada görünür.", Font,
+                new Rectangle(8, top.Bottom + 4, Width - 16, Font.Height * 3), Theme.Faint,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak);
             Counts = "";
             return;
         }

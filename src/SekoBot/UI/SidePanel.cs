@@ -1337,8 +1337,13 @@ internal sealed class SidePanel : Form
             return;
         int rows = (tiles.Count + 1) / 2;
         float cw = (area.Width - gap) / 2;
-        // Taller tiles on a tall panel (the user 2026-12-18: no empty band under them), their content kept in the middle.
-        float ch = Math.Min(140 * s, (slimTop - gap - y - gap * (rows - 1)) / rows);
+        // A tall panel: the latest events under the tiles (the user 2026-12-18: no empty band, "ultra, kullanışlı");
+        // not room enough for them: the tiles a little taller, their content kept in the middle.
+        float free = slimTop - gap - y - gap * (rows - 1);
+        float ch = Math.Min(140 * s, free / rows);
+        bool feed = free - rows * 96 * s >= 118 * s;
+        if (feed)
+            ch = 96 * s;
         for (int i = 0; i < tiles.Count; i++)
         {
             var t = tiles[i];
@@ -1384,6 +1389,54 @@ internal sealed class SidePanel : Form
                     g.FillPath(fill, path);
                 }
             }
+        }
+        if (feed)
+        {
+            float fy = y + rows * (ch + gap);
+            var card = new RectangleF(area.X, fy, area.Width, slimTop - gap - fy);
+            _clicks.Add((card, () => { _page = PageLog; _logBack = 0; PlaceMap(); }));
+            DrawFeed(g, card, small, tiny);
+        }
+    }
+
+    /// <summary>SON OLAYLAR: the newest log lines (the important ones when known), one row each, newest on top.</summary>
+    private void DrawFeed(Graphics g, RectangleF card, Font small, Font tiny)
+    {
+        float s = S;
+        Card(g, card);
+        var one = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix |
+                  TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
+        float x = card.X + 11 * s, w = card.Width - 22 * s, y = card.Y + 8 * s;
+        var badge = new RectangleF(x, y, 18 * s, 18 * s);
+        using (var b = new SolidBrush(Color.FromArgb(34, Theme.Gold)))
+            g.FillEllipse(b, badge);
+        Icons.Draw(g, "list", RectangleF.Inflate(badge, -4 * s, -4 * s), Theme.GoldLight, 1.6f);
+        TextRenderer.DrawText(g, "SON OLAYLAR", tiny, Rectangle.Round(new RectangleF(x + 24 * s, y, w - 24 * s, 18 * s)), Theme.Faint, one);
+        TextRenderer.DrawText(g, "tümü ›", tiny, Rectangle.Round(new RectangleF(x, y, w, 18 * s)), Theme.Faint,
+            (one & ~TextFormatFlags.Left) | TextFormatFlags.Right);
+        y += 26 * s;
+        var lines = ImportantLog?.Invoke() is { Count: > 0 } important ? important : _log();
+        float rowH = 21 * s;
+        int fit = Math.Max(0, (int)((card.Bottom - 6 * s - y) / rowH));
+        if (lines.Count == 0 || fit == 0)
+        {
+            TextRenderer.DrawText(g, "Henüz bir olay yok.", small, Rectangle.Round(new RectangleF(x, y, w, rowH)), Theme.Faint, one);
+            return;
+        }
+        float timeW = TextRenderer.MeasureText("00:00", tiny).Width + 6 * s;
+        for (int i = lines.Count - 1, k = 0; i >= 0 && k < fit; i--, k++)
+        {
+            var l = lines[i];
+            var color = l.Tone == Tone.Neutral ? Theme.Faint : Tones.Of(l.Tone);
+            var row = new RectangleF(x, y + k * rowH, w, rowH);
+            if (k > 0)
+                using (var sep = new Pen(Color.FromArgb(50, Theme.Border)))
+                    g.DrawLine(sep, row.X, row.Y, row.Right, row.Y);
+            using (var dot = new SolidBrush(color))
+                g.FillEllipse(dot, row.X, row.Y + rowH / 2 - 2.5f * s, 5 * s, 5 * s);
+            TextRenderer.DrawText(g, l.At.ToString("HH:mm"), tiny, Rectangle.Round(new RectangleF(row.X + 10 * s, row.Y, timeW, rowH)), Theme.Faint, one);
+            TextRenderer.DrawText(g, l.Text, small, Rectangle.Round(new RectangleF(row.X + 10 * s + timeW, row.Y, w - 10 * s - timeW, rowH)),
+                l.Tone == Tone.Neutral ? Theme.Muted : Theme.Text, one);
         }
     }
 

@@ -455,7 +455,8 @@ internal sealed partial class MainForm : Form
             Bounds = new Rectangle(16, 42, LeftW - 32, 176),
             BorderStyle = BorderStyle.None,
             ReadOnly = true,
-            WordWrap = false,
+            // Long lines wrap under their own text (they were cut at the card's edge in the normal window).
+            WordWrap = true,
             ScrollBars = RichTextBoxScrollBars.Vertical,
             DetectUrls = false,
             BackColor = Theme.Surface,
@@ -578,6 +579,7 @@ internal sealed partial class MainForm : Form
         {
             page.Height = _settingsCard.Height - page.Top - 18;
             StackHints(page);
+            TipSettings(page);
         }
         SelectTab(-1);
 
