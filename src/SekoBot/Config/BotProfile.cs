@@ -340,6 +340,11 @@ internal sealed class BotProfile
     public string LootAlways { get; set; } = "";
     /// <summary>Items ticked "Topla" in the item list: always picked up (item numbers).</summary>
     public List<int> LootPick { get; set; } = [];
+
+    /// <summary>Whether the known event items were ticked "Topla" once (<see cref="EventPickUpgrade"/>).</summary>
+    public int EventPickVersion { get; set; }
+
+    internal const int EventPickUpgrade = 1;
     /// <summary>Only the weapons and armour the character's class can wear are picked up.</summary>
     public bool LootOwnClass { get; set; } = true;
     /// <summary>Rewards and specials (boxes, keys, books, quest items, scrolls…) always picked up.</summary>
@@ -671,7 +676,7 @@ internal static class CharacterSettings
         nameof(BotProfile.LootYang), nameof(BotProfile.LootPotions), nameof(BotProfile.LootEquipment),
         nameof(BotProfile.LootOther), nameof(BotProfile.LootEquipmentMinGold), nameof(BotProfile.LootBonuses), nameof(BotProfile.LootBonusMaxLevel),
         nameof(BotProfile.LootAlways), nameof(BotProfile.LootPick), nameof(BotProfile.LootSkip),
-        nameof(BotProfile.LootThrow), nameof(BotProfile.DropRangeMetres), nameof(BotProfile.EventLoot), nameof(BotProfile.LootVersion),
+        nameof(BotProfile.LootThrow), nameof(BotProfile.DropRangeMetres), nameof(BotProfile.EventLoot), nameof(BotProfile.LootVersion), nameof(BotProfile.EventPickVersion),
         nameof(BotProfile.LootOwnClass), nameof(BotProfile.LootRewards),
         nameof(BotProfile.VisionCleanBag), nameof(BotProfile.VisionKeepMaterials),
         nameof(BotProfile.VisionKeepMinValue), nameof(BotProfile.VisionCleanAtFree), nameof(BotProfile.VisionAreaSkillMobs), nameof(BotProfile.VisionKeepNames), nameof(BotProfile.VisionThrowNames),
