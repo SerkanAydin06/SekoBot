@@ -127,6 +127,8 @@ internal sealed partial class MainForm
             foreach (var i in shop.Items.OrderByDescending(i => i.Price))
                 _vmLast.Items.Add($"{i.Name}{(i.Count > 1 ? $" ×{i.Count}" : "")} — {i.Price:N0}");
         }
+        else
+            _vmLast.Items.Add("Henüz dükkân okunmadı (Pazarı oku · F10).");
         _vmLast.EndUpdate();
     }
 

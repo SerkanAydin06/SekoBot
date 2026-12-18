@@ -339,6 +339,10 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
             _log.SelectionFont = font;
             _log.SelectedText = text;
         }
+        _log.Select(_log.TextLength, 0);
+        // A wrapped line goes on under the text, not under the time.
+        _log.SelectionHangingIndent = TextRenderer.MeasureText("00:00:00  " + "UYARI".PadRight(7) + " ", _logBold, Size.Empty,
+            TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
         Put(line.At.ToString("HH:mm:ss") + "  ", Theme.Faint, _log.Font);
         Put(line.Tag.PadRight(7) + " ", line.Tone == Tone.Neutral ? Theme.Faint : Tones.Of(line.Tone), _logBold);
         Put(line.Text + "\n", line.Tone == Tone.Red ? Theme.Red : line.Tone == Tone.Amber ? Theme.Yellow : Theme.Muted, _log.Font);

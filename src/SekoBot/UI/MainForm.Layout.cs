@@ -143,16 +143,45 @@ internal sealed partial class MainForm
 
     private bool _fittingColumns;
 
-    private static void Hint(Control parent, string text, int y)
+    private static void Hint(Control parent, string text, int y) =>
+        parent.Controls.Add(new HintBox(text) { Bounds = new Rectangle(0, y, 918, 120) });
+
+    private static readonly ToolTip Tips = new() { InitialDelay = 350, AutoPopDelay = 30000, ReshowDelay = 100 };
+
+    /// <summary>
+    /// Each setting (its switch or its caption) shows its own point of the page's explanation when the mouse is over it
+    /// (2026-12-18: the explanation was only at the page's bottom). Only where the point names the setting.
+    /// </summary>
+    private static void TipSettings(Panel page)
     {
-        var label = Theme.Label(parent, text, new Rectangle(0, y, 918, 300 - y), 8.5f, Theme.Muted, FontStyle.Regular, ContentAlignment.TopLeft);
-        label.Tag = "hint";
+        var points = page.Controls.OfType<HintBox>().SelectMany(h => h.Points).ToList();
+        static string Key(string text) => new string([.. text.ToLower(Turkish).Where(c => char.IsLetterOrDigit(c) || c == ' ')]).Trim();
+        foreach (Control c in page.Controls)
+        {
+            if (c is HintBox || c.Text.Length < 3 || c is not (Toggle or Label))
+                continue;
+            string key = Key(c.Text);
+            if (key.Length < 3)
+                continue;
+            var point = points.FirstOrDefault(p =>
+            {
+                int colon = p.IndexOf(':');
+                if (colon < 2) return false;
+                string head = Key(p[..colon]);
+                return head.Length >= 3 && (key.StartsWith(head, StringComparison.Ordinal) || head.StartsWith(key, StringComparison.Ordinal));
+            });
+            if (point != null)
+            {
+                Tips.SetToolTip(c, point);
+                c.Cursor = c is Toggle ? Cursors.Hand : Cursors.Help;
+            }
+        }
     }
 
     /// <summary>A page's explanations under all its settings (they sat over the last settings on some pages), each as tall as its text.</summary>
     private static void StackHints(Panel page)
     {
-        var hints = page.Controls.OfType<Label>().Where(l => (string?)l.Tag == "hint").OrderBy(l => l.Top).ToList();
+        var hints = page.Controls.OfType<HintBox>().OrderBy(l => l.Top).ToList();
         if (hints.Count == 0)
             return;
         var others = page.Controls.Cast<Control>().Where(c => !hints.Contains(c)).ToList();
@@ -163,8 +192,7 @@ internal sealed partial class MainForm
             // narrower than drawn, and a little taller (a word wrapping differently left the last line cut at some sizes).
             int width = Math.Max(40, page.Width - SystemInformation.VerticalScrollBarWidth - 2);
             int line = hint.Font.Height;
-            int h = TextRenderer.MeasureText(hint.Text, hint.Font, new Size(width - (int)(line * 0.8f), 0),
-                TextFormatFlags.WordBreak).Height + line / 2;
+            int h = hint.HeightFor(width);
             hint.Bounds = new Rectangle(0, y, width, h);
             y += h + (int)(line * 0.6f);
         }
@@ -244,7 +272,41 @@ internal sealed partial class MainForm
         // The setting itself scrolled into view.
         var hit = _tabPages[first].Controls.Cast<Control>().FirstOrDefault(c => Plain(WordsOf(c)).Contains(query, StringComparison.Ordinal));
         if (hit != null)
+        {
             _tabPages[first].ScrollControlIntoView(hit);
+            Flash(hit);
+        }
+    }
+
+    private readonly List<Control> _flash = [];
+    private System.Windows.Forms.Timer? _flashTimer;
+
+    /// <summary>The setting the search found framed in gold for two seconds (it was only scrolled to, easy to miss).</summary>
+    private void Flash(Control hit)
+    {
+        foreach (var old in _flash) old.Dispose();
+        _flash.Clear();
+        if (hit.Parent is not { } page)
+            return;
+        var r = Rectangle.Inflate(hit.Bounds, 4, 3);
+        int t = Math.Max(2, hit.Height / 12);
+        foreach (var side in new[] { new Rectangle(r.X, r.Y, r.Width, t), new Rectangle(r.X, r.Bottom - t, r.Width, t),
+                                     new Rectangle(r.X, r.Y, t, r.Height), new Rectangle(r.Right - t, r.Y, t, r.Height) })
+        {
+            var bar = new Panel { Bounds = side, BackColor = Theme.Gold };
+            page.Controls.Add(bar);
+            bar.BringToFront();
+            _flash.Add(bar);
+        }
+        _flashTimer?.Dispose();
+        _flashTimer = new System.Windows.Forms.Timer { Interval = 2000 };
+        _flashTimer.Tick += (_, _) =>
+        {
+            _flashTimer?.Stop();
+            foreach (var old in _flash) old.Dispose();
+            _flash.Clear();
+        };
+        _flashTimer.Start();
     }
 
     /// <summary>-1: the dashboard (preview, stats); otherwise a settings page.</summary>

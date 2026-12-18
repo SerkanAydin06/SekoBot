@@ -232,10 +232,11 @@ internal sealed partial class MainForm
     /// the chosen one deleted (the user, 2026-12-09: "birden fazla alan kaydedebilelim … seçip … o alana gidip farma başlamalı").</summary>
     private void AreaRow(Control page, int y)
     {
-        Theme.Label(page, "Farm alanı", new Rectangle(L, y, 80, 26), 9f, Theme.Muted);
+        // On the same grid as the rows above (caption 190, the choice from 196, the button ending with the column).
+        Theme.Label(page, "Farm alanı", new Rectangle(L, y, 190, 26), 9f, Theme.Muted);
         var areas = new ComboBox
         {
-            Bounds = new Rectangle(L + 84, y, 210, 26),
+            Bounds = new Rectangle(L + 196, y, 150, 26),
             DropDownStyle = ComboBoxStyle.DropDownList,
             BackColor = Theme.Inset,
             ForeColor = Theme.Text,
@@ -266,7 +267,7 @@ internal sealed partial class MainForm
                 : $"🧭 Farm alanı seçildi: \"{name}\" (henüz kaydedilmemiş): karakterin " + (running ? "şu anki yeri" : "botu başlattığın yer") + " bu alan olarak kaydedilecek.");
         };
         page.Controls.Add(areas);
-        var delete = Theme.Button(page, "Sil", new Rectangle(L + 300, y, 60, 26), Theme.Inset, Theme.Surface);
+        var delete = Theme.Button(page, "🗑  Sil", new Rectangle(L + 356, y, 80, 26), Theme.Secondary, Theme.SecondaryHover);
         delete.Click += (_, _) =>
         {
             string name = SekoBot.Vision.VisionAreas.Selected;
@@ -284,11 +285,11 @@ internal sealed partial class MainForm
         };
         var newName = new TextBox
         {
-            Bounds = new Rectangle(R, y + 1, 200, 24), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
+            BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 9f),
             PlaceholderText = "Yeni alanın adı",
         };
-        page.Controls.Add(newName);
-        var save = Theme.Button(page, "Burayı kaydet", new Rectangle(R + 208, y, 150, 26), Theme.Inset, Theme.Surface);
+        page.Controls.Add(new Field(newName) { Bounds = new Rectangle(R, y - 1, 214, 28) });
+        var save = Theme.Button(page, "💾  Burayı kaydet", new Rectangle(R + 226, y, 214, 26), Theme.Secondary, Theme.SecondaryHover);
         save.Click += (_, _) =>
         {
             if (SekoBot.Vision.VisionAreas.Clean(newName.Text) is not { } name)
@@ -318,7 +319,7 @@ internal sealed partial class MainForm
             v => _profile.LeashMeters = v);
         AreaRow(page, 58);
         // The obstacles put on the live map (red rings) all taken away at once.
-        var forget = Theme.Button(page, "Tüm engelleri sil", new Rectangle(R, 24, 188, 26), Theme.Inset, Theme.Surface);
+        var forget = Theme.Button(page, "🗑  Tüm engelleri sil", new Rectangle(R + 226, 24, 214, 26), Theme.Secondary, Theme.SecondaryHover);
         forget.Click += (_, _) =>
         {
             if (_engine != null)
@@ -455,7 +456,7 @@ internal sealed partial class MainForm
             ReloadSettings();
             SaveProfile();
         };
-        var forgetSpot = Theme.Button(area, "Kaydettiğim alanı sil", new Rectangle(R + 226, 58, 214, 28), Theme.Secondary, Theme.SecondaryHover);
+        var forgetSpot = Theme.Button(area, "🗑  Kaydettiğim alanı sil", new Rectangle(R + 226, 58, 214, 28), Theme.Secondary, Theme.SecondaryHover);
         forgetSpot.Click += (_, _) =>
         {
             if (_profile.MySpot == null)
@@ -752,7 +753,7 @@ internal sealed partial class MainForm
             Font = new Font("Segoe UI", 9f), IntegralHeight = false,
         };
         market.Controls.Add(wantList);
-        var wantRemove = Theme.Button(market, "Seçileni çıkar", new Rectangle(560, 204, 110, 24), Theme.Secondary, Theme.SecondaryHover);
+        var wantRemove = Theme.Button(market, "✕  Seçileni çıkar", new Rectangle(560, 204, 110, 24), Theme.Secondary, Theme.SecondaryHover);
         void ShowWanted()
         {
             wantList.Items.Clear();
@@ -800,7 +801,7 @@ internal sealed partial class MainForm
         // Hidden like a password (it gives control of the Telegram bot; seen in a screenshot it could be taken).
         token.UseSystemPasswordChar = true;
         var chat = TextRow(notify, "Sohbet no", 0, 68, () => _profile.TelegramChatId, v => _profile.TelegramChatId = v.Trim(), 160);
-        var findChat = Theme.Button(notify, "Sohbeti bul", new Rectangle(310, 68, 120, 26), Theme.Secondary, Theme.SecondaryHover);
+        var findChat = Theme.Button(notify, "🔍  Sohbeti bul", new Rectangle(310, 68, 120, 26), Theme.Secondary, Theme.SecondaryHover);
         findChat.Click += async (_, _) =>
         {
             var (id, error) = await TelegramNotifier.FindChatAsync(_profile.TelegramToken);
@@ -812,7 +813,7 @@ internal sealed partial class MainForm
             else
                 WriteLog(error ?? "");
         };
-        var test = Theme.Button(notify, "Deneme mesajı", new Rectangle(440, 68, 130, 26), Theme.Secondary, Theme.SecondaryHover);
+        var test = Theme.Button(notify, "✉  Deneme mesajı", new Rectangle(440, 68, 130, 26), Theme.Secondary, Theme.SecondaryHover);
         test.Click += async (_, _) =>
             WriteLog(await TelegramNotifier.SendAsync(_profile.TelegramToken, _profile.TelegramChatId, "✅ PARDUS bu sohbete bağlandı; bildirimler buraya gelecek.\nKomutları görmek için /yardim yaz ya da / tuşuna bas.")
                      ?? "Telegram deneme mesajı gönderildi ✓");
@@ -900,14 +901,14 @@ internal sealed partial class MainForm
             });
         Theme.Label(keys, "İlk seferde: karttaki BOOT düğmesine basılı tutarak kartı tak, sonra \"Kartı programla\". Sonraki açılışlarda kart kendiliğinden bulunur.",
             new Rectangle(0, 250, 875, 30), 8.5f, Theme.Muted);
-        var flash = Theme.Button(keys, "Kartı programla", new Rectangle(0, 284, 170, 30), Theme.Primary, Theme.PrimaryHover);
+        var flash = Theme.Button(keys, "⚡  Kartı programla", new Rectangle(0, 284, 170, 30), Theme.Primary, Theme.PrimaryHover);
         flash.Click += async (_, _) =>
         {
             flash.Enabled = false;
             try { WriteLog(await Task.Run(BoardFlasher.Flash)); }
             finally { flash.Enabled = true; }
         };
-        var test = Theme.Button(keys, "Kartı dene", new Rectangle(182, 284, 130, 30), Theme.Secondary, Theme.SecondaryHover);
+        var test = Theme.Button(keys, "🔌  Kartı dene", new Rectangle(182, 284, 130, 30), Theme.Secondary, Theme.SecondaryHover);
         test.Click += (_, _) => TestBoard();
 
         Check(keys, "Interception / USB kart kullanırken çalışan oyunu odakta tut", 0, 326, 736,
