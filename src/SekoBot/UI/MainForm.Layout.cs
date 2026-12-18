@@ -159,11 +159,22 @@ internal sealed partial class MainForm
         int y = (others.Count > 0 ? others.Max(c => c.Bottom) : 0) + 18;
         foreach (var hint in hints)
         {
-            int h = TextRenderer.MeasureText(hint.Text, hint.Font, new Size(page.Width - SystemInformation.VerticalScrollBarWidth, 0),
-                TextFormatFlags.WordBreak).Height + 4;
-            // Room kept for a scroll bar: a long page's bar mustn't make the page scroll sideways too.
-            hint.Bounds = new Rectangle(0, y, page.Width - SystemInformation.VerticalScrollBarWidth, h);
-            y += h + 10;
+            // Room kept for a scroll bar: a long page's bar mustn't make the page scroll sideways too. Measured a little
+            // narrower than drawn, and a little taller (a word wrapping differently left the last line cut at some sizes).
+            int width = Math.Max(40, page.Width - SystemInformation.VerticalScrollBarWidth - 2);
+            int line = hint.Font.Height;
+            int h = TextRenderer.MeasureText(hint.Text, hint.Font, new Size(width - (int)(line * 0.8f), 0),
+                TextFormatFlags.WordBreak).Height + line / 2;
+            hint.Bounds = new Rectangle(0, y, width, h);
+            y += h + (int)(line * 0.6f);
+        }
+        // A page taller than its card scrolls up and down only (a side bar showed up under the long pages).
+        if (page.AutoScroll)
+        {
+            page.AutoScroll = false;
+            page.HorizontalScroll.Maximum = 0;
+            page.HorizontalScroll.Visible = false;
+            page.AutoScroll = true;
         }
     }
 

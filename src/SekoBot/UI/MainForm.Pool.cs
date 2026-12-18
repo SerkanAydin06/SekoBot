@@ -74,15 +74,15 @@ internal sealed partial class MainForm
     /// <summary>The profile part of the Sistem page: which one, a new one, taking one away.</summary>
     private void BuildProfileSettings(Panel page, int y)
     {
-        Section(page, "PROFİL (BÜTÜN KARAKTERLERDE VE BİLGİSAYARLARDA AYNI AYARLAR)", y);
+        Section(page, "PROFİL", y);
         Theme.Label(page, "Kullanılan profil", new Rectangle(0, y + 26, 130, 26), 9f, Theme.Muted);
         var box = _profileBox = new ComboBox
         {
-            Bounds = new Rectangle(134, y + 26, 220, 26), DropDownStyle = ComboBoxStyle.DropDownList,
+            Bounds = new Rectangle(134, y + 26, 302, 26), DropDownStyle = ComboBoxStyle.DropDownList,
             BackColor = Theme.Inset, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9f),
         };
         page.Controls.Add(box);
-        var note = Theme.Label(page, "", new Rectangle(0, y + 94, 918, 24), 9f, Theme.Text);
+        var note = Theme.Label(page, "", new Rectangle(0, y + 93, 918, 24), 9f, Theme.Text);
         void Fill()
         {
             _reloading = true;
@@ -113,8 +113,8 @@ internal sealed partial class MainForm
         };
         Theme.Label(page, "Yeni profil adı", new Rectangle(0, y + 60, 130, 26), 9f, Theme.Muted);
         var newName = new TextBox { BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 9f) };
-        page.Controls.Add(new Field(newName) { Bounds = new Rectangle(134, y + 59, 220, 28) });
-        var saveAs = Theme.Button(page, "💾  Şu anki ayarlarla kaydet", new Rectangle(366, y + 59, 214, 28), Theme.Secondary, Theme.SecondaryHover);
+        page.Controls.Add(new Field(newName) { Bounds = new Rectangle(134, y + 59, 302, 28) });
+        var saveAs = Theme.Button(page, "💾  Bu adla kaydet", new Rectangle(R, y + 59, 214, 28), Theme.Secondary, Theme.SecondaryHover);
         saveAs.Click += (_, _) =>
         {
             string name = newName.Text.Trim();
@@ -136,7 +136,7 @@ internal sealed partial class MainForm
             note.Text = $"\"{name}\" kaydedildi ve seçildi.";
             WriteLog($"🗂 \"{name}\" profili şu anki ayarlarla kaydedildi; artık bu profille oynanıyor.");
         };
-        var delete = Theme.Button(page, "Sil", new Rectangle(366, y + 25, 100, 28), Theme.Secondary, Theme.SecondaryHover);
+        var delete = Theme.Button(page, "🗑  Profili sil", new Rectangle(R, y + 25, 214, 28), Theme.Secondary, Theme.SecondaryHover);
         delete.Click += (_, _) =>
         {
             var others = NamedProfiles.All().Where(n => !n.Equals(_profile.ActiveProfile, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -168,13 +168,13 @@ internal sealed partial class MainForm
         var link = PoolService.Link();
         Theme.Label(page, "Depo", new Rectangle(0, y + 26, 130, 26), 9f, Theme.Muted);
         var repo = new TextBox { Text = link.Repo, BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 9f) };
-        page.Controls.Add(new Field(repo) { Bounds = new Rectangle(134, y + 25, 300, 28) });
+        page.Controls.Add(new Field(repo) { Bounds = new Rectangle(134, y + 25, 302, 28) });
         Theme.Label(page, "Havuz anahtarı", new Rectangle(0, y + 60, 130, 26), 9f, Theme.Muted);
         // Hidden like a password; a saved key isn't shown again (empty box: the saved one stays).
         var key = new TextBox { BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 9f), UseSystemPasswordChar = true };
-        page.Controls.Add(new Field(key) { Bounds = new Rectangle(134, y + 59, 300, 28) });
-        var keyState = Theme.Label(page, link.Set ? "kayıtlı ✓" : "", new Rectangle(444, y + 60, 90, 26), 8.5f, Theme.Muted);
-        var connect = Theme.Button(page, "🔄  Bağlan", new Rectangle(546, y + 25, 146, 28), Theme.Secondary, Theme.SecondaryHover);
+        page.Controls.Add(new Field(key) { Bounds = new Rectangle(134, y + 59, 302, 28) });
+        var keyState = Theme.Label(page, link.Set ? "kayıtlı ✓" : "", new Rectangle(R + 226, y + 60, 214, 26), 8.5f, Theme.Muted);
+        var connect = Theme.Button(page, "🔄  Bağlan", new Rectangle(R, y + 25, 214, 28), Theme.Secondary, Theme.SecondaryHover);
         connect.Click += async (_, _) =>
         {
             string name = repo.Text.Trim();
@@ -199,7 +199,7 @@ internal sealed partial class MainForm
             try { await PoolRoundAsync(byUser: true); }
             finally { connect.Enabled = true; }
         };
-        var off = Theme.Button(page, "Kapat", new Rectangle(546, y + 59, 146, 28), Theme.Secondary, Theme.SecondaryHover);
+        var off = Theme.Button(page, "⏻  Kapat", new Rectangle(R, y + 59, 214, 28), Theme.Secondary, Theme.SecondaryHover);
         off.Click += (_, _) =>
         {
             PoolService.SetLink("", "");

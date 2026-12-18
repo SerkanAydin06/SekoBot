@@ -171,6 +171,7 @@ internal sealed partial class MainForm
         _attackInPreview = Across(_attackInPreview, 0);
         ResumeLayout(true);
         FitRunItems();
+        RestackHints();
         Invalidate(true);
     }
 
@@ -186,6 +187,14 @@ internal sealed partial class MainForm
         _beforeStretch = null;
         ResumeLayout(true);
         FitRunItems();
+        RestackHints();
+    }
+
+    /// <summary>The pages' explanations measured again for the new size (scaled, a line could be cut or a gap left).</summary>
+    private void RestackHints()
+    {
+        foreach (var page in _tabPages)
+            StackHints(page);
     }
 
     /// <summary>Everything <paramref name="zoom"/> times its own size: places and sizes, the fonts, the remembered places.</summary>
@@ -217,6 +226,7 @@ internal sealed partial class MainForm
         FitRunItems();
         _zoom = zoom;
         ResumeLayout(true);
+        RestackHints();
         _logBold = null;
         ShowLog(); // a new font clears the log's colours: written again
         Invalidate(true);

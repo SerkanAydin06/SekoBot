@@ -122,8 +122,10 @@ internal sealed partial class MainForm
     private void BuildItemsPage(Panel items)
     {
         Check(items, "Yerdeki eşyalara yürüyüp topla", L, 0, ColW, () => _profile.PickUpDrops, v => _profile.PickUpDrops = v);
-        var itemList = Theme.Button(items, "📋  Eşya listesi", new Rectangle(R, 0, 214, 28), Theme.Primary, Theme.PrimaryHover);
-        var presets = Theme.Button(items, "💾  Kayıtlı ayarlar", new Rectangle(R + 226, 0, 214, 28), Theme.Secondary, Theme.SecondaryHover);
+        // Three buttons across the right column; the choices two columns, four rows each (the user 2026-12-18: tidy, symmetric).
+        var itemList = Theme.Button(items, "📋  Eşya listesi", new Rectangle(R, 0, 140, 28), Theme.Primary, Theme.PrimaryHover);
+        var bonusList = Theme.Button(items, "✨  Efsun listesi", new Rectangle(R + 150, 0, 140, 28), Theme.Secondary, Theme.SecondaryHover);
+        var presets = Theme.Button(items, "💾  Kayıtlı ayarlar", new Rectangle(R + 300, 0, 140, 28), Theme.Secondary, Theme.SecondaryHover);
         presets.Click += (_, _) =>
         {
             using var form = new LootPresetForm(_profile, _engine?.CharacterName is { Length: > 0 } me ? me + " ayarı" : "");
@@ -136,19 +138,18 @@ internal sealed partial class MainForm
                 (_profile.LootEquipmentMinGold > 0 ? $", silah / zırh en az {_profile.LootEquipmentMinGold:N0} yang." : "."));
         };
         Section(items, "TOPLANACAKLAR", 44);
-        Check(items, "Yang", L, 68, 214, () => _profile.LootYang, v => _profile.LootYang = v);
-        Check(items, "İksir", L + 226, 68, 214, () => _profile.LootPotions, v => _profile.LootPotions = v);
+        Check(items, "Yang", L, 68, ColW, () => _profile.LootYang, v => _profile.LootYang = v);
+        Check(items, "İksir", L, 102, ColW, () => _profile.LootPotions, v => _profile.LootPotions = v);
+        Check(items, "Diğer (malzeme, kitap vb.)", L, 136, ColW, () => _profile.LootOther, v => _profile.LootOther = v);
+        Check(items, "Etkinlik eşyalarını her zaman topla", L, 170, ColW, () => _profile.EventLoot, v => _profile.EventLoot = v);
         Check(items, "Silah / zırh", R, 68, ColW, () => _profile.LootEquipment, v => _profile.LootEquipment = v);
-        Check(items, "Diğer (malzeme, kitap vb.)", L, 102, ColW, () => _profile.LootOther, v => _profile.LootOther = v);
-        Check(items, "Ödül ve özel eşyaları hep topla", R, 102, ColW, () => _profile.LootRewards, v => _profile.LootRewards = v);
-        Check(items, "Etkinlik eşyalarını her zaman topla", L, 136, ColW, () => _profile.EventLoot, v => _profile.EventLoot = v);
-        Check(items, "Sadece kendi sınıfımın silah / zırhı", R, 136, ColW, () => _profile.LootOwnClass, v => _profile.LootOwnClass = v);
-        Theme.Label(items, "Silah / zırh satışta en az", new Rectangle(L, 170, 190, 26), 9f, Theme.Muted);
-        var minGold = Theme.Number(items, new Rectangle(L + 196, 170, 110, 26), 0, 10_000_000,
+        Check(items, "Sadece kendi sınıfımın silah / zırhı", R, 102, ColW, () => _profile.LootOwnClass, v => _profile.LootOwnClass = v);
+        Check(items, "Ödül ve özel eşyaları hep topla", R, 136, ColW, () => _profile.LootRewards, v => _profile.LootRewards = v);
+        Theme.Label(items, "Silah / zırh satışta en az", new Rectangle(R, 170, 190, 26), 9f, Theme.Muted);
+        var minGold = Theme.Number(items, new Rectangle(R + 196, 170, 110, 26), 0, 10_000_000,
             Math.Clamp(_profile.LootEquipmentMinGold, 0, 10_000_000), 0, 500);
         minGold.ValueChanged += (_, _) => { if (_reloading) return; _profile.LootEquipmentMinGold = (int)minGold.Value; SaveProfile(); };
         _reloads.Add(() => minGold.Value = Math.Clamp(_profile.LootEquipmentMinGold, 0, 10_000_000));
-        var bonusList = Theme.Button(items, "✨  Efsun listesi", new Rectangle(R, 169, 214, 28), Theme.Secondary, Theme.SecondaryHover);
         Section(items, "ÇANTA DOLARKEN", 216);
         Check(items, "Yer azalınca 'At' işaretlileri ve ucuz silah / zırhı at", L, 240, ColW,
             () => _profile.ThrowWhenInventoryFull, v => _profile.ThrowWhenInventoryFull = v);
@@ -946,7 +947,7 @@ internal sealed partial class MainForm
         _calibrationState = Theme.Label(advanced, "", new Rectangle(310, 0, 340, 26), 9f, Theme.Muted);
         _technical = Theme.Label(advanced, "", new Rectangle(658, 0, 260, 26), 8.5f, Theme.Muted, FontStyle.Regular, ContentAlignment.MiddleRight);
         _calibrationHint = Theme.Label(advanced, "", new Rectangle(0, 30, 918, 22), 8.5f, Theme.Muted);
-        _record = Theme.Button(advanced, "⏺  Kaydet", new Rectangle(0, 100, 214, 30), Theme.Secondary, Theme.SecondaryHover);
+        _record = Theme.Button(advanced, "⏺  Kaydet", new Rectangle(704, 60, 214, 30), Theme.Secondary, Theme.SecondaryHover);
         _record.Click += (_, _) => ToggleRecording();
         _replay = Theme.Button(advanced, "▶  Kaydı oynat", new Rectangle(150, 100, 142, 30), Theme.Secondary, Theme.SecondaryHover);
         _replay.Click += async (_, _) => await ReplayAsync();
@@ -967,8 +968,8 @@ internal sealed partial class MainForm
         machine.Click += (_, _) => OpenMachineWindow();
         var openFolder = Theme.Button(advanced, "📁  Ayar klasörü", new Rectangle(478, 60, 214, 30), Theme.Secondary, Theme.SecondaryHover);
         openFolder.Click += (_, _) => OpenProfileFolder();
-        BuildProfileSettings(advanced, 150);
-        BuildPoolSettings(advanced, 340);
+        BuildProfileSettings(advanced, 112);
+        BuildPoolSettings(advanced, 254);
     }
 
     /// <summary>Pencere · Başlangıç: the window layout for one game on the computer; starting with Windows.</summary>

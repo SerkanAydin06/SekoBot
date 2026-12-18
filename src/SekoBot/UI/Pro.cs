@@ -787,9 +787,15 @@ internal sealed class StatusSummary : Drawn
         int cols = 3, rows = (_tiles.Count + cols - 1) / cols;
         float top = nowH + nowH * 0.35f, gap = nowH * 0.25f;
         float cw = (Width - gap * (cols - 1)) / cols, ch = (Height - top - gap * (rows - 1)) / rows;
-        using var cap = Sized(0.78f, FontStyle.Bold);
-        using var value = Sized(1.15f, FontStyle.Bold);
-        using var note = Sized(0.85f);
+        // The three lines (caption, value, note) fitted to the tile: smaller when the window is small.
+        float fit = 1f;
+        using (var c0 = Sized(0.78f, FontStyle.Bold))
+        using (var v0 = Sized(1.15f, FontStyle.Bold))
+        using (var n0 = Sized(0.85f))
+            fit = Math.Clamp((ch * 0.86f) / (c0.Height + v0.Height + n0.Height), 0.7f, 1f);
+        using var cap = Sized(0.78f * fit, FontStyle.Bold);
+        using var value = Sized(1.15f * fit, FontStyle.Bold);
+        using var note = Sized(0.85f * fit);
         for (int i = 0; i < _tiles.Count; i++)
         {
             var t = _tiles[i];
