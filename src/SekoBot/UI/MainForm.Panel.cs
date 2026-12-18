@@ -672,7 +672,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
 
     /// <summary>The side panel's DURUM for the market watch or fishing: their numbers on top, where and the connection under.</summary>
     private (DateTime At, string Map, List<MarketBoard.Want> Wants, List<MarketBoard.Mover> Down, List<MarketBoard.Mover> Up,
-        int OnMap, int Never, DateTime? Oldest, int Shops, int Items) _boardCache;
+        int OnMap, int Never, DateTime? Oldest, int Shops, int Items, List<MarketBoard.Hot> Hot) _boardCache;
 
     /// <summary>The market watch at a glance (see <see cref="MarketBoard"/>); the list's parts looked at every 10 s.</summary>
     private MarketBoard? MarketBoardNow()
@@ -684,9 +684,10 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         if (book != null && (now - _boardCache.At > TimeSpan.FromSeconds(10) || _boardCache.Map != book.Map))
         {
             var wants = MarketBoard.Wants(_profile.MarketWanted, book.Cheapest);
-            var (down, up) = e.CurrentHistory() is { } history ? MarketBoard.Movers(e.MarketStats().Values, history.Trend) : ([], []);
+            var stats = e.MarketStats().Values;
+            var (down, up) = e.CurrentHistory() is { } history ? MarketBoard.Movers(stats, history.Trend) : ([], []);
             var (onMap, never) = book.Coverage();
-            _boardCache = (now, book.Map, wants, down, up, onMap, never, book.OldestRead(), book.Shops, book.Items);
+            _boardCache = (now, book.Map, wants, down, up, onMap, never, book.OldestRead(), book.Shops, book.Items, MarketBoard.Hottest(stats));
         }
         else if (book == null)
             _boardCache = default;
@@ -702,7 +703,9 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         return new MarketBoard(running, running && e.MarketWatching, c.Round, r?.Read ?? 0, r is { NextAt: null } ? r.Left : 0, r?.Gone ?? 0, r?.NewWaiting ?? 0,
             roundTime, pace, r is { NextAt: null } ? MarketBoard.Eta(r.Left, pace) : null, r?.NextAt is DateTime at ? at - now : null, r?.LastShop ?? "",
             c.Read, c.Deals, c.Wanted, cache.Shops, cache.Items, cache.OnMap, cache.Never, cache.Oldest is DateTime old ? now - old : null,
-            cache.Wants ?? [], finds, cache.Down ?? [], cache.Up ?? []);
+            cache.Wants ?? [], finds, cache.Down ?? [], cache.Up ?? [],
+            [.. e.MarketShopsNow().Select(x => new MarketBoard.Shop(x.At, x.Owner, x.Level, x.Items, x.Dearest, x.DearestPrice, x.Deals))],
+            cache.Hot ?? [], _profile.MarketDeals, _profile.MarketDealPercent);
     }
 
     private SidePanel.Summary WorkSummary(BotEngine e, string now, Tone tone, SekoBot.Memory.WorldSnapshot? world, bool inGame)

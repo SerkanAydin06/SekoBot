@@ -48,6 +48,17 @@ internal sealed partial class BotEngine
     }
     private readonly List<(DateTime At, string Text, bool Deal)> _marketFindItems = [];
 
+    /// <summary>A shop read in the watch, for the panel: who, their level, how many items, the dearest one, its deals.</summary>
+    internal sealed record ShopRead(DateTime At, string Owner, int Level, int Items, string Dearest, long DearestPrice, int Deals);
+    private readonly List<ShopRead> _shopsRead = [];
+
+    /// <summary>The shops read last, newest first (40 at most).</summary>
+    public List<ShopRead> MarketShopsNow()
+    {
+        lock (_shopsRead)
+            return [.. _shopsRead];
+    }
+
     /// <summary>The round going on, for the status: shops read in it and left, closed ones, new ones waiting, when it
     /// began, when the next one begins (between rounds), the shop read last.</summary>
     internal sealed record MarketRoundNow(int Round, int Read, int Left, int Gone, int NewWaiting, DateTime Started, DateTime? NextAt, string LastShop);
@@ -781,11 +792,11 @@ internal sealed partial class BotEngine
     /// A good deal: an item without bonuses (stackables, books, stones: their price is comparable) for
     /// sale this much under its usual price (the trimmed average of the market) is told, each sale once.
     /// </summary>
-    private void TellDeals(OpenShop shop)
+    private int TellDeals(OpenShop shop)
     {
         var profile = Profile;
         if (!profile.MarketDeals || profile.MarketDealPercent <= 0)
-            return;
+            return 0;
         var stats = MarketStats();
         var history = CurrentHistory();
         var found = new List<string>();
@@ -807,7 +818,7 @@ internal sealed partial class BotEngine
                       $"{(s.Sellers > 0 ? s.Sellers : s.Shops)} satıcıya göre, %{(1 - item.UnitPrice / usual) * 100:0} ucuz){(item.Count > 1 ? $", {item.Count} adet" : "")}");
         }
         if (found.Count == 0)
-            return;
+            return 0;
         // One message per shop (a shop full of cheap items is one find, not ten).
         string text = found.Count == 1
             ? $"💎 Kelepir: {found[0]}, satıcı {shop.Owner}."
@@ -816,6 +827,7 @@ internal sealed partial class BotEngine
         Found(text.Replace("\n", " "), deal: true);
         if (profile.MarketNotify)
             Notify(text);
+        return found.Count;
     }
 
     /// <summary>Whether items of this name have one comparable price: not a skill book or spirit stone
@@ -864,7 +876,15 @@ internal sealed partial class BotEngine
                 if (Profile.MarketNotify)
                     Notify(text);
             }
-            TellDeals(shop);
+            int deals = TellDeals(shop);
+            var dearest = shop.Items.MaxBy(i => i.Price);
+            lock (_shopsRead)
+            {
+                _shopsRead.Insert(0, new ShopRead(DateTime.Now, shop.Owner, shop.Level, shop.Items.Count,
+                    dearest != null ? ItemBook.NameOf(dearest.Vnum) : "", dearest?.Price ?? 0, deals));
+                if (_shopsRead.Count > 40)
+                    _shopsRead.RemoveAt(_shopsRead.Count - 1);
+            }
         }
         // Closed with Esc, tried again and again (3 presses and one failed memory read ended the whole watch:
         // "Pazar taraması hatası: … dükkanı kapanmadı", 2026-11-30); only a window that stays open ~45 s stops it.

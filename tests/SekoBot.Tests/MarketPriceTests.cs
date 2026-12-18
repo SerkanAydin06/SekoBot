@@ -27,6 +27,17 @@ public class MarketPriceTests
     }
 
     [Fact]
+    public void A_parked_price_is_not_taken_for_the_market_price_among_few_sellers()
+    {
+        // 2026-12-18: Mavi İksir(K) at 90 a piece and one at 10 million was "10 million"; Kırmızı İksir(B) "615.615".
+        var blue = MarketPrice.Of([.. Enumerable.Repeat((90.0, "a"), 8), (10_000_000.0, "b")])!;
+        Assert.Equal(90, blue.Market);
+        var red = MarketPrice.Of([(277.775, "a"), (450.0, "b"), (615_615.0, "c"), (10_000_000.0, "d")])!;
+        Assert.InRange(red.Market, 277, 450);
+        Assert.Equal(2, red.Parked);
+    }
+
+    [Fact]
     public void One_seller_with_many_listings_counts_once()
     {
         var listings = Enumerable.Repeat((50_000_000.0, "spam"), 20).Concat([(1_000_000.0, "a"), (1_100_000.0, "b"), (900_000.0, "c")]);

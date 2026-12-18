@@ -13,8 +13,52 @@ internal sealed record MarketBoard(
     TimeSpan RoundTime, double PerMinute, TimeSpan? RoundEta, TimeSpan? NextRoundIn, string LastShop,
     int TotalRead, int Deals, int WantedHits, int Shops, int Items, int OnMap, int NeverRead, TimeSpan? Oldest,
     IReadOnlyList<MarketBoard.Want> Wanted, IReadOnlyList<MarketBoard.Find> Finds,
-    IReadOnlyList<MarketBoard.Mover> Down, IReadOnlyList<MarketBoard.Mover> Up)
+    IReadOnlyList<MarketBoard.Mover> Down, IReadOnlyList<MarketBoard.Mover> Up,
+    IReadOnlyList<MarketBoard.Shop>? Recent = null, IReadOnlyList<MarketBoard.Hot>? Popular = null, bool DealsOn = true, int DealPercent = 40)
 {
+    /// <summary>A shop read in the watch: who, their level, how many items, the dearest one and the deals found in it.</summary>
+    internal sealed record Shop(DateTime At, string Owner, int Level, int Items, string Dearest, long DearestPrice, int Deals);
+
+    /// <summary>An item many sell: its market price, the usual range and how many sellers.</summary>
+    internal sealed record Hot(string Name, int Sellers, double Price, double Low, double High);
+
+    /// <summary>A find in its parts (see <see cref="DealOf"/>); Off empty for a wanted item.</summary>
+    internal sealed record Deal(string Name, string Bonuses, string Price, string Usual, string Off, string Count, string Seller, bool Poorer, bool Wanted);
+
+    /// <summary>The items most sellers have (plain ones, with a sure price): what the market is worth now.</summary>
+    internal static List<Hot> Hottest(IEnumerable<ItemStats> stats, int count = 30) =>
+        [.. stats.Where(s => s.Sure && !s.Name.Contains(MarketPrice.BonusMark, StringComparison.Ordinal) && s.Average > 0)
+            .OrderByDescending(s => s.Sellers > 0 ? s.Sellers : s.Shops).ThenBy(s => s.Name, StringComparer.CurrentCulture).Take(count)
+            .Select(s => new Hot(s.Name, s.Sellers > 0 ? s.Sellers : s.Shops, s.Average, s.Low, s.High))];
+
+    /// <summary>
+    /// A find told as one deal ("💎 Kelepir: Kurt Postu — tanesi 20.000 yang (piyasa 50.000, 33 satıcıya göre, %60 ucuz),
+    /// 5 adet, satıcı Ali.") or a wanted item ("🎯 Pazarda bulundu: … — tanesi 4,5 milyon yang, satıcı Ahmet.") in its
+    /// parts; null: told some other way.
+    /// </summary>
+    internal static Deal? DealOf(string text)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(text,
+            @"^💎 Kelepir: (?<name>.+?) — tanesi (?<p>.+?) yang \((?<kind>piyasa|daha zayıf efsunluları) (?<u>.+?), \d+ satıcıya göre, (?<off>%\d+) ucuz\)(?:, (?<c>\d+) adet)?, satıcı (?<s>.+?)\.?$");
+        bool wanted = false;
+        if (!m.Success)
+        {
+            m = System.Text.RegularExpressions.Regex.Match(text, @"^🎯 Pazarda bulundu: (?<name>.+?) — tanesi (?<p>.+?) yang, satıcı (?<s>.+?)\.?$");
+            if (!m.Success)
+                return null;
+            wanted = true;
+        }
+        string name = m.Groups["name"].Value, bonuses = "";
+        int open = name.LastIndexOf(" (", StringComparison.Ordinal);
+        if (open > 0 && name.EndsWith(')'))
+        {
+            bonuses = name[(open + 2)..^1];
+            name = name[..open];
+        }
+        return new Deal(name, bonuses, m.Groups["p"].Value, m.Groups["u"].Value, m.Groups["off"].Value, m.Groups["c"].Value,
+            m.Groups["s"].Value, m.Groups["kind"].Value.StartsWith("daha", StringComparison.Ordinal), wanted);
+    }
+
     /// <summary>A wanted item: the price asked for, the cheapest piece now (null: none for sale) and its seller.</summary>
     internal sealed record Want(string Name, long Target, double? Cheapest, string Seller)
     {
@@ -46,7 +90,7 @@ internal sealed record MarketBoard(
     /// The prices moving most over about a week: the <paramref name="count"/> falling and rising most, among items sold
     /// often enough to say so (one listing more or less is no move) and by at least 5 %.
     /// </summary>
-    internal static (List<Mover> Down, List<Mover> Up) Movers(IEnumerable<ItemStats> stats, Func<string, double?> trend, int count = 3, int minListings = 3)
+    internal static (List<Mover> Down, List<Mover> Up) Movers(IEnumerable<ItemStats> stats, Func<string, double?> trend, int count = 10, int minListings = 3)
     {
         var moves = stats.Where(s => s.Listings >= minListings)
             .Select(s => trend(s.Name) is double t && Math.Abs(t) >= 0.05 ? new Mover(s.Name, t, s.Average) : null)
