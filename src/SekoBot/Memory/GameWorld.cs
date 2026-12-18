@@ -236,14 +236,54 @@ internal sealed partial class GameWorldReader : IDisposable
         // Windows don't open that often: look twice a second (it takes ~100 reads).
         if (DateTime.UtcNow - _windowsReadAt >= TimeSpan.FromMilliseconds(500))
         {
-            _windows = ReadWindows(Pointer(instance + Offset(instanceClass, "m2data_C", "uiMain")));
+            long uiMain = Pointer(instance + Offset(instanceClass, "m2data_C", "uiMain"));
+            _windows = ReadWindows(uiMain);
+            _effects = ReadEffects(uiMain);
             _windowsReadAt = DateTime.UtcNow;
         }
         var windows = _windows;
         double? reviveIn = dead ? ReviveIn(Pointer(instance + Offset(instanceClass, "m2data_C", "uiMain"))) : null;
         var skillWaits = ReadSkillWaits(instance, instanceClass);
         return new WorldSnapshot(player, camera, mobs, players.Count, mapName, target, stats, dead, characterLevel, deadMobs, progress, players,
-            drops, safe, windows, reviveIn, _skills, attackDistance, attackPower, stunned, skillWaits, townNpcs, _server, _channel);
+            drops, safe, windows, reviveIn, _skills, attackDistance, attackPower, stunned, skillWaits, townNpcs, _server, _channel, _effects);
+    }
+
+    private IReadOnlyList<GameEffect>? _effects;
+
+    /// <summary>The effects at the top left of the screen: UI_C.ustData (ustData_C).usts, a TMap&lt;int, ustDataObj_C&gt;
+    /// (element 0x20: key +0, the widget +0x10). Null when it can't be read.</summary>
+    private List<GameEffect>? ReadEffects(long ui)
+    {
+        if (!MemoryReads.IsPointer(ui))
+            return null;
+        long uiClass = Pointer(ui + ObjClass);
+        if (ClassName(uiClass) != "UI_C")
+            return null;
+        long box = Pointer(ui + Offset(uiClass, "UI_C", "ustData"));
+        long boxClass = Pointer(box + ObjClass);
+        if (!MemoryReads.IsPointer(box) || ClassName(boxClass) != "ustData_C")
+            return null;
+        long map = box + Offset(boxClass, "ustData_C", "usts");
+        long data = Pointer(map);
+        int count = Int32(map + 8) ?? 0;
+        var effects = new List<GameEffect>();
+        if (!MemoryReads.IsPointer(data) || count is <= 0 or > 64)
+            return effects;
+        for (int i = 0; i < count; i++)
+        {
+            long widget = Pointer(data + i * 0x20L + 0x10);
+            long cls = Pointer(widget + ObjClass);
+            if (!MemoryReads.IsPointer(widget) || ClassName(cls) != "ustDataObj_C"
+                || Byte(widget + Offset(cls, "ustDataObj_C", "Remove")) is not 0)
+                continue;
+            int id = Int32(widget + Offset(cls, "ustDataObj_C", "ID")) ?? -1;
+            string text = ReadFString(widget + Offset(cls, "ustDataObj_C", "Text"), 60);
+            long ticks = Pointer(widget + Offset(cls, "ustDataObj_C", "EndTime"));
+            // FDateTime: .NET ticks in the game's (local) time; none shown = year 1.
+            TimeSpan? left = ticks > new DateTime(2000, 1, 1).Ticks && ticks < DateTime.MaxValue.Ticks ? new DateTime(ticks) - DateTime.Now : null;
+            effects.Add(new GameEffect(id, text, left));
+        }
+        return effects;
     }
 
     private (CharacterStats? Stats, int Level) ReadStats(long loader)

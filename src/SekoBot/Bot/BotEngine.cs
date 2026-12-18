@@ -287,6 +287,8 @@ internal sealed partial class BotEngine : IDisposable
                             // Players who attacked us, close by, are fought like a mob attacking us.
                             Targets = world != null ? [.. view?.Targets ?? [], .. EnemyTargets(world, profile, frame.Width, frame.Height)] : view?.Targets ?? [],
                             AttackPower = world?.AttackPower ?? 0,
+                            Effects = world?.Effects,
+                            Slot5Item = world?.Progress?.QuickSlotVnum(5),
                             Hotspot = Hotspot(world, profile, now),
                             Follow = profile.Attack ? null : FollowWho(world?.Players, world?.Player, CharacterName, profile.FollowName),
                             FarmSpot = _farmSpot,

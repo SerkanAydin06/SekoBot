@@ -410,7 +410,8 @@ internal sealed record WorldSnapshot(Vec3 Player, CameraView? Camera, IReadOnlyL
     IReadOnlyList<DeadMob>? DeadMobs = null, CharacterProgress? Progress = null, IReadOnlyList<OtherPlayer>? Players = null,
     IReadOnlyList<GroundItem>? Drops = null, bool InSafeZone = false, IReadOnlyList<string>? OpenWindows = null,
     double? ReviveIn = null, IReadOnlyList<SkillInfo>? Skills = null, double AttackDistance = 0, int AttackPower = 0,
-    bool Stunned = false, IReadOnlyList<double?>? SkillWaits = null, IReadOnlyList<TownNpc>? TownNpcs = null, string Server = "", int Channel = 0)
+    bool Stunned = false, IReadOnlyList<double?>? SkillWaits = null, IReadOnlyList<TownNpc>? TownNpcs = null, string Server = "", int Channel = 0,
+    IReadOnlyList<GameEffect>? Effects = null)
 {
     /// <summary>Dead, and "Burada yeniden başla" can be clicked.</summary>
     public bool ReviveReady => Dead && ReviveIn is <= 0;
@@ -421,3 +422,10 @@ internal sealed record WorldSnapshot(Vec3 Player, CameraView? Camera, IReadOnlyL
     /// <summary>Mobs nearest first.</summary>
     public IEnumerable<WorldMob> ByDistance => Mobs.OrderBy(m => m.Position.DistanceXY(Player));
 }
+
+/// <summary>
+/// An effect on the character, as the top left of the screen shows it (UI_C.ustData.usts; seen 2026-12-19: the Punç
+/// gives "EXP +%10" 66, "Hareket hızı arttırıldı" 8 and "Saldırı Değeri +" 10, 30 minutes; a skill buff "Güçlü beden" 19 has no end).
+/// </summary>
+/// <param name="Left">Until it ends; null when it has no end shown (a skill's buff).</param>
+internal sealed record GameEffect(int Id, string Text, TimeSpan? Left);
