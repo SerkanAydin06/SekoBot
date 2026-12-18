@@ -252,9 +252,13 @@ public class PullSizeTests
         Assert.Equal(7, brain.PullCap(p));
         Run(200_000, 201_500, 7, 0.8);  // 7 on us, HP stayed high, minutes later
         Run(201_500, 202_000, 0, 0.8);
+        Assert.Equal(7, brain.PullCap(p)); // one easy fight isn't enough (2026-12-18)
+        Run(202_000, 203_500, 7, 0.8);  // the second one in a row
+        Run(203_500, 204_000, 0, 0.8);
         Assert.Equal(8, brain.PullCap(p));
-        Run(202_000, 202_500, 2, 0.2);  // a small fight going badly doesn't count (fewer than 3)
-        Run(202_500, 203_000, 0, 0.5);
+        Assert.Contains(notes, n => n.Contains("İki dövüş üst üste rahat geçti"));
+        Run(204_000, 204_500, 2, 0.2);  // a small fight going badly doesn't count (fewer than 3)
+        Run(204_500, 205_000, 0, 0.5);
         Assert.Equal(8, brain.PullCap(p));
     }
 
