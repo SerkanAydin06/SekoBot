@@ -331,7 +331,20 @@ internal sealed partial class MainForm
         var (hp, mp) = _profile.ScreenPlay ? _engine.VisionPotionsLeft : _engine.PotionsLeft();
         lines.Add($"İksir: HP {Count(hp)} · MP {Count(mp)}");
         if (world != null)
+        {
             lines.Add($"Harita {world.MapName}, yakında {world.OtherPlayers} oyuncu");
+            // The nearest five: name, level, class, guild, how far.
+            foreach (var pl in (world.Players ?? []).OrderBy(pl => pl.Position.DistanceXY(world.Player)).Take(5))
+            {
+                var bits = new List<string> { pl.IsGm ? "GM " + pl.Name : pl.Name };
+                if (pl.Level > 0) bits.Add($"Sv {pl.Level}");
+                if (LiveMap.PlayerClass(pl.Class) is { Length: > 0 } cls) bits.Add(cls);
+                if (LiveMap.EmpireName(pl.Empire) is { Length: > 0 } empire) bits.Add(empire);
+                if (pl.Guild.Length > 0) bits.Add($"[{pl.Guild}]");
+                bits.Add($"{pl.Position.DistanceXY(world.Player) / 100:0} m");
+                lines.Add("  👤 " + string.Join(" · ", bits) + (pl.TargetsMe ? " ⚠ seni hedef aldı" : ""));
+            }
+        }
         return string.Join("\n", lines);
     }
 

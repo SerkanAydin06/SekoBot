@@ -230,7 +230,10 @@ internal readonly record struct TownNpc(int Vnum, Vec3 Position);
 /// <param name="Empire">The player's kingdom ("ırk": 1, 2, 3; 0 not known).</param>
 /// <param name="PvpMode">The player's fight mode (0: peaceful; anything else: may attack players).</param>
 /// <param name="TargetsMe">The player has us as its target.</param>
-internal sealed record OtherPlayer(string Name, bool IsGm, Vec3 Position, int Level = 0, int Empire = 0, int PvpMode = 0, bool TargetsMe = false)
+/// <param name="Guild">The player's guild ("lonca"; "" none).</param>
+/// <param name="Class">"warrior", "ninja", "sura", "shaman" (from its animation, as our own); "" not known.</param>
+internal sealed record OtherPlayer(string Name, bool IsGm, Vec3 Position, int Level = 0, int Empire = 0, int PvpMode = 0, bool TargetsMe = false,
+    string Guild = "", string Class = "")
 {
     /// <summary>A game master: marked as one, or "[GM]"-style tag in the name.</summary>
     public bool LooksLikeGm => IsGm || IsGmName(Name);

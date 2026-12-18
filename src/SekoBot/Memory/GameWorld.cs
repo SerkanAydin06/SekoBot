@@ -825,9 +825,17 @@ internal sealed partial class GameWorldReader : IDisposable
         {
             long playerRoot = BitConverter.ToInt64(data, ActorRoot);
             TryVec3(playerRoot + ComponentWorldLocation, out var at);
+            string playerName = ReadFString(actor + Offset(cls, "NPC", "playername"), 64);
+            // A player gone (left, or a stall closed) stays behind empty: not a player (2026-12-18 in the market: "389
+            // oyuncu", every one of them nameless and dead).
+            if (playerName.Length == 0)
+                return null;
             long target = BitConverter.ToInt64(data, Offset(cls, "NPC", "targetActorMe"));
-            return new OtherPlayer(ReadFString(actor + Offset(cls, "NPC", "playername"), 64), Flag("isGM"), at,
-                Int("playerLevel"), Int("playerEmpire"), Int("pvpMode"), _pawn != 0 && target == _pawn);
+            long anim = BitConverter.ToInt64(data, Offset(cls, "NPC", "anim"));
+            string animClass = MemoryReads.IsPointer(anim) ? ClassName(Pointer(anim + ObjClass)) : "";
+            return new OtherPlayer(playerName, Flag("isGM"), at,
+                Int("playerLevel"), Int("playerEmpire"), Int("pvpMode"), _pawn != 0 && target == _pawn,
+                ReadFString(actor + Offset(cls, "NPC", "playerGuildName"), 64).Trim(), animClass.Length > 0 ? Loot.ClassOf(animClass) : "");
         }
         if (!Flag("attackable") && !Flag("isOwnedMob") && Int("thismob.vnum") is int npcVnum and >= 9000 and < 9100)
         {

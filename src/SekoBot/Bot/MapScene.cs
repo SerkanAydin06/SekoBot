@@ -22,5 +22,7 @@ internal sealed record MapScene(string Map, string Head, string Sub, double X, d
     public ((double X, double Y) From, IReadOnlyList<(double X, double Y)> Corners, string Source)? Planned { get; init; }
 
     internal readonly record struct Mob(double X, double Y, bool Hits = false, bool Metin = false, bool Target = false);
-    internal readonly record struct Player(double X, double Y, string Name, bool Enemy, bool Gm);
+    /// <param name="Why">Why it is dangerous ("" not): "başka ırk", "saldırı modunda", "seni hedef aldı".</param>
+    internal readonly record struct Player(double X, double Y, string Name, bool Enemy, bool Gm,
+        int Level = 0, string Class = "", string Guild = "", int Empire = 0, string Why = "");
 }

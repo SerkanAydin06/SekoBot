@@ -141,6 +141,8 @@ internal sealed partial class GameWorldReader
         ("NPC", "playername", 0x640),
         ("NPC", "isGM", 0x6B5),
         ("NPC", "playerLevel", 0x660),
+        ("NPC", "playerGuildName", 0x658),
+        ("NPC", "anim", 0x2D0),
         ("NPC", "playerEmpire", 0x66C),
         ("NPC", "pvpMode", 0x6B8),
         ("NPC", "targetActorMe", 0x860),
