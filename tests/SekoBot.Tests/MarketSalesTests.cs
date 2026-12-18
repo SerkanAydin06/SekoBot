@@ -86,4 +86,13 @@ public class MarketSalesTests
         Assert.Equal(59_999, bag[0].Suggest);
         Assert.Null(bag[2].Price);
     }
+
+    [Fact]
+    public void BookWithoutItsSkillIsNoSale()
+    {
+        var t = new DateTime(2026, 12, 18, 20, 0, 0);
+        var before = new MarketBook.Shop { Owner = "A", Seen = t, Items = [new MarketBook.Item { Name = "Beceri Kitabı", Price = 50000, Count = 1 }] };
+        var now = new List<MarketBook.Item> { new() { Name = "Beceri Kitabı: Hava kılıcı", Price = 50000, Count = 1 } };
+        Assert.Empty(MarketSales.Compare(before, "A", now, t.AddMinutes(30)));
+    }
 }

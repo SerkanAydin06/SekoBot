@@ -63,8 +63,10 @@ internal sealed class MarketSales
             || at - before.Seen > LongestGap || at <= before.Seen)
             return sales;
         static string KeyOf(MarketBook.Item i) => $"{i.Name}|{i.Bonuses}|{i.Socket}";
-        var after = now.GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.OrderBy(i => i.UnitPrice).ToList());
-        foreach (var group in before.Items.GroupBy(KeyOf))
+        // A skill book read before its skill was known is named only "Beceri Kitabı": not the same item as the book read
+        // now, so it'd look sold (2026-12-18: 4.751 of 4.867 "sales"). Such names are left out on both sides.
+        var after = now.Where(i => BotEngine.PricedByName(i.Name)).GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.OrderBy(i => i.UnitPrice).ToList());
+        foreach (var group in before.Items.Where(i => BotEngine.PricedByName(i.Name)).GroupBy(KeyOf))
         {
             var old = group.OrderBy(i => i.UnitPrice).ToList();
             var left = after.TryGetValue(group.Key, out var list) ? [.. list] : new List<MarketBook.Item>();
@@ -150,7 +152,7 @@ internal sealed class MarketSales
         {
             string file = File(folder, map);
             if (System.IO.File.Exists(file) && JsonSerializer.Deserialize<List<MarketSale>>(System.IO.File.ReadAllText(file), Json) is { } all)
-                sales._all.AddRange(all.Where(s => s.Name is { Length: > 0 }));
+                sales._all.AddRange(all.Where(s => s.Name is { Length: > 0 } && BotEngine.PricedByName(s.Name)));
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
         return sales;
