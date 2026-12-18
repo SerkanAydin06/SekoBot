@@ -129,6 +129,7 @@ internal sealed partial class BotEngine
                 _market = MarketBook.Load(_marketFolder, map);
                 _market.Folder = _marketFolder;
                 _history = MarketHistory.Load(_marketFolder, map);
+                _market.Sales = MarketSales.Load(_marketFolder, map);
                 _marketStatsAt = DateTime.MinValue;
                 lock (_worldGate)
                     _market.Skills = _world?.ReadSkillNames() ?? [];
@@ -160,6 +161,7 @@ internal sealed partial class BotEngine
                 history.Record(book.Stats(), DateTime.Now);
                 history.Save(folder, book.Map);
             }
+            book.Sales?.Save(folder, book.Map, DateTime.Now);
             // The bonuses seen go into the bonus book (which bonus on which items, which values), shared by all SekoBots.
             var bonuses = BonusBook.Shared;
             bonuses.LearnFrom(book.ToJson());

@@ -657,7 +657,7 @@ internal sealed partial class SidePanel : Form
         bool clickable = _bellArea.Contains(e.Location) || _notesOpen && _noteClicks.Any(c => c.Area.Contains(e.Location))
                          || !_notesOpen && _page == PageStatus && _clicks.Any(c => c.Area.Contains(e.Location))
                          || _page == PageLog && (_filterAll.Contains(e.Location) || _filterImportant.Contains(e.Location));
-        Cursor = hover >= 0 || clickable || _page == PageItems && _teachButton.Contains(e.Location) || _previousPage.Contains(e.Location) || _nextPage.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+        Cursor = hover >= 0 || clickable || _page == PageItems && _teachButton.Contains(e.Location) || OverPriceTab(e.Location) || _previousPage.Contains(e.Location) || _nextPage.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
         if (hover != _hover)
         {
             _hover = hover;
@@ -711,6 +711,8 @@ internal sealed partial class SidePanel : Form
             TeachItem?.Invoke();
             return;
         }
+        if (PriceTabClick(e.Location))
+            return;
         if (_previousPage.Contains(e.Location) || _nextPage.Contains(e.Location))
         {
             int offset = _previousPage.Contains(e.Location) ? _previousOffset : _nextOffset;
