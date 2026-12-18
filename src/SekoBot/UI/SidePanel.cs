@@ -1178,7 +1178,7 @@ internal sealed class SidePanel : Form
             w.Hit ? Theme.Green : w.Cheapest != null ? Tones.Of(Tone.Amber) : Theme.Faint, w.Hit ? Theme.Text : Theme.Muted)).ToList();
         if (wanted.Count == 0)
             wanted.Add(("Aranan eşya yok — Pazar penceresinden ekle", "", Theme.Faint, Theme.Faint));
-        var finds = b.Finds.Select(f => (MarketBoard.FindShort(f.Text), f.At.ToString("HH:mm"), Theme.Muted, f.Deal ? Theme.GoldLight : Theme.Green)).ToList();
+        var finds = b.Finds.Select(f => MarketBoard.FindRow(f.Text)).Select(r => (r.Left, r.Right, Theme.GoldLight, Theme.Text)).ToList();
         if (finds.Count == 0)
             finds.Add(("Bu takipte henüz kelepir ya da aranan çıkmadı", "", Theme.Faint, Theme.Faint));
         var moves = b.Down.Select(m => (m.Name, $"▼ %{-m.Change * 100:0} · {MarketBoard.Short(m.Price)}", Theme.Green, Theme.Text))
@@ -1188,14 +1188,21 @@ internal sealed class SidePanel : Form
         var cards = new List<(string Title, string Icon, string Note, List<(string, string, Color, Color)> Rows)>
         {
             ("ARANANLAR", "target", b.Wanted.Count > 0 ? $"{b.Wanted.Count(w => w.Hit)} / {b.Wanted.Count} hedefte" : "", wanted),
-            ("SON BULUNANLAR", "spark", b.Deals + b.WantedHits > 0 ? $"{b.Deals} kelepir · {b.WantedHits} aranan" : "", finds),
+            ("SON BULUNANLAR", "spark", b.Deals + b.WantedHits > 0 ? $"{b.Deals} kelepir · {b.WantedHits} aranan" + (b.Finds.Count > 0 ? $" · son {b.Finds[0].At:HH:mm}" : "") : "", finds),
             ("FİYAT HAREKETİ", "coin", "son ~7 gün", moves),
         };
 
         // The freshness line at the bottom; then the cards, each with one row at least, the rest of the room to the
         // wanted items, the finds, the moves in that order.
         float freshH = 28 * s;
-        var rows = cards.Select(card => Math.Min(card.Rows.Count, 6)).ToArray();
+        var rows = cards.Select(card => Math.Min(card.Rows.Count, 1)).ToArray();
+        float room = area.Height - freshH - gap - cards.Sum(c => head + padY + gap) - rows.Sum() * rowH;
+        for (int i = 0; i < cards.Count; i++)
+        {
+            int more = Math.Max(0, Math.Min(cards[i].Rows.Count - rows[i], (int)(room / rowH)));
+            rows[i] += more;
+            room -= more * rowH;
+        }
 
 
         float y = area.Y;
@@ -1230,12 +1237,14 @@ internal sealed class SidePanel : Form
         {
             Card(g, fresh);
             Icons.Draw(g, "eye", new RectangleF(fresh.X + 10 * s, fresh.Y + (freshH - 13 * s) / 2, 13 * s, 13 * s), Theme.Muted, 1.6f);
-            string said = b.Shops > 0 || b.OnMap > 0
-                ? $"{Math.Max(b.OnMap, b.Shops):N0} dükkan · {b.Items:N0} ürün" + (b.NeverRead > 0 ? $" · {b.NeverRead} açılmadı" : "")
-                : "Pazar listesi henüz yok";
             string age = b.Oldest is TimeSpan old ? $"en eski {MarketBoard.Span(old)}" : "";
             var ageSize = TextRenderer.MeasureText(age, small);
             var text = new RectangleF(fresh.X + 28 * s, fresh.Y, fresh.Width - 38 * s, freshH);
+            // The shops never opened only when the line has room for them (the round above tells what is left anyway).
+            string said = b.Shops > 0 || b.OnMap > 0 ? $"{Math.Max(b.OnMap, b.Shops):N0} dükkan · {b.Items:N0} ürün" : "Pazar listesi henüz yok";
+            string never = b.NeverRead > 0 ? $"{said} · {b.NeverRead:N0} açılmadı" : said;
+            if (TextRenderer.MeasureText(never, small).Width <= text.Width - ageSize.Width - 6 * s)
+                said = never;
             TextRenderer.DrawText(g, said, small, Rectangle.Round(text with { Width = text.Width - ageSize.Width - 6 * s }), Theme.Muted, left);
             TextRenderer.DrawText(g, age, small, Rectangle.Round(text), b.Oldest > TimeSpan.FromHours(2) ? Tones.Of(Tone.Amber) : Theme.Text, right);
         }

@@ -72,8 +72,33 @@ internal sealed record MarketBoard(
             return text;
         string name = text[..dash];
         var price = System.Text.RegularExpressions.Regex.Match(text, @"tanesi (.+?) yang");
+        var off = System.Text.RegularExpressions.Regex.Match(text, @"(%\d+) ucuz");
         var seller = System.Text.RegularExpressions.Regex.Match(text, @"satıcı ([^.,]+)");
-        return string.Join(" · ", new[] { name, price.Success ? price.Groups[1].Value : "", seller.Success ? seller.Groups[1].Value : "" }.Where(x => x.Length > 0));
+        return string.Join(" · ", new[] { name, price.Success ? price.Groups[1].Value : "", off.Success ? off.Groups[1].Value : "", seller.Success ? seller.Groups[1].Value : "" }.Where(x => x.Length > 0));
+    }
+
+    /// <summary>A find as a panel row: what and from whom on the left ("Kurt Postu · Ali"), the price and how much
+    /// under the market on the right ("20.000 · %60"), so a long name with its bonuses never cuts the price.</summary>
+    internal static (string Left, string Right) FindRow(string text)
+    {
+        var parts = FindShort(text).Split(" · ");
+        if (parts.Length < 2)
+            return (parts[0], "");
+        bool off = parts.Length > 2 && parts[2].StartsWith('%');
+        string seller = parts.Length > (off ? 3 : 2) ? parts[^1] : "";
+        return (seller.Length > 0 ? $"{parts[0]} · {seller}" : parts[0], off ? $"{parts[1]} · {parts[2]}" : parts[1]);
+    }
+
+    /// <summary>A shop's several deals ("💎 Ali dükkanında 3 kelepir: • A — … • B — …") as one find each, the way a
+    /// single deal is told ("💎 Kelepir: A — …, satıcı Ali."); any other find as it is.</summary>
+    internal static IEnumerable<string> EachFind(string text)
+    {
+        var many = System.Text.RegularExpressions.Regex.Match(text, @"^💎 (.+?) dükkanında \d+ kelepir:\s*•\s*(.+)$", System.Text.RegularExpressions.RegexOptions.Singleline);
+        if (!many.Success)
+            return [text];
+        string owner = many.Groups[1].Value;
+        return System.Text.RegularExpressions.Regex.Split(many.Groups[2].Value, @"\s*•\s*")
+            .Where(p => p.Length > 0).Select(p => $"💎 Kelepir: {p.Trim()}, satıcı {owner}.");
     }
 
     /// <summary>"12 dk", "1 sa 05 dk".</summary>
