@@ -35,7 +35,7 @@ internal static class UpdateService
     /// The new exe (~60 MB) downloaded within this. It was 90 s: on a slower line (the laptop, 2026-12-18) every try ran
     /// out ("zaman aşımına uğradı" each 15 min) and an update came in 25 minutes late.
     /// </summary>
-    internal static readonly TimeSpan DownloadMost = TimeSpan.FromMinutes(10);
+    internal static TimeSpan DownloadMost => TimeSpan.FromMinutes(10); // a property: a field here would still be zero when Client above is made (start-up crash, 2026-12-18)
 
     private sealed class UpdateManifest
     {
