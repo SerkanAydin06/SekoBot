@@ -405,9 +405,11 @@ internal sealed class MarketBook
     {
         Directory.CreateDirectory(folder);
         string stem = Stem(folder, Map);
+        TakeFromDisk(folder); // another PARDUS / computer read shops since: kept
         string json = ToJson();
         Changed = false;
         File.WriteAllText(stem + ".json", json, new UTF8Encoding(false));
+        Noted(stem + ".json");
         // With the BOM Excel reads the Turkish letters right.
         File.WriteAllText(stem + ".csv", Csv(), new UTF8Encoding(true));
         File.WriteAllText(stem + ".html", MarketReport.Html(json, walls), new UTF8Encoding(false));
@@ -421,7 +423,10 @@ internal sealed class MarketBook
         {
             string file = Stem(folder, map) + ".json";
             if (File.Exists(file) && FromJson(File.ReadAllText(file)) is { } book && book.Map == map)
+            {
+                book.Noted(file);
                 return book;
+            }
             // Before the one list per map, every scan had its own file (pazar-[time].json): the newest one of this map starts the list.
             if (Directory.Exists(folder))
                 foreach (var old in new DirectoryInfo(folder).GetFiles("pazar-2*.json").OrderByDescending(f => f.LastWriteTime))
@@ -433,6 +438,55 @@ internal sealed class MarketBook
         }
         catch (IOException) { }
         return new MarketBook(map);
+    }
+
+    /// <summary>The file as this book last wrote or read it, and when.</summary>
+    private DateTime _diskWrite, _syncedAt = DateTime.Now;
+
+    private void Noted(string file)
+    {
+        try { _diskWrite = File.GetLastWriteTimeUtc(file); }
+        catch (IOException) { }
+        _syncedAt = DateTime.Now;
+    }
+
+    /// <summary>
+    /// Shops another PARDUS (here, or another computer through the shared pool) read since this book last met its file:
+    /// taken in, so they aren't read again and nothing of theirs is written over. A shop read on both: the later reading.
+    /// </summary>
+    /// <returns>How many came.</returns>
+    public int TakeFromDisk(string folder)
+    {
+        string file = Stem(folder, Map) + ".json";
+        try
+        {
+            if (!File.Exists(file) || File.GetLastWriteTimeUtc(file) == _diskWrite)
+                return 0;
+            var since = _syncedAt;
+            var disk = FromJson(File.ReadAllText(file));
+            Noted(file);
+            if (disk == null || disk.Map != Map)
+                return 0;
+            int came = 0;
+            lock (_gate)
+            {
+                foreach (var shop in disk._shops.Values)
+                {
+                    bool known = _shops.TryGetValue(shop.Id, out var mine);
+                    if (known ? shop.Seen > mine!.Seen : shop.Seen > since)
+                    {
+                        _shops[shop.Id] = shop;
+                        came++;
+                    }
+                }
+                foreach (var (id, at) in disk._all)
+                    _all.TryAdd(id, at);
+            }
+            if (came > 0)
+                Touch();
+            return came;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
     }
 
     /// <summary>The shop to go to next: the nearest one not seen yet (shops stand in rows, so going

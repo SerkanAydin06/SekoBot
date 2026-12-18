@@ -123,9 +123,17 @@ internal sealed partial class BotEngine
                     _market.Skills = _world?.ReadSkillNames() ?? [];
             }
             _market.Wanted = [.. Profile.MarketWanted.Where(w => w.Name.Trim().Length > 0)];
+            // What another PARDUS / computer read meanwhile (the shared pool): taken in, those shops aren't opened again.
+            if (DateTime.UtcNow - _marketDiskAt > TimeSpan.FromSeconds(20) && _marketFolder != null)
+            {
+                _marketDiskAt = DateTime.UtcNow;
+                _market.TakeFromDisk(_marketFolder);
+            }
             return _market;
         }
     }
+
+    private DateTime _marketDiskAt;
 
     private string SaveMarket(MarketBook book)
     {

@@ -44,6 +44,13 @@ internal sealed partial class MainForm
     {
         if (name.Length == 0 || name == ProfileStore.Character)
             return;
+        // A named profile: the same settings whoever plays (the user, 2026-12-18).
+        if (_profile.ActiveProfile.Trim().Length > 0)
+        {
+            ProfileStore.Character = name;
+            WriteLog($"👤 {name}: \"{_profile.ActiveProfile}\" profiliyle oynuyor.");
+            return;
+        }
         bool known = CharacterSettings.Load(name, _profile);
         if (!known)
             CharacterSettings.Fresh(_profile);
@@ -95,6 +102,7 @@ internal sealed partial class MainForm
         // GÖRÜNTÜ: the name read off the character window (C), never from memory.
         string name = (Vision ? _engine?.VisionCharacter?.Name : _engine?.CharacterName) ?? "";
         UseCharacter(name);
+        TakeProfile(now: false);
         ShareStatus(name);
         CheckWhisperInbox();
         string identity = "v" + BuildInfo.Version + (Instance.IsFirst ? "" : $"  ·  {Instance.Number}. PARDUS") + (name.Length > 0 ? $"  ·  {name}" : "");

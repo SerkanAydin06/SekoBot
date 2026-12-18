@@ -139,6 +139,13 @@ internal sealed partial class MainForm : Form
 
     public MainForm()
     {
+        // Named profiles (2026-12-18): the first start makes "Profil1" from the settings in use; later ones take the profile.
+        try
+        {
+            if (NamedProfiles.Begin(_profile))
+                ProfileStore.Save(_profile);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Trouble.Tell("Profil hazırlanamadı", ex); }
         InputDriver.Way = _profile.UsbBoardKeys ? InputWay.Board : _profile.InterceptionKeys ? InputWay.Interception : InputWay.Normal;
         if (!string.IsNullOrWhiteSpace(_profile.GameWindowTitle))
             WindowService.GameTitles = [_profile.GameWindowTitle.Trim(), "Mobile2 Global", "Metin2"];

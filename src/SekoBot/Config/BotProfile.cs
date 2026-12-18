@@ -187,6 +187,9 @@ internal sealed class BotProfile
     /// <summary>The internet address changing while in the game closes the game (a VPN dropping, the modem reconnecting).</summary>
     public bool QuitOnIpChange { get; set; } = false;
 
+    /// <summary>The named profile this PARDUS plays with (see <see cref="NamedProfiles"/>; empty: before profiles).</summary>
+    public string ActiveProfile { get; set; } = "";
+
     /// <summary>Send messages to the user's Telegram (GM, death, level up, potions out, bot stopped).</summary>
     public bool TelegramEnabled { get; set; }
     /// <summary>The token of the user's own Telegram bot (from @BotFather).</summary>
@@ -624,9 +627,15 @@ internal static class ProfileStore
             string temp = ProfilePath + ".tmp";
             File.WriteAllText(temp, JsonSerializer.Serialize(profile, Options));
             File.Move(temp, ProfilePath, true);
-            if (Character.Length > 0)
-                CharacterSettings.Save(Character, profile);
-            Pool.SharedSettings.Keep(profile);
+            // With a named profile everything is in it, the same for every character (the user, 2026-12-18).
+            if (profile.ActiveProfile.Trim().Length > 0)
+                NamedProfiles.Keep(profile);
+            else
+            {
+                if (Character.Length > 0)
+                    CharacterSettings.Save(Character, profile);
+                Pool.SharedSettings.Keep(profile);
+            }
         }
     }
 
