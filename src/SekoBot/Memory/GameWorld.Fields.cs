@@ -102,6 +102,12 @@ internal sealed partial class GameWorldReader
         ("Widget", "Visibility", 0xCB),
         ("Widget", "slot", 0x30), // lower case in this game (seen: EscMenu, inventory open: a CanvasPanelSlot; a closed advert: null)
         ("UI_C", "reSpawn", 0x818),
+        ("UI_C", "ustData", 0x538),
+        ("ustData_C", "usts", 0x2C8),
+        ("ustDataObj_C", "Text", 0x2B0),
+        ("ustDataObj_C", "ID", 0x2D8),
+        ("ustDataObj_C", "Remove", 0x2DC),
+        ("ustDataObj_C", "EndTime", 0x2F0),
         ("UI_C", "canvasAdds", 0x7E8),
         ("UI_C", "chatBox", 0x2F0),
         ("chatBox_C", "main", 0x2C8),

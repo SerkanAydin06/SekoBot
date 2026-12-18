@@ -1,0 +1,68 @@
+using SekoBot.Memory;
+using SekoBot.Vision;
+
+namespace SekoBot.Bot;
+
+/// <summary>
+/// The item on quick slot 5 (the user 2026-12-19: the new "Punç" gives EXP +%10, speed and attack for 30 minutes,
+/// shown at the top left; "5. slotta var ise basmamız lazım"): pressed whenever none of its effects is on. Which effects
+/// it gives is learnt from what came up at the top left after pressing it; until then the EXP effect is watched.
+/// </summary>
+internal sealed partial class Brain
+{
+    /// <summary>For each item: the effects that came up after it was used.</summary>
+    private readonly Dictionary<int, HashSet<int>> _itemEffects = [];
+    private TimeSpan _slotItemAt = Never;
+    private int _slotItemUsed;
+    private HashSet<int> _effectsBefore = [];
+    private int _slotItemMisses;
+
+    /// <summary>A press is looked at this long after (the effect comes up at once).</summary>
+    internal static readonly TimeSpan SlotItemSettle = TimeSpan.FromSeconds(4);
+    /// <summary>Three presses with nothing coming up: left this long.</summary>
+    internal static readonly TimeSpan SlotItemRest = TimeSpan.FromMinutes(10);
+
+    private void UseSlotItem(GameState state, List<BotAction> actions)
+    {
+        if (state.Effects is not { } effects || state.Dead)
+            return;
+        var now = state.Time;
+        if (_slotItemAt != Never && now - _slotItemAt < SlotItemSettle)
+            return;
+        // What the last press brought up.
+        if (_slotItemAt != Never && _slotItemUsed != 0)
+        {
+            var came = effects.Select(e => e.Id).Where(id => !_effectsBefore.Contains(id)).ToHashSet();
+            if (came.Count > 0)
+            {
+                _itemEffects[_slotItemUsed] = came;
+                _slotItemMisses = 0;
+                actions.Add(new NoteAction($"🍹 {ItemBook.NameOf(_slotItemUsed)} kullanıldı: "
+                    + string.Join(", ", effects.Where(e => came.Contains(e.Id)).Select(e => e.Text))
+                    + (effects.Where(e => came.Contains(e.Id)).Select(e => e.Left).Max() is TimeSpan left ? $" ({left.TotalMinutes:0} dk)" : "") + "."));
+            }
+            else if (++_slotItemMisses >= 3)
+            {
+                _slotItemMisses = 0;
+                actions.Add(new NoteAction($"🍹 5. yuvadaki {ItemBook.NameOf(_slotItemUsed)} 3 kez basıldı, etkisi görülmedi; 10 dk sonra yeniden denenecek."));
+                _slotItemAt = now + SlotItemRest - SlotItemSettle;
+                _slotItemUsed = 0;
+                return;
+            }
+            _slotItemUsed = 0;
+        }
+        if (_slotItemAt != Never && now < _slotItemAt)
+            return;
+        if (state.Slot5Item is not int item || item <= 1)
+            return;
+        bool on = _itemEffects.TryGetValue(item, out var known)
+            ? effects.Any(e => known.Contains(e.Id) && e.Left is not { TotalSeconds: < 3 })
+            : effects.Any(e => e.Text.Contains("EXP", StringComparison.OrdinalIgnoreCase) && e.Left is not { TotalSeconds: < 3 });
+        if (on)
+            return;
+        _effectsBefore = [.. effects.Where(e => e.Left is not { TotalSeconds: < 3 }).Select(e => e.Id)];
+        _slotItemUsed = item;
+        _slotItemAt = now;
+        actions.Add(new KeyTapAction(Keys.D5));
+    }
+}

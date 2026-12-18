@@ -205,6 +205,7 @@ internal sealed partial class Brain
         // Low HP never stops the bot: stopping would let the mobs finish us off anyway. Potions
         // now, and if we die anyway the death handling above revives us.
         Drink(state, p, actions);
+        UseSlotItem(state, actions);
 
         // Stunned: nothing can be done until it wears off. Waiting isn't being stuck: the timers
         // that tell "stuck" / "can't reach" are held back (the 6 s pauses seen among attackers).

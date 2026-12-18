@@ -90,6 +90,12 @@ internal sealed record GameState(
     /// <summary>The character's attack value (to guess how long a mob takes to kill).</summary>
     public int AttackPower { get; init; }
 
+    /// <summary>The effects on the character (top left of the screen), from memory; null when unknown.</summary>
+    public IReadOnlyList<GameEffect>? Effects { get; init; }
+
+    /// <summary>The item on quick slot 5 (its vnum), from memory; null when none or unknown.</summary>
+    public int? Slot5Item { get; init; }
+
     /// <summary>Mobs attacking the character (on screen).</summary>
     public IReadOnlyList<Point> Attackers { get; init; } = [];
 
