@@ -697,7 +697,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         double pace = r != null ? MarketBoard.Pace(r.Read, roundTime) : 0;
         if (pace <= 0 && running && e.MarketSince is DateTime since)
             pace = MarketBoard.Pace(c.Read, now - since);
-        var finds = e.MarketFindsNow().Take(12).Select(f => new MarketBoard.Find(f.At, f.Text, f.Deal)).ToList();
+        var finds = e.MarketFindsNow().SelectMany(f => MarketBoard.EachFind(f.Text).Select(t => new MarketBoard.Find(f.At, t, f.Deal))).Take(40).ToList();
         var cache = _boardCache;
         return new MarketBoard(running, running && e.MarketWatching, c.Round, r?.Read ?? 0, r is { NextAt: null } ? r.Left : 0, r?.Gone ?? 0, r?.NewWaiting ?? 0,
             roundTime, pace, r is { NextAt: null } ? MarketBoard.Eta(r.Left, pace) : null, r?.NextAt is DateTime at ? at - now : null, r?.LastShop ?? "",

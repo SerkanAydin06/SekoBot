@@ -53,9 +53,19 @@ public class MarketBoardTests
     [Fact]
     public void A_find_is_told_in_a_few_words()
     {
-        Assert.Equal("Mavi Çelik Zırh +7 · 1,2 milyon · Ali",
+        Assert.Equal("Mavi Çelik Zırh +7 · 1,2 milyon · %40 · Ali",
             MarketBoard.FindShort("💎 Kelepir: Mavi Çelik Zırh +7 — tanesi 1,2 milyon yang (ortalama 2 milyon, %40 ucuz), satıcı Ali."));
         Assert.Equal("Zehir Kılıcı · 4,5 milyon · Ahmet", MarketBoard.FindShort("🎯 Pazarda bulundu: Zehir Kılıcı — tanesi 4,5 milyon yang, satıcı Ahmet."));
         Assert.Equal("4,5m", MarketBoard.Short(4_500_000));
+    }
+
+    [Fact]
+    public void A_shops_deals_are_one_find_each()
+    {
+        var each = MarketBoard.EachFind("💎 Ali dükkanında 2 kelepir: • Kurt Postu — tanesi 20.000 yang (piyasa 50.000, 33 satıcıya göre, %60 ucuz), 5 adet • Yılan Derisi — tanesi 30.000 yang (piyasa 100.000, 45 satıcıya göre, %70 ucuz)").ToList();
+        Assert.Equal(["Kurt Postu · 20.000 · %60 · Ali", "Yılan Derisi · 30.000 · %70 · Ali"], each.Select(MarketBoard.FindShort));
+        Assert.Equal(("Kurt Postu · Ali", "20.000 · %60"), MarketBoard.FindRow(each[0]));
+        Assert.Equal(("Zehir Kılıcı · Ahmet", "4,5 milyon"), MarketBoard.FindRow("🎯 Pazarda bulundu: Zehir Kılıcı — tanesi 4,5 milyon yang, satıcı Ahmet."));
+        Assert.Equal(["🎯 Pazarda bulundu: Zehir Kılıcı — tanesi 4,5 milyon yang, satıcı Ahmet."], MarketBoard.EachFind("🎯 Pazarda bulundu: Zehir Kılıcı — tanesi 4,5 milyon yang, satıcı Ahmet."));
     }
 }
