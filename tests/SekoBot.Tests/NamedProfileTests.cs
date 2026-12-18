@@ -3,7 +3,7 @@ using Xunit;
 
 namespace SekoBot.Tests;
 
-[Collection("Profiles")]
+[Collection("CharacterFolder")] // the character files' folder is changed here too
 public class NamedProfileTests
 {
     private static void InFolder(Action run)

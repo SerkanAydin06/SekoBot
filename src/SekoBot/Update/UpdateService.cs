@@ -24,12 +24,18 @@ internal static class UpdateService
 
     private static HttpClient CreateClient()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(90) };
+        var client = new HttpClient { Timeout = DownloadMost };
         client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("SekoBot", "0.4"));
         // Never get a cached manifest that still names the previous build.
         client.DefaultRequestHeaders.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
         return client;
     }
+
+    /// <summary>
+    /// The new exe (~60 MB) downloaded within this. It was 90 s: on a slower line (the laptop, 2026-12-18) every try ran
+    /// out ("zaman aşımına uğradı" each 15 min) and an update came in 25 minutes late.
+    /// </summary>
+    internal static readonly TimeSpan DownloadMost = TimeSpan.FromMinutes(10);
 
     private sealed class UpdateManifest
     {
@@ -116,7 +122,7 @@ internal static class UpdateService
         string tempFile = DownloadPath(executable);
         bool prepared = false;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(90));
+        deadline.CancelAfter(DownloadMost);
         var downloadToken = deadline.Token;
         try
         {
