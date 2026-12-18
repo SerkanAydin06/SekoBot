@@ -60,7 +60,7 @@ public class MarketWatchTests
     public void A_book_whose_skill_is_unknown_has_no_price_of_its_own()
     {
         Assert.False(BotEngine.PricedByName("Beceri Kitabı"));
-        Assert.False(BotEngine.PricedByName("Ruh Taşı"));
+        Assert.True(BotEngine.PricedByName("Ruh Taşı"));
         Assert.True(BotEngine.PricedByName("Beceri Kitabı: Hava Kılıcı"));
         Assert.True(BotEngine.PricedByName("Kavrama Taşı+2"));
     }

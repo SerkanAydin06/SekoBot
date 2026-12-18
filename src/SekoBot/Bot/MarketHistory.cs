@@ -5,7 +5,8 @@ namespace SekoBot.Bot;
 
 /// <summary>One day's prices of an item in the market (per piece).</summary>
 /// <param name="Average">The day's market price (<see cref="MarketPrice"/>); before 0.4.1173 the trimmed average.</param>
-/// <param name="Way">2: the market price (parked prices left out); 0: the old average, not compared with it.</param>
+/// <param name="Way">3: the market price where most sellers are (2026-12-18); 2: the middle of all sellers (a parked price
+/// could be taken for it with few sellers), 0: the old average — neither compared with it.</param>
 internal sealed record DayPrice(string Day, double Min, double Average, int Listings, int Way = 0);
 
 /// <summary>
@@ -47,7 +48,7 @@ internal sealed class MarketHistory
     }
 
     /// <summary>The way prices are worked out now (see <see cref="DayPrice.Way"/>).</summary>
-    internal const int MarketWay = 2;
+    internal const int MarketWay = 3;
 
     /// <summary>The market price of the days before <paramref name="today"/> within a week (the usual price's history).</summary>
     public List<double> WeekBefore(string name, DateTime today)
