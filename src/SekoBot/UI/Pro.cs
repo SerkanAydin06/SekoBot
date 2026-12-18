@@ -783,16 +783,36 @@ internal sealed class StatusSummary : Drawn
         TextRenderer.DrawText(g, _now, nowFont, new Rectangle(tx, 0, Width - tx - 8, nowH), Theme.Text, LeftMid);
         if (_tiles.Count == 0)
             return;
-        // The tiles: three a row.
-        int cols = 3, rows = (_tiles.Count + cols - 1) / cols;
+        // The tiles: three a row; four when three rows don't fit (a low window: the text ran out of the tiles), the
+        // note line left out when even that is too low.
         float top = nowH + nowH * 0.35f, gap = nowH * 0.25f;
-        float cw = (Width - gap * (cols - 1)) / cols, ch = (Height - top - gap * (rows - 1)) / rows;
-        // The three lines (caption, value, note) fitted to the tile: smaller when the window is small.
-        float fit = 1f;
+        int lineSum3, lineSum2;
         using (var c0 = Sized(0.78f, FontStyle.Bold))
         using (var v0 = Sized(1.15f, FontStyle.Bold))
         using (var n0 = Sized(0.85f))
-            fit = Math.Clamp((ch * 0.86f) / (c0.Height + v0.Height + n0.Height), 0.7f, 1f);
+            (lineSum3, lineSum2) = (c0.Height + v0.Height + n0.Height, c0.Height + v0.Height);
+        int cols = 3;
+        bool notes = true;
+        float FitOf(int c, bool n)
+        {
+            int r = (_tiles.Count + c - 1) / c;
+            float h = (Height - top - gap * (r - 1)) / r;
+            return h * 0.86f / (n ? lineSum3 : lineSum2);
+        }
+        if (FitOf(3, true) < 0.85f)
+        {
+            if (_tiles.Count > 3 && FitOf(4, true) >= 0.8f)
+                cols = 4;
+            else
+            {
+                cols = _tiles.Count > 3 && FitOf(4, false) > FitOf(3, false) ? 4 : 3;
+                notes = FitOf(cols, true) >= 0.8f;
+            }
+        }
+        int rows = (_tiles.Count + cols - 1) / cols;
+        float cw = (Width - gap * (cols - 1)) / cols, ch = (Height - top - gap * (rows - 1)) / rows;
+        // The lines fitted to the tile: smaller when the window is small.
+        float fit = Math.Clamp(FitOf(cols, notes), 0.6f, 1f);
         using var cap = Sized(0.78f * fit, FontStyle.Bold);
         using var value = Sized(1.15f * fit, FontStyle.Bold);
         using var note = Sized(0.85f * fit);
@@ -808,12 +828,15 @@ internal sealed class StatusSummary : Drawn
                 g.DrawPath(pen, path);
             }
             int px = (int)(cell.X + ch * 0.18f), pw = (int)(cell.Width - ch * 0.36f);
-            int capH = cap.Height, valueH = value.Height, noteH = note.Height;
-            int y = (int)(cell.Y + (ch - capH - valueH - noteH) / 2);
-            TextRenderer.DrawText(g, t.Caption, cap, new Rectangle(px, y, pw, capH), Theme.Faint, LeftMid);
-            TextRenderer.DrawText(g, t.Value, value, new Rectangle(px, y + capH, pw, valueH), t.Tone == Tone.Neutral ? Theme.Text : Tones.Of(t.Tone), LeftMid);
-            if (t.Note.Length > 0)
-                TextRenderer.DrawText(g, t.Note, note, new Rectangle(px, y + capH + valueH, pw, noteH), Theme.Muted, LeftMid);
+            int capH = cap.Height, valueH = value.Height, noteH = notes && t.Note.Length > 0 ? note.Height : 0;
+            int y = (int)(cell.Y + Math.Max(0, (ch - capH - valueH - noteH) / 2));
+            var keep = g.Clip;
+            g.SetClip(cell);
+            TextRenderer.DrawText(g, t.Caption, cap, new Rectangle(px, y, pw, capH), Theme.Faint, LeftMid | TextFormatFlags.PreserveGraphicsClipping);
+            TextRenderer.DrawText(g, t.Value, value, new Rectangle(px, y + capH, pw, valueH), t.Tone == Tone.Neutral ? Theme.Text : Tones.Of(t.Tone), LeftMid | TextFormatFlags.PreserveGraphicsClipping);
+            if (noteH > 0)
+                TextRenderer.DrawText(g, t.Note, note, new Rectangle(px, y + capH + valueH, pw, noteH), Theme.Muted, LeftMid | TextFormatFlags.PreserveGraphicsClipping);
+            g.Clip = keep;
         }
     }
 }

@@ -22,15 +22,9 @@ internal sealed partial class MainForm
             return;
         _runItemsVersion = list.Version;
         var rows = list.Rows();
-        _runItems.BeginUpdate();
-        _runItems.Items.Clear();
-        foreach (var (_, name, picked, thrown, sold) in rows)
-            _runItems.Items.Add(new ListViewItem([name, picked > 0 ? picked.ToString("N0") : "", thrown > 0 ? thrown.ToString("N0") : "", sold > 0 ? sold.ToString("N0") : ""])
-            {
-                ForeColor = thrown + sold > 0 && picked <= thrown + sold ? Theme.Muted : Theme.Text,
-            });
-        _runItems.EndUpdate();
-        FitRunItems(); // the scroll bar may have come or gone
+        _runItems.SetRows([.. rows.Select(r => new ItemTable.Row(
+            [r.Name, r.Picked > 0 ? r.Picked.ToString("N0") : "", r.Thrown > 0 ? r.Thrown.ToString("N0") : "", r.Sold > 0 ? r.Sold.ToString("N0") : ""],
+            r.Thrown + r.Sold > 0 && r.Picked <= r.Thrown + r.Sold))]);
         _runItemsInfo.Text = rows.Count == 0 ? "Bot başlayınca dolar; her turda yenilenir."
             : $"{rows.Count} çeşit · alınan {rows.Sum(r => r.Picked):N0} · atılan {rows.Sum(r => r.Thrown):N0} · satılan {rows.Sum(r => r.Sold):N0}";
     }

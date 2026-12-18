@@ -89,6 +89,16 @@ internal static class Fx
                     c.BackColor = Color.Transparent;
                 if (c is ComboBox box)
                     DarkList(box);
+                // Lists and tables: their columns fixed, fitted to them (nothing the user has to drag wider).
+                if (c is ListView list)
+                    FixedColumns.Lock(list);
+                if (c is DataGridView grid)
+                {
+                    grid.AllowUserToResizeColumns = false;
+                    grid.AllowUserToResizeRows = false;
+                    grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+                    grid.RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.DisableResizing;
+                }
                 if (c is NumericUpDown number && number.BackColor.ToArgb() == SystemColors.Window.ToArgb())
                 {
                     number.BackColor = Theme.Inset;

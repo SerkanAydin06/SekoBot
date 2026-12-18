@@ -71,17 +71,8 @@ internal sealed partial class MainForm
         _vmItems.Columns.Add("Efsunlar", 250);
         _vmItems.Columns.Add("Okundu", 60);
         card.Controls.Add(_vmItems);
-        // The bonuses' column to the list's right edge (past the last column the header is drawn white).
-        void Fit()
-        {
-            int others = 0;
-            for (int i = 0; i < _vmItems.Columns.Count; i++)
-                if (i != 3)
-                    others += _vmItems.Columns[i].Width;
-            _vmItems.Columns[3].Width = Math.Max(80, _vmItems.ClientSize.Width - others);
-        }
-        _vmItems.ClientSizeChanged += (_, _) => Fit();
-        _vmItems.HandleCreated += (_, _) => Fit();
+        // Fixed columns as wide as the list together (past the last column the header is drawn white).
+        FixedColumns.Lock(_vmItems);
         Theme.DarkScrollBars(_vmItems);
 
         var lastCard = new Card { Bounds = new Rectangle(770, 0, 386, 480), Caption = "SON OKUNAN DÜKKÂN", Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left };

@@ -170,7 +170,6 @@ internal sealed partial class MainForm
         _logFarm = Across(_logFarm, 0);
         _attackInPreview = Across(_attackInPreview, 0);
         ResumeLayout(true);
-        FitRunItems();
         RestackHints();
         Invalidate(true);
     }
@@ -186,7 +185,6 @@ internal sealed partial class MainForm
         (_dashBottomFarm, _logCardFarm, _logFarm, _attackInPreview) = _rectsBeforeStretch;
         _beforeStretch = null;
         ResumeLayout(true);
-        FitRunItems();
         RestackHints();
     }
 
@@ -209,7 +207,9 @@ internal sealed partial class MainForm
         {
             if (!_baseFont.TryGetValue(c, out float size))
                 _baseFont[c] = size = c.Font.Size / _zoom;
-            c.Font = new Font(c.Font.FontFamily, Math.Max(6f, size * zoom), c.Font.Style);
+            // Not below 5 pt: a smaller window on a small screen (mostly a high-DPI one, where 5 pt is still big) keeps its text in step
+            // with its boxes (at 6 pt the text ran out of them).
+            c.Font = new Font(c.Font.FontFamily, Math.Max(5f, size * zoom), c.Font.Style);
             foreach (Control child in c.Controls)
                 Fonts(child);
         }
@@ -223,7 +223,6 @@ internal sealed partial class MainForm
         _logCardFarm = Grow(_logCardFarm);
         _logFarm = Grow(_logFarm);
         _attackInPreview = Grow(_attackInPreview);
-        FitRunItems();
         _zoom = zoom;
         ResumeLayout(true);
         RestackHints();

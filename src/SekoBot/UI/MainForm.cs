@@ -32,7 +32,7 @@ internal sealed partial class MainForm : Form
     private readonly Panel[] _tabPages;
     private readonly NavButton _dashButton;
     private readonly Panel _dashboard, _dashBottom;
-    private readonly ListView _runItems;
+    private readonly ItemTable _runItems;
     private readonly Label _runItemsInfo;
     private int _runItemsVersion = -1;
     private readonly Card _settingsCard;
@@ -103,7 +103,7 @@ internal sealed partial class MainForm : Form
         "Can ve mana iksirleri, ölünce yeniden başlama, becerilerin otomatik kullanımı.",
         "Avlanılan alan: sınırı, en iyi alanı bulma, alanı kaydetme.",
         "Ne zaman durulacağı, molalar ve oyundan atılınca yeniden giriş.",
-        "Telegram'a bildirim gönderme ve botu Telegram'dan yönetme (/durum, /ekran, /basla, /dur; hepsi için /yardim).",
+        "Telegram'a bildirim ve botu Telegram'dan yönetme (/durum, /dur, /yardim…).",
         "Oyunda kullandığın tuşlar. Değiştirmek için kutuya tıkla, sonra yeni tuşa bas.",
         "Oturum raporları, bilgisayar bilgileri, ayar klasörü, güncelleme ve teknik araçlar.",
         "Pazardaki bütün dükkanları açıp fiyatları toplama, aranan ürünleri bulma (hiçbir şey satın alınmaz).",
@@ -419,35 +419,8 @@ internal sealed partial class MainForm : Form
                 WriteLog("Eşya listesi açılamadı: " + ex.Message);
             }
         };
-        _runItems = new ListView
-        {
-            Bounds = new Rectangle(14, 40, RightW - 28, 164),
-            View = View.Details,
-            FullRowSelect = true,
-            HeaderStyle = ColumnHeaderStyle.Nonclickable,
-            BorderStyle = BorderStyle.None,
-            BackColor = Theme.Inset,
-            ForeColor = Theme.Text,
-            Font = new Font("Segoe UI", 8.5f),
-        };
-        // Dark column headers (the default ones are white).
-        _runItems.OwnerDraw = true;
-        _runItems.DrawColumnHeader += (_, e) =>
-        {
-            using var back = new SolidBrush(Theme.Surface);
-            e.Graphics.FillRectangle(back, e.Bounds);
-            var flags = (e.Header?.TextAlign == HorizontalAlignment.Right ? TextFormatFlags.Right : TextFormatFlags.Left) |
-                        TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
-            var text = e.Bounds with { X = e.Bounds.X + 4, Width = e.Bounds.Width - 8 };
-            using var headerFont = new Font("Segoe UI", _runItems.Font.Size * 0.94f, FontStyle.Bold);
-            TextRenderer.DrawText(e.Graphics, e.Header?.Text, headerFont, text, Theme.Muted, flags);
-        };
-        _runItems.DrawItem += (_, e) => e.DrawDefault = true;
-        _runItems.DrawSubItem += (_, e) => e.DrawDefault = true;
-        _runItems.Columns.Add("Eşya", 200);
-        _runItems.Columns.Add("Alınan", 58, HorizontalAlignment.Right);
-        _runItems.Columns.Add("Atılan", 58, HorizontalAlignment.Right);
-        _runItems.Columns.Add("Satılan", 58, HorizontalAlignment.Right);
+        _runItems = new ItemTable { Bounds = new Rectangle(14, 40, RightW - 28, 164), Font = new Font("Segoe UI", 8.5f) };
+        _runItems.SetColumns("Eşya", "Alınan", "Atılan", "Satılan");
         itemsCard.Controls.Add(_runItems);
         _runItemsInfo = Theme.Label(itemsCard, "Bot başlayınca dolar; her turda yenilenir.", new Rectangle(16, 206, RightW - 32, 18), 8f, Theme.Faint);
         _log = new RichTextBox
@@ -465,8 +438,7 @@ internal sealed partial class MainForm : Form
             TabStop = false
         };
         logCard.Controls.Add(_log);
-        foreach (Control list in new Control[] { _log, _runItems })
-            Theme.DarkScrollBars(list);
+        Theme.DarkScrollBars(_log);
 
         // ── PAZAR mode: the market watch at a glance; the full search in the market window ──
         _marketDash = new Panel { Bounds = new Rectangle(12, B + 108, 1156, 400), BackColor = Theme.Background, Visible = false };
@@ -567,12 +539,12 @@ internal sealed partial class MainForm : Form
         fishCard.Controls.Add(new Panel { Bounds = new Rectangle(18, 292, 724, 1), BackColor = Theme.Border });
         Theme.Label(fishCard, "ÇEKİŞ SÜRESİNE GÖRE BAŞARI", new Rectangle(18, 300, 330, 20), 7.5f, Theme.Faint, FontStyle.Bold);
         Theme.Label(fishCard, "balondan Space'e kadar geçen süre · tüm kayıtlar", new Rectangle(400, 300, 342, 20), 8f, Theme.Faint, FontStyle.Regular, ContentAlignment.MiddleRight);
-        _fChart = new PullChart { Bounds = new Rectangle(18, 324, 724, 118), Font = new Font("Segoe UI", 8.5f) };
+        _fChart = new PullChart { Bounds = new Rectangle(18, 324, 724, 110), Font = new Font("Segoe UI", 8.5f) };
         fishCard.Controls.Add(_fChart);
         Theme.Label(fishCard,
             "Nasıl: oltayı kuşan, yemi Yem tuşuna koy, suya dönük dur ve BALIK TUT'a bas. Bot yemi takar, atar, balon çıkınca çeker, " +
             "4 resimden düz olanı seçer. Altın sütun şimdiye kadar en çok balık getiren süre; her çekiş balik-cekis.csv dosyasına yazılır.",
-            new Rectangle(18, 448, 724, 44), 8.5f, Theme.Faint, FontStyle.Regular, ContentAlignment.TopLeft);
+            new Rectangle(18, 440, 724, 52), 8.5f, Theme.Faint, FontStyle.Regular, ContentAlignment.TopLeft);
 
         // The pages as tall as their card; the explanations under the settings.
         foreach (var page in _tabPages)
@@ -706,17 +678,6 @@ internal sealed partial class MainForm : Form
         }
         Controls.Add(_body);
         Theme.DarkScrollBars(_body);
-        // List columns don't scale with the window: fit them to the list.
-        FitRunItems();
-        _runItems.Resize += (_, _) => FitRunItems();
-        // Fixed columns: not dragged wider or narrower by hand (the user: "orayı sabit yap").
-        _runItems.ColumnWidthChanging += (_, e) =>
-        {
-            if (_fittingColumns)
-                return;
-            e.Cancel = true;
-            e.NewWidth = _runItems.Columns[e.ColumnIndex].Width;
-        };
         _dashBottomFarm = _dashBottom.Bounds;
         _attackInPreview = _attackButton.Bounds;
         _logCardFarm = _logCard.Bounds;
