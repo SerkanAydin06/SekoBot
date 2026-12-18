@@ -14,8 +14,91 @@ internal sealed record MarketBoard(
     int TotalRead, int Deals, int WantedHits, int Shops, int Items, int OnMap, int NeverRead, TimeSpan? Oldest,
     IReadOnlyList<MarketBoard.Want> Wanted, IReadOnlyList<MarketBoard.Find> Finds,
     IReadOnlyList<MarketBoard.Mover> Down, IReadOnlyList<MarketBoard.Mover> Up,
-    IReadOnlyList<MarketBoard.Shop>? Recent = null, IReadOnlyList<MarketBoard.Hot>? Popular = null, bool DealsOn = true, int DealPercent = 40)
+    IReadOnlyList<MarketBoard.Shop>? Recent = null, IReadOnlyList<MarketBoard.Hot>? Popular = null, bool DealsOn = true, int DealPercent = 40,
+    IReadOnlyList<MarketBoard.SoldNow>? Sold = null, IReadOnlyList<MarketSale>? Changes = null, IReadOnlyList<MarketBoard.Seller>? Sellers = null,
+    IReadOnlyList<MarketBoard.BagLine>? Bag = null)
 {
+    /// <summary>An item's real sales (a week): the middle price it sold at, against the asking price now; pieces, sales.</summary>
+    internal sealed record SoldNow(string Name, double Real, double Asked, int Pieces, int Sales, DateTime Last);
+
+    /// <summary>A seller: their items with a sure price, how many of them at least 20 % under it and by how much on average,
+    /// and the price cuts / sales seen in a day.</summary>
+    internal sealed record Seller(string Owner, int Level, int Items, int Cheap, double Off, int Downs, int Sold);
+
+    /// <summary>A kind of item in the character's bag: how many, the market price a piece (≈: estimated from its bonuses),
+    /// the cheapest one for sale now and its seller.</summary>
+    internal sealed record BagLine(string Name, int Count, double? Price, bool Estimated, double? Cheapest, string CheapSeller)
+    {
+        /// <summary>What the stack is worth at the market price.</summary>
+        public double Worth => (Price ?? 0) * Count;
+        /// <summary>A price to put it up at: a yang under the cheapest for sale; the market price with none for sale.</summary>
+        public double? Suggest => Cheapest is double c ? Math.Max(1, c - 1) : Price;
+    }
+
+    /// <summary>The share under its price a listing must be at least to count as cheap for <see cref="Sellers"/>.</summary>
+    internal const double CheapShare = 0.2;
+
+    /// <summary>
+    /// The sellers, the cheapest first: per shop its items with a sure market price, those at least 20 % under it and by
+    /// how much (on average); with the price cuts and sales of the last day. Sellers with nothing cheap and no cut left out.
+    /// </summary>
+    internal static List<Seller> SellersOf(IEnumerable<(string Owner, int Level, List<MarketBook.Item> Items)> shops,
+        IReadOnlyDictionary<string, ItemStats> stats, IReadOnlyDictionary<string, (int Down, int Up, int Sold)> changes, int count = 40)
+    {
+        var list = new List<Seller>();
+        foreach (var (owner, level, items) in shops)
+        {
+            int priced = 0, cheap = 0;
+            double off = 0;
+            foreach (var i in items)
+            {
+                if (!BotEngine.PricedByName(i.Name) || !stats.TryGetValue(MarketPrice.Key(i.Name, i.Bonuses), out var s) || !s.Sure || s.Average <= 0)
+                    continue;
+                priced++;
+                double under = 1 - i.UnitPrice / s.Average;
+                if (under >= CheapShare)
+                {
+                    cheap++;
+                    off += under;
+                }
+            }
+            var (downs, _, sold) = changes.TryGetValue(owner, out var c) ? c : default;
+            if (cheap > 0 || downs > 0)
+                list.Add(new Seller(owner, level, priced, cheap, cheap > 0 ? off / cheap : 0, downs, sold));
+        }
+        return [.. list.OrderByDescending(s => s.Cheap).ThenByDescending(s => s.Off).ThenByDescending(s => s.Downs).Take(count)];
+    }
+
+    /// <summary>The real sales against the asking prices now (most sales first).</summary>
+    internal static List<SoldNow> SoldOf(IEnumerable<MarketSales.SoldItem> sold, IReadOnlyDictionary<string, ItemStats> stats, int count = 40) =>
+        [.. sold.Take(count).Select(s => new SoldNow(s.Key, s.Price, stats.TryGetValue(s.Key, out var st) && st.Average > 0 ? st.Average : 0, s.Pieces, s.Sales, s.Last))];
+
+    /// <summary>
+    /// The bag against the market: each kind of item once (stacks added up), its market price a piece (its own group's,
+    /// else what it is worth at least, else the estimate from its bonuses), the cheapest one for sale now; the worth most first.
+    /// </summary>
+    internal static List<BagLine> BagOf(IEnumerable<(string Name, string Bonuses, int Count)> bag, IReadOnlyDictionary<string, ItemStats> stats,
+        Func<string, string, (double Price, string Seller)?> cheapest) =>
+        [.. bag.GroupBy(b => MarketPrice.Key(b.Name, b.Bonuses), MarketBook.NameComparer)
+            .Select(g =>
+            {
+                var (name, bonuses, _) = g.First();
+                int count = g.Sum(b => b.Count);
+                double? price = null;
+                bool estimated = false;
+                if (BotEngine.PricedByName(name) && stats.TryGetValue(g.Key, out var s))
+                {
+                    if (s.Comparable is { Average: > 0 } c)
+                        price = c.Average;
+                    else if (s.Estimate > 0)
+                        (price, estimated) = (s.Estimate, true);
+                }
+                // Not priced by its name (a skill book: which skill isn't known in the bag): nothing to compare.
+                var low = BotEngine.PricedByName(name) ? cheapest(name, bonuses) : null;
+                return new BagLine(bonuses.Length > 0 ? $"{name} ✦ {bonuses}" : name, count, price, estimated, low?.Price, low?.Seller ?? "");
+            })
+            .OrderByDescending(b => b.Worth).ThenBy(b => b.Name, StringComparer.CurrentCulture)];
+
     /// <summary>A shop read in the watch: who, their level, how many items, the dearest one and the deals found in it.</summary>
     internal sealed record Shop(DateTime At, string Owner, int Level, int Items, string Dearest, long DearestPrice, int Deals);
 

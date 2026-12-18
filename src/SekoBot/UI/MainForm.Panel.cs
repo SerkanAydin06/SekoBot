@@ -672,7 +672,8 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
 
     /// <summary>The side panel's DURUM for the market watch or fishing: their numbers on top, where and the connection under.</summary>
     private (DateTime At, string Map, List<MarketBoard.Want> Wants, List<MarketBoard.Mover> Down, List<MarketBoard.Mover> Up,
-        int OnMap, int Never, DateTime? Oldest, int Shops, int Items, List<MarketBoard.Hot> Hot) _boardCache;
+        int OnMap, int Never, DateTime? Oldest, int Shops, int Items, List<MarketBoard.Hot> Hot,
+        List<MarketBoard.SoldNow> Sold, List<MarketSale> Changes, List<MarketBoard.Seller> Sellers, List<MarketBoard.BagLine> Bag) _boardCache;
 
     /// <summary>The market watch at a glance (see <see cref="MarketBoard"/>); the list's parts looked at every 10 s.</summary>
     private MarketBoard? MarketBoardNow()
@@ -687,7 +688,17 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
             var stats = e.MarketStats().Values;
             var (down, up) = e.CurrentHistory() is { } history ? MarketBoard.Movers(stats, history.Trend) : ([], []);
             var (onMap, never) = book.Coverage();
-            _boardCache = (now, book.Map, wants, down, up, onMap, never, book.OldestRead(), book.Shops, book.Items, MarketBoard.Hottest(stats));
+            var sales = book.Sales;
+            var changes = sales?.All() ?? [];
+            var sold = MarketBoard.SoldOf(sales?.SoldSince(now) ?? [], e.MarketStats());
+            var sellers = MarketBoard.SellersOf(book.AllShops(), e.MarketStats(), sales?.BySeller(now) ?? new Dictionary<string, (int, int, int)>());
+            var bagItems = (e.World?.Progress?.Inventory ?? []).Where(i => i.Slot >= SekoBot.Memory.CharacterProgress.FirstBagSlot && i.Vnum > 0)
+                .Select(i => (Name: SekoBot.Memory.ItemBook.NameOf(i.Vnum), Bonuses: i.Bonuses is { Length: > 0 } b ? SekoBot.Memory.ItemBonuses.Describe(b) : "", Count: Math.Max(1, i.Count)))
+                .Where(i => i.Name.Length > 0);
+            var bag = MarketBoard.BagOf(bagItems, e.MarketStats(), (name, bonuses) =>
+                book.Listings(name).FirstOrDefault(l => string.Equals(l.Bonuses, bonuses, StringComparison.Ordinal)) is { } low ? (low.UnitPrice, low.Owner) : null);
+            _boardCache = (now, book.Map, wants, down, up, onMap, never, book.OldestRead(), book.Shops, book.Items, MarketBoard.Hottest(stats),
+                sold, [.. changes.Where(c => c.At > now.AddDays(-1)).OrderByDescending(c => c.At).Take(60)], sellers, bag);
         }
         else if (book == null)
             _boardCache = default;
@@ -705,7 +716,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
             c.Read, c.Deals, c.Wanted, cache.Shops, cache.Items, cache.OnMap, cache.Never, cache.Oldest is DateTime old ? now - old : null,
             cache.Wants ?? [], finds, cache.Down ?? [], cache.Up ?? [],
             [.. e.MarketShopsNow().Select(x => new MarketBoard.Shop(x.At, x.Owner, x.Level, x.Items, x.Dearest, x.DearestPrice, x.Deals))],
-            cache.Hot ?? [], _profile.MarketDeals, _profile.MarketDealPercent);
+            cache.Hot ?? [], _profile.MarketDeals, _profile.MarketDealPercent, cache.Sold ?? [], cache.Changes ?? [], cache.Sellers ?? [], cache.Bag ?? []);
     }
 
     private SidePanel.Summary WorkSummary(BotEngine e, string now, Tone tone, SekoBot.Memory.WorldSnapshot? world, bool inGame)

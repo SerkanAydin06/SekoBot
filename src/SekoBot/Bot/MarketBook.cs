@@ -89,6 +89,16 @@ internal sealed class MarketBook
     /// <summary>The game's skills by number (a skill book is named by the skill it teaches).</summary>
     public IReadOnlyDictionary<int, string> Skills { get; set; } = new Dictionary<int, string>();
 
+    /// <summary>Where the sales and price changes found on reading a shop again go (none: not looked for).</summary>
+    public MarketSales? Sales { get; set; }
+
+    /// <summary>Every shop now: its owner and level and its items (for the sellers' view).</summary>
+    public List<(string Owner, int Level, List<Item> Items)> AllShops()
+    {
+        lock (_gate)
+            return [.. _shops.Values.Select(s => (s.Owner, s.Level, s.Items.ToList()))];
+    }
+
     /// <summary>The items looked for (shown first in the report).</summary>
     public IReadOnlyList<MarketWant> Wanted { get; set; } = [];
 
@@ -135,7 +145,7 @@ internal sealed class MarketBook
         {
             var at = _all.TryGetValue(shop.Id, out var known) ? known : _shops.TryGetValue(shop.Id, out var old) ? (old.X, old.Y) : (0.0, 0.0);
             var first = _shops.TryGetValue(shop.Id, out var before) && before.Owner == shop.Owner && before.First != default ? before.First : seen;
-            _shops[shop.Id] = new Shop
+            var made = new Shop
             {
                 Id = shop.Id, Owner = shop.Owner, Level = shop.Level, Title = shop.Title, X = at.Item1, Y = at.Item2, Seen = seen, First = first,
                 Items = [.. shop.Items.Select(i => new Item
@@ -144,6 +154,10 @@ internal sealed class MarketBook
                     Bonuses = i.Bonuses.Count == 0 ? "" : ItemBonuses.Describe(i.Bonuses),
                 })],
             };
+            // What sold and which prices changed since its last reading.
+            if (before != null && Sales is { } sales)
+                sales.Add(MarketSales.Compare(before, shop.Owner, made.Items, seen));
+            _shops[shop.Id] = made;
             Touch();
         }
     }

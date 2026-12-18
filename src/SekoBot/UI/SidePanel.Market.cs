@@ -107,20 +107,114 @@ internal sealed partial class SidePanel
         ScrollThumb(g, list, _scroll, fit, deals.Count);
     }
 
-    /// <summary>
-    /// FİYATLAR: the prices falling most and rising most over about a week, then what the items most sold go for now
-    /// (the market price, the usual range, how many sellers). The rising and falling cards take what they have (up to 8
-    /// rows), the most sold the rest; the wheel scrolls the most sold.
-    /// </summary>
+    /// <summary>FİYATLAR' four views (the user: "hepsini yapalım"): the moves, the real sales, the bag's worth, the sellers.</summary>
+    private static readonly string[] PriceViews = ["Hareket", "Satışlar", "Çantam", "Satıcılar"];
+    private int _priceView;
+    private readonly List<(RectangleF Area, int View)> _priceTabs = [];
+
+    /// <summary>A click on one of FİYATLAR' view buttons: that view (true: the click was taken).</summary>
+    private bool PriceTabClick(Point p)
+    {
+        if (_page != PageMap || !MarketTabs || _priceTabs.FirstOrDefault(t => t.Area.Contains(p)) is not { Area.Width: > 0 } hit)
+            return false;
+        if (_priceView != hit.View)
+        {
+            _priceView = hit.View;
+            _scroll = 0;
+            Invalidate();
+        }
+        return true;
+    }
+
+    private bool OverPriceTab(Point p) => _page == PageMap && MarketTabs && _priceTabs.Any(t => t.Area.Contains(p));
+
+    /// <summary>FİYATLAR: the view buttons on top, then the view chosen.</summary>
     private void DrawPrices(Graphics g, RectangleF area, MarketBoard b, Font bold, Font small, Font tiny)
+    {
+        float s = S, barH = 26 * s, gap = 8 * s;
+        _priceTabs.Clear();
+        float w = (area.Width - 3 * 4 * s) / PriceViews.Length;
+        for (int i = 0; i < PriceViews.Length; i++)
+        {
+            var r = new RectangleF(area.X + i * (w + 4 * s), area.Y, w, barH);
+            bool on = i == _priceView;
+            using (var path = Theme.RoundRect(r, 7 * s))
+            {
+                using var fill = new SolidBrush(on ? Color.FromArgb(60, Theme.Gold) : Color.FromArgb(120, Theme.Secondary));
+                g.FillPath(fill, path);
+                using var pen = new Pen(on ? Color.FromArgb(170, Theme.Gold) : Theme.Border);
+                g.DrawPath(pen, path);
+            }
+            TextRenderer.DrawText(g, PriceViews[i], tiny, Rectangle.Round(r), on ? Theme.GoldLight : Theme.Muted,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            _priceTabs.Add((r, i));
+        }
+        var rest = new RectangleF(area.X, area.Y + barH + gap, area.Width, area.Height - barH - gap);
+        switch (_priceView)
+        {
+            case 1: DrawSales(g, rest, b, bold, small, tiny); break;
+            case 2: DrawBag(g, rest, b, bold, small, tiny); break;
+            case 3: DrawSellers(g, rest, b, bold, small, tiny); break;
+            default: DrawMoves(g, rest, b, bold, small, tiny); break;
+        }
+    }
+
+    /// <summary>A card filling <paramref name="card"/> with a list in it: its title, then the rows that fit from
+    /// <see cref="_scroll"/> on (each drawn by <paramref name="row"/>), a scroll bar, or <paramref name="empty"/>.</summary>
+    private void ListCard(Graphics g, RectangleF card, string icon, string title, string note, int count, float rowH, string empty,
+        Font small, Font tiny, Action<int, RectangleF> row, bool scrolls = true)
+    {
+        float s = S;
+        Card(g, card);
+        float top = CardHead(g, card, icon, title, note, tiny);
+        var list = new RectangleF(card.X + 10 * s, top + 2 * s, card.Width - 20 * s, card.Bottom - top - 8 * s);
+        if (count == 0)
+        {
+            TextRenderer.DrawText(g, empty, small, Rectangle.Round(list), Theme.Faint,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+            return;
+        }
+        int fit = Math.Max(1, (int)(list.Height / rowH));
+        int first = 0;
+        if (scrolls)
+            first = _scroll = Math.Clamp(_scroll, 0, Math.Max(0, count - fit));
+        var clip = g.Clip;
+        g.SetClip(list);
+        for (int k = 0; k < fit && first + k < count; k++)
+        {
+            var r = new RectangleF(list.X, list.Y + k * rowH, list.Width - 6 * s, rowH);
+            if (k % 2 == 1)
+                using (var zebra = new SolidBrush(Color.FromArgb(12, Color.White)))
+                    g.FillRectangle(zebra, r.X - 4 * s, r.Y, r.Width + 8 * s, r.Height);
+            row(first + k, r);
+        }
+        g.Clip = clip;
+        if (scrolls)
+            ScrollThumb(g, list, first, fit, count);
+    }
+
+    /// <summary>Right-aligned columns from the right edge of <paramref name="r"/>: each (text, width, colour, font);
+    /// the name in what is left.</summary>
+    private static void Columns(Graphics g, RectangleF r, string name, Font font, Color color, params (string Text, float Width, Color Color, Font Font)[] cols)
+    {
+        float right = r.Right;
+        foreach (var (text, width, c, f) in cols)
+        {
+            TextRenderer.DrawText(g, text, f, Rectangle.Round(new RectangleF(right - width, r.Y, width, r.Height)), c, RightText);
+            right -= width;
+        }
+        TextRenderer.DrawText(g, name, font, Rectangle.Round(new RectangleF(r.X, r.Y, right - r.X - 4, r.Height)), color, LeftText);
+    }
+
+    /// <summary>HAREKET: falling and rising most over about a week, then the items most sellers have.</summary>
+    private void DrawMoves(Graphics g, RectangleF area, MarketBoard b, Font bold, Font small, Font tiny)
     {
         float s = S, gap = 8 * s, head = 26 * s, padY = 6 * s, rowH = 19 * s;
         var down = b.Down.Select(m => (m.Name, $"▼ %{-m.Change * 100:0}", MarketBoard.Short(m.Price), Theme.Green)).ToList();
         var up = b.Up.Select(m => (m.Name, $"▲ %{m.Change * 100:0}", MarketBoard.Short(m.Price), Tones.Of(Tone.Amber))).ToList();
         var hot = b.Popular ?? [];
-        int downRows = Math.Clamp(down.Count, 1, 8), upRows = Math.Clamp(up.Count, 1, 8);
+        int downRows = Math.Clamp(down.Count, 1, 6), upRows = Math.Clamp(up.Count, 1, 6);
         float hotRoom = area.Height - 3 * (head + padY) - 2 * gap - (downRows + upRows) * rowH;
-        // A small screen: the moving cards give rows to the most sold first (three of those at least).
         while (hotRoom < 3 * rowH && (downRows > 1 || upRows > 1))
         {
             if (downRows >= upRows && downRows > 1) downRows--; else upRows--;
@@ -138,39 +232,94 @@ internal sealed partial class SidePanel
             for (int k = 0; k < count && k < rows.Count; k++)
             {
                 var (name, change, price, color) = rows[k];
-                var row = new RectangleF(x, top + k * rowH, w, rowH);
-                float priceW = 52 * s, changeW = 62 * s;
-                TextRenderer.DrawText(g, price, small, Rectangle.Round(row), Theme.Text, RightText);
-                TextRenderer.DrawText(g, change, small, Rectangle.Round(row with { Width = row.Width - priceW }), color, RightText);
-                TextRenderer.DrawText(g, name, small, Rectangle.Round(row with { Width = row.Width - priceW - changeW }), Theme.Text, LeftText);
+                Columns(g, new RectangleF(x, top + k * rowH, w, rowH), name, small, Theme.Text, (price, 52 * s, Theme.Text, small), (change, 62 * s, color, small));
             }
             y = card.Bottom + gap;
         }
         Moving("EN ÇOK DÜŞENLER", "down", down, downRows);
         Moving("EN ÇOK YÜKSELENLER", "bolt", up, upRows);
+        ListCard(g, new RectangleF(area.X, y, area.Width, Math.Max(head + rowH + padY, area.Bottom - y)), "cart", "EN ÇOK SATIŞTA OLANLAR",
+            hot.Count > 0 ? "satıcı · piyasa fiyatı" : "", hot.Count, rowH, "Pazar listesi dolunca burada", small, tiny,
+            (i, r) => Columns(g, r, hot[i].Name, small, Theme.Text, (MarketBoard.Short(hot[i].Price), 52 * s, Theme.GoldLight, bold), ($"{hot[i].Sellers}", 34 * s, Theme.Muted, small)));
+    }
 
-        // The most sold: name, sellers, the usual range and the market price.
-        var hotCard = new RectangleF(area.X, y, area.Width, Math.Max(head + rowH + padY, area.Bottom - y));
-        Card(g, hotCard);
-        float hotTop = CardHead(g, hotCard, "cart", "EN ÇOK SATILANLAR", hot.Count > 0 ? "satıcı · piyasa fiyatı" : "", tiny);
-        float hx = hotCard.X + 10 * s, hw = hotCard.Width - 20 * s;
-        var list = new RectangleF(hx, hotTop, hw, hotCard.Bottom - hotTop - padY);
-        if (hot.Count == 0)
+    /// <summary>SATIŞLAR: what things really sold at over the week (against the asking price now), then the day's
+    /// changes one by one (sold, price cut, price raised).</summary>
+    private void DrawSales(Graphics g, RectangleF area, MarketBoard b, Font bold, Font small, Font tiny)
+    {
+        float s = S, gap = 8 * s, rowH = 19 * s;
+        var sold = b.Sold ?? [];
+        var changes = b.Changes ?? [];
+        string waiting = "Satışlar, bir dükkân ikinci kez okununca anlaşılır:\nilk tur bitince (~1,5 saat) burada görünür.\n\nKaybolan ürün satıldı sayılır\n(satıcı geri çekmiş de olabilir).";
+        var top = new RectangleF(area.X, area.Y, area.Width, (float)Math.Floor((area.Height - gap) * 0.58f));
+        ListCard(g, top, "coin", "GERÇEK SATIŞ FİYATLARI", sold.Count > 0 ? "7 gün · satış · ilan · kez" : "", sold.Count, rowH, waiting, small, tiny, (i, r) =>
         {
-            TextRenderer.DrawText(g, "Pazar listesi dolunca en çok satılan eşyalar burada", small, Rectangle.Round(new RectangleF(hx, hotTop, hw, rowH)), Theme.Faint, LeftText);
-            return;
-        }
-        int fit = Math.Max(1, (int)(list.Height / rowH));
-        _scroll = Math.Clamp(_scroll, 0, Math.Max(0, hot.Count - fit));
-        for (int k = 0; k < fit && _scroll + k < hot.Count; k++)
-        {
-            var h = hot[_scroll + k];
-            var row = new RectangleF(hx, hotTop + k * rowH, hw - 6 * s, rowH);
-            float priceW = 52 * s, sellersW = 34 * s;
-            TextRenderer.DrawText(g, MarketBoard.Short(h.Price), bold, Rectangle.Round(row), Theme.GoldLight, RightText);
-            TextRenderer.DrawText(g, $"{h.Sellers}", small, Rectangle.Round(row with { Width = row.Width - priceW }), Theme.Muted, RightText);
-            TextRenderer.DrawText(g, h.Name, small, Rectangle.Round(row with { Width = row.Width - priceW - sellersW }), Theme.Text, LeftText);
-        }
-        ScrollThumb(g, list, _scroll, fit, hot.Count);
+            var x = sold[i];
+            Color vs = x.Asked > 0 && x.Real < x.Asked * 0.85 ? Theme.Green : x.Asked > 0 && x.Real > x.Asked * 1.15 ? Tones.Of(Tone.Amber) : Theme.GoldLight;
+            Columns(g, r, x.Name, small, Theme.Text, ($"{x.Sales}×", 30 * s, Theme.Muted, small),
+                (x.Asked > 0 ? MarketBoard.Short(x.Asked) : "—", 48 * s, Theme.Muted, small), (MarketBoard.Short(x.Real), 52 * s, vs, bold));
+        });
+        var bottom = new RectangleF(area.X, top.Bottom + gap, area.Width, area.Bottom - top.Bottom - gap);
+        ListCard(g, bottom, "list", "SON DEĞİŞİKLİKLER", changes.Count > 0 ? "24 saat" : "", changes.Count, rowH,
+            "Satış ya da fiyat değişikliği görülmedi", small, tiny, (i, r) =>
+            {
+                var c = changes[i];
+                (string mark, Color color, string right) = c.Kind switch
+                {
+                    SekoBot.Bot.MarketSale.Sold => ("✓", Theme.GoldLight, $"{MarketBoard.Short(c.Price)}{(c.Count > 1 ? $" ×{c.Count}" : "")}"),
+                    SekoBot.Bot.MarketSale.Down => ("▼", Theme.Green, $"{MarketBoard.Short(c.Old)} → {MarketBoard.Short(c.Price)}"),
+                    _ => ("▲", Tones.Of(Tone.Amber), $"{MarketBoard.Short(c.Old)} → {MarketBoard.Short(c.Price)}"),
+                };
+                TextRenderer.DrawText(g, mark, small, Rectangle.Round(r with { Width = 14 * s }), color, LeftText);
+                Columns(g, r with { X = r.X + 14 * s, Width = r.Width - 14 * s }, $"{c.Name} · {c.Seller}", small, Theme.Text,
+                    ($"{c.At:HH:mm}", 38 * s, Theme.Faint, small), (right, 92 * s, color, small));
+            }, scrolls: false);
+    }
+
+    /// <summary>ÇANTAM: what the bag is worth at the market, then each kind of item: how many and their worth; under it
+    /// the market price a piece, the cheapest for sale and a price to put it up at (a yang under the cheapest).</summary>
+    private void DrawBag(Graphics g, RectangleF area, MarketBoard b, Font bold, Font small, Font tiny)
+    {
+        float s = S, gap = 8 * s;
+        var bag = b.Bag ?? [];
+        int priced = bag.Count(x => x.Price != null);
+        var sum = new RectangleF(area.X, area.Y, area.Width, 56 * s);
+        Card(g, sum);
+        float top = CardHead(g, sum, "bag", "ÇANTANIN PAZAR DEĞERİ", bag.Count > 0 ? $"{bag.Count} çeşit · {bag.Count - priced} fiyatsız" : "", tiny);
+        var value = new RectangleF(sum.X + 10 * s, top, sum.Width - 20 * s, sum.Bottom - top - 4 * s);
+        using (var big = PanelFont(11f, FontStyle.Bold))
+            TextRenderer.DrawText(g, bag.Count > 0 ? $"≈ {SekoBot.Bot.MarketBook.Yang(bag.Sum(x => x.Worth))} yang" : "—", big, Rectangle.Round(value), Theme.GoldLight, LeftText);
+        TextRenderer.DrawText(g, "en ucuz ilanın fiyatıyla", small, Rectangle.Round(value), Theme.Faint, RightText);
+        var list = new RectangleF(area.X, sum.Bottom + gap, area.Width, area.Bottom - sum.Bottom - gap);
+        ListCard(g, list, "coin", "EŞYALARIN", bag.Count > 0 ? "değer · öneri: en ucuzdan 1 yang az" : "", bag.Count, 38 * s,
+            "Çanta okunamadı (oyun açık ve karakter girişte olmalı)", small, tiny, (i, r) =>
+            {
+                var x = bag[i];
+                var r1 = r with { Y = r.Y + 2 * s, Height = 17 * s };
+                var r2 = r with { Y = r.Y + 19 * s, Height = 17 * s };
+                Columns(g, r1, x.Count > 1 ? $"{x.Name}  ×{x.Count}" : x.Name, bold, Theme.Text,
+                    (x.Price != null ? (x.Estimated ? "≈" : "") + MarketBoard.Short(x.Worth) : "fiyatsız", 70 * s, x.Price != null ? Theme.GoldLight : Theme.Faint, bold));
+                string line = x.Price is double p ? $"piyasa {(x.Estimated ? "≈" : "")}{MarketBoard.Short(p)}" : "pazarda fiyatı yok";
+                if (x.Cheapest is double c)
+                    line += $" · en ucuz {MarketBoard.Short(c)} ({x.CheapSeller})";
+                Columns(g, r2, line, small, Theme.Muted, (x.Suggest is double sg ? $"öneri {SekoBot.Bot.MarketBook.Yang(sg)}" : "", 96 * s, Theme.Green, small));
+            });
+    }
+
+    /// <summary>SATICILAR: who sells cheapest (items at least 20 % under the market price, and by how much on average)
+    /// and who cut prices in the last day.</summary>
+    private void DrawSellers(Graphics g, RectangleF area, MarketBoard b, Font bold, Font small, Font tiny)
+    {
+        float s = S;
+        var sellers = b.Sellers ?? [];
+        ListCard(g, area, "user", "UCUZ SATANLAR", sellers.Count > 0 ? "ucuz · ortalama · ▼ 24 sa" : "", sellers.Count, 19 * s,
+            "Piyasadan %20+ ucuz satan ya da fiyat düşüren satıcı yok", small, tiny, (i, r) =>
+            {
+                var x = sellers[i];
+                Columns(g, r, $"{x.Owner} · Sv {x.Level}", small, Theme.Text,
+                    (x.Downs > 0 ? $"{x.Downs}▼" : "", 34 * s, Theme.Green, small),
+                    (x.Cheap > 0 ? $"%{x.Off * 100:0}" : "", 40 * s, Theme.GoldLight, small),
+                    (x.Cheap > 0 ? $"{x.Cheap}/{x.Items}" : "", 48 * s, Theme.Text, bold));
+            });
     }
 }
