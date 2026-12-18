@@ -191,6 +191,8 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
                     result = pooled; // joining: the pool's settings are everyone's
                 else if (rule.Kind == PoolKind.Whole)
                     result = local;
+                else if (rule.Kind == PoolKind.Settings)
+                    result = PoolMerge.MergeSettings(baseId == null ? null : Read(BaseCopy(path)), local, pooled) ?? local;
                 else if (rule.Kind == PoolKind.Market)
                     result = MarketMerge.Merge(baseId == null ? null : Read(BaseCopy(path)), local, pooled) ?? local;
                 else

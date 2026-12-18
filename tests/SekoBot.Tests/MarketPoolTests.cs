@@ -44,7 +44,7 @@ public class MarketPoolTests
         Assert.Equal(PoolKind.Market, PoolFiles.RuleOf("pazar/Tuva/pazar-shop.json")?.Kind);
         Assert.Equal(PoolKind.Market, PoolFiles.RuleOf("pazar/Yakamoz/pazar-gecmis-shop.json")?.Kind);
         Assert.Null(PoolFiles.RuleOf("pazar/Tuva/pazar-shop.html"));
-        Assert.Equal(PoolKind.Json, PoolFiles.RuleOf("profiller/Profil1.json")?.Kind);
+        Assert.Equal(PoolKind.Settings, PoolFiles.RuleOf("profiller/Profil1.json")?.Kind);
         string root = Path.Combine(Path.GetTempPath(), "sekobot-pool-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -76,5 +76,26 @@ public class MarketPoolTests
             Assert.True(MarketBook.Load(folder, "shop").Has(7));
         }
         finally { Directory.Delete(folder, true); }
+    }
+}
+
+public class ProfilePoolTests
+{
+    private static byte[] B(string s) => System.Text.Encoding.UTF8.GetBytes(s);
+
+    [Fact]
+    public void A_profile_is_merged_setting_by_setting_and_a_list_is_never_made_a_union()
+    {
+        var b = B("""{"SkillEverySec":[60,60,0,0,0],"PullMaxMobs":10,"LootPick":[1,2]}""");
+        var l = B("""{"SkillEverySec":[60,60,0,0,0],"PullMaxMobs":12,"LootPick":[1,2]}""");
+        var r = B("""{"SkillEverySec":[30,60,0,0,0],"PullMaxMobs":10,"LootPick":[1]}""");
+        var m = System.Text.Json.Nodes.JsonNode.Parse(PoolMerge.MergeSettings(b, l, r)!)!;
+        Assert.Equal("[30,60,0,0,0]", m["SkillEverySec"]!.ToJsonString());
+        Assert.Equal(12, (int)m["PullMaxMobs"]!);
+        Assert.Equal("[1]", m["LootPick"]!.ToJsonString());
+        // Joining (no common base): the pool's.
+        var j = System.Text.Json.Nodes.JsonNode.Parse(PoolMerge.MergeSettings(null, l, r)!)!;
+        Assert.Equal("[30,60,0,0,0]", j["SkillEverySec"]!.ToJsonString());
+        Assert.Equal(PoolKind.Settings, PoolFiles.RuleOf("profiller/Profil1.json")?.Kind);
     }
 }
