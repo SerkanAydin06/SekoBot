@@ -5,8 +5,11 @@ namespace SekoBot.Memory;
 internal sealed record MarketShop(int Id, double X, double Y, Vec3? Body);
 
 /// <summary>One item for sale in a shop.</summary>
-/// <param name="Socket">The item's first socket: on a skill book the skill it teaches, on armour a stone.</param>
-internal sealed record ShopItem(int Slot, int Vnum, int Count, long Price, IReadOnlyList<ItemBonus> Bonuses, int Socket = 0)
+/// <param name="Socket">The item's first socket: on armour and weapons a stone.</param>
+/// <param name="Skill">On a skill book the skill it teaches (invItem +0x70; 2026-12-18 70 books in 12 shops: 4, 5, 16–20,
+/// 31–33, 63–66, 76–81, 91–96, 106–111 — the game's skill numbers; same skill, same price band). The socket at +0x2C
+/// is 0 on every book, so the books were all one "Beceri Kitabı" (5.612 of them).</param>
+internal sealed record ShopItem(int Slot, int Vnum, int Count, long Price, IReadOnlyList<ItemBonus> Bonuses, int Socket = 0, int Skill = 0)
 {
     /// <summary>The price of one piece.</summary>
     public double UnitPrice => Count > 1 ? (double)Price / Count : Price;
@@ -37,7 +40,7 @@ internal sealed partial class GameWorldReader
     // TMap<int, xmob> element: key (int, padded to 8), xmob (mover at 0, X at +0x10, Y at +0x14), hash links.
     private const int ShopStride = 0xD8, ShopValue = 0x8, ShopMover = 0x0, ShopX = 0x10, ShopY = 0x14;
     // invItem (0x88): ItemId 0, Count 0x3C, ID (its slot) 0x40, price 0x78.
-    private const int ShopItemStride = 0x88, ShopItemCount = 0x3C, ShopItemSlot = 0x40, ShopItemPrice = 0x78, ShopItemSocket = 0x2C;
+    private const int ShopItemStride = 0x88, ShopItemCount = 0x3C, ShopItemSlot = 0x40, ShopItemPrice = 0x78, ShopItemSocket = 0x2C, ShopItemSkill = 0x70;
 
     /// <summary>Every shop of the map (empty when the map has none or it can't be read).</summary>
     public List<MarketShop> ReadMarketShops()
@@ -238,7 +241,7 @@ internal sealed partial class GameWorldReader
                     items.Add(new ShopItem(BitConverter.ToInt32(elements, at + ShopItemSlot), vnum,
                         Math.Max(1, BitConverter.ToInt32(elements, at + ShopItemCount)),
                         (uint)BitConverter.ToInt32(elements, at + ShopItemPrice), Bonuses(elements, at) ?? [],
-                        BitConverter.ToInt32(elements, at + ShopItemSocket)));
+                        BitConverter.ToInt32(elements, at + ShopItemSocket), BitConverter.ToInt32(elements, at + ShopItemSkill)));
                 }
             }
             return new OpenShop(id, ReadFString(view + Offset(cls, "PrivateShopView_C", "playername"), 64),

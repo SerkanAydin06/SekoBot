@@ -155,7 +155,7 @@ public class MarketTests
     {
         int book = ItemBook.All().FirstOrDefault(i => i.Name == "Beceri Kitabı")?.Vnum ?? 50300;
         ItemBook.Learn(new ItemInfo(book, "Beceri Kitabı", "", "", 0));
-        var shop = new OpenShop(1, "Ali", 40, "", [new ShopItem(1, book, 1, 40_000, [], Socket: 4), new ShopItem(2, book, 1, 90_000, [], Socket: 3)]);
+        var shop = new OpenShop(1, "Ali", 40, "", [new ShopItem(1, book, 1, 40_000, [], Skill: 4), new ShopItem(2, book, 1, 90_000, [], Skill: 3)]);
         var market = new MarketBook("shop") { Skills = new Dictionary<int, string> { [3] = "Güçlü vuruş", [4] = "Güçlü beden" } };
         market.Add(shop, Now);
         var names = market.Stats().Select(s => s.Name).ToList();

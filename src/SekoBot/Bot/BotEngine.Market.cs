@@ -488,6 +488,7 @@ internal sealed partial class BotEngine
         bool Done(int id) => Read(id) || tries.GetValueOrDefault(id) >= ShopTries;
         string why = "";
         int missedInARow = 0;
+        DateTime? otherMapSince = null;
         try
         {
             // A window open from before: written down and closed first.
@@ -507,11 +508,20 @@ internal sealed partial class BotEngine
                     why = "sunucu değişti";
                     break;
                 }
+                // Another map only when it stays so for 5 s (2026-12-18 19:08 one read stopped the watch; it stood still
+                // until PARDUS was opened again 24 minutes later).
                 if (world.MapName != start.MapName)
                 {
-                    why = "harita değişti";
-                    break;
+                    otherMapSince ??= DateTime.UtcNow;
+                    if (DateTime.UtcNow - otherMapSince.Value >= TimeSpan.FromSeconds(5))
+                    {
+                        why = $"harita değişti: {(world.MapName is { Length: > 0 } m ? m : "okunamadı")}";
+                        break;
+                    }
+                    await Task.Delay(500, token);
+                    continue;
                 }
+                otherMapSince = null;
                 if (world.Dead || world.Stats is { } stats && stats.HpFraction < 0.5)
                 {
                     why = "karakterin canı azaldı";
@@ -832,8 +842,9 @@ internal sealed partial class BotEngine
 
     /// <summary>Whether items of this name have one comparable price: not a skill book or spirit stone
     /// whose skill isn't known (they'd all share one name).</summary>
+    // A spirit stone has no skill in this game (2026-12-18: stacks of 51–103 at 48–73 thousand a piece): priced by its name.
     internal static bool PricedByName(string name) =>
-        !((name.Contains("Kitab", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Ruh Taşı", StringComparison.OrdinalIgnoreCase)) && !name.Contains(':'));
+        !(name.Contains("Kitab", StringComparison.OrdinalIgnoreCase) && !name.Contains(':'));
 
     /// <summary>Whether a piece price is a deal: at least <paramref name="percent"/> % under the market price of an item
     /// sold by enough different sellers (<see cref="MarketPrice.SureSellers"/>).</summary>

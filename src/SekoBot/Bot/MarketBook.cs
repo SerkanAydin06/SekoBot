@@ -262,7 +262,7 @@ internal sealed class MarketBook
     {
         string name = ItemBook.NameOf(item.Vnum);
         return (name.Contains("Kitab", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Ruh Taşı", StringComparison.OrdinalIgnoreCase)) &&
-               Skills.TryGetValue(item.Socket, out var skill)
+               Skills.TryGetValue(item.Skill > 0 ? item.Skill : item.Socket, out var skill)
             ? $"{name}: {skill}"
             : name;
     }
