@@ -11,7 +11,7 @@ namespace SekoBot.UI;
 /// HARİTA (the live map) — and the buttons. Tied to the game window (above it, hidden with it, moved with it); it
 /// never takes the focus from the game.
 /// </summary>
-internal sealed class SidePanel : Form
+internal sealed partial class SidePanel : Form
 {
     /// <summary>What the bot does now and the tiles (the panel's "DURUM").</summary>
     /// <param name="RunTime">How long this run has played (breaks not counted).</param>
@@ -170,8 +170,8 @@ internal sealed class SidePanel : Form
     private static readonly string[] AllPageIcons = ["grid", "bag", "list", "map"];
     /// <summary>The pages shown (by number): GÖRÜNTÜ has only Durum and Günlük.</summary>
     private int[] PageIds => [PageStatus, PageItems, PageLog, PageMap];
-    private string[] Pages => [.. PageIds.Select(i => AllPages[i])];
-    private string[] PageIcons => [.. PageIds.Select(i => AllPageIcons[i])];
+    private string[] Pages => [.. PageIds.Select(i => MarketTabs ? MarketPages[i] : AllPages[i])];
+    private string[] PageIcons => [.. PageIds.Select(i => MarketTabs ? MarketPageIcons[i] : AllPageIcons[i])];
     /// <summary>Hit areas: the page tabs 0–3, the buttons 10–13.</summary>
     private const int TabBase = 0, ButtonBase = 10;
     private const int StartStop = 0, Big = 1, Arrange = 2, CloseButton = 3, Market = 4;
@@ -596,9 +596,9 @@ internal sealed class SidePanel : Form
     {
         if (_info.Board is { } board)
         {
-            int rows = Math.Clamp(board.Wanted.Count, 1, 6) + Math.Clamp(board.Finds.Count, 1, 6)
-                + Math.Clamp(board.Down.Count + board.Up.Count, 1, 6);
-            return 28 + 3 * (26 + 6 + 8) + rows * 19;
+            // The cards take what room there is (DrawMarket): asked for here only a few rows each, so a low screen
+            // doesn't shrink their text.
+            return 28 + 8 + 2 * (26 + 6 + 8) + 4 * 19;
         }
         var (tiles, slim) = StatusTiles();
         int tileRows = (tiles.Count + 1) / 2;
@@ -612,7 +612,7 @@ internal sealed class SidePanel : Form
 
     private void PlaceMap()
     {
-        bool show = _page == PageMap;
+        bool show = _page == PageMap && !MarketTabs;
         if (show)
         {
             var c = Rectangle.Round(ContentRect);
@@ -676,9 +676,9 @@ internal sealed class SidePanel : Form
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
-        if (_page == PageItems)
+        if (_page == PageItems || _page == PageMap && MarketTabs)
         {
-            _scroll = Math.Max(0, _scroll - Math.Sign(e.Delta) * 3);
+            _scroll = Math.Max(0, _scroll - Math.Sign(e.Delta) * (MarketTabs ? 1 : 3));
             Invalidate();
         }
         else if (_page == PageLog)
@@ -1063,6 +1063,12 @@ internal sealed class SidePanel : Form
                 finally { S = chrome; }
                 break;
             }
+            case PageItems when _info.Board is { } deals:
+                DrawDeals(g, content, deals, bold, small, tiny);
+                break;
+            case PageMap when _info.Board is { } prices:
+                DrawPrices(g, content, prices, bold, small, tiny);
+                break;
             case PageItems when _now.Vision && TeachItem != null && _info.Market == null:
                 DrawItems(g, new RectangleF(content.X, content.Y, content.Width, content.Height - 42 * S), bold, small, tiny);
                 DrawTeachButton(g, new RectangleF(content.X, content.Bottom - 34 * S, content.Width, 34 * S), bold);
@@ -1181,28 +1187,52 @@ internal sealed class SidePanel : Form
         var finds = b.Finds.Select(f => MarketBoard.FindRow(f.Text)).Select(r => (r.Left, r.Right, Theme.GoldLight, Theme.Text)).ToList();
         if (finds.Count == 0)
             finds.Add(("Bu takipte henüz kelepir ya da aranan çıkmadı", "", Theme.Faint, Theme.Faint));
-        var moves = b.Down.Select(m => (m.Name, $"▼ %{-m.Change * 100:0} · {MarketBoard.Short(m.Price)}", Theme.Green, Theme.Text))
-            .Concat(b.Up.Select(m => (m.Name, $"▲ %{m.Change * 100:0} · {MarketBoard.Short(m.Price)}", Tones.Of(Tone.Amber), Theme.Text))).ToList();
+        if (finds.Count == 1 && b.Finds.Count == 0 && !b.DealsOn)
+            finds[0] = ("Kelepir bulma kapalı — Pazar penceresinden açılır", "", Theme.Faint, Theme.Faint);
+        var shops = (b.Recent ?? []).Select(x => ($"{x.Owner} · Sv {x.Level}",
+            x.Items == 0 ? "boş" : $"{x.Items} ürün · {MarketBoard.Short(x.DearestPrice)}" + (x.Deals > 0 ? $" · {x.Deals}💎" : ""),
+            x.Deals > 0 ? Theme.GoldLight : Theme.Muted, Theme.Text)).ToList();
+        if (shops.Count == 0)
+            shops.Add(("Takip başlayınca okunan dükkânlar burada", "", Theme.Faint, Theme.Faint));
+        var moves = b.Down.Take(3).Select(m => (m.Name, $"▼ %{-m.Change * 100:0} · {MarketBoard.Short(m.Price)}", Theme.Green, Theme.Text))
+            .Concat(b.Up.Take(3).Select(m => (m.Name, $"▲ %{m.Change * 100:0} · {MarketBoard.Short(m.Price)}", Tones.Of(Tone.Amber), Theme.Text))).ToList();
         if (moves.Count == 0)
             moves.Add(("Fiyat geçmişi birkaç gün sonra burada görünür", "", Theme.Faint, Theme.Faint));
         var cards = new List<(string Title, string Icon, string Note, List<(string, string, Color, Color)> Rows)>
         {
             ("ARANANLAR", "target", b.Wanted.Count > 0 ? $"{b.Wanted.Count(w => w.Hit)} / {b.Wanted.Count} hedefte" : "", wanted),
             ("SON BULUNANLAR", "spark", b.Deals + b.WantedHits > 0 ? $"{b.Deals} kelepir · {b.WantedHits} aranan" + (b.Finds.Count > 0 ? $" · son {b.Finds[0].At:HH:mm}" : "") : "", finds),
-            ("FİYAT HAREKETİ", "coin", "son ~7 gün", moves),
+            ("SON OKUNAN DÜKKÂNLAR", "cart", b.Recent is { Count: > 0 } ? "ürün · en pahalısı" : "", shops),
+            ("FİYAT HAREKETİ", "coin", "son ~7 gün · ayrıntı Fiyatlar'da", moves),
         };
 
         // The freshness line at the bottom; then the cards, each with one row at least, the rest of the room to the
         // wanted items, the finds, the moves in that order.
         float freshH = 28 * s;
+        // A low screen: rather fewer cards than smaller text — the price moves go first (they have their own tab), then
+        // an empty wanted list, then the shops read; each card left has room for three rows.
+        int[] share = [6, 8, 8, 6];
+        float Need() => freshH + gap + cards.Sum(c => head + padY + gap + Math.Min(c.Rows.Count, 3) * rowH);
+        foreach (string drop in new[] { "FİYAT HAREKETİ", b.Wanted.Count == 0 ? "ARANANLAR" : "", "SON OKUNAN DÜKKÂNLAR" })
+            if (Need() > area.Height && drop.Length > 0 && cards.FindIndex(c => c.Title == drop) is int at and >= 0)
+            {
+                cards.RemoveAt(at);
+                share = [.. share.Where((_, i) => i != at)];
+            }
+        int findsAt = cards.FindIndex(c => c.Title == "SON BULUNANLAR"), shopsAt = cards.FindIndex(c => c.Title == "SON OKUNAN DÜKKÂNLAR");
+        // Each card one row at least; then up to its share (wanted 6, finds 8, shops 8, moves 6); the rest of the room to
+        // the finds and the shops.
         var rows = cards.Select(card => Math.Min(card.Rows.Count, 1)).ToArray();
         float room = area.Height - freshH - gap - cards.Sum(c => head + padY + gap) - rows.Sum() * rowH;
-        for (int i = 0; i < cards.Count; i++)
-        {
-            int more = Math.Max(0, Math.Min(cards[i].Rows.Count - rows[i], (int)(room / rowH)));
-            rows[i] += more;
-            room -= more * rowH;
-        }
+        foreach (bool capped in new[] { true, false })
+            for (int i = 0; i < cards.Count; i++)
+            {
+                if (!capped && i != findsAt && i != shopsAt)
+                    continue;
+                int more = Math.Max(0, Math.Min((capped ? Math.Min(share[i], cards[i].Rows.Count) : cards[i].Rows.Count) - rows[i], (int)(room / rowH)));
+                rows[i] += more;
+                room -= more * rowH;
+            }
 
 
         float y = area.Y;

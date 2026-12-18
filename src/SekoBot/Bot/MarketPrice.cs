@@ -30,10 +30,16 @@ internal static class MarketPrice
         if (all.Count == 0)
             return null;
         var perSeller = all.GroupBy(l => l.Seller, StringComparer.OrdinalIgnoreCase).Select(g => g.Min(l => l.Price)).Order().ToList();
-        double middle = Median(perSeller);
+        // The price most sellers are near (within ParkFactor×), the cheaper one when as many are near two: the middle of
+        // all sellers alone took a parked price for the market's (2026-12-18: Mavi İksir(K) at 90 yang a piece from one
+        // seller and 10 million from another was "10 million"; Kırmızı İksir(B) at 277 / 450 / 615.615 / 10 million
+        // was "615.615", and the week's prices "rose 11.278 %").
+        var near = perSeller.Select(p => perSeller.Where(q => q <= p * ParkFactor && q >= p / ParkFactor).ToList())
+            .OrderByDescending(g => g.Count).ThenBy(g => g[0]).First();
+        double middle = Median(near);
         var normal = perSeller.Where(p => p <= middle * ParkFactor && p >= middle / ParkFactor).ToList();
         if (normal.Count == 0)
-            normal = perSeller;
+            normal = near;
         int parked = all.Count(l => l.Price > middle * ParkFactor);
         return new Result(Median(normal), Quantile(normal, 0.25), Quantile(normal, 0.75), perSeller.Count, parked);
     }

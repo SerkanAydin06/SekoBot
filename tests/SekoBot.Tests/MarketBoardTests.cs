@@ -60,6 +60,20 @@ public class MarketBoardTests
     }
 
     [Fact]
+    public void A_find_is_told_in_its_parts()
+    {
+        var d = MarketBoard.DealOf("💎 Kelepir: Dolunay Kılıcı+0 (Ortalama zarar -5, Beceri hasarı +9) — tanesi 50.000 yang (daha zayıf efsunluları 105.000, 3 satıcıya göre, %52 ucuz), satıcı MiSLi.")!;
+        Assert.Equal(("Dolunay Kılıcı+0", "Ortalama zarar -5, Beceri hasarı +9", "50.000", "105.000", "%52", "", "MiSLi", true, false),
+            (d.Name, d.Bonuses, d.Price, d.Usual, d.Off, d.Count, d.Seller, d.Poorer, d.Wanted));
+        var p = MarketBoard.DealOf("💎 Kelepir: Kırmızı İksir(K) — tanesi 450 yang (piyasa 1.000, 12 satıcıya göre, %55 ucuz), 200 adet, satıcı Ali.")!;
+        Assert.Equal(("Kırmızı İksir(K)", "", "200", "Ali"), (p.Name, p.Bonuses, p.Count, p.Seller));
+        var w = MarketBoard.DealOf("🎯 Pazarda bulundu: Zehir Kılıcı — tanesi 4,5 milyon yang, satıcı Ahmet.")!;
+        Assert.True(w.Wanted);
+        Assert.Equal(("Zehir Kılıcı", "4,5 milyon", "Ahmet"), (w.Name, w.Price, w.Seller));
+        Assert.Null(MarketBoard.DealOf("bir şey"));
+    }
+
+    [Fact]
     public void A_shops_deals_are_one_find_each()
     {
         var each = MarketBoard.EachFind("💎 Ali dükkanında 2 kelepir: • Kurt Postu — tanesi 20.000 yang (piyasa 50.000, 33 satıcıya göre, %60 ucuz), 5 adet • Yılan Derisi — tanesi 30.000 yang (piyasa 100.000, 45 satıcıya göre, %70 ucuz)").ToList();
