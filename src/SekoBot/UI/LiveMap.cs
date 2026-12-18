@@ -184,8 +184,11 @@ internal sealed class LiveMap : Drawn
         var mobs = world.Mobs.Where(m => m.Hp > 0)
             .Select(m => new MapScene.Mob(m.Position.X, m.Position.Y, m.AttacksMe, m.IsMetin, target != null && target.Id == m.Id)).ToList();
         int own = p.Empire;
-        var players = (world.Players ?? []).Select(pl => new MapScene.Player(pl.Position.X, pl.Position.Y, pl.Name,
-            pl.TargetsMe || pl.PvpMode != 0 || own > 0 && pl.Empire > 0 && pl.Empire != own, pl.IsGm)).ToList();
+        var players = (world.Players ?? []).Select(pl =>
+        {
+            string why = pl.TargetsMe ? "seni hedef aldı" : pl.PvpMode != 0 ? "saldırı modunda" : own > 0 && pl.Empire > 0 && pl.Empire != own ? "başka ırk" : "";
+            return new MapScene.Player(pl.Position.X, pl.Position.Y, pl.Name, why.Length > 0, pl.IsGm, pl.Level, pl.Class, pl.Guild, pl.Empire, why);
+        }).ToList();
         var drops = (world.Drops ?? []).Select(d => (d.Position.X, d.Position.Y)).ToList();
         (double, double, double)? farm = (p.MySpot ?? p.FarmSpot) is { } spot && spot.MapName == world.MapName && p.UseFarmSpot
             ? (spot.X, spot.Y, Math.Max(p.LeashMeters, 5)) : null;
@@ -1203,7 +1206,11 @@ internal sealed class LiveMap : Drawn
             TextRenderer.DrawText(g, "◎ Ortala", bold, Rectangle.Round(b), Theme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
             _centerButton = b;
+            buttonTop = b.Bottom + 6 * u;
         }
+        // The players around, under the buttons on the right.
+        if (!scene.Screen && !scene.Saved)
+            DrawPlayerList(g, scene, small, u, Glass, Width - 12 * u, buttonTop + 4 * u);
         if (_editObstacles)
         {
             // What a click does, over the map's top middle.
@@ -1342,6 +1349,64 @@ internal sealed class LiveMap : Drawn
         }
         Counts = scene.Counts;
     }
+
+    /// <summary>
+    /// BELLEK: the players around, nearest first (top right, under the buttons): name, level, class, guild, kingdom,
+    /// how far; a dangerous one red with why, a GM violet.
+    /// </summary>
+    private void DrawPlayerList(Graphics g, MapScene scene, Font small, float u, Action<RectangleF> glass, float right, float top)
+    {
+        if (scene.Players.Count == 0)
+            return;
+        const int most = 8;
+        var near = scene.Players.OrderByDescending(p => p.Gm).ThenByDescending(p => p.Enemy)
+            .ThenBy(p => Math.Pow(p.X - scene.X, 2) + Math.Pow(p.Y - scene.Y, 2)).Take(most).ToList();
+        using var bold = new Font(small, FontStyle.Bold);
+        var lines = near.Select(p =>
+        {
+            double m = Math.Sqrt(Math.Pow(p.X - scene.X, 2) + Math.Pow(p.Y - scene.Y, 2)) / 100;
+            var bits = new List<string>();
+            if (p.Level > 0) bits.Add($"Sv {p.Level}");
+            if (PlayerClass(p.Class) is { Length: > 0 } cls) bits.Add(cls);
+            if (p.Empire is >= 1 and <= 3) bits.Add(EmpireName(p.Empire));
+            if (p.Guild.Length > 0) bits.Add($"[{p.Guild}]");
+            bits.Add($"{m:0} m");
+            if (p.Why.Length > 0) bits.Add(p.Why);
+            return (Name: (p.Gm ? "GM " : "") + p.Name, Info: string.Join(" · ", bits), Color: p.Gm ? Theme.Violet : p.Enemy ? Theme.Red : Theme.Blue);
+        }).ToList();
+        string head = $"YAKINDAKİ OYUNCULAR ({scene.Players.Count})";
+        float row = small.Height + 4 * u, w = TextRenderer.MeasureText(head, bold).Width;
+        foreach (var l in lines)
+            w = Math.Max(w, TextRenderer.MeasureText(l.Name, bold).Width + 20 * u + TextRenderer.MeasureText(l.Info, small).Width);
+        w = Math.Min(w + 24 * u, Math.Max(160 * u, Width * 0.62f));
+        float h = row * (lines.Count + 1) + 12 * u + (scene.Players.Count > most ? row : 0);
+        if (w < 160 * u || top + h > Height * 0.62f)
+            return;
+        var box = new RectangleF(right - w, top, w, h);
+        glass(box);
+        float x = box.X + 12 * u, y = box.Y + 6 * u;
+        TextRenderer.DrawText(g, head, bold, new Point((int)x, (int)y), Theme.GoldLight, TextFormatFlags.NoPrefix);
+        foreach (var l in lines)
+        {
+            y += row;
+            using (var b = new SolidBrush(l.Color))
+                g.FillEllipse(b, x, y + row / 2 - 4 * u, 7 * u, 7 * u);
+            int nameW = TextRenderer.MeasureText(l.Name, bold).Width;
+            var flags = TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
+            TextRenderer.DrawText(g, l.Name, bold, new Rectangle((int)(x + 12 * u), (int)y, (int)(box.Right - x - 22 * u), small.Height), l.Color == Theme.Blue ? Theme.Text : l.Color, flags);
+            TextRenderer.DrawText(g, l.Info, small, new Rectangle((int)(x + 12 * u + nameW + 4 * u), (int)y, (int)Math.Max(0, box.Right - x - 26 * u - nameW), small.Height), Theme.Muted, flags);
+        }
+        if (scene.Players.Count > most)
+            TextRenderer.DrawText(g, $"… {scene.Players.Count - most} oyuncu daha", small, new Point((int)(x + 12 * u), (int)(y + row)), Theme.Muted, TextFormatFlags.NoPrefix);
+    }
+
+    internal static string PlayerClass(string cls) => cls switch
+    {
+        "warrior" => "Savaşçı", "ninja" => "Ninja", "sura" => "Sura", "shaman" => "Şaman", _ => "",
+    };
+
+    /// <summary>The kingdom's name ("ırk"); the game's numbers 1, 2, 3.</summary>
+    internal static string EmpireName(int empire) => empire switch { 1 => "Kırmızı", 2 => "Sarı", 3 => "Mavi", _ => "" };
 
     /// <summary>The legend in the bottom left corner: each mark drawn as on the map, two columns.</summary>
     /// <summary>

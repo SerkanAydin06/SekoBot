@@ -1,6 +1,7 @@
 using System.Drawing;
 using SekoBot.Bot;
 using SekoBot.Config;
+using SekoBot.Memory;
 using SekoBot.UI;
 using Xunit;
 
@@ -33,5 +34,26 @@ public class ScreenMapTests
         using var bmp = new Bitmap(300, 300);
         live.DrawToBitmap(bmp, new Rectangle(0, 0, 300, 300));
         Assert.Equal("", live.Counts);
+    }
+
+    [Fact]
+    public void The_players_around_are_listed_nearest_first_the_dangerous_ones_with_why()
+    {
+        var world = new WorldSnapshot(new Vec3(0, 0, 0), null, [], 3, "c2", null, null, false, 30, Players:
+        [
+            new OtherPlayer("Uzak", false, new Vec3(3000, 0, 0), 40, 3, Class: "ninja", Guild: "Kurtlar"),
+            new OtherPlayer("Yakin", false, new Vec3(500, 0, 0), 25, 3, Class: "warrior"),
+            new OtherPlayer("Dusman", false, new Vec3(1500, 0, 0), 55, 1, PvpMode: 1, Class: "sura", Guild: "Ates"),
+        ]);
+        var scene = LiveMap.FromWorld(world, null, new BotProfile { Empire = 3 });
+        Assert.Equal(3, scene.Players.Count);
+        Assert.Equal("saldırı modunda", scene.Players.Single(p => p.Name == "Dusman").Why);
+        Assert.Equal("", scene.Players.Single(p => p.Name == "Yakin").Why);
+        Assert.Equal("Kurtlar", scene.Players.Single(p => p.Name == "Uzak").Guild);
+        using var live = new LiveMap(() => (scene, ""), _ => null, () => new BotProfile()) { Size = new Size(900, 640) };
+        using var bmp = new Bitmap(900, 640);
+        live.DrawToBitmap(bmp, new Rectangle(0, 0, 900, 640));
+        if (Environment.GetEnvironmentVariable("SEKOBOT_SHOT") is { Length: > 0 } shot)
+            bmp.Save(shot);
     }
 }
