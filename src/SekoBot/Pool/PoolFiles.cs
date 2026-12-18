@@ -11,6 +11,8 @@ internal enum PoolKind
     Counters,
     /// <summary>JSON, and on joining the pool the pool's copy is taken (the shared settings: the pool decides).</summary>
     PoolFirst,
+    /// <summary>A profile: merged setting by setting (<see cref="PoolMerge.MergeSettings"/>).</summary>
+    Settings,
     /// <summary>The memory mode's market list / price history (<see cref="MarketMerge"/>).</summary>
     Market,
 }
@@ -45,7 +47,7 @@ internal static class PoolFiles
         // Settings: what everyone plays by (sent at once).
         new(SettingsFile, PoolKind.PoolFirst, TimeSpan.Zero),
         new("esya-ayarlari/*.json", PoolKind.Json, TimeSpan.Zero),
-        new("profiller/*.json", PoolKind.Json, TimeSpan.Zero),
+        new("profiller/*.json", PoolKind.Settings, TimeSpan.Zero),
         // Maps: obstacles, roads put on or taken off by hand, the farm areas, the heat map, the NPCs.
         new("gorunum-engeller.json", PoolKind.Json, TimeSpan.Zero),
         new("haritalar/*.yollar-eklenen.json", PoolKind.Json, TimeSpan.Zero),
@@ -71,6 +73,8 @@ internal static class PoolFiles
         new("ulasilamaz.json", PoolKind.Json, TimeSpan.FromMinutes(5)),
         new("yuruyus-yollari.json", PoolKind.Json, TimeSpan.FromMinutes(15)),
         new("beceri-bilgisi.json", PoolKind.Json, TimeSpan.FromMinutes(15)),
+        new("dogma-sureleri.json", PoolKind.Json, TimeSpan.FromMinutes(15)),
+        new("efsun-denemeleri.json", PoolKind.Counters, TimeSpan.FromMinutes(15)),
         new("gorunum-rotalar.json", PoolKind.Json, TimeSpan.Zero),
     ];
 

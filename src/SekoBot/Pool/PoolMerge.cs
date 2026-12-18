@@ -30,6 +30,28 @@ internal static class PoolMerge
         return Encoding.UTF8.GetBytes(merged?.ToJsonString(Out) ?? "null");
     }
 
+    /// <summary>
+    /// A settings file (a profile): setting by setting, never inside one (a skill's time list or its keys are one setting:
+    /// made a union, "60, 60, 0, 0, 0" would lose its zeros). Changed on one side: that side's; on both: this computer's;
+    /// no common base (joining): the pool's.
+    /// </summary>
+    public static byte[]? MergeSettings(byte[]? baseText, byte[] local, byte[] remote)
+    {
+        if (Parse(local) is not JsonObject l || Parse(remote) is not JsonObject r)
+            return null;
+        var b = baseText == null ? null : Parse(baseText) as JsonObject;
+        var result = new JsonObject();
+        foreach (string key in l.Select(p => p.Key).Concat(r.Select(p => p.Key).Where(k => !l.ContainsKey(k))))
+        {
+            bool inL = l.TryGetPropertyValue(key, out var lv), inR = r.TryGetPropertyValue(key, out var rv);
+            JsonNode? take = !inR ? lv : !inL ? rv
+                : b == null ? rv
+                : b.TryGetPropertyValue(key, out var bv) && Same(bv, lv) ? rv : lv;
+            result[key] = take?.DeepClone();
+        }
+        return Encoding.UTF8.GetBytes(result.ToJsonString(Out));
+    }
+
     internal static JsonNode? Parse(byte[] text)
     {
         try
