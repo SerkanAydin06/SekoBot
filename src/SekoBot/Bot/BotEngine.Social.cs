@@ -38,17 +38,34 @@ internal sealed partial class BotEngine
         return [];
     }
 
-    private static void KeepEventItems(IEnumerable<int> items)
+    /// <returns>The items not known before.</returns>
+    private static List<int> KeepEventItems(IEnumerable<int> items)
     {
-        bool added = false;
-        foreach (int item in items)
-            added |= _knownEventItems.Add(item);
+        var fresh = items.Where(_knownEventItems.Add).ToList();
+        bool added = fresh.Count > 0;
         if (added)
             try { Trouble.WriteSafely(EventItemsFile, System.Text.Json.JsonSerializer.Serialize(_knownEventItems.Order().ToArray())); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Trouble.Tell("Etkinlik eşyaları kaydedilemedi", ex);
             }
+        return fresh;
+    }
+
+    /// <summary>
+    /// Event items ticked "Topla" in the item list (the user 2026-12-18: the new event's doughs weren't in the list):
+    /// a newly seen one at once, all known ones once (<see cref="BotProfile.EventPickVersion"/>). One the user ticked
+    /// "At" or "Alma", or unticked later, stays so.
+    /// </summary>
+    internal static bool TickEventItems(BotProfile profile, IEnumerable<int> fresh, IEnumerable<int> known)
+    {
+        var items = profile.EventPickVersion >= BotProfile.EventPickUpgrade ? fresh : known.Concat(fresh);
+        var add = items.Distinct().Where(v => !profile.LootPick.Contains(v) && !profile.LootThrow.Contains(v) && !profile.LootSkip.Contains(v)).ToList();
+        bool changed = add.Count > 0 || profile.EventPickVersion < BotProfile.EventPickUpgrade;
+        if (add.Count > 0)
+            profile.LootPick = [.. profile.LootPick, .. add]; // replaced, not changed: read elsewhere
+        profile.EventPickVersion = BotProfile.EventPickUpgrade;
+        return changed;
     }
     private TimeSpan _socialReadAt = TimeSpan.FromDays(-1);
 
@@ -63,7 +80,13 @@ internal sealed partial class BotEngine
             notices = _social.Update(social, profile, world.Level, DateTime.Now);
             _brain.GameSaid(_social.NotOurs, _social.SkillWaits, _social.NoRooms);
             // Every event's reward, not only the one going on now (an item may still drop or lie around).
-            KeepEventItems(_social.EventItems);
+            var fresh = KeepEventItems(_social.EventItems);
+            if (TickEventItems(profile, fresh, _knownEventItems))
+            {
+                if (fresh.Count > 0)
+                    _log($"🎉 Yeni etkinlik eşyası eşya listesinde \"Topla\" işaretlendi: {string.Join(", ", fresh.Select(Memory.ItemBook.NameOf))}.");
+                _brain.ProfileChanged = true;
+            }
             Loot.AllEventItems = [.. _knownEventItems];
             Loot.EventItems = profile.EventLoot ? [.. _knownEventItems] : [];
         }
