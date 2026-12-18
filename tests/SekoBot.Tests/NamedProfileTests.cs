@@ -1,4 +1,4 @@
-using SekoBot.Config;
+﻿using SekoBot.Config;
 using Xunit;
 
 namespace SekoBot.Tests;
@@ -70,6 +70,45 @@ public class NamedProfileTests
             Assert.Equal(5, two.PullMaxMobs);
             Assert.True(NamedProfiles.Delete("Balık"));
             Assert.Equal([NamedProfiles.FirstName], NamedProfiles.All());
+        });
+    }
+
+    [Fact]
+    public void What_a_character_learned_stays_its_own_not_the_profiles()
+    {
+        InFolder(() =>
+        {
+            string chars = Path.Combine(Path.GetTempPath(), "sekobot-karakter-" + Guid.NewGuid().ToString("N"));
+            string old = CharacterSettings.Folder;
+            CharacterSettings.Folder = chars;
+            try
+            {
+                var here = new BotProfile { PullMaxMobs = 14, PullLearned = new() { ["c2"] = 10 } };
+                NamedProfiles.Begin(here);
+                Assert.DoesNotContain("PullLearned", File.ReadAllText(NamedProfiles.PathOf(NamedProfiles.FirstName)));
+                // The character that was playing here keeps what it had; it is written to its own file.
+                Assert.True(CharacterSettings.LoadLearned("Biri", here, wasPlayingHere: true));
+                Assert.Equal(10, here.PullLearned["c2"]);
+                // Another character on the same profile starts fresh, then learns its own.
+                Assert.False(CharacterSettings.LoadLearned("Oteki", here, wasPlayingHere: false));
+                Assert.Empty(here.PullLearned);
+                Assert.Equal(14, here.PullMaxMobs); // the profile's setting stays
+                here.PullLearned = new() { ["c2"] = 4 };
+                CharacterSettings.SaveLearned("Oteki", here);
+                // Back to the first: its 10, not the other's 4.
+                Assert.True(CharacterSettings.LoadLearned("Biri", here, wasPlayingHere: false));
+                Assert.Equal(10, here.PullLearned["c2"]);
+                // A profile file from elsewhere with learned values in it doesn't change them.
+                File.WriteAllText(NamedProfiles.PathOf(NamedProfiles.FirstName), "{\"PullLearned\":{\"c2\":3},\"PullMaxMobs\":12}");
+                NamedProfiles.Take(here);
+                Assert.Equal(10, here.PullLearned["c2"]);
+                Assert.Equal(12, here.PullMaxMobs);
+            }
+            finally
+            {
+                CharacterSettings.Folder = old;
+                try { Directory.Delete(chars, true); } catch (IOException) { }
+            }
         });
     }
 }

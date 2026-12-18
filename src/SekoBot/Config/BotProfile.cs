@@ -629,7 +629,11 @@ internal static class ProfileStore
             File.Move(temp, ProfilePath, true);
             // With a named profile everything is in it, the same for every character (the user, 2026-12-18).
             if (profile.ActiveProfile.Trim().Length > 0)
+            {
                 NamedProfiles.Keep(profile);
+                if (Character.Length > 0)
+                    CharacterSettings.SaveLearned(Character, profile);
+            }
             else
             {
                 if (Character.Length > 0)
@@ -804,6 +808,86 @@ internal static class CharacterSettings
         if (!mine.ContainsKey(nameof(BotProfile.LootVersion)))
             profile.LootVersion = 0;
         ProfileStore.Normalize(profile);
+    }
+
+    /// <summary>
+    /// What the bot learned by itself for this character (how many mobs it takes on each map, which mobs are hard, its
+    /// farm spot, its skills' timing, what is on the potion keys): kept with the character even when a named profile
+    /// gives the settings (2026-12-18: two computers on one profile wrote each other's over).
+    /// </summary>
+    internal static readonly string[] Learned =
+    [
+        nameof(BotProfile.PullLearned), nameof(BotProfile.MobFights), nameof(BotProfile.SkillGapLearnedMs),
+        nameof(BotProfile.FarmSpot), nameof(BotProfile.MySpot), nameof(BotProfile.PotionVnums),
+    ];
+
+    /// <summary>Set in a character's file once its learned part has been written there from a named profile.</summary>
+    private const string LearnedMark = "LearnedOwn";
+
+    /// <summary>The learned part written into the character's file (its other settings there stay).</summary>
+    public static void SaveLearned(string character, BotProfile profile)
+    {
+        if (character.Length == 0)
+            return;
+        try
+        {
+            string path = PathOf(character);
+            var file = File.Exists(path) ? System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))?.AsObject() : null;
+            file ??= [];
+            var all = JsonSerializer.SerializeToNode(profile, ProfileStore.JsonOptions)!.AsObject();
+            foreach (string name in Learned)
+                file[name] = all[name]?.DeepClone();
+            file[LearnedMark] = true;
+            System.IO.Directory.CreateDirectory(Folder);
+            string temp = path + ".tmp";
+            File.WriteAllText(temp, file.ToJsonString(ProfileStore.JsonOptions));
+            File.Move(temp, path, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { }
+    }
+
+    /// <summary>
+    /// The character's learned part put into the settings. Its file without it yet (the first time with a profile): the
+    /// character that was playing here keeps what the settings have; another one starts fresh.
+    /// </summary>
+    /// <returns>False when the character had nothing learned of its own yet.</returns>
+    public static bool LoadLearned(string character, BotProfile profile, bool wasPlayingHere)
+    {
+        try
+        {
+            string path = PathOf(character);
+            var file = File.Exists(path) ? System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))?.AsObject() : null;
+            if (file != null && file.TryGetPropertyValue(LearnedMark, out var mark) && mark?.GetValue<bool>() == true)
+            {
+                foreach (string name in Learned)
+                {
+                    if (!file.TryGetPropertyValue(name, out var value) || typeof(BotProfile).GetProperty(name) is not { } property)
+                        continue;
+                    try
+                    {
+                        object? read = value?.Deserialize(property.PropertyType, ProfileStore.JsonOptions);
+                        if (read != null || name is nameof(BotProfile.FarmSpot) or nameof(BotProfile.MySpot))
+                            property.SetValue(profile, read);
+                    }
+                    catch (JsonException) { }
+                }
+                ProfileStore.Normalize(profile);
+                return true;
+            }
+            if (!wasPlayingHere)
+            {
+                var defaults = new BotProfile();
+                foreach (string name in Learned)
+                    if (typeof(BotProfile).GetProperty(name) is { } property)
+                        property.SetValue(profile, JsonSerializer.Deserialize(
+                            JsonSerializer.Serialize(property.GetValue(defaults), property.PropertyType, ProfileStore.JsonOptions),
+                            property.PropertyType, ProfileStore.JsonOptions));
+                ProfileStore.Normalize(profile);
+            }
+            SaveLearned(character, profile);
+            return wasPlayingHere;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return false; }
     }
 
     public static void Save(string character, BotProfile profile)

@@ -63,8 +63,6 @@ internal sealed partial class Brain
     /// <summary>A map this character hasn't learned yet starts with this many (safe for a weak
     /// character; a strong one is up to its best within a few easy fights).</summary>
     internal const int PullStartMobs = 6;
-    /// <summary>A fight that kept HP above this: two more next time.</summary>
-    internal const double PullVerySafeHp = 0.85;
 
     /// <summary>How many to gather now (0: not set yet → PullMaxMobs).</summary>
     private int _pullCap;
@@ -85,6 +83,9 @@ internal sealed partial class Brain
         ProfileChanged = true;
     }
     private int _fightMostAttackers;
+    /// <summary>Easy fights in a row (with about as many as allowed); <see cref="PullEasyToRaise"/> of them raise the number by one.</summary>
+    private int _easyFights;
+    internal const int PullEasyToRaise = 2;
     /// <summary>The last time a fight took HP below <see cref="PullDangerHp"/>.</summary>
     private TimeSpan _dangerAt = Never;
     private bool _fightLowered;
@@ -118,6 +119,7 @@ internal sealed partial class Brain
             if (!_fightLowered && _fightLowHp < PullDangerHp && _fightMostAttackers >= PullMinMobs && p.PullGroups)
             {
                 _dangerAt = state.Time;
+                _easyFights = 0;
                 _fightLowered = true;
                 int cap = PullCap(p);
                 if (cap > PullMinMobs)
@@ -133,12 +135,17 @@ internal sealed partial class Brain
         {
             int cap = PullCap(p);
             // Raised only well after the last danger.
-            if (_fightLowHp > PullSafeHp && cap < p.PullMaxMobs && _fightMostAttackers >= cap - 1
-                && state.Time - _dangerAt > Ms(PullCalmMs))
+            // Raised by one after two easy fights in a row, not after each (the user, 2026-12-18: the number went up and
+            // down between 5 and 9 all night, and 37 times the fight was left with HP at 30 %).
+            bool easy = _fightLowHp > PullSafeHp && cap < p.PullMaxMobs && _fightMostAttackers >= cap - 1
+                && state.Time - _dangerAt > Ms(PullCalmMs);
+            _easyFights = easy ? _easyFights + 1 : _fightLowHp > PullSafeHp ? _easyFights : 0;
+            if (easy && _easyFights >= PullEasyToRaise)
             {
-                _pullCap = Math.Min(p.PullMaxMobs, cap + (_fightLowHp > PullVerySafeHp ? 2 : 1));
+                _easyFights = 0;
+                _pullCap = Math.Min(p.PullMaxMobs, cap + 1);
                 KeepPullCap(p);
-                actions.Add(new NoteAction($"Dövüş rahat geçti (can en az %{_fightLowHp * 100:0}); artık en fazla {_pullCap} mob toplanacak."));
+                actions.Add(new NoteAction($"İki dövüş üst üste rahat geçti (can en az %{_fightLowHp * 100:0}); artık en fazla {_pullCap} mob toplanacak."));
             }
         }
         _fightMostAttackers = 0;
@@ -153,6 +160,7 @@ internal sealed partial class Brain
         _fightLowHp = 1;
         _fightMostAttackers = 0;
         _fightLowered = false;
+        _easyFights = 0;
         _pulled.Clear();
         _pullGroup = 0;
         _pullHitSince = Never;

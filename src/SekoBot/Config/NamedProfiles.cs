@@ -28,6 +28,9 @@ internal static class NamedProfiles
         nameof(BotProfile.Empire),
     ];
 
+    /// <summary>Not in a profile: this PARDUS's own settings and what each character learned (in its own file).</summary>
+    internal static bool Outside(string name) => Array.IndexOf(Local, name) >= 0 || Array.IndexOf(CharacterSettings.Learned, name) >= 0;
+
     /// <summary>The name given to the first one, made from the settings in use.</summary>
     public const string FirstName = "Profil1";
 
@@ -63,7 +66,7 @@ internal static class NamedProfiles
     internal static string ToJson(BotProfile profile)
     {
         var all = JsonSerializer.SerializeToNode(profile, ProfileStore.JsonOptions)!.AsObject();
-        foreach (string name in Local)
+        foreach (string name in Local.Concat(CharacterSettings.Learned))
             all.Remove(name);
         return all.ToJsonString(ProfileStore.JsonOptions);
     }
@@ -75,7 +78,7 @@ internal static class NamedProfiles
             return;
         foreach (var (name, value) in saved)
         {
-            if (Array.IndexOf(Local, name) >= 0 || typeof(BotProfile).GetProperty(name) is not { CanWrite: true } property
+            if (Outside(name) || typeof(BotProfile).GetProperty(name) is not { CanWrite: true } property
                 || property.GetCustomAttributes(typeof(System.Text.Json.Serialization.JsonIgnoreAttribute), true).Length > 0)
                 continue;
             try

@@ -109,7 +109,8 @@ internal sealed partial class BotEngine
                 if (!KeepPicked(item, profile))
                     _log(WantedLoot(new GroundItem(0, default, item.Vnum), profile)
                         ? $"🔍 Efsununa bakmak için alındı: {ItemBook.NameOf(item.Vnum)}; istenen efsun yoksa elden çıkarılacak."
-                        : $"🗑 İstenmeyen eşya alındı: {ItemBook.NameOf(item.Vnum)} (toplama tuşu: {_brain.LastPickupWhy}); sakin bir yerde atılacak.");
+                        : $"🗑 İstenmeyen eşya alındı: {ItemBook.NameOf(item.Vnum)} (toplama tuşu: {_brain.LastPickupWhy}" +
+                          (_brain.LastPickupScene.Length > 0 ? $"; Z anında {_brain.LastPickupScene}" : "") + "); sakin bir yerde atılacak.");
             _lootedItems.UseCharacter(_world?.CharacterName ?? "");
             _lootedItems.Update(progress.Inventory, BotRunning, (Func<InventoryItem, bool>?)null);
             foreach (var (vnum, count) in _pickedItems.Gained)

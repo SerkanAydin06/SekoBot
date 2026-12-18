@@ -208,6 +208,7 @@ internal sealed partial class Brain
         {
             actions.Add(new KeyTapAction(p.Keys.Pickup));
             LastPickupWhy = "belirli aralıkla (sadece toplama)";
+            LastPickupScene = "";
             _lastLootTap = now;
             _lootJitter = 0.8 + 0.4 * _random.NextDouble();
         }
@@ -344,6 +345,7 @@ internal sealed partial class Brain
         {
             actions.Add(new KeyTapAction(p.Keys.Pickup));
             LastPickupWhy = "belirli aralıkla (eşyaya yürüme kapalı)";
+            LastPickupScene = "";
             _lastLootTap = now;
             _lootJitter = 0.8 + 0.4 * _random.NextDouble(); // not like clockwork
         }
@@ -412,6 +414,19 @@ internal sealed partial class Brain
             return;
         }
         _specialNoted = false;
+        // A weapon / armour worth its price lying right by us: taken now, the fight going on after (the user, 2026-12-18:
+        // at 04:59 a Büyük Balta and a Baltalı Mızrak 2 m away were gone 7 s later, the bot waiting for the mobs).
+        if (state.Hp >= p.PotionHpBelow && state.Position is Vec3 feet &&
+            state.Drops.FirstOrDefault(d => d.Valuable && !_ignoredDrops.ContainsKey(d.Id) && d.At is Vec3 at && feet.DistanceXY(at) <= ValuableInFight) is { Id: not 0 } valuable &&
+            (state.Attackers.Count > 0 || state.Targets.Any(t => t.AttacksMe)) &&
+            GoForDrop(state, p, actions, refresh, radius, valuable))
+        {
+            if (_valuableNoted != valuable.Id)
+                actions.Add(new NoteAction($"💎 {valuable.Name} hemen yanımızda; dövüş arasında alınıyor."));
+            _valuableNoted = valuable.Id;
+            FinishFight(p, actions, now);
+            return;
+        }
         // An important item left behind (the fight, the area's edge, the bag emptied): back to it once nothing is after us.
         if (GoBackForDrop(state, p, actions, refresh, radius))
             return;
@@ -1033,10 +1048,24 @@ internal sealed partial class Brain
         // (the user, 2026-12-17: "mobu öldürür öldürmez düşen çöp eşya direkt alınıyor").
         if (_mobDying || !close || JunkClose(state))
             return;
-        actions.Add(new KeyTapAction(p.Keys.Pickup) { StillWanted = () => LatestState?.Invoke() is not { } live || !JunkClose(live) });
+        LastPickupScene = PickScene(state, null);
+        actions.Add(new KeyTapAction(p.Keys.Pickup)
+        {
+            StillWanted = () =>
+            {
+                var live = LatestState?.Invoke();
+                if (live != null)
+                    LastPickupScene = PickScene(live, null);
+                return live is null || !JunkClose(live);
+            },
+        });
         LastPickupWhy = "dövüşte ayak dibindeki eşya";
         _lastDropTap = now;
     }
+
+    /// <summary>A valuable item this near (world units, 3 m) is taken in a fight too.</summary>
+    internal const double ValuableInFight = 300;
+    private long _valuableNoted;
 
     /// <summary>An important item is gone back for up to this far outside the area (metres).</summary>
     internal const double FarOutsideArea = 25;
@@ -1185,10 +1214,18 @@ internal sealed partial class Brain
             if (now - _lastDropTap >= Ms(400) && (drop.Special || _besideDiedAt == Never || now - _besideDiedAt >= Ms(DropsShownMs)))
             {
                 // Looked at again as the key goes out: junk fallen closer meanwhile isn't taken for an ordinary item.
+                LastPickupScene = PickScene(state, drop.Spot);
                 actions.Add(new KeyTapAction(p.Keys.Pickup)
                 {
-                    StillWanted = () => drop.Special || withJunk || LatestState?.Invoke() is not { } live || live.Drops.FirstOrDefault(d => d.Id == drop.Id) is { Id: not 0 } lying &&
-                        (CleanPick(live, lying) || live.Position is Vec3 at && lying.At is Vec3 spot && at.DistanceXY(spot) <= DropOnTop && !JunkOnTop(live, lying.Spot)),
+                    StillWanted = () =>
+                    {
+                        var live = LatestState?.Invoke();
+                        // What was around as the key went out: told if junk comes in (to find why it still does).
+                        if (live != null && live.Drops.FirstOrDefault(d => d.Id == drop.Id) is { Id: not 0 } now)
+                            LastPickupScene = PickScene(live, now.Spot);
+                        return drop.Special || withJunk || live is null || live.Drops.FirstOrDefault(d => d.Id == drop.Id) is { Id: not 0 } lying &&
+                            (CleanPick(live, lying) || live.Position is Vec3 at && lying.At is Vec3 spot && at.DistanceXY(spot) <= DropOnTop && !JunkOnTop(live, lying.Spot));
+                    },
                 });
                 LastPickupWhy = drop.Special || withJunk ? "özel eşyaya yürüyüp (yanında çöp olabilir)" : "eşyaya yürüyüp";
                 _lastDropTap = now;
@@ -1411,6 +1448,20 @@ internal sealed partial class Brain
 
     /// <summary>Why the pickup key was pressed last (told when an unwanted item comes into the bag).</summary>
     internal volatile string LastPickupWhy = "bilinmiyor";
+    /// <summary>Where the items lay round the character at the last press of the pickup key (screen pixels from it).</summary>
+    internal volatile string LastPickupScene = "";
+
+    /// <summary>"istenen 38 px; çöp: 22 px, 61 px; 2 mob dibimizde" — for the log line when junk came in anyway.</summary>
+    internal static string PickScene(GameState state, Point? wanted)
+    {
+        double cx = state.Width / 2.0, cy = state.Height / 2.0;
+        int Px(Point at) => (int)Math.Round(Math.Sqrt(Math.Pow(at.X - cx, 2) + Math.Pow(at.Y - cy, 2)));
+        var junk = state.Junk.Select(Px).Where(d => d <= state.Height / 6).Order().Take(4).ToList();
+        int dying = state.Targets.Count(t => t.Distance <= DropsAtFeet);
+        return (wanted is Point w ? $"istenen {Px(w)} px" : "istenen ayak dibinde") +
+               (junk.Count > 0 ? "; çöp: " + string.Join(", ", junk.Select(d => $"{d} px")) : "; yakında çöp görünmüyordu") +
+               (dying > 0 ? $"; {dying} mob dibimizde" : "");
+    }
 
     private TaskCompletionSource<bool>? _firstPickup;
     private TimeSpan _pickupObservedAt, _pickupExpires;
@@ -1454,6 +1505,7 @@ internal sealed partial class Brain
             _pickupExpires = now + Ms(2000);
             actions.Add(new KeyTapAction(p.Keys.Pickup) { Completion = _firstPickup });
             LastPickupWhy = "eşya toplama kapalıyken dövüş sonu";
+            LastPickupScene = "";
         }
         // With picking up on, nothing is pressed here: the mob just killed drops its junk at our feet this very moment, and
         // that was taken (2026-12-17). A wanted item is walked to right after.

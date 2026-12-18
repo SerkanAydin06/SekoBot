@@ -135,6 +135,26 @@ public class MemoryTripTests
         Assert.False(Walks(true));
     }
 
+    [Fact]
+    public void A_valuable_weapon_right_by_us_is_taken_in_the_fight_a_farther_one_after_it()
+    {
+        TargetInfo attacker = new(30, new Point(1000, 540), 90, 130, 365, 400, 585, 56, false, AttacksMe: true);
+        bool Grabs(double units)
+        {
+            var (brain, _) = Started();
+            var all = new List<BotAction>();
+            var axe = new GroundSpot(9, new Point(960 + (int)(units / 10), 545), At: new Vec3(units, 0, 0), Name: "Balta", Valuable: true);
+            for (double t = 0; t < 2000; t += 100)
+                all.AddRange(brain.Tick(State(t) with
+                {
+                    Targets = [attacker], Attackers = [attacker.Spot], MobCandidates = [attacker.Spot], Drops = [axe],
+                }));
+            return all.Any(a => a is NoteAction n && n.Text.Contains("dövüş arasında alınıyor"));
+        }
+        Assert.True(Grabs(200));   // 2 m
+        Assert.False(Grabs(600));  // 6 m: after the fight, as before
+    }
+
     private static (Brain Brain, BotProfile P) Started()
     {
         var p = new BotProfile { LeashMeters = 15, SkillEverySec = new int[5], AutoSkills = false, PickUpDrops = true, PullGroups = false };

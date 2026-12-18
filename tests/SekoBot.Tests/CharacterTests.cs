@@ -127,7 +127,7 @@ public class CharacterTests
         var brain = new Brain(() => p);
         brain.Start(TimeSpan.Zero);
         double t = 0;
-        for (int fight = 0; fight < 5; fight++)
+        for (int fight = 0; fight < 18; fight++)
         {
             int cap = brain.PullCap(p);
             for (double end = t + 1500; t < end; t += 100)
@@ -135,7 +135,7 @@ public class CharacterTests
             for (double end = t + 500; t < end; t += 100)
                 brain.Tick(Fight(t, 0, 0.95, "c3"));
         }
-        Assert.Equal(15, brain.PullCap(p));               // 6 → 8 → 10 → 12 → 14 → 15
+        Assert.Equal(15, brain.PullCap(p));               // 6 → 7 → … → 15, one more every two easy fights
         Assert.Equal(15, p.PullLearned["c3"]);
     }
 

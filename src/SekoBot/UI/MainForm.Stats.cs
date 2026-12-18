@@ -47,8 +47,14 @@ internal sealed partial class MainForm
         // A named profile: the same settings whoever plays (the user, 2026-12-18).
         if (_profile.ActiveProfile.Trim().Length > 0)
         {
+            // What this character learned by itself stays its own (not the profile's).
+            bool own = CharacterSettings.LoadLearned(name, _profile, wasPlayingHere: ProfileStore.Character.Length == 0 && _profile.LastCharacter == name);
             ProfileStore.Character = name;
-            WriteLog($"👤 {name}: \"{_profile.ActiveProfile}\" profiliyle oynuyor.");
+            SaveProfile();
+            ReloadSettings();
+            WriteLog($"👤 {name}: \"{_profile.ActiveProfile}\" profiliyle oynuyor" + (own
+                ? (_profile.PullLearned.Count > 0 ? "; kendi öğrendikleri: " + string.Join(", ", _profile.PullLearned.Select(l => $"{l.Key} haritasında en fazla {l.Value} mob")) : "") + "."
+                : $"; kaç mob kaldırabildiğini ve farm yerini kendisi öğrenecek ({Brain.PullStartMobs} mobla başlar)."));
             return;
         }
         bool known = CharacterSettings.Load(name, _profile);
