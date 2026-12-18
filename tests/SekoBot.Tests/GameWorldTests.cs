@@ -377,10 +377,17 @@ public class GameWorldTests
         game.Memory.WriteLong(ui + 0x308, inventory);
         game.Memory.Write(esc + 0xCB, 1);       // Collapsed
         game.Memory.Write(inventory + 0xCB, 4); // SelfHitTestInvisible: showing
+        game.Memory.WriteLong(esc + 0x30, game.Alloc(64));       // both in the UI's canvas (slot set)
+        game.Memory.WriteLong(inventory + 0x30, game.Alloc(64));
         game.Memory.WriteLong(gameData + 0x1210, ui);
         using var reader = new GameWorldReader(game.Memory, Module);
 
         Assert.Equal(["inventory"], reader.Read()!.OpenWindows);
+        // Taken off the screen (no slot), still "visible": not a window (seen 2026-12-18, npcCraft).
+        game.Memory.WriteLong(inventory + 0x30, 0);
+        using var gone = new GameWorldReader(game.Memory, Module);
+        Assert.Empty(gone.Read()!.OpenWindows!);
+        game.Memory.WriteLong(inventory + 0x30, game.Alloc(64));
         game.Memory.Write(esc + 0xCB, 4);
         using var later = new GameWorldReader(game.Memory, Module); // windows are read twice a second
         Assert.Equal(["EscMenu", "inventory"], later.Read()!.OpenWindows);

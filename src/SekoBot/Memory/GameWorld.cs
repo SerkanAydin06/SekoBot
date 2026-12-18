@@ -303,6 +303,11 @@ internal sealed partial class GameWorldReader : IDisposable
             // is open is its IsOpen flag, read below.
             if (name == "bigMap" && ClassName(cls) == "bigMap_C")
                 open.Add(name);
+            // Taken off the screen, yet still "visible" (seen 2026-12-18: an NPC's craft window, npcCraft, and the store
+            // advert, storeIlanWindow, left "visible" with no panel after closing; the bot pressed Esc for them and
+            // stopped, "Açık pencere kapanmadı"). The real windows sit in the UI's canvas (their slot set).
+            else if (!MemoryReads.IsPointer(Pointer(widget + Offset(cls, "Widget", "slot"))))
+                continue;
             else if (name != MessageWindow && Byte(widget + Offset(cls, "Widget", "Visibility")) is byte visibility and not (1 or 2))
                 open.Add(name);
         }
