@@ -399,6 +399,56 @@ internal sealed class SidePanel : Form
     }
 
     private float S { get; set; } = 1f;
+
+    /// <summary>DURUM's cards: as <see cref="S"/>, smaller when they don't fit the room between the tabs and the buttons.</summary>
+    private float _contentScale = 1f;
+    private DateTime _contentGrowSince = DateTime.MinValue;
+    private (float S, Size Client) _contentFor;
+
+    /// <summary>
+    /// DURUM's scale: smaller at once when its cards need it; bigger again only after the room was there for a while (cards
+    /// come and go while farming: a run's chart, an event; the page shouldn't jump with each).
+    /// </summary>
+    private (int Squeeze, float Scale) ContentFit(DateTime now)
+    {
+        // The cards a little smaller at most; then the least needed parts left out, one after another (the events to
+        // come, the run's chart, the tiles' spare height); only then smaller still.
+        float room = ContentRect.Height;
+        int squeeze = 0;
+        float fits = S;
+        for (; squeeze <= MostSqueeze; squeeze++)
+        {
+            float need = StatusHeightAt(squeeze);
+            fits = need <= 0 ? S : Math.Min(S, room / need);
+            if (fits >= S * LeastContentScale)
+                break;
+        }
+        squeeze = Math.Min(squeeze, MostSqueeze);
+        if (_contentFor != (S, ClientSize))
+        {
+            _contentFor = (S, ClientSize);
+            _contentGrowSince = DateTime.MinValue;
+            return (squeeze, fits);
+        }
+        bool bigger = squeeze < _squeeze || squeeze == _squeeze && fits > _contentScale + 0.001f;
+        if (!bigger)
+        {
+            _contentGrowSince = DateTime.MinValue;
+            return (squeeze, fits);
+        }
+        if (_contentGrowSince == DateTime.MinValue)
+            _contentGrowSince = now;
+        return now - _contentGrowSince >= ContentGrowAfter ? (squeeze, fits) : (_squeeze, _contentScale);
+    }
+
+    /// <summary>How much of DURUM is left out to fit (0 nothing; 1 the events to come; 2 also the run's chart; 3 also the
+    /// tiles' spare height; 4 also the run's pace line, the tiles one slim row each: caption and value).</summary>
+    private int _squeeze;
+    private const int MostSqueeze = 4;
+    /// <summary>DURUM's cards are made at most this much smaller than the rest before parts are left out.</summary>
+    internal const float LeastContentScale = 0.86f;
+
+    internal static readonly TimeSpan ContentGrowAfter = TimeSpan.FromSeconds(30);
     private RectangleF _previousPage, _nextPage;
     private int _previousOffset, _nextOffset;
     private Font PanelFont(float points, FontStyle style = FontStyle.Regular) =>
@@ -464,9 +514,12 @@ internal sealed class SidePanel : Form
             if (Bounds != bounds)
                 Bounds = bounds;
         }
-        float fitted = FitScale(scale, ClientSize, statusHeight + Chrome - 374);
+        // The header, tabs and buttons: the same size on every page (on a low screen DURUM made them all smaller than the
+        // other pages, and smaller again whenever its cards grew: "paneller değişiyor", the user's laptop 2026-12-18).
+        float fitted = FitScale(scale, ClientSize, Chrome - 374);
         if (fitted != S) _logHeights.Clear();
         S = fitted;
+        (_squeeze, _contentScale) = ContentFit(DateTime.UtcNow);
         PlaceMap();
         if (_page == PageMap)
             _map.Invalidate();
@@ -534,7 +587,12 @@ internal sealed class SidePanel : Form
         return live == 0 ? 34 : 32 + live * 54 + events.Next.Count * 17 + (events.Next.Count > 0 ? 8 : 0);
     }
 
-    private float StatusHeight()
+    private float StatusHeight() => StatusHeightAt(_squeeze);
+
+    /// <summary>The events shown: those to come left out when DURUM is squeezed.</summary>
+    private static EventCard EventsShown(EventCard events, int squeeze) => squeeze >= 1 && events.Next.Count > 0 ? events with { Next = [] } : events;
+
+    private float StatusHeightAt(int squeeze)
     {
         if (_info.Board is { } board)
         {
@@ -544,10 +602,11 @@ internal sealed class SidePanel : Form
         }
         var (tiles, slim) = StatusTiles();
         int tileRows = (tiles.Count + 1) / 2;
-        return (_now.Run is { Count: > 0 } ? (Spark ? 136 : 108) : 0)
-            + (_info.Market == null && _info.Events is { } events ? EventHeight(events) + 8 : 0)
+        bool spark = squeeze < 2 && SparkData;
+        return (_now.Run is { Count: > 0 } ? (spark ? 136 : squeeze >= 4 ? 84 : 108) : 0)
+            + (_info.Market == null && _info.Events is { } events ? EventHeight(EventsShown(events, squeeze)) + 8 : 0)
             + (_now.BagView is { } bagView ? BagHeightOf(bagView) + 8 : 0)
-            + tileRows * 80 + Math.Max(0, tileRows - 1) * 8
+            + tileRows * (squeeze >= 4 ? 34 : squeeze >= 3 ? 66 : 80) + Math.Max(0, tileRows - 1) * 8
             + slim.Count * 38;
     }
 
@@ -986,8 +1045,24 @@ internal sealed class SidePanel : Form
         var pageState = g.Save();
         switch (_page)
         {
-            case PageStatus when _info.Board is { } board: DrawMarket(g, content, board, bold, small, tiny); break;
-            case PageStatus: DrawStatus(g, content, bold, small, tiny); break;
+            case PageStatus:
+            {
+                // DURUM's cards at their own scale (the header, tabs and buttons stay as they are).
+                float chrome = S;
+                S = Math.Min(chrome, _contentScale);
+                try
+                {
+                    using var cBold = PanelFont(9f, FontStyle.Bold);
+                    using var cSmall = PanelFont(8f);
+                    using var cTiny = PanelFont(7.5f, FontStyle.Bold);
+                    if (_info.Board is { } board)
+                        DrawMarket(g, content, board, cBold, cSmall, cTiny);
+                    else
+                        DrawStatus(g, content, cBold, cSmall, cTiny);
+                }
+                finally { S = chrome; }
+                break;
+            }
             case PageItems when _now.Vision && TeachItem != null && _info.Market == null:
                 DrawItems(g, new RectangleF(content.X, content.Y, content.Width, content.Height - 42 * S), bold, small, tiny);
                 DrawTeachButton(g, new RectangleF(content.X, content.Bottom - 34 * S, content.Width, 34 * S), bold);
@@ -1249,7 +1324,7 @@ internal sealed class SidePanel : Form
         // ── This run ──
         if (_now.Run is { Count: > 0 } run)
         {
-            float heroH = (Spark ? 128 : 100) * s;
+            float heroH = (Spark ? 128 : _squeeze >= 4 ? 76 : 100) * s;
             var hero = new RectangleF(area.X, y, area.Width, heroH);
             using (var path = Theme.RoundRect(hero, 10 * s))
             {
@@ -1290,7 +1365,7 @@ internal sealed class SidePanel : Form
 
         // ── The game's drop events (the farm's) ──
         if (_info.Market == null && !_now.Vision && _info.Events is { } events)
-            y = DrawEvents(g, area, y, events, bold, small, tiny) + gap;
+            y = DrawEvents(g, area, y, EventsShown(events, _squeeze), bold, small, tiny) + gap;
 
         // ── The bag, slot by slot ──
         if (_now.BagView is { } bag)
@@ -1341,9 +1416,12 @@ internal sealed class SidePanel : Form
         // not room enough for them: the tiles a little taller, their content kept in the middle.
         float free = slimTop - gap - y - gap * (rows - 1);
         float ch = Math.Min(140 * s, free / rows);
-        bool feed = free - rows * 96 * s >= 118 * s;
+        bool slimTiles = _squeeze >= 4;
+        bool feed = !slimTiles && free - rows * 96 * s >= 118 * s;
         if (feed)
             ch = 96 * s;
+        if (slimTiles)
+            ch = Math.Min(ch, 34 * s);
         for (int i = 0; i < tiles.Count; i++)
         {
             var t = tiles[i];
@@ -1358,6 +1436,19 @@ internal sealed class SidePanel : Form
                 using (var mark = new SolidBrush(tone))
                     g.FillRectangle(mark, cell.X + 1, cell.Y + 10 * s, 3 * s, cell.Height - 20 * s);
             float ix = cell.X + 11 * s, iw = cell.Width - 20 * s;
+            if (slimTiles)
+            {
+                // A low screen: the caption and the value on one line.
+                var dot = new RectangleF(ix, cell.Y + (ch - 14 * s) / 2, 14 * s, 14 * s);
+                if (t.Icon.Length > 0)
+                    Icons.Draw(g, t.Icon, dot, t.Tone == Tone.Neutral ? Theme.GoldLight : tone, 1.6f);
+                var line = new RectangleF(ix + 19 * s, cell.Y, iw - 19 * s, ch);
+                int valueW = Math.Min((int)(line.Width * 0.62f), TextRenderer.MeasureText(g, t.Value, bold, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + 2);
+                TextRenderer.DrawText(g, t.Caption, tiny, Rectangle.Round(line with { Width = line.Width - valueW - 4 * s }), Theme.Faint, flags);
+                TextRenderer.DrawText(g, t.Value, bold, Rectangle.Round(line with { X = line.Right - valueW, Width = valueW }), t.Tone == Tone.Neutral ? Theme.Text : tone,
+                    (flags & ~TextFormatFlags.Left) | TextFormatFlags.Right);
+                continue;
+            }
             // The bar only when it fits under the note (it was drawn over it on a short panel).
             bool withBar = t.Bar != null;
             float content = 18 * s + 22 * s + 16 * s + (withBar ? 9 * s : 0);
@@ -1571,7 +1662,8 @@ internal sealed class SidePanel : Form
     }
 
     /// <summary>The run card's chart shows: at least two of the last hour's 5 minutes have EXP.</summary>
-    private bool Spark => _now.ExpHistory.Count(x => x > 0) >= 2;
+    private bool Spark => _squeeze < 2 && SparkData;
+    private bool SparkData => _now.ExpHistory.Count(x => x > 0) >= 2;
 
     /// <summary>The bag card's height (logical pixels).</summary>
     private const float BagHeight = 132;
