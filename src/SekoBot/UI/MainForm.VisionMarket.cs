@@ -29,9 +29,10 @@ internal sealed partial class MainForm
         _vmState = Theme.Label(card, "", new Rectangle(18, 36, 724, 40), 9.5f, Theme.Text, FontStyle.Bold);
         _vmCounts = Theme.Label(card, "", new Rectangle(18, 76, 724, 18), 8.5f, Theme.Muted);
         Theme.Label(card, "Ara:", new Rectangle(18, 96, 40, 24), 9f, Theme.Muted);
-        _vmSearch = new TextBox { Bounds = new Rectangle(60, 94, 250, 26), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle };
+        // In a rounded dark box like every other text box (the plain one had a white frame).
+        _vmSearch = new TextBox { BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 9f) };
         _vmSearch.TextChanged += (_, _) => ShowVisionMarket(force: true);
-        card.Controls.Add(_vmSearch);
+        card.Controls.Add(new Field(_vmSearch) { Bounds = new Rectangle(60, 93, 250, 28) });
         var excel = Theme.Button(card, "📄  Excel", new Rectangle(386, 92, 172, 30), Theme.Secondary, Theme.SecondaryHover);
         excel.Click += (_, _) =>
         {

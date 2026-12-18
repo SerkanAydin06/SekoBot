@@ -1337,7 +1337,8 @@ internal sealed class SidePanel : Form
             return;
         int rows = (tiles.Count + 1) / 2;
         float cw = (area.Width - gap) / 2;
-        float ch = Math.Min(96 * s, (slimTop - gap - y - gap * (rows - 1)) / rows);
+        // Taller tiles on a tall panel (the user 2026-12-18: no empty band under them), their content kept in the middle.
+        float ch = Math.Min(140 * s, (slimTop - gap - y - gap * (rows - 1)) / rows);
         for (int i = 0; i < tiles.Count; i++)
         {
             var t = tiles[i];

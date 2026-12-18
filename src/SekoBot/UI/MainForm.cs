@@ -169,7 +169,7 @@ internal sealed partial class MainForm : Form
         const int B = 65;
         var header = new Panel { Bounds = new Rectangle(0, 0, 1180, 64), BackColor = Theme.Rail };
         Controls.Add(header);
-        header.Controls.Add(new Panel { Bounds = new Rectangle(0, 63, 1180, 1), BackColor = Theme.Border, Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom });
+        header.Controls.Add(new Panel { Height = 1, Dock = DockStyle.Bottom, BackColor = Theme.Border }); // stays at the bottom whatever the size
         var mark = new Mark { Bounds = new Rectangle(18, 16, 32, 32) };
         header.Controls.Add(mark);
         var title = Theme.Label(header, "PARDUS", new Rectangle(58, 8, 104, 26), 11.5f, Theme.Text, FontStyle.Bold);
@@ -564,7 +564,7 @@ internal sealed partial class MainForm : Form
         Check(fishCard, "Resimlerden düz olanı bot seçsin", 18, 254, 340, () => _profile.FishAutoPick, v => _profile.FishAutoPick = v);
         Check(fishCard, "Seçemezse Telegram'a yaz", 400, 254, 340, () => _profile.FishNotify, v => _profile.FishNotify = v);
         fishCard.Controls.Add(new Panel { Bounds = new Rectangle(18, 292, 724, 1), BackColor = Theme.Border });
-        Theme.Label(fishCard, "ÇEKİŞ SÜRESİNE GÖRE BAŞARI", new Rectangle(18, 300, 400, 20), 7.5f, Theme.Faint, FontStyle.Bold);
+        Theme.Label(fishCard, "ÇEKİŞ SÜRESİNE GÖRE BAŞARI", new Rectangle(18, 300, 330, 20), 7.5f, Theme.Faint, FontStyle.Bold);
         Theme.Label(fishCard, "balondan Space'e kadar geçen süre · tüm kayıtlar", new Rectangle(400, 300, 342, 20), 8f, Theme.Faint, FontStyle.Regular, ContentAlignment.MiddleRight);
         _fChart = new PullChart { Bounds = new Rectangle(18, 324, 724, 118), Font = new Font("Segoe UI", 8.5f) };
         fishCard.Controls.Add(_fChart);
@@ -847,7 +847,7 @@ internal sealed partial class MainForm : Form
             _mFinds.BeginUpdate();
             _mFinds.Items.Clear();
             if (finds.Count == 0)
-                _mFinds.Items.Add("Henüz yok. Aranan ürün ya da kelepir çıkınca burada görünür.");
+                _mFinds.Items.Add("Henüz aranan ürün ya da kelepir yok.");
             else
                 _mFinds.Items.AddRange([.. finds]);
             _mFinds.EndUpdate();
