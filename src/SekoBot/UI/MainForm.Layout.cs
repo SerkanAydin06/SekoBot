@@ -121,28 +121,6 @@ internal sealed partial class MainForm
         return box;
     }
 
-    /// <summary>The items list's columns fitted to its width, room kept for the scroll bar (none to the side: the
-    /// user saw a side scroll bar once the list grew long); the number columns as wide as "Satılan" needs.</summary>
-    private void FitRunItems()
-    {
-        using var bold = new Font("Segoe UI", _runItems.Font.Size * 0.94f, FontStyle.Bold);
-        int number = Math.Max(TextRenderer.MeasureText("Satılan", bold).Width, TextRenderer.MeasureText("99.999", _runItems.Font).Width) + 14;
-        // Exactly the list's inner width (with or without its scroll bar): nothing left over at the right, where the
-        // header was drawn white (the user saw a white patch), and no side scroll bar. Fitted again when the list changes.
-        int room = _runItems.ClientSize.Width;
-        _fittingColumns = true;
-        try
-        {
-            _runItems.Columns[1].Width = number;
-            _runItems.Columns[2].Width = number;
-            _runItems.Columns[3].Width = number;
-            _runItems.Columns[0].Width = Math.Max(60, room - 3 * number);
-        }
-        finally { _fittingColumns = false; }
-    }
-
-    private bool _fittingColumns;
-
     private static void Hint(Control parent, string text, int y) =>
         parent.Controls.Add(new HintBox(text) { Bounds = new Rectangle(0, y, 918, 120) });
 
@@ -178,6 +156,9 @@ internal sealed partial class MainForm
         }
     }
 
+    /// <summary>Where each control of a settings page is, as a share of its page's height (before it was moved closer).</summary>
+    private static readonly Dictionary<Control, float> NaturalTop = [];
+
     /// <summary>A page's explanations under all its settings (they sat over the last settings on some pages), each as tall as its text.</summary>
     private static void StackHints(Panel page)
     {
@@ -185,16 +166,33 @@ internal sealed partial class MainForm
         if (hints.Count == 0)
             return;
         var others = page.Controls.Cast<Control>().Where(c => !hints.Contains(c)).ToList();
-        int y = (others.Count > 0 ? others.Max(c => c.Bottom) : 0) + 18;
-        foreach (var hint in hints)
+        // Room kept for a scroll bar: a long page's bar mustn't make the page scroll sideways too. Measured a little
+        // narrower than drawn, and a little taller (a word wrapping differently left the last line cut at some sizes).
+        int width = Math.Max(40, page.Width - SystemInformation.VerticalScrollBarWidth - 2);
+        var heights = hints.Select(h => h.HeightFor(width)).ToList();
+        int line = hints[0].Font.Height;
+        int hintsH = heights.Sum() + (int)(line * 0.6f) * (hints.Count - 1);
+        // A page a little taller than its card (a low screen): its rows a little closer instead of a scroll bar for a few
+        // pixels (the user: "çok az aşağı taştığı için scroll çubuğu çıkmış"). The rows' own places are kept as a share of
+        // the page's height (the same at every zoom), at most 16% closer: the boxes don't touch.
+        float pageH = Math.Max(1, page.Height);
+        foreach (var c in others)
+            if (!NaturalTop.ContainsKey(c))
+                NaturalTop[c] = c.Top / pageH;
+        int BottomAt(float k) => others.Count == 0 ? 0 : others.Max(c => (int)Math.Round(NaturalTop[c] * pageH * k) + c.Height);
+        float close = 1f;
+        int space = (int)(18 * line / 15f);
+        while (close > 0.84f && BottomAt(close) + space + hintsH > page.Height - 6)
+            close -= 0.02f;
+        if (BottomAt(close) + space + hintsH > page.Height - 6)
+            space = (int)(8 * line / 15f);
+        foreach (var c in others)
+            c.Top = (int)Math.Round(NaturalTop[c] * pageH * close);
+        int y = BottomAt(close) + space;
+        for (int i = 0; i < hints.Count; i++)
         {
-            // Room kept for a scroll bar: a long page's bar mustn't make the page scroll sideways too. Measured a little
-            // narrower than drawn, and a little taller (a word wrapping differently left the last line cut at some sizes).
-            int width = Math.Max(40, page.Width - SystemInformation.VerticalScrollBarWidth - 2);
-            int line = hint.Font.Height;
-            int h = hint.HeightFor(width);
-            hint.Bounds = new Rectangle(0, y, width, h);
-            y += h + (int)(line * 0.6f);
+            hints[i].Bounds = new Rectangle(0, y, width, heights[i]);
+            y += heights[i] + (int)(line * 0.6f);
         }
         // A page taller than its card scrolls up and down only (a side bar showed up under the long pages).
         if (page.AutoScroll)

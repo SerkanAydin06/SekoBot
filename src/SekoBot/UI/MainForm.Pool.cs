@@ -156,9 +156,6 @@ internal sealed partial class MainForm
             note.Text = $"\"{gone}\" silindi; \"{others[0]}\" kullanılıyor.";
             WriteLog($"🗂 \"{gone}\" profili silindi; \"{others[0]}\" profiline geçildi.");
         };
-        Hint(page, "Profil: saldırı, toplama, satış, iksir, tuşlar, pazar listesi, mola, farm alanı… hepsi profilde; hangi karakter oynarsa " +
-            "oynasın aynı ayarlar. Bir yerde değiştirince o profili kullanan her PARDUS'ta (ortak havuz açıksa öbür bilgisayarlarda da) değişir. " +
-            "Bu bilgisayara ait kalanlar: Telegram, girdi yolu (USB kart), pencere düzeni, oyunun klasörü, otomatik giriş, açık sayfa.", y + 124);
     }
 
     /// <summary>The pool's part of the Sistem page.</summary>
@@ -210,9 +207,10 @@ internal sealed partial class MainForm
             WriteLog("🔄 Ortak havuz kapatıldı: bu bilgisayar artık kendi dosyalarıyla oynuyor.");
         };
         _poolState = Theme.Label(page, link.Set ? "Bağlanıyor…" : "Kapalı (ortak havuz kullanılmıyor).", new Rectangle(0, y + 94, 918, 24), 9f, Theme.Text);
-        Hint(page, "Ortak havuz: profiller, pazar bilgileri, haritalar (engeller, elle eklenen yollar, farm alanları, ısı haritası, NPC yerleri), " +
-            "eşya resimleri ve satış fiyatları bütün bilgisayarlardaki PARDUS'larda aynı olur; biri değiştirince herkesinki değişir. " +
-            "Dakikada bir eşitlenir. Depo GitHub'da gizli (Private) olmalı; anahtar yalnız bu bilgisayarda, " +
-            "şifreli tutulur.", y + 124);
+        // One explanation for the profile and the pool (two boxes made the page scroll on a low screen).
+        Hint(page, "Profil: saldırı, toplama, satış, iksir, tuşlar, pazar listesi, mola, farm alanı… hepsi profilde; hangi karakter " +
+            "oynarsa oynasın aynı ayarlar. Bu bilgisayara ait kalanlar: Telegram, USB kart, pencere düzeni, oyunun klasörü, otomatik giriş.\n" +
+            "Ortak havuz: profiller, pazar, haritalar, eşya resimleri ve fiyatlar bütün bilgisayarlarda aynı olur; dakikada bir eşitlenir. " +
+            "Depo GitHub'da gizli (Private) olmalı; anahtar yalnız bu bilgisayarda, şifreli tutulur.", y + 124);
     }
 }

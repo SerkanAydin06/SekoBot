@@ -68,7 +68,18 @@ internal sealed class MarketForm : Form
         ClientSize = new Size(1320, 780);
         MinimumSize = new Size(1080, 620);
         BackColor = Theme.Background;
-        Load += (_, _) => Fx.Polish(this);
+        Load += (_, _) =>
+        {
+            Fx.Polish(this);
+            // Never bigger than the screen (a laptop: the bottom and the buttons were off the screen).
+            var work = Screen.FromPoint(Cursor.Position).WorkingArea;
+            MinimumSize = new Size(Math.Min(MinimumSize.Width, work.Width), Math.Min(MinimumSize.Height, work.Height));
+            if (Width > work.Width || Height > work.Height)
+            {
+                Size = new Size(Math.Min(Width, work.Width), Math.Min(Height, work.Height));
+                Location = new Point(work.Left + (work.Width - Width) / 2, work.Top + (work.Height - Height) / 2);
+            }
+        };
         ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 9f);
         KeyPreview = true;
@@ -147,16 +158,16 @@ internal sealed class MarketForm : Form
         var clear = Theme.Button(filters, "Temizle", new Rectangle(704, 38, 74, 26), Theme.Secondary, Theme.SecondaryHover);
         // The list changes only when asked (or once a minute when ticked): the market bot reads shops all the
         // time, a list changing under the eyes jumps and loses rows (user, 2026-11-19).
-        _refresh = Theme.Button(filters, "🔄  Yenile", new Rectangle(784, 38, 150, 26), Theme.Secondary, Theme.SecondaryHover);
+        _refresh = Theme.Button(filters, "🔄  Yenile", new Rectangle(784, 38, 110, 26), Theme.Secondary, Theme.SecondaryHover);
         _refresh.Click += (_, _) => Search();
         _autoRefresh = new CheckBox
         {
-            Text = "Dakikada bir yenile", Bounds = new Rectangle(884, 2, 150, 24), ForeColor = Theme.Text, BackColor = Theme.Background,
+            Text = "Dakikada bir yenile", Bounds = new Rectangle(902, 40, 150, 24), ForeColor = Theme.Text, BackColor = Theme.Background,
             Checked = profile.MarketAutoRefresh,
         };
         filters.Controls.Add(_autoRefresh);
         _autoRefresh.CheckedChanged += (_, _) => { _profile.MarketAutoRefresh = _autoRefresh.Checked; _save(); };
-        _count = Theme.Label(filters, "", new Rectangle(942, 38, 300, 26), 8.5f, Theme.Muted);
+        _count = Theme.Label(filters, "", new Rectangle(886, 1, 316, 26), 8.5f, Theme.Muted);
         _count.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
 
         _list = Grid(["Eşya", "Efsunlar", "Adet", "Tanesi", "Piyasa", "Satıcı", "Uzaklık", "Okundu"],
@@ -187,14 +198,14 @@ internal sealed class MarketForm : Form
         _dBonuses = Theme.Label(head, "", new Rectangle(0, 130, 396, 96), 9f, Theme.Text, FontStyle.Regular, ContentAlignment.TopLeft);
         Theme.Label(head, "PAZARDA", new Rectangle(0, 230, 396, 16), 8f, Theme.Accent, FontStyle.Bold);
         _dMarket = Theme.Label(head, "", new Rectangle(0, 248, 396, 58), 9f, Theme.Text, FontStyle.Regular, ContentAlignment.TopLeft);
-        Theme.Label(head, "FİYAT GEÇMİŞİ (ortalama — en ucuz)", new Rectangle(0, 308, 396, 16), 8f, Theme.Accent, FontStyle.Bold);
+        var chartCaption = Theme.Label(head, "FİYAT GEÇMİŞİ (ortalama — en ucuz)", new Rectangle(0, 308, 396, 16), 8f, Theme.Accent, FontStyle.Bold);
         _chart = new Panel { Bounds = new Rectangle(0, 326, 396, 96), BackColor = Theme.Inset };
         _chart.Paint += DrawChart;
         head.Controls.Add(_chart);
         // Several lines each: no ellipsis (it swallows the line breaks).
         _dBonuses.AutoEllipsis = false;
         _dMarket.AutoEllipsis = false;
-        Theme.Label(head, "SATICININ DİĞER ÜRÜNLERİ", new Rectangle(0, 428, 396, 16), 8f, Theme.Accent, FontStyle.Bold);
+        var sellerCaption = Theme.Label(head, "SATICININ DİĞER ÜRÜNLERİ", new Rectangle(0, 428, 396, 16), 8f, Theme.Accent, FontStyle.Bold);
         // Below the fixed part: the seller's items fill what is left, the buttons stay at the bottom.
         var buttons = new Panel { Dock = DockStyle.Bottom, Height = 76, BackColor = Theme.Surface };
         _go = Theme.Button(buttons, "🚶  Dükkana götür", new Rectangle(0, 6, 194, 32), Theme.Primary, Theme.PrimaryHover);
@@ -208,6 +219,20 @@ internal sealed class MarketForm : Form
         _detail.Controls.Add(buttons);
         _detail.Controls.Add(sellerHolder);
         sellerHolder.BringToFront();
+        // A low window: the price chart, then the seller's other items left out (they ran over the buttons).
+        void FitDetail()
+        {
+            float k = _chart.Top / 326f; // the window's own scale (the layout is drawn at 96 dpi)
+            int room = _detail.ClientSize.Height - _detail.Padding.Vertical - buttons.Height;
+            bool chart = room >= (448 + 90) * k;
+            chartCaption.Visible = _chart.Visible = chart;
+            int headH = (int)((chart ? 448 : 328) * k);
+            sellerCaption.Top = headH - (int)(20 * k);
+            bool seller = room >= headH + 70 * k;
+            sellerCaption.Visible = sellerHolder.Visible = seller;
+            head.Height = seller ? headH : (int)((chart ? 428 : 308) * k);
+        }
+        _detail.Resize += (_, _) => FitDetail();
         _go.Click += (_, _) => GoToShop();
         want.Click += (_, _) => WantPicked();
         all.Click += (_, _) =>
@@ -391,30 +416,8 @@ internal sealed class MarketForm : Form
                 return;
             DrawCell(list, e, Theme.Text);
         };
-        // The last column fills the width (no blank header beyond the columns).
-        void Fill()
-        {
-            if (list.Columns.Count == 0 || list.ClientSize.Width <= 0)
-                return;
-            int others = 0;
-            for (int i = 0; i < list.Columns.Count - 1; i++)
-                others += list.Columns[i].Width;
-            // Not room enough for the last one (seen: "Okun…" cut and a sideways scroll bar): the widest column gives it.
-            int short_ = widths[^1] - (list.ClientSize.Width - others);
-            if (short_ > 0)
-            {
-                var widest = list.Columns.Cast<ColumnHeader>().Take(list.Columns.Count - 1).MaxBy(c => c.Width)!;
-                int take = Math.Min(short_, widest.Width - 120);
-                if (take > 0)
-                {
-                    widest.Width -= take; // Fill again from ColumnWidthChanged
-                    return;
-                }
-            }
-            list.Columns[^1].Width = Math.Max(widths[^1], list.ClientSize.Width - others);
-        }
-        list.Resize += (_, _) => Fill();
-        list.ColumnWidthChanged += (_, e) => { if (e.ColumnIndex != list.Columns.Count - 1) Fill(); };
+        // Fixed columns, each its share of the list's width (no blank header beyond them, none dragged by hand).
+        FixedColumns.Lock(list);
         // Stops the flicker of a long list.
         typeof(ListView).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.SetValue(list, true);
         return list;
@@ -518,7 +521,7 @@ internal sealed class MarketForm : Form
         _list.VirtualListSize = _rows.Count;
         _list.Invalidate();
         var book = Book();
-        _count.Text = book == null ? "Henüz pazar listesi yok: pazar haritasında takibi başlat."
+        _count.Text = book == null ? "Henüz pazar listesi yok."
             : $"{_rows.Count:N0}{(_rows.Count >= Max ? "+" : "")} ilan · listede {book.Shops:N0} dükkan, {book.Items:N0} ürün ({book.Map})";
         Reselect(keep);
     }
@@ -802,12 +805,12 @@ internal sealed class MarketForm : Form
         (ComboBox Kind, NumericUpDown Min)[] conditions = [Condition(78), Condition(424)];
         _wantList = new ListBox
         {
-            Bounds = new Rectangle(0, 96, 756, 206), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
+            Bounds = new Rectangle(0, 96, 756, 186), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
             Font = new Font("Segoe UI", 10f), IntegralHeight = false,
         };
         view.Controls.Add(_wantList);
-        var remove = Theme.Button(view, "Seçileni çıkar", new Rectangle(0, 308, 130, 28), Theme.Secondary, Theme.SecondaryHover);
-        var findIt = Theme.Button(view, "🔎  Seçileni pazarda göster", new Rectangle(138, 308, 200, 28), Theme.Secondary, Theme.SecondaryHover);
+        var remove = Theme.Button(view, "Seçileni çıkar", new Rectangle(0, 288, 130, 28), Theme.Secondary, Theme.SecondaryHover);
+        var findIt = Theme.Button(view, "🔎  Seçileni pazarda göster", new Rectangle(138, 288, 200, 28), Theme.Secondary, Theme.SecondaryHover);
         void Add()
         {
             string n = name.Text.Trim();
@@ -863,26 +866,26 @@ internal sealed class MarketForm : Form
             Search();
         };
 
-        Theme.Label(view, "KELEPİR", new Rectangle(0, 352, 900, 20), 8.5f, Theme.Accent, FontStyle.Bold);
+        Theme.Label(view, "KELEPİR", new Rectangle(0, 332, 900, 20), 8.5f, Theme.Accent, FontStyle.Bold);
         var deals = new CheckBox
         {
             Text = "Bir eşya (taş, kitap, malzeme, efsunlu…) pazar ortalamasının şu kadar altında satışa çıkınca haber ver:",
-            Bounds = new Rectangle(0, 376, 640, 24), ForeColor = Theme.Text, BackColor = Theme.Background, Checked = _profile.MarketDeals,
+            Bounds = new Rectangle(0, 356, 640, 24), ForeColor = Theme.Text, BackColor = Theme.Background, Checked = _profile.MarketDeals,
         };
         view.Controls.Add(deals);
-        var percent = Theme.Number(view, new Rectangle(646, 377, 60, 22), 10, 90, _profile.MarketDealPercent);
-        Theme.Label(view, "%", new Rectangle(708, 376, 30, 24), 9f, Theme.Muted);
+        var percent = Theme.Number(view, new Rectangle(646, 357, 60, 22), 10, 90, _profile.MarketDealPercent);
+        Theme.Label(view, "%", new Rectangle(708, 356, 30, 24), 9f, Theme.Muted);
         deals.CheckedChanged += (_, _) => { _profile.MarketDeals = deals.Checked; _save(); };
         percent.ValueChanged += (_, _) => { _profile.MarketDealPercent = (int)percent.Value; _save(); };
         Theme.Label(view, $"Piyasa fiyatına göre: en az {MarketPrice.SureSellers} farklı satıcı, uçuk (yer tutma) fiyatlar sayılmaz; efsunlular aynı (azsa daha zayıf) efsunlularla kıyaslanır. Her ilan bir kez.",
-            new Rectangle(0, 402, 900, 20), 8.5f, Theme.Muted);
+            new Rectangle(0, 382, 900, 20), 8.5f, Theme.Muted);
 
-        Theme.Label(view, "SÜREKLİ TAKİP", new Rectangle(0, 440, 900, 20), 8.5f, Theme.Accent, FontStyle.Bold);
-        Theme.Label(view, "Bir dükkan şu kadar dakikada bir yeniden okunsun:", new Rectangle(0, 464, 330, 24), 9f, Theme.Text);
-        var refresh = Theme.Number(view, new Rectangle(334, 465, 70, 22), 5, 1440, _profile.MarketRefreshMinutes);
-        Theme.Label(view, "dk (yeni açılan dükkanlar her zaman hemen okunur; kapananlar yarım dakikada listeden çıkar)", new Rectangle(410, 464, 600, 24), 8.5f, Theme.Muted);
+        Theme.Label(view, "SÜREKLİ TAKİP", new Rectangle(0, 420, 900, 20), 8.5f, Theme.Accent, FontStyle.Bold);
+        Theme.Label(view, "Bir dükkan şu kadar dakikada bir yeniden okunsun:", new Rectangle(0, 444, 330, 24), 9f, Theme.Text);
+        var refresh = Theme.Number(view, new Rectangle(334, 445, 70, 22), 5, 1440, _profile.MarketRefreshMinutes);
+        Theme.Label(view, "dk (yeni açılan dükkanlar her zaman hemen okunur; kapananlar yarım dakikada listeden çıkar)", new Rectangle(410, 444, 600, 24), 8.5f, Theme.Muted);
         refresh.ValueChanged += (_, _) => { _profile.MarketRefreshMinutes = (int)refresh.Value; _save(); };
-        var notify = new CheckBox { Text = "Bulunanları Telegram'a da yaz", Bounds = new Rectangle(0, 496, 300, 24), ForeColor = Theme.Text, BackColor = Theme.Background, Checked = _profile.MarketNotify };
+        var notify = new CheckBox { Text = "Bulunanları Telegram'a da yaz", Bounds = new Rectangle(0, 476, 300, 24), ForeColor = Theme.Text, BackColor = Theme.Background, Checked = _profile.MarketNotify };
         view.Controls.Add(notify);
         notify.CheckedChanged += (_, _) => { _profile.MarketNotify = notify.Checked; _save(); };
         ShowWanted();
