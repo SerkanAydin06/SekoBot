@@ -967,7 +967,8 @@ internal sealed partial class MainForm
         machine.Click += (_, _) => OpenMachineWindow();
         var openFolder = Theme.Button(advanced, "📁  Ayar klasörü", new Rectangle(478, 60, 214, 30), Theme.Secondary, Theme.SecondaryHover);
         openFolder.Click += (_, _) => OpenProfileFolder();
-        BuildPoolSettings(advanced, 150);
+        BuildProfileSettings(advanced, 150);
+        BuildPoolSettings(advanced, 340);
     }
 
     /// <summary>Pencere · Başlangıç: the window layout for one game on the computer; starting with Windows.</summary>

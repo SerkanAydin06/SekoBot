@@ -11,6 +11,8 @@ internal enum PoolKind
     Counters,
     /// <summary>JSON, and on joining the pool the pool's copy is taken (the shared settings: the pool decides).</summary>
     PoolFirst,
+    /// <summary>The memory mode's market list / price history (<see cref="MarketMerge"/>).</summary>
+    Market,
 }
 
 /// <summary>One kind of file in the pool: where (a path under the data folder, * for any file name), how it is merged,
@@ -43,6 +45,7 @@ internal static class PoolFiles
         // Settings: what everyone plays by (sent at once).
         new(SettingsFile, PoolKind.PoolFirst, TimeSpan.Zero),
         new("esya-ayarlari/*.json", PoolKind.Json, TimeSpan.Zero),
+        new("profiller/*.json", PoolKind.Json, TimeSpan.Zero),
         // Maps: obstacles, roads put on or taken off by hand, the farm areas, the heat map, the NPCs.
         new("gorunum-engeller.json", PoolKind.Json, TimeSpan.Zero),
         new("haritalar/*.yollar-eklenen.json", PoolKind.Json, TimeSpan.Zero),
@@ -59,6 +62,15 @@ internal static class PoolFiles
         new("etkinlik-esyalari.json", PoolKind.Json, TimeSpan.FromMinutes(5)),
         // Market.
         new("pazar/gorunum-pazar.json", PoolKind.Json, TimeSpan.FromMinutes(2)),
+        // The memory mode's market, a folder per game server (2026-12-18: every computer's reading in one list).
+        new("pazar/*/pazar-shop.json", PoolKind.Market, TimeSpan.FromMinutes(15)),
+        new("pazar/*/pazar-gecmis-shop.json", PoolKind.Market, TimeSpan.FromMinutes(30)),
+        new("pazar/son-sunucu.txt", PoolKind.Whole, TimeSpan.FromMinutes(10)),
+        // What the memory mode learned on the maps: obstacles, places it couldn't reach, the ways it walked, the skills' timing.
+        new("engeller.json", PoolKind.Json, TimeSpan.FromMinutes(5)),
+        new("ulasilamaz.json", PoolKind.Json, TimeSpan.FromMinutes(5)),
+        new("yuruyus-yollari.json", PoolKind.Json, TimeSpan.FromMinutes(15)),
+        new("beceri-bilgisi.json", PoolKind.Json, TimeSpan.FromMinutes(15)),
         new("gorunum-rotalar.json", PoolKind.Json, TimeSpan.Zero),
     ];
 
@@ -70,10 +82,28 @@ internal static class PoolFiles
         return Rules.FirstOrDefault(r => r.Matches(path));
     }
 
+    /// <summary>A folder of the rules as the folders there are ("pazar/*": a folder per game server).</summary>
+    private static IEnumerable<string> Expand(string root, string folder)
+    {
+        int star = folder.IndexOf('*');
+        if (star < 0)
+        {
+            yield return folder;
+            yield break;
+        }
+        string head = folder[..star].TrimEnd('/');
+        string dir = Path.Combine(root, head.Replace('/', Path.DirectorySeparatorChar));
+        if (!Directory.Exists(dir))
+            yield break;
+        foreach (string sub in Directory.EnumerateDirectories(dir))
+            yield return head + "/" + Path.GetFileName(sub);
+    }
+
     /// <summary>The pooled files there are on this computer, as pool paths.</summary>
     public static IEnumerable<string> Local(string root)
     {
-        var folders = Rules.Select(r => r.Pattern.Contains('/') ? r.Pattern[..r.Pattern.LastIndexOf('/')] : "").Distinct();
+        var folders = Rules.Select(r => r.Pattern.Contains('/') ? r.Pattern[..r.Pattern.LastIndexOf('/')] : "").Distinct()
+            .SelectMany(f => Expand(root, f)).Distinct();
         foreach (string folder in folders)
         {
             string dir = folder.Length == 0 ? root : Path.Combine(root, folder.Replace('/', Path.DirectorySeparatorChar));

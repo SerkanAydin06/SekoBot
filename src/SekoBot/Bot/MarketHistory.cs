@@ -81,9 +81,20 @@ internal sealed class MarketHistory
 
     public void Save(string folder, string map)
     {
+        // Days another PARDUS / computer wrote (the shared pool) are kept.
+        var disk = Load(folder, map);
         string json;
         lock (_gate)
+        {
+            foreach (var (name, days) in disk._items)
+            {
+                if (!_items.TryGetValue(name, out var mine))
+                    _items[name] = mine = [];
+                foreach (var day in days.Where(d => !mine.Any(m => m.Day == d.Day)))
+                    mine.Add(day);
+            }
             json = JsonSerializer.Serialize(_items, Json);
+        }
         Directory.CreateDirectory(folder);
         System.IO.File.WriteAllText(File(folder, map), json, new UTF8Encoding(false));
     }

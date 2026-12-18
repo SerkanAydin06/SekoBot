@@ -1,3 +1,4 @@
+using SekoBot.Config;
 using SekoBot.Pool;
 
 namespace SekoBot.UI;
@@ -14,7 +15,7 @@ internal sealed partial class MainForm
     private void StartPool()
     {
         PoolService.Said += PostLog;
-        PoolService.Came += _ => PostUi(TakeSharedSettings);
+        PoolService.Came += _ => PostUi(() => { TakeSharedSettings(); TakeProfile(); });
         PoolService.Start();
         TakeSharedSettings();
         _poolTimer.Tick += (_, _) =>
@@ -40,7 +41,7 @@ internal sealed partial class MainForm
     /// <summary>The shared settings that came (from the pool or another PARDUS on this computer) put into this one's.</summary>
     private void TakeSharedSettings()
     {
-        if (!SharedSettings.Waiting())
+        if (_profile.ActiveProfile.Trim().Length > 0 || !SharedSettings.Waiting())
             return;
         if (SharedSettings.Apply(_profile))
         {
@@ -48,6 +49,116 @@ internal sealed partial class MainForm
             WriteLog("🔄 Ortak ayarlar değişti (başka bir PARDUS'ta değiştirildi); bu PARDUS da artık onlarla oynuyor.");
         }
         SaveProfile();
+    }
+
+    private DateTime _profileLookedAt;
+
+    /// <summary>The profile in use changed elsewhere (another PARDUS here, another computer through the pool): put in.</summary>
+    private void TakeProfile(bool now = true)
+    {
+        if (!now && DateTime.UtcNow - _profileLookedAt < TimeSpan.FromSeconds(3))
+            return;
+        _profileLookedAt = DateTime.UtcNow;
+        if (!NamedProfiles.Waiting(_profile))
+            return;
+        if (NamedProfiles.Take(_profile))
+        {
+            ReloadSettings();
+            WriteLog($"🔄 \"{_profile.ActiveProfile}\" profili başka bir yerde değiştirildi; bu PARDUS da artık o ayarlarla oynuyor.");
+        }
+        SaveProfile();
+    }
+
+    private ComboBox? _profileBox;
+
+    /// <summary>The profile part of the Sistem page: which one, a new one, taking one away.</summary>
+    private void BuildProfileSettings(Panel page, int y)
+    {
+        Section(page, "PROFİL (BÜTÜN KARAKTERLERDE VE BİLGİSAYARLARDA AYNI AYARLAR)", y);
+        Theme.Label(page, "Kullanılan profil", new Rectangle(0, y + 26, 130, 26), 9f, Theme.Muted);
+        var box = _profileBox = new ComboBox
+        {
+            Bounds = new Rectangle(134, y + 26, 220, 26), DropDownStyle = ComboBoxStyle.DropDownList,
+            BackColor = Theme.Inset, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9f),
+        };
+        page.Controls.Add(box);
+        var note = Theme.Label(page, "", new Rectangle(0, y + 94, 918, 24), 9f, Theme.Text);
+        void Fill()
+        {
+            _reloading = true;
+            try
+            {
+                box.Items.Clear();
+                foreach (string name in NamedProfiles.All())
+                    box.Items.Add(name);
+                if (_profile.ActiveProfile.Length > 0 && box.Items.IndexOf(_profile.ActiveProfile) < 0)
+                    box.Items.Add(_profile.ActiveProfile);
+                box.SelectedItem = _profile.ActiveProfile;
+            }
+            finally { _reloading = false; }
+        }
+        Fill();
+        box.DropDown += (_, _) => Fill();
+        _reloads.Add(Fill);
+        box.SelectedIndexChanged += (_, _) =>
+        {
+            if (_reloading || box.SelectedItem is not string chosen || chosen == _profile.ActiveProfile)
+                return;
+            SaveProfile();
+            NamedProfiles.Use(chosen, _profile);
+            SaveProfile();
+            ReloadSettings();
+            note.Text = $"\"{chosen}\" profiline geçildi.";
+            WriteLog($"🗂 \"{chosen}\" profiline geçildi: bütün ayarlar o profilden.");
+        };
+        Theme.Label(page, "Yeni profil adı", new Rectangle(0, y + 60, 130, 26), 9f, Theme.Muted);
+        var newName = new TextBox { BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 9f) };
+        page.Controls.Add(new Field(newName) { Bounds = new Rectangle(134, y + 59, 220, 28) });
+        var saveAs = Theme.Button(page, "💾  Şu anki ayarlarla kaydet", new Rectangle(366, y + 59, 214, 28), Theme.Secondary, Theme.SecondaryHover);
+        saveAs.Click += (_, _) =>
+        {
+            string name = newName.Text.Trim();
+            if (name.Length == 0)
+            {
+                note.Text = "Önce yeni profilin adını yaz.";
+                return;
+            }
+            if (NamedProfiles.Exists(name))
+            {
+                note.Text = $"\"{name}\" adında bir profil zaten var; listeden seçebilirsin.";
+                return;
+            }
+            SaveProfile();
+            NamedProfiles.Use(name, _profile);
+            SaveProfile();
+            newName.Text = "";
+            Fill();
+            note.Text = $"\"{name}\" kaydedildi ve seçildi.";
+            WriteLog($"🗂 \"{name}\" profili şu anki ayarlarla kaydedildi; artık bu profille oynanıyor.");
+        };
+        var delete = Theme.Button(page, "Sil", new Rectangle(366, y + 25, 100, 28), Theme.Secondary, Theme.SecondaryHover);
+        delete.Click += (_, _) =>
+        {
+            var others = NamedProfiles.All().Where(n => !n.Equals(_profile.ActiveProfile, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (others.Count == 0)
+            {
+                note.Text = "Tek profil silinemez; önce başka bir profil kaydet.";
+                return;
+            }
+            string gone = _profile.ActiveProfile;
+            if (!AskBox.Ask(this, "Profili sil", $"\"{gone}\" profili silinsin mi?",
+                    $"Bu profili kullanan bütün PARDUS'lar \"{others[0]}\" profiline geçer.", "Sil", "Vazgeç", AskBox.Kind.Danger))
+                return;
+            NamedProfiles.Use(others[0], _profile);
+            NamedProfiles.Delete(gone);
+            SaveProfile();
+            ReloadSettings();
+            note.Text = $"\"{gone}\" silindi; \"{others[0]}\" kullanılıyor.";
+            WriteLog($"🗂 \"{gone}\" profili silindi; \"{others[0]}\" profiline geçildi.");
+        };
+        Hint(page, "Profil: saldırı, toplama, satış, iksir, tuşlar, pazar listesi, mola, farm alanı… hepsi profilde; hangi karakter oynarsa " +
+            "oynasın aynı ayarlar. Bir yerde değiştirince o profili kullanan her PARDUS'ta (ortak havuz açıksa öbür bilgisayarlarda da) değişir. " +
+            "Bu bilgisayara ait kalanlar: Telegram, girdi yolu (USB kart), pencere düzeni, oyunun klasörü, otomatik giriş, açık sayfa.", y + 124);
     }
 
     /// <summary>The pool's part of the Sistem page.</summary>
@@ -99,10 +210,9 @@ internal sealed partial class MainForm
             WriteLog("🔄 Ortak havuz kapatıldı: bu bilgisayar artık kendi dosyalarıyla oynuyor.");
         };
         _poolState = Theme.Label(page, link.Set ? "Bağlanıyor…" : "Kapalı (ortak havuz kullanılmıyor).", new Rectangle(0, y + 94, 918, 24), 9f, Theme.Text);
-        Hint(page, "Ortak havuz: pazar bilgileri, haritalar (engeller, elle eklenen yollar, farm alanları, ısı haritası, NPC yerleri), eşya " +
-            "resimleri ve satış fiyatları, genel ayarlar (tut / sat / at listeleri, eşya değerleri, hedefler, iksir alma, satış, pazar listesi, " +
-            "mola ve güvenlik) bütün bilgisayarlardaki PARDUS'larda aynı olur; biri değiştirince herkesinki değişir. Karakterin dövüş ayarları, " +
-            "tuşları ve seçili farm alanı kendine kalır. Dakikada bir eşitlenir. Depo GitHub'da gizli (Private) olmalı; anahtar yalnız bu bilgisayarda, " +
+        Hint(page, "Ortak havuz: profiller, pazar bilgileri, haritalar (engeller, elle eklenen yollar, farm alanları, ısı haritası, NPC yerleri), " +
+            "eşya resimleri ve satış fiyatları bütün bilgisayarlardaki PARDUS'larda aynı olur; biri değiştirince herkesinki değişir. " +
+            "Dakikada bir eşitlenir. Depo GitHub'da gizli (Private) olmalı; anahtar yalnız bu bilgisayarda, " +
             "şifreli tutulur.", y + 124);
     }
 }
