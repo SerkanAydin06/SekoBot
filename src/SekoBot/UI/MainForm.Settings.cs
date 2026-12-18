@@ -813,11 +813,11 @@ internal sealed partial class MainForm
             else
                 WriteLog(error ?? "");
         };
-        var test = Theme.Button(notify, "✉  Deneme mesajı", new Rectangle(440, 68, 130, 26), Theme.Secondary, Theme.SecondaryHover);
+        var test = Theme.Button(notify, "✉  Deneme mesajı", new Rectangle(440, 68, 150, 26), Theme.Secondary, Theme.SecondaryHover);
         test.Click += async (_, _) =>
             WriteLog(await TelegramNotifier.SendAsync(_profile.TelegramToken, _profile.TelegramChatId, "✅ PARDUS bu sohbete bağlandı; bildirimler buraya gelecek.\nKomutları görmek için /yardim yaz ya da / tuşuna bas.")
                      ?? "Telegram deneme mesajı gönderildi ✓");
-        Check(notify, "Telegram komutlarını kabul et", 586, 68, 328, () => _profile.TelegramCommands,
+        Check(notify, "Telegram komutlarını kabul et", 604, 68, 314, () => _profile.TelegramCommands,
             v => _profile.TelegramCommands = v);
         Hint(notify, "Kurulum: 1) Telegram'da @BotFather'a /newbot yaz, verdiği anahtarı \"Bot anahtarı\"na yapıştır. " +
             "2) Kendi botuna \"merhaba\" yaz, \"Sohbeti bul\"a bas. 3) \"Deneme mesajı\" ile dene. " +
