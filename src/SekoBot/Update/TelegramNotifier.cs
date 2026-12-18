@@ -119,6 +119,10 @@ internal static class TelegramNotifier
         try
         {
             using var response = await LongHttp.GetAsync(Url(token, $"getUpdates?offset={offset}&timeout={waitSeconds}"), cancel);
+            // 409: another program reads this bot's messages too (the same bot key in a PARDUS on another computer).
+            if ((int)response.StatusCode == 409)
+                return (messages, "Telegram komutları okunamadı: bu Telegram botu başka bir bilgisayardaki PARDUS'ta da açık. " +
+                                  "Komutlar karışmasın diye her bilgisayarda ayrı bot anahtarı kullan ya da birinde \"Telegram komutlarını kabul et\"i kapat.");
             if (!response.IsSuccessStatusCode)
                 return (messages, $"Telegram komutları okunamadı ({(int)response.StatusCode}).");
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancel));
