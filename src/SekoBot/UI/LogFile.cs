@@ -16,6 +16,8 @@ internal static class LogFile
 
     public static void Append(string line)
     {
+        string dated = $"{DateTime.Now:yyyy-MM-dd} {line}";
+        AllLogs.Line(dated);
         try
         {
             lock (Gate)
@@ -24,7 +26,7 @@ internal static class LogFile
                 var file = new FileInfo(FilePath);
                 if (file.Exists && file.Length > MaxBytes)
                     Turn(FilePath, Path.Combine(ProfileStore.Directory, Instance.FileName("gunluk-eski", "txt")));
-                File.AppendAllText(FilePath, $"{DateTime.Now:yyyy-MM-dd} {line}");
+                File.AppendAllText(FilePath, dated);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

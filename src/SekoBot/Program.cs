@@ -12,6 +12,12 @@ internal static class Program
             return;
         }
         ApplicationConfiguration.Initialize();
+        // Only the window with every bot's log: beside a running PARDUS or without one, no game needed.
+        if (args.Length > 0 && args[0] == UI.AllLogsForm.Arg)
+        {
+            Application.Run(new UI.AllLogsForm());
+            return;
+        }
         // One PARDUS at a time: opened again, the one running is shown instead (after a crash or an update the one
         // before may still be closing: waited for).
         bool restarted = UI.Watchdog.Restarted || Environment.GetEnvironmentVariable("SEKOBOT_UPDATED_VERSION") != null;

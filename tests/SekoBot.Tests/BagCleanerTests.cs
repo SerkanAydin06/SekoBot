@@ -257,11 +257,11 @@ public class BagCleanerTests
     [Fact]
     public void Items_ticked_to_throw_are_never_picked_up()
     {
-        ItemBook.Learn(new ItemInfo(95080, "Kalkan+0", "ITEM_ARMOR", "ARMOR_SHIELD", 100));
-        var p = new BotProfile { LootEquipment = true, LootThrow = [95080] };
-        Assert.False(BotEngine.WantedLoot(new GroundItem(1, new Vec3(0, 0, 0), 95080, 1), p));
+        ItemBook.Learn(new ItemInfo(96080, "Kalkan+0", "ITEM_ARMOR", "ARMOR_SHIELD", 100));
+        var p = new BotProfile { LootEquipment = true, LootThrow = [96080] };
+        Assert.False(BotEngine.WantedLoot(new GroundItem(1, new Vec3(0, 0, 0), 96080, 1), p));
         p.LootThrow = [];
-        Assert.True(BotEngine.WantedLoot(new GroundItem(1, new Vec3(0, 0, 0), 95080, 1), p));
+        Assert.True(BotEngine.WantedLoot(new GroundItem(1, new Vec3(0, 0, 0), 96080, 1), p));
     }
 
     [Fact]
