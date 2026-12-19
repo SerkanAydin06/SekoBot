@@ -1261,17 +1261,21 @@ internal sealed partial class Brain
             if (now - _lastDropTap >= Ms(!drop.Special && JunkClose(state) ? PressAgainByJunkMs : 400) && (drop.Special || _besideDiedAt == Never || now - _besideDiedAt >= Ms(DropsShownMs)))
             {
                 // Looked at again as the key goes out: junk fallen closer meanwhile isn't taken for an ordinary item.
-                LastPickupScene = PickScene(state, drop.Spot);
+                if (LatestState == null)
+                    LastPickupScene = PickScene(state, drop.Spot);
                 actions.Add(new KeyTapAction(p.Keys.Pickup)
                 {
                     StillWanted = () =>
                     {
                         var live = LatestState?.Invoke();
-                        // What was around as the key went out: told if junk comes in (to find why it still does).
-                        if (live != null && live.Drops.FirstOrDefault(d => d.Id == drop.Id) is { Id: not 0 } now)
-                            LastPickupScene = PickScene(live, now.Spot);
-                        return drop.Special || withJunk || live is null || live.Drops.FirstOrDefault(d => d.Id == drop.Id) is { Id: not 0 } lying &&
+                        bool go = drop.Special || withJunk || live is null || live.Drops.FirstOrDefault(d => d.Id == drop.Id) is { Id: not 0 } lying &&
                             (CleanPick(live, lying) || live.Position is Vec3 at && lying.At is Vec3 spot && at.DistanceXY(spot) <= DropOnTop && !JunkOnTop(live, lying.Spot));
+                        // What was around as the key really went out (a press held back left its own scene here before,
+                        // 2026-12-20: "istenen 44 px; çöp: 18 px"): told if junk comes in.
+                        if (go && live != null)
+                            LastPickupScene = live.Drops.FirstOrDefault(d => d.Id == drop.Id) is { Id: not 0 } there
+                                ? PickScene(live, there.Spot) : "istenen artık yerde değildi; " + PickScene(live, null);
+                        return go;
                     },
                 });
                 LastPickupWhy = drop.Special || withJunk ? "özel eşyaya yürüyüp (yanında çöp olabilir)" : "eşyaya yürüyüp";

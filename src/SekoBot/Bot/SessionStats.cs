@@ -141,8 +141,11 @@ internal sealed class SessionStats
         if (_yang is long yang && progress.Yang > yang)
             Yang += progress.Yang - yang;
         _lowSince = TimeSpan.MinValue;
+        // "Left to the level" only gets smaller within a level. More of it all at once: the game set the new level's need
+        // a moment before the experience and the level (2026-12-20: 2.6 Mn EXP too many counted at a level up).
+        _needExp = world.Level == _level && _exp is long was && _needExp is long left && progress.Exp >= was && progress.NeedExp > left
+            ? Math.Max(0, left - (progress.Exp - was)) : progress.NeedExp;
         _exp = progress.Exp;
-        _needExp = progress.NeedExp;
         _yang = progress.Yang;
         _level = world.Level;
         if (expUp)
