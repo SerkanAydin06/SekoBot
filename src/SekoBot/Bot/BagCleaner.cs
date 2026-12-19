@@ -503,6 +503,22 @@ internal sealed class BagCleaner(Func<BagLayout?>? readBagNow = null)
         return actions;
     }
 
+    /// <summary>Something of the game's lay over the bag (its clicks went nowhere) and is closed now: from the start
+    /// again at <paramref name="from"/>, the misses not counted against the items; what was thrown stays counted.</summary>
+    public void Again(TimeSpan from)
+    {
+        if (!Active)
+            return;
+        _confirmation = null;
+        _step = Step.Open;
+        _started = _waitUntil = from;
+        _opens = _closes = _noLayout = _yesClicks = _escapes = _leftoverYes = _openWaits = 0;
+        _skipNote = null;
+        _failed.Clear();
+        _pageClicks.Clear();
+        _menuOnly.Clear();
+    }
+
     private void Failed(int slot) => _failed[slot] = _failed.GetValueOrDefault(slot) + 1;
 
     /// <summary>Why the items left couldn't be clicked (for the log).</summary>
