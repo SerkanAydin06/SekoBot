@@ -168,6 +168,10 @@ internal sealed partial class GameWorldReader
         ("PrivateShopView_C", "Text", 0x530),
         ("PrivateShopView_C", "playername", 0x558),
         ("PrivateShopView_C", "closed", 0x568),
+        ("PrivateShopView_C", "slots1", 0x358),
+        ("PrivateShopView_C", "slots2", 0x360),
+        ("msgbox_C", "hyr", 0x298),
+        ("msgbox_C", "langText", 0x2D8),
         ("PrivateShopView_C", "playerLevel", 0x56C),
         ("m2data_C", "loginok", 0x11C0),
         // The game's texts by number (TMap<int, FString>; seen: 2372 of them), for its own "SYSTEM" messages.

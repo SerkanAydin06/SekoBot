@@ -481,11 +481,11 @@ internal sealed partial class BotEngine
         // nearest first (going after every never-read one across the market zigzags: seen 5 s a shop).
         var standing = shops.Select(s => s.Id).ToHashSet();
         if (continuous)
-            _log($"🔁 Sürekli pazar takibi başladı: yeni açılan dükkanlar hemen, diğerleri {refresh.TotalMinutes:0} dakikada bir yeniden okunur. Hiçbir şey satın alınmaz.");
+            _log($"🔁 Sürekli pazar takibi başladı: yeni açılan dükkanlar hemen, diğerleri {refresh.TotalMinutes:0} dakikada bir yeniden okunur. Yalnız \"otomatik al\" yazılan aranan ürünler satın alınır.");
         _log($"🛒 Pazar taraması başladı: {shops.Count} dükkan var, {toRead} tanesi okunacak" +
              (book.Shops > 0 ? $" (listede {book.Shops} dükkan vardı{(gone > 0 ? $", {gone} kapanmış dükkan çıkarıldı" : "")}; " +
                                $"son {(continuous ? $"{refresh.TotalMinutes:0} dakikada" : "2 saatte")} okunanlar atlanıyor)" : "") +
-             ". Hiçbir şey satın alınmaz. Durdurmak için " + StopKeys + " ya da DURDUR." +
+             ". Yalnız \"otomatik al\" yazılan aranan ürünler satın alınır. Durdurmak için " + StopKeys + " ya da DURDUR." +
              (book.Wanted.Count > 0 ? $" Aranan: {string.Join(", ", book.Wanted.Select(w => w.Label() + (w.MaxPrice > 0 ? $" (≤ {MarketBook.Yang(w.MaxPrice)})" : "")))}." : ""));
         bool Done(int id) => Read(id) || tries.GetValueOrDefault(id) >= ShopTries;
         string why = "";
@@ -899,6 +899,7 @@ internal sealed partial class BotEngine
                     _shopsRead.RemoveAt(_shopsRead.Count - 1);
             }
         }
+        await BuyWantedAsync(input, book, shop, token);
         // Closed with Esc, tried again and again (3 presses and one failed memory read ended the whole watch:
         // "Pazar taraması hatası: … dükkanı kapanmadı", 2026-11-30); only a window that stays open ~45 s stops it.
         if (close && !await CloseShopUntilGone(() => { var w = MarketWindowNow(); return (w.Readable, w.Shop); }, shop.Id,
@@ -907,6 +908,86 @@ internal sealed partial class BotEngine
                 () => _log($"{shop.Owner} dükkanı hemen kapanmadı; Esc ile yeniden deneniyor.")))
             throw new InvalidOperationException($"{shop.Owner} dükkanı {ShopCloseRounds * PressGapMs / 1000} sn içinde kapanmadı; oyunda elle kapatıp yeniden başlat.");
         return shop;
+    }
+
+    /// <summary>
+    /// Wanted items with a count to buy (<see cref="MarketWant.BuyMost"/>) at their price or cheaper are bought from the
+    /// open shop: the slot right-clicked (seen in the game: "… Eşyasını 500.000 Yang karşılığında satın almak ister misin?
+    /// Evet / Hayır"), "Evet" only when the question is that price, then the yang has to go down by it. Anything odd: "Hayır"
+    /// and the shop is left.
+    /// </summary>
+    private async Task BuyWantedAsync(InputExecutor input, MarketBook book, OpenShop shop, CancellationToken token)
+    {
+        var buy = book.BuyableIn(shop);
+        if (buy.Count == 0)
+            return;
+        await WaitForOtherMouseJobsAsync(token);
+        var bought = new HashSet<int>();
+        foreach (var (want, item, name) in buy)
+        {
+            // The list is from when the shop was read: what's left to buy may have gone down meanwhile.
+            if (bought.Contains(item.Slot) || item.Count > want.BuyLeft || item.UnitPrice > want.MaxPrice)
+                continue;
+            string what = $"{name}{(item.Count > 1 ? $" ({item.Count} adet)" : "")} — {MarketBook.Yang(item.Price)} yang, satıcı {shop.Owner}";
+            if (World?.Progress?.Yang is not long yang || yang < item.Price)
+            {
+                if (FirstTime($"buy-money|{shop.Id}|{item.Slot}|{item.Price}"))
+                    _log($"🛍 Alınamadı (yang yetmiyor): {what}.");
+                continue;
+            }
+            Rectangle? slot;
+            lock (_worldGate)
+                slot = ShopOpenNow()?.Id == shop.Id ? _world?.ShopSlotBounds(item.Slot) : null;
+            if (slot is not { } r)
+            {
+                _log($"🛍 Alınamadı: dükkân penceresinde yuvası bulunamadı ({what}).");
+                return;
+            }
+            var at = new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
+            if (!await input.ClickAndWaitAsync(new ClickAction(at, Slow: true, Right: true, StillWanted: () => ShopOpenNow()?.Id == shop.Id), token))
+                return;
+            GameAsk? ask = null;
+            for (int waited = 0; waited < 3000 && ask == null; waited += 150)
+            {
+                await Task.Delay(150, token);
+                lock (_worldGate)
+                    ask = _world?.ReadQuestion();
+            }
+            if (ask == null)
+            {
+                _log($"🛍 Alınamadı: sağ tıktan sonra satın alma sorusu gelmedi ({what}).");
+                return;
+            }
+            if (!MarketBook.AsksToBuy(ask.Text, item.Price))
+            {
+                _log($"🛍 Alınmadı: oyunun sorusu beklenen değil (\"{ask.Text}\"; beklenen {what}); Hayır'a basıldı.");
+                if (ask.No is Point no)
+                    await input.ClickAndWaitAsync(new ClickAction(no, Slow: true), token);
+                return;
+            }
+            await input.ClickAndWaitAsync(new ClickAction(ask.Yes, Slow: true), token);
+            // The yang goes down when the server sold it (someone else may have bought it first).
+            bool paid = false;
+            for (int waited = 0; waited < 5000 && !paid; waited += 200)
+            {
+                await Task.Delay(200, token);
+                paid = World?.Progress?.Yang is long now && now <= yang - item.Price;
+            }
+            if (!paid)
+            {
+                _log($"🛍 Evet'e basıldı ama yang azalmadı; alınmamış olabilir (başkası almış olabilir): {what}.");
+                return;
+            }
+            bought.Add(item.Slot);
+            want.Bought += item.Count;
+            try { ProfileStore.Save(Profile); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            string text = $"🛍 Satın alındı: {what} (tanesi {MarketBook.Yang(item.UnitPrice)}; {want.Bought}/{want.BuyMost}).";
+            _log(text);
+            Found(text, deal: false);
+            if (Profile.MarketNotify)
+                Notify(text);
+            await Task.Delay(600, token);
+        }
     }
 
     /// <summary>Rounds of one Esc and <see cref="PressGapMs"/> of looking before a shop window that stays open stops the scan.</summary>

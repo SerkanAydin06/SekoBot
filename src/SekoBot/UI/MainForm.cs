@@ -106,7 +106,7 @@ internal sealed partial class MainForm : Form
         "Telegram'a bildirim ve botu Telegram'dan yönetme (/durum, /dur, /yardim…).",
         "Oyunda kullandığın tuşlar. Değiştirmek için kutuya tıkla, sonra yeni tuşa bas.",
         "Oturum raporları, bilgisayar bilgileri, ayar klasörü, güncelleme ve teknik araçlar.",
-        "Pazardaki bütün dükkanları açıp fiyatları toplama, aranan ürünleri bulma (hiçbir şey satın alınmaz).",
+        "Pazardaki bütün dükkanları açıp fiyatları toplama, aranan ürünleri bulma (yalnız \"otomatik al\" yazılanlar satın alınır).",
         "Oyun penceresinin yeri ve boyutu; bilgisayar açılınca PARDUS'un kendiliğinden başlaması.",
         "Görüntü modu: farm alanının sınırı (küçük haritadan) ve mob toplama.",
         "Görüntü modu: botun topladığı eşyaların satılması, atılması ya da tutulması.",
@@ -489,7 +489,7 @@ internal sealed partial class MainForm : Form
         Check(watchCard, "Bulunanları Telegram'a yaz", 400, 370, 340, () => _profile.MarketNotify, v => _profile.MarketNotify = v);
         Check(watchCard, "Kelepirleri bildir", 400, 406, 340, () => _profile.MarketDeals, v => _profile.MarketDeals = v);
         Check(watchCard, "Kamerayı kuş bakışına al", 18, 442, 360, () => _profile.MarketBirdsEye, v => _profile.MarketBirdsEye = v);
-        Theme.Label(watchCard, "Hiçbir şey satın alınmaz; almak senin elinde.", new Rectangle(400, 442, 342, 26), 8.5f, Theme.Faint);
+        Theme.Label(watchCard, "Yalnız \"otomatik al\" yazılan aranan ürünler alınır.", new Rectangle(400, 442, 342, 26), 8.5f, Theme.Faint);
 
         var findsCard = new Card { Bounds = new Rectangle(770, 0, 386, 480), Caption = "SON BULUNANLAR", CaptionRight = "aranan · kelepir", Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left };
         _marketDash.Controls.Add(findsCard);

@@ -28,6 +28,9 @@ internal sealed record ScreenCover(IReadOnlyList<Rectangle> Areas, Rectangle? Ch
 /// <summary>The shop whose window is open: who sells, and everything in it.</summary>
 internal sealed record OpenShop(int Id, string Owner, int Level, string Title, IReadOnlyList<ShopItem> Items);
 
+/// <summary>A yes / no question of the game on the screen: its words, where "Evet" and "Hayır" are (client pixels).</summary>
+internal sealed record GameAsk(string Text, Point Yes, Point? No);
+
 /// <summary>
 /// The market: gameManager.privShops holds every shop of the map (a TMap of shop number → xmob:
 /// the stall actor when it is drawn, X and Y), so the whole market is known without walking it.
@@ -214,6 +217,77 @@ internal sealed partial class GameWorldReader
         if (closed != 0) return 0;
         var id = Int32(view + Offset(cls, "PrivateShopView_C", "shopId"));
         return id > 0 ? id : null;
+    }
+
+    /// <summary>
+    /// Where an item slot of the open shop window is drawn (client pixels): the window's two grids (PrivateShopView_C
+    /// slots1 / slots2, 9×5 slot_C each) hold slots 0–44 and 45–89 in order (seen in the game: slot 80 was the second
+    /// grid's 36th; slot_C.slotid is 0 in all of them). Null: no shop open, or not drawn.
+    /// </summary>
+    public Rectangle? ShopSlotBounds(int slot)
+    {
+        try
+        {
+            if (slot < 0 || OpenShopId(out long view, out long cls) is not int id || id <= 0) return null;
+            string grid = slot < ShopGridSlots ? "slots1" : "slots2";
+            int index = slot % ShopGridSlots;
+            long wrap = Pointer(view + Offset(cls, "PrivateShopView_C", grid));
+            if (!MemoryReads.IsPointer(wrap)) return null;
+            long slots = wrap + Offset(Pointer(wrap + ObjClass), "PanelWidget", "Slots");
+            long data = Pointer(slots);
+            int count = Int32(slots + 8) ?? 0;
+            if (!MemoryReads.IsPointer(data) || count != ShopGridSlots) return null;
+            long panelSlot = Pointer(data + index * 8L);
+            if (!MemoryReads.IsPointer(panelSlot)) return null;
+            long content = Pointer(panelSlot + Offset(Pointer(panelSlot + ObjClass), "PanelSlot", "Content"));
+            if (!MemoryReads.IsPointer(content) || ClassName(Pointer(content + ObjClass)) != "slot_C") return null;
+            return DrawnAt(content) is { Width: > 8 and < 200, Height: > 8 and < 200 } r ? r : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or OverflowException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Slots in each of the shop window's two grids.</summary>
+    internal const int ShopGridSlots = 45;
+
+    /// <summary>
+    /// The question showing now (the newest of m2data.MsgBoxShowing, a msgbox_C): its words (langText, seen: "Örümcek
+    /// Mızrağı+5 Eşyasını 500.000 Yang karşılığında satın almak ister misin?"; its TextBlock kept an older question) and
+    /// where its "Evet" and "Hayır" are drawn. Null: none showing (or not readable).
+    /// </summary>
+    public GameAsk? ReadQuestion()
+    {
+        try
+        {
+            if (!_located) return null;
+            long instance = Pointer(_moduleBase + _gameInstance);
+            long instanceClass = Pointer(instance + ObjClass);
+            if (ClassName(instanceClass) != "m2data_C") return null;
+            long boxes = instance + Offset(instanceClass, "m2data_C", "MsgBoxShowing");
+            long data = Pointer(boxes);
+            int count = Int32(boxes + 8) ?? 0;
+            for (int i = Math.Min(count, 8) - 1; i >= 0 && MemoryReads.IsPointer(data); i--)
+            {
+                long box = Pointer(data + i * 8L);
+                long cls = Pointer(box + ObjClass);
+                if (!Showing(box) || ClassName(cls) != "msgbox_C")
+                    continue;
+                string text = ReadFString(box + Offset(cls, "msgbox_C", "langText"), 400).Trim();
+                long yes = Pointer(box + Offset(cls, "msgbox_C", "evet"));
+                long no = Pointer(box + Offset(cls, "msgbox_C", "hyr"));
+                if (text.Length == 0 || !Showing(yes) || DrawnAt(yes) is not { Width: > 4, Height: > 4 } y)
+                    return null;
+                Point? noAt = Showing(no) && DrawnAt(no) is { Width: > 4, Height: > 4 } n ? new Point(n.X + n.Width / 2, n.Y + n.Height / 2) : null;
+                return new GameAsk(text, new Point(y.X + y.Width / 2, y.Y + y.Height / 2), noAt);
+            }
+            return null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or OverflowException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     public OpenShop? ReadOpenShop()
