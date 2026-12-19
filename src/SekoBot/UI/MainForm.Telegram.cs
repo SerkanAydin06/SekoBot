@@ -261,6 +261,7 @@ internal sealed partial class MainForm
     /// 10 s, the first one (the one Telegram talks to) puts them all together.</summary>
     private void ShareStatus(string name)
     {
+        ShareCard(name);
         if (DateTime.UtcNow - _statusSharedAt < TimeSpan.FromSeconds(10))
             return;
         _statusSharedAt = DateTime.UtcNow;
@@ -270,6 +271,22 @@ internal sealed partial class MainForm
             File.WriteAllText(StatusFile(Instance.Number), StatusTitle(name) + "\n" + TelegramStatus());
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>This bot's column in "Tüm günlükler" (written by <see cref="AllLogs"/>'s own thread).</summary>
+    private void ShareCard(string name)
+    {
+        var e = _engine;
+        var sum = SummaryNow();
+        var session = e?.Stats.Session;
+        var (hp, mp) = e == null ? (null, null) : _profile.ScreenPlay ? e.VisionPotionsLeft : e.PotionsLeft();
+        var state = e?.State;
+        AllLogs.Show(new BotCard(name, e?.World?.Level ?? e?.VisionExp?.Last?.Level ?? 0, sum.Now, sum.NowTone,
+            e is { BotRunning: true } or { ScanningMarket: true } or { Fishing: true }, state?.Hp, state?.Mp,
+            e?.World?.Progress?.FreeSlots(), hp, mp,
+            _profile.ScreenPlay ? e?.VisionKills ?? 0 : session?.Kills ?? 0, _profile.ScreenPlay ? e?.VisionExp?.Gained ?? 0 : session?.Exp ?? 0,
+            _profile.ScreenPlay ? e?.VisionYang ?? 0 : session?.Yang ?? 0, _profile.ScreenPlay ? e?.VisionDeaths ?? 0 : e?.Stats.Deaths ?? 0,
+            sum.RunTime, sum.Alerts.Count > 0 ? sum.Alerts[0].Text : ""));
     }
 
     private static string StatusFile(int number) => Path.Combine(ProfileStore.Directory, $"durum-{number}.txt");

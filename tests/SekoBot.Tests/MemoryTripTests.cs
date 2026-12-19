@@ -45,9 +45,9 @@ public class MemoryTripTests
     [Fact]
     public void An_important_item_is_remembered_until_it_is_gone()
     {
-        ItemBook.Learn(new ItemInfo(95001, "Define Sandığı", "ITEM_TREASURE_BOX", "", 0));
+        ItemBook.Learn(new ItemInfo(95091, "Define Sandığı", "ITEM_TREASURE_BOX", "", 0));
         var p = new BotProfile { LootRewards = true };
-        var card = new GroundItem(5, new Vec3(0, 0, 0), 95001, 1);
+        var card = new GroundItem(5, new Vec3(0, 0, 0), 95091, 1);
         var yang = new GroundItem(6, new Vec3(0, 0, 0), 1, 40);
         var precious = new PreciousDrops();
         precious.See(World(new Vec3(500, 0, 0), card, yang), p, TimeSpan.Zero);
@@ -62,7 +62,7 @@ public class MemoryTripTests
         precious.See(back, p, TimeSpan.FromSeconds(73));
         Assert.Empty(precious.Far(away, 1500));
         // Ticked "Alma": never.
-        p.LootSkip.Add(95001);
+        p.LootSkip.Add(95091);
         precious.See(World(new Vec3(500, 0, 0), card), p, TimeSpan.FromSeconds(80));
         Assert.Empty(precious.Far(away, 1500));
     }

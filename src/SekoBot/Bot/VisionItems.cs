@@ -45,9 +45,12 @@ internal static class VisionItems
         if (_byName == null || _bookCount != ItemBook.Count)
         {
             var map = new Dictionary<string, ItemInfo>();
+            int count = ItemBook.Count;
             foreach (var info in ItemBook.All().OrderBy(i => i.Vnum))
                 map.TryAdd(Plain(info.Name), info);
-            (_byName, _bookCount) = (map, ItemBook.Count);
+            // The count from before: an item learned meanwhile isn't in the map, so it is made again next time.
+            (_byName, _bookCount) = (map, count);
+            return map;
         }
         return _byName;
     }

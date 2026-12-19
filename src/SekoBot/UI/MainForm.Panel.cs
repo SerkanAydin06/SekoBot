@@ -283,7 +283,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
     // ── The log ──
 
     /// <summary>A line of the log with its tag (what kind of thing happened).</summary>
-    private sealed record LogLine(DateTime At, string Tag, Tone Tone, string Icon, string Kind, string Text, bool Feed)
+    internal sealed record LogLine(DateTime At, string Tag, Tone Tone, string Icon, string Kind, string Text, bool Feed)
     {
         /// <summary>The line without its leading emoji, short (for "ŞİMDİ").</summary>
         public string Short
@@ -301,7 +301,8 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
 
         public static LogLine Of(DateTime at, string text)
         {
-            string l = text.ToLower(new System.Globalization.CultureInfo("tr-TR"));
+            // Not a death (the "Ölümcül Plaka Zırh"), not stuck (the mobs "peşe takılıyor").
+            string l = text.ToLower(new System.Globalization.CultureInfo("tr-TR")).Replace("ölümcül", "").Replace("peşe takıl", "");
             bool Has(params string[] words) => words.Any(l.Contains);
             if (Has("💀", "ölüm") || (l.Contains("öldü") && !l.Contains("öldür"))) // not "… öldürdü!" of the game's chat
                 return new(at, "ÖLÜM", Tone.Red, "skull", "dead", text, true);
