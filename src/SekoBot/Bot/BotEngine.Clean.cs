@@ -1,4 +1,5 @@
-﻿using SekoBot.Config;
+﻿using SekoBot.Capture;
+using SekoBot.Config;
 using SekoBot.Memory;
 using SekoBot.Vision;
 
@@ -342,6 +343,52 @@ internal sealed partial class BotEngine
     /// <summary>While waiting for the turn: still fight what attacks (the brain), else stand.</summary>
     private static IReadOnlyList<BotAction>? WaitingForTurn(GameState state) =>
         state.Attackers.Count > 0 || state.Targets.Any(t => t.AttacksMe) ? null : [];
+
+    // ── The game's trade warning ("Tamam"), over the bag while throwing (2026-12-19; see ScreenNotice) ──
+    private Task<Point?>? _noticeReading;
+    private DateTime _noticeLookAt, _noticeLookUntil, _noticeReadFrom;
+    private int _noticeClicks;
+    internal static readonly TimeSpan NoticeEvery = TimeSpan.FromSeconds(2), NoticeAfter = TimeSpan.FromSeconds(20), NoticeFresh = TimeSpan.FromSeconds(3);
+
+    /// <summary>On the looking thread: while items are thrown (and a while after, cut short) the middle of the screen is read now and then.</summary>
+    private void LookForNotice(Frame frame)
+    {
+        var now = DateTime.Now;
+        if (_cleaner.Active)
+            _noticeLookUntil = now + NoticeAfter;
+        if (now > _noticeLookUntil || now < _noticeLookAt || _noticeReading != null || ScreenNotice.Cut(frame) is not { } piece)
+            return;
+        _noticeLookAt = now + NoticeEvery;
+        _noticeReadFrom = now;
+        _noticeReading = Task.Run(() => ScreenNotice.Read(piece));
+    }
+
+    /// <summary>The warning was read on the screen: its "Tamam" clicked, the throwing begun again after it. Null: not there.</summary>
+    private IReadOnlyList<BotAction>? NoticeTick(GameState state)
+    {
+        if (_noticeReading is not { IsCompleted: true } read)
+            return null;
+        _noticeReading = null;
+        if (!read.IsCompletedSuccessfully || read.Result is not Point ok)
+        {
+            _ = read.Exception; // seen: the reader busy; looked at again in a moment
+            _noticeClicks = 0;
+            return null;
+        }
+        if (DateTime.Now - _noticeReadFrom > NoticeFresh)
+            return null; // an old picture: looked at again
+        _noticeLookUntil = DateTime.Now + NoticeAfter;
+        if (_noticeClicks++ == 0)
+            _log("⚠ Oyunun ticaret uyarısı açıldı; \"Tamam\" ile kapatılıyor.");
+        else if (_noticeClicks == 5)
+        {
+            string text = $"⚠ {CharacterName}: oyunun ticaret uyarısı \"Tamam\" ile kapanmıyor; bakman gerekebilir.";
+            _log(text);
+            Notify(text);
+        }
+        _cleaner.Again(state.Time + TimeSpan.FromSeconds(1.5));
+        return [new ClickAction(ok, Slow: true)];
+    }
 
     /// <summary>The inventory as drawn, read only while throwing (on the perception thread).</summary>
     private void ReadBagForCleaning()
