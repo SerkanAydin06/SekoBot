@@ -182,6 +182,24 @@ internal sealed class MarketBook
                 .Take(1).Select(w => (w, i.Item, i.Name)))];
 
     /// <summary>
+    /// Shops on the market now whose last reading had something to buy (a wanted item with pieces left to buy, at its
+    /// price or cheaper): gone to first, to buy it or to learn it was sold (the user 2026-12-19).
+    /// </summary>
+    public List<(int Id, string Owner, double X, double Y, List<Item> Items)> BuyTargets(IReadOnlySet<int> onMarket)
+    {
+        lock (_gate)
+            return [.. _shops.Values.Where(s => onMarket.Contains(s.Id))
+                .Select(s => (s, Items: s.Items.Where(i => Wanted.Any(w => w.BuyLeft > 0 && i.Count <= w.BuyLeft && i.UnitPrice <= w.MaxPrice
+                    && w.Matches(i.Name, i.Bonuses))).ToList()))
+                .Where(x => x.Items.Count > 0)
+                .Select(x => (x.s.Id, x.s.Owner, x.s.X, x.s.Y, x.Items))];
+    }
+
+    /// <summary>Of the items expected in a shop, those its new reading no longer has (the same item, count and price).</summary>
+    internal static List<Item> Missing(IEnumerable<Item> expected, OpenShop read) =>
+        [.. expected.Where(e => !read.Items.Any(i => i.Vnum == e.Vnum && i.Count == e.Count && i.Price == e.Price))];
+
+    /// <summary>
     /// Whether the game's question is the purchase meant: buying for exactly this price ("Örümcek Mızrağı+5 Eşyasını
     /// 500.000 Yang karşılığında satın almak ister misin?"). The name isn't required: the game shows some items under
     /// another name than its item table (2026-12-19: "Fasulyeli Hamur" in the table, "Kartopu" on the screen); the
