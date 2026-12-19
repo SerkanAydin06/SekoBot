@@ -488,6 +488,7 @@ internal sealed partial class BotEngine
              ". Yalnız \"otomatik al\" yazılan aranan ürünler satın alınır. Durdurmak için " + StopKeys + " ya da DURDUR." +
              (book.Wanted.Count > 0 ? $" Aranan: {string.Join(", ", book.Wanted.Select(w => w.Label() + (w.MaxPrice > 0 ? $" (≤ {MarketBook.Yang(w.MaxPrice)})" : "")))}." : ""));
         bool Done(int id) => Read(id) || tries.GetValueOrDefault(id) >= ShopTries;
+        var buyVisited = new Dictionary<int, DateTime>();
         string why = "";
         int missedInARow = 0;
         DateTime? otherMapSince = null;
@@ -554,9 +555,31 @@ internal sealed partial class BotEngine
                     }
                     continue;
                 }
+                // A wanted item to buy seen earlier at its price: that shop first (bought at once, or told it was sold).
+                book.Wanted = [.. Profile.MarketWanted.Where(w => w.Name.Trim().Length > 0)];
+                MarketShop? next = null;
+                List<MarketBook.Item>? expected = null;
+                foreach (var target in book.BuyTargets(shops.Select(s => s.Id).ToHashSet())
+                             .OrderBy(t => new Vec3(t.X, t.Y, world.Player.Z).DistanceXY(world.Player)))
+                {
+                    if (buyVisited.TryGetValue(target.Id, out var visited) && DateTime.Now - visited < BuyRevisit)
+                        continue;
+                    if (tries.GetValueOrDefault(target.Id) >= ShopTries)
+                    {
+                        buyVisited[target.Id] = DateTime.Now;
+                        _log($"🛍 {target.Owner} dükkanı açılamadı; aranan ürün ({string.Join(", ", target.Items.Select(i => i.Name))}) için sonra yeniden denenecek.");
+                        continue;
+                    }
+                    next = shops.FirstOrDefault(s => s.Id == target.Id);
+                    expected = target.Items;
+                    if (next != null && FirstTime($"buy-go|{target.Id}|{buyVisited.GetValueOrDefault(target.Id).Ticks}"))
+                        _log($"🛍 Alınacak ürün daha önce {target.Owner} dükkanında görülmüştü: {string.Join(", ", target.Items.Select(i => $"{i.Name}{(i.Count > 1 ? $" ({i.Count} adet)" : "")} {MarketBook.Yang(i.Price)}"))}; önce oraya gidiliyor.");
+                    if (next != null)
+                        break;
+                }
                 // Shops never read (new in the market) come first.
                 var unread = shops.Where(s => !standing.Contains(s.Id) && !book.Has(s.Id) && !Done(s.Id)).Select(s => s.Id).ToHashSet();
-                var next = NextShop(shops, world, camera, state, unread.Count > 0 ? id => Done(id) || !unread.Contains(id) : Done);
+                next ??= NextShop(shops, world, camera, state, unread.Count > 0 ? id => Done(id) || !unread.Contains(id) : Done);
                 if (next == null)
                 {
                     if (!continuous)
@@ -578,6 +601,10 @@ internal sealed partial class BotEngine
                         var now2 = MarketShops();
                         if (now2.Count > 0 && now2.Any(s => !standing.Contains(s.Id) && !book.Has(s.Id)))
                             break; // a new shop opened: read it now (not one that couldn't be opened)
+                        // Something to buy (a wanted item added meanwhile): gone to now.
+                        book.Wanted = [.. Profile.MarketWanted.Where(w => w.Name.Trim().Length > 0)];
+                        if (book.BuyTargets(now2.Select(s => s.Id).ToHashSet()).Any(t => !buyVisited.TryGetValue(t.Id, out var v) || DateTime.Now - v >= BuyRevisit))
+                            break;
                     }
                     round++;
                     MarketCounts = MarketCounts with { Round = round };
@@ -602,6 +629,11 @@ internal sealed partial class BotEngine
                         missStreaks = 0;
                         if (await TakeOpenShop(input, book, token, close: true) is { } read)
                         {
+                            if (expected != null && read.Id == next.Id)
+                            {
+                                buyVisited[read.Id] = DateTime.Now;
+                                TellSold(read, expected);
+                            }
                             readNow++;
                             roundRead++;
                             _lastShopRead = read.Owner;
@@ -908,6 +940,22 @@ internal sealed partial class BotEngine
                 () => _log($"{shop.Owner} dükkanı hemen kapanmadı; Esc ile yeniden deneniyor.")))
             throw new InvalidOperationException($"{shop.Owner} dükkanı {ShopCloseRounds * PressGapMs / 1000} sn içinde kapanmadı; oyunda elle kapatıp yeniden başlat.");
         return shop;
+    }
+
+    /// <summary>A shop gone to for an item to buy isn't gone to again for it sooner than this.</summary>
+    internal static readonly TimeSpan BuyRevisit = TimeSpan.FromMinutes(10);
+
+    /// <summary>An item to buy seen there before is gone from the shop now: sold (or taken back); told, also on Telegram.</summary>
+    private void TellSold(OpenShop read, List<MarketBook.Item> expected)
+    {
+        foreach (var gone in MarketBook.Missing(expected, read))
+        {
+            string text = $"🛍 Satılmış: {gone.Name}{(gone.Count > 1 ? $" ({gone.Count} adet)" : "")} — {MarketBook.Yang(gone.Price)} yang artık {read.Owner} dükkanında yok.";
+            _log(text);
+            Found(text, deal: false);
+            if (Profile.MarketNotify)
+                Notify(text);
+        }
     }
 
     /// <summary>
