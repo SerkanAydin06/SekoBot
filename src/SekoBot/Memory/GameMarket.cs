@@ -220,17 +220,18 @@ internal sealed partial class GameWorldReader
     }
 
     /// <summary>
-    /// Where an item slot of the open shop window is drawn (client pixels): the window's two grids (PrivateShopView_C
-    /// slots1 / slots2, 9×5 slot_C each) hold slots 0–44 and 45–89 in order (seen in the game: slot 80 was the second
-    /// grid's 36th; slot_C.slotid is 0 in all of them). Null: no shop open, or not drawn.
+    /// Where an item of the open shop window is drawn (client pixels): the window's two grids (PrivateShopView_C
+    /// slots1 / slots2, 9×5 slot_C each) hold the shop's slots 1–45 and 46–90 in order (2026-12-19, three shops read:
+    /// item slot 1 in slots1[0], slot 46 in slots2[0]; 0-based clicked the next item). Only when that slot_C shows
+    /// this very item (slot_C.slotItem starts with its number). Null: no shop open, not drawn, or another item there.
     /// </summary>
-    public Rectangle? ShopSlotBounds(int slot)
+    public Rectangle? ShopSlotBounds(int slot, int vnum)
     {
         try
         {
-            if (slot < 0 || OpenShopId(out long view, out long cls) is not int id || id <= 0) return null;
-            string grid = slot < ShopGridSlots ? "slots1" : "slots2";
-            int index = slot % ShopGridSlots;
+            if (slot < 1 || slot > 2 * ShopGridSlots || OpenShopId(out long view, out long cls) is not int id || id <= 0) return null;
+            string grid = slot <= ShopGridSlots ? "slots1" : "slots2";
+            int index = (slot - 1) % ShopGridSlots;
             long wrap = Pointer(view + Offset(cls, "PrivateShopView_C", grid));
             if (!MemoryReads.IsPointer(wrap)) return null;
             long slots = wrap + Offset(Pointer(wrap + ObjClass), "PanelWidget", "Slots");
@@ -240,7 +241,9 @@ internal sealed partial class GameWorldReader
             long panelSlot = Pointer(data + index * 8L);
             if (!MemoryReads.IsPointer(panelSlot)) return null;
             long content = Pointer(panelSlot + Offset(Pointer(panelSlot + ObjClass), "PanelSlot", "Content"));
-            if (!MemoryReads.IsPointer(content) || ClassName(Pointer(content + ObjClass)) != "slot_C") return null;
+            long contentClass = Pointer(content + ObjClass);
+            if (!MemoryReads.IsPointer(content) || ClassName(contentClass) != "slot_C") return null;
+            if (Int32(content + Offset(contentClass, "slot_C", "slotItem")) != vnum) return null;
             return DrawnAt(content) is { Width: > 8 and < 200, Height: > 8 and < 200 } r ? r : null;
         }
         catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or OverflowException or InvalidOperationException)

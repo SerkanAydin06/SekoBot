@@ -985,10 +985,10 @@ internal sealed partial class BotEngine
             }
             Rectangle? slot;
             lock (_worldGate)
-                slot = ShopOpenNow()?.Id == shop.Id ? _world?.ShopSlotBounds(item.Slot) : null;
+                slot = ShopOpenNow()?.Id == shop.Id ? _world?.ShopSlotBounds(item.Slot, item.Vnum) : null;
             if (slot is not { } r)
             {
-                _log($"🛍 Alınamadı: dükkân penceresinde yuvası bulunamadı ({what}).");
+                _log($"🛍 Alınamadı: dükkân penceresinde yuvası bulunamadı ya da yuvada başka eşya var ({what}).");
                 return;
             }
             var at = new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
