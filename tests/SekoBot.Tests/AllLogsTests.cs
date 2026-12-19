@@ -80,6 +80,29 @@ public class AllLogsTests
     }
 
     [Fact]
+    public void AComputerNotAnsweringLeavesNoErrorBehind()
+    {
+        int left = 0;
+        void Count(object? _, UnobservedTaskExceptionEventArgs e)
+        {
+            if (e.Exception.ToString().Contains("ConnectAsync"))
+                Interlocked.Increment(ref left);
+        }
+        TaskScheduler.UnobservedTaskException += Count;
+        try
+        {
+            // Kept for documentation: nobody is there.
+            for (int i = 0; i < 3; i++)
+                Assert.Throws<IOException>(() => new AllLogsNet.Line(IPAddress.Parse("192.0.2.1"), 47811, TimeSpan.FromMilliseconds(150)));
+            Thread.Sleep(200);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            Assert.Equal(0, left);
+        }
+        finally { TaskScheduler.UnobservedTaskException -= Count; }
+    }
+
+    [Fact]
     public void ALineNotTakenIsSentAgain()
     {
         AllLogs.Forget();

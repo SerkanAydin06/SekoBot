@@ -190,22 +190,23 @@ internal static class AllLogsNet
         private readonly TcpClient _client = new() { SendTimeout = 5000, ReceiveTimeout = 5000 };
         private readonly NetworkStream _stream;
 
-        public Line(IPAddress computer, int port = Port)
+        public Line(IPAddress computer, int port = Port, TimeSpan? most = null)
         {
             try
             {
-                if (!_client.ConnectAsync(computer, port).Wait(TimeSpan.FromSeconds(4)))
-                    throw new IOException("Bilgisayar cevap vermedi");
+                // Cancelled, not left behind: a connection given up on told of itself later as an "unexpected error" in the log.
+                using var wait = new CancellationTokenSource(most ?? TimeSpan.FromSeconds(4));
+                _client.ConnectAsync(computer, port, wait.Token).AsTask().GetAwaiter().GetResult();
                 _stream = _client.GetStream();
                 var hello = new byte[Hello.Length];
                 _stream.ReadExactly(hello);
                 if (Encoding.ASCII.GetString(hello) != Hello)
                     throw new IOException("Karşıdaki PARDUS değil");
             }
-            catch (AggregateException ex)
+            catch (Exception ex) when (ex is OperationCanceledException or SocketException)
             {
                 _client.Dispose();
-                throw new IOException(ex.InnerException?.Message ?? ex.Message);
+                throw new IOException("Bilgisayar cevap vermedi", ex);
             }
             catch
             {
