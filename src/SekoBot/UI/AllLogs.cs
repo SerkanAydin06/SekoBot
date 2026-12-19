@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using Microsoft.Win32;
 using SekoBot.Config;
 
 namespace SekoBot.UI;
@@ -11,26 +10,26 @@ internal sealed record BotCard(string Name, int Level, string Now, Tone Tone, bo
 
 /// <summary>
 /// Every bot's log in one folder (the user 2026-12-19: "tüm botları ve günlüklerini aynı anda görebilmenin bir yolu var
-/// mı?"; five bots, each in its own VMware machine): the machine's PARDUS writes its log and its state also to the folder
-/// the computer shares with it (VMware's Shared Folders, named <see cref="ShareName"/>; found by itself, nothing to set),
-/// and <see cref="AllLogsForm"/> on the computer shows them side by side. Only logs go there: no settings, no keys.
-/// Written on a thread of its own: a slow share never holds the bot or the window.
+/// mı?"; five bots, each in its own VMware machine): the machine's PARDUS sends its log and its state to the computer's
+/// over VMware's own network (<see cref="AllLogsNet"/>; nothing to set in the machine), and <see cref="AllLogsForm"/> on the
+/// computer shows them side by side. Only logs go there: no settings, no keys. Sent on a thread of its own: a slow or
+/// missing computer never holds the bot or the window.
 /// </summary>
 internal static class AllLogs
 {
-    public const string ShareName = "PARDUS-gunluk", LogEnd = ".gunluk.txt", OldEnd = ".gunluk-eski.txt", StatusEnd = ".durum.json";
-    private const string Share = @"\\vmware-host\Shared Folders\" + ShareName;
+    public const string LogEnd = ".gunluk.txt", OldEnd = ".gunluk-eski.txt", StatusEnd = ".durum.json";
     internal const long MaxBytes = 2 * 1024 * 1024;
-    private const int MostWaiting = 2000;
+    private const int MostWaiting = 2000, MostLetters = 500_000;
 
     /// <summary>The folder on the computer whose window shows them all (made when that window is first opened).</summary>
     public static string HostFolder => Path.Combine(ProfileStore.Directory, "tum-gunlukler");
 
-    private static readonly object Gate = new();
+    private static readonly object Gate = new(), Files = new();
     private static readonly Queue<string> Waiting = new();
-    private static string _name = "", _writtenName = "";
+    private static string _name = "", _sentName = "";
     private static BotCard? _card;
     private static bool _started;
+    private static int _listening;
 
     public static void Line(string line)
     {
@@ -58,12 +57,21 @@ internal static class AllLogs
         if (_started)
             return;
         _started = true;
+        if (Directory.Exists(HostFolder))
+            Listen(); // its window was opened here before: the logs are kept also while it is closed
         new Thread(Loop) { IsBackground = true, Name = "Tüm günlükler", Priority = ThreadPriority.BelowNormal }.Start();
+    }
+
+    /// <summary>On the computer: the machines' logs taken from now on.</summary>
+    public static void Listen()
+    {
+        if (Interlocked.Exchange(ref _listening, 1) == 0)
+            _ = Task.Run(() => AllLogsNet.ListenAsync(HostFolder));
     }
 
     private static void Loop()
     {
-        string? folder = null;
+        AllLogsNet.Line? line = null;
         DateTime lookAt = DateTime.MinValue, cardAt = DateTime.MinValue;
         bool told = false;
         while (true)
@@ -71,74 +79,82 @@ internal static class AllLogs
             Thread.Sleep(1000);
             try
             {
-                if (folder == null)
-                {
-                    if (DateTime.UtcNow < lookAt)
-                        continue;
-                    lookAt = DateTime.UtcNow.AddSeconds(30);
-                    folder = Find();
-                    if (folder == null)
-                        continue;
-                    if (!told)
-                        LogFile.Append($"[{DateTime.Now:HH:mm:ss}] 📋 Günlük ortak klasöre de yazılıyor (\"Tüm günlükler\" penceresi için).{Environment.NewLine}");
-                    told = true;
-                }
                 bool card = DateTime.UtcNow - cardAt >= TimeSpan.FromSeconds(3);
-                Write(folder, card);
+                if (line == null && DateTime.UtcNow >= lookAt)
+                {
+                    lookAt = DateTime.UtcNow.AddSeconds(15);
+                    if (AllLogsNet.ComputerSeenFromHere() is { } computer)
+                    {
+                        line = new AllLogsNet.Line(computer);
+                        if (!told)
+                            LogFile.Append($"[{DateTime.Now:HH:mm:ss}] 📋 Günlük ana bilgisayardaki \"Tüm günlükler\" penceresine de gönderiliyor.{Environment.NewLine}");
+                        told = true;
+                    }
+                }
+                if (line != null)
+                    Send(line.Send, card);
+                else if (Directory.Exists(HostFolder))
+                    Send(news => Save(HostFolder, news), card);
                 if (card)
                     cardAt = DateTime.UtcNow;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                folder = null; // the share gone (the machine's setting turned off): looked for again in a while
-            }
             catch (Exception ex)
             {
-                Background.Quiet("Ortak günlük", ex);
-                folder = null;
+                if (ex is not (IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException))
+                    Background.Quiet("Ortak günlük", ex);
+                line?.Dispose(); // the computer off or its PARDUS closed: tried again in a while
+                line = null;
             }
         }
     }
 
-    /// <summary>The shared folder in a VMware machine, else this computer's own (only once its window was opened).</summary>
-    private static string? Find() =>
-        InVmware() && Directory.Exists(Share) ? Share : Directory.Exists(HostFolder) ? HostFolder : null;
-
-    // Looked up only there: on an ordinary computer asking for "vmware-host" goes out to the network for nothing.
-    private static bool InVmware()
+    /// <summary>The waiting lines (and the state) given to <paramref name="to"/>; what it couldn't take stays waiting.</summary>
+    internal static void Send(Action<BotNews> to, bool withCard)
     {
-        using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\VMware, Inc.\VMware Tools");
-        return key != null;
-    }
-
-    /// <summary>The waiting lines (and the state) written; a line that couldn't be written stays waiting.</summary>
-    internal static void Write(string folder, bool withCard)
-    {
-        string[] lines;
+        var lines = new List<string>();
         string name;
         BotCard? card;
         lock (Gate)
         {
             if (_name.Length == 0)
                 return; // not in the game yet: whose log isn't known
-            (lines, name, card) = ([.. Waiting], SafeName(_name), _card);
+            int letters = 0;
+            foreach (string line in Waiting)
+            {
+                if (lines.Count > 0 && (letters += line.Length) > MostLetters)
+                    break;
+                lines.Add(line);
+            }
+            (name, card) = (_name, withCard ? _card : null);
         }
-        if (_writtenName.Length > 0 && _writtenName != name)
-            File.Delete(Path.Combine(folder, _writtenName + StatusEnd)); // another character now: the old one's column goes
-        _writtenName = name;
-        if (lines.Length > 0)
+        if (lines.Count == 0 && card == null)
+            return;
+        to(new BotNews(name, [.. lines], card, _sentName.Length > 0 && _sentName != name ? _sentName : ""));
+        _sentName = name;
+        lock (Gate)
+            for (int i = 0; i < lines.Count && Waiting.Count > 0 && ReferenceEquals(Waiting.Peek(), lines[i]); i++)
+                Waiting.Dequeue();
+    }
+
+    /// <summary>A bot's news written into the folder the window reads.</summary>
+    internal static void Save(string folder, BotNews news)
+    {
+        lock (Files)
         {
-            string path = Path.Combine(folder, name + LogEnd);
-            var file = new FileInfo(path);
-            if (file.Exists && file.Length > MaxBytes)
-                LogFile.Turn(path, Path.Combine(folder, name + OldEnd));
-            File.AppendAllText(path, string.Concat(lines));
-            lock (Gate)
-                for (int i = 0; i < lines.Length && Waiting.Count > 0 && ReferenceEquals(Waiting.Peek(), lines[i]); i++)
-                    Waiting.Dequeue();
+            string name = SafeName(news.Name);
+            if (!string.IsNullOrEmpty(news.Before) && news.Before != name)
+                File.Delete(Path.Combine(folder, SafeName(news.Before) + StatusEnd)); // another character now: the old one's column goes
+            if (news.Lines.Length > 0)
+            {
+                string path = Path.Combine(folder, name + LogEnd);
+                var file = new FileInfo(path);
+                if (file.Exists && file.Length > MaxBytes)
+                    LogFile.Turn(path, Path.Combine(folder, name + OldEnd));
+                File.AppendAllText(path, string.Concat(news.Lines));
+            }
+            if (news.Card is { } card)
+                File.WriteAllText(Path.Combine(folder, name + StatusEnd), JsonSerializer.Serialize(string.IsNullOrEmpty(card.Name) ? card with { Name = name } : card));
         }
-        if (withCard && card != null)
-            File.WriteAllText(Path.Combine(folder, name + StatusEnd), JsonSerializer.Serialize(card with { Name = card.Name.Length > 0 ? card.Name : name }));
     }
 
     internal static string SafeName(string name) =>
@@ -150,7 +166,7 @@ internal static class AllLogs
         lock (Gate)
         {
             Waiting.Clear();
-            (_name, _writtenName, _card) = ("", "", null);
+            (_name, _sentName, _card) = ("", "", null);
         }
     }
 }
