@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using SekoBot.Bot;
 using SekoBot.Capture;
@@ -978,7 +978,7 @@ internal sealed partial class MainForm
         machine.Click += (_, _) => OpenMachineWindow();
         var openFolder = Theme.Button(advanced, "📁  Ayar klasörü", new Rectangle(370, 60, 178, 30), Theme.Secondary, Theme.SecondaryHover);
         openFolder.Click += (_, _) => OpenProfileFolder();
-        // Every bot's log side by side (the other machines' through the shared folder, see AllLogs).
+        // Every bot's log side by side (the VMware machines' over VMware's network, see AllLogs).
         var allLogs = Theme.Button(advanced, "📋  Tüm günlükler", new Rectangle(555, 60, 178, 30), Theme.Secondary, Theme.SecondaryHover);
         allLogs.Click += (_, _) => new AllLogsForm().Show();
         BuildProfileSettings(advanced, 112);

@@ -46,14 +46,15 @@ internal sealed class AllLogsForm : Form
         _help = new Label
         {
             Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Theme.Muted, Font = new Font("Segoe UI", 11f),
-            Text = "Henüz günlük gönderen bot yok.\n\nHer VMware makinesinde bir kez:\nVM → Settings → Options → Shared Folders → Always enabled → Add\n\n" +
-                   $"Host path:  {_folder}\nName:  {AllLogs.ShareName}\n\nMakinedeki PARDUS klasörü yarım dakika içinde kendisi bulur.",
         };
         _area.Controls.Add(_help);
         _area.Resize += (_, _) => Arrange();
         Controls.Add(_area);
         Controls.Add(top);
         Load += (_, _) => Fx.Polish(this);
+        // The folder given: the tests' / a trial's; else the machines' logs are taken from now on.
+        if (folder == null)
+            _ = Task.Run(() => { AllLogsNet.Allow(); AllLogs.Listen(); });
         _timer.Tick += async (_, _) => await LookAsync();
         Shown += async (_, _) => { await LookAsync(); _timer.Start(); };
         FormClosed += (_, _) => _timer.Dispose();
@@ -102,6 +103,12 @@ internal sealed class AllLogsForm : Form
             _columns.Sort((a, b) => string.Compare(a.Reader.Key, b.Reader.Key, StringComparison.CurrentCultureIgnoreCase));
             _help.Visible = _columns.Count == 0;
             Arrange();
+        }
+        if (_columns.Count == 0)
+        {
+            string help = "Henüz günlük gönderen bot yok.\n\nVMware makinelerindeki PARDUS'lar güncelse ve karakterleri oyundaysa\nyarım dakika içinde kendiliğinden burada görünür.\n\n" + AllLogsNet.State;
+            if (_help.Text != help)
+                _help.Text = help;
         }
         var cards = _columns.Select(c => c.Reader).Where(r => r.Card != null).ToList();
         var alive = cards.Where(r => !IsLate(r)).Select(r => r.Card!).ToList();

@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using SekoBot.UI;
 using Xunit;
@@ -16,22 +18,22 @@ public class AllLogsTests
         {
             AllLogs.Forget();
             AllLogs.Line("2026-12-19 [14:00:00] mark-önce\r\n");
-            AllLogs.Write(folder, true);
+            AllLogs.Send(n => AllLogs.Save(folder, n), true);
             Assert.Empty(Directory.GetFiles(folder)); // whose it is isn't known yet: kept
             AllLogs.Show(Card("Ali"));
-            AllLogs.Write(folder, true);
+            AllLogs.Send(n => AllLogs.Save(folder, n), true);
             Assert.Equal(["Ali"], BotLogReader.Keys(folder, TimeSpan.FromHours(1)));
             var reader = new BotLogReader(folder, "Ali");
             Assert.Contains("2026-12-19 [14:00:00] mark-önce", reader.Read());
             Assert.Equal(14, reader.Card?.BagFree);
             Assert.False(AllLogsForm.IsLate(reader));
             AllLogs.Line("2026-12-19 [14:00:05] 💀 mark-sonra\r\n");
-            AllLogs.Write(folder, false);
+            AllLogs.Send(n => AllLogs.Save(folder, n), false);
             Assert.Contains("2026-12-19 [14:00:05] 💀 mark-sonra", reader.Read());
             Assert.DoesNotContain(reader.Read(), l => l.Contains("mark-")); // each line once
             // Another character on the same machine: the old one's column goes, its log stays.
             AllLogs.Show(Card("Veli"));
-            AllLogs.Write(folder, true);
+            AllLogs.Send(n => AllLogs.Save(folder, n), true);
             Assert.Equal(["Veli"], BotLogReader.Keys(folder, TimeSpan.FromHours(1)));
             Assert.True(File.Exists(Path.Combine(folder, "Ali" + AllLogs.LogEnd)));
         }
@@ -40,6 +42,73 @@ public class AllLogsTests
             AllLogs.Forget();
             Directory.Delete(folder, true);
         }
+    }
+
+    [Fact]
+    public async Task AMachinesNewsGoOverTheNetwork()
+    {
+        string folder = Directory.CreateTempSubdirectory("gunluk").FullName;
+        using var stop = new CancellationTokenSource();
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var serving = AllLogsNet.ServeAsync(listener, folder, stop.Token);
+        try
+        {
+            using (var line = new AllLogsNet.Line(IPAddress.Loopback, port))
+            using (var other = new AllLogsNet.Line(IPAddress.Loopback, port))
+            {
+                line.Send(new BotNews("Ali", ["2026-12-19 [14:00:00] bir ölüm\r\n"], Card("Ali")));
+                other.Send(new BotNews("Veli", ["2026-12-19 [14:00:00] öbürü\r\n"], Card("Veli")));
+                line.Send(new BotNews("Ali", ["2026-12-19 [14:00:01] iki\r\n"], null));
+                // A name can't lead out of the folder.
+                other.Send(new BotNews(@"..\kaçak", ["x\r\n"], null, "Veli"));
+                // Too much at once: the line is closed, nothing written.
+                Assert.ThrowsAny<IOException>(() => other.Send(new BotNews("Can", [new string('x', AllLogsNet.MostBytes)], null)));
+            }
+            Assert.Equal(["2026-12-19 [14:00:00] bir ölüm", "2026-12-19 [14:00:01] iki"], new BotLogReader(folder, "Ali").Read());
+            Assert.Equal(["Ali"], BotLogReader.Keys(folder, TimeSpan.FromHours(1)));
+            Assert.False(File.Exists(Path.Combine(folder, "Can" + AllLogs.LogEnd)));
+            Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(folder)!, "kaçak" + AllLogs.LogEnd)));
+        }
+        finally
+        {
+            stop.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => serving);
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
+    public void ALineNotTakenIsSentAgain()
+    {
+        AllLogs.Forget();
+        try
+        {
+            AllLogs.Show(Card("Ali"));
+            AllLogs.Line("mark-tekrar");
+            Assert.Throws<IOException>(() => AllLogs.Send(_ => throw new IOException(), true));
+            var got = new List<string>();
+            AllLogs.Send(n => got.AddRange(n.Lines), true);
+            Assert.Contains("mark-tekrar", got);
+        }
+        finally { AllLogs.Forget(); }
+    }
+
+    [Theory]
+    [InlineData("192.168.198.2", "192.168.198.1")]
+    [InlineData("192.168.1.1", null)] // a home router
+    [InlineData("8.8.8.2", null)]
+    public void TheComputerIsFoundOnlyOnVmwaresNetwork(string gateway, string? computer) =>
+        Assert.Equal(computer, AllLogsNet.Computer(IPAddress.Parse(gateway))?.ToString());
+
+    [Fact]
+    public void ThePermissionIsOnlyForThisProgramAndThatNetwork()
+    {
+        string rule = AllLogsNet.RuleArguments(@"C:\PARDUS\PARDUS.exe", IPAddress.Parse("192.168.198.1"));
+        Assert.Contains("program=\"C:\\PARDUS\\PARDUS.exe\"", rule);
+        Assert.Contains("localip=192.168.198.1 remoteip=192.168.198.0/24", rule);
+        Assert.Contains($"protocol=TCP localport={AllLogsNet.Port}", rule);
     }
 
     [Fact]
