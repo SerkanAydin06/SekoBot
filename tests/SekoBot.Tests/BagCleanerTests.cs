@@ -1,4 +1,4 @@
-﻿using SekoBot.Bot;
+using SekoBot.Bot;
 using SekoBot.Config;
 using SekoBot.Memory;
 using SekoBot.Vision;
@@ -538,5 +538,18 @@ public class SessionItemsTests
             run.Picked(vnum, count);
         run.Thrown(700, 1);
         Assert.Equal([(27002, 20, 0), (700, 1, 1)], run.Rows().Select(r => (r.Vnum, r.Picked, r.Thrown)));
+    }
+
+    [Theory]
+    [InlineData(38, 10, true)]   // full, 10 junk: 10 free after throwing, no trip to the market
+    [InlineData(39, 9, false)]   // only 9 free after throwing: off to sell
+    [InlineData(40, 0, false)]   // nothing to throw
+    public void NoTripWhenThrowingMakesRoom(int keep, int junk, bool enough)
+    {
+        // A bag of 48 slots, full but for the rest; single-slot items, the junk last.
+        var items = Enumerable.Range(0, keep + junk)
+            .Select(n => new InventoryItem(CharacterProgress.FirstBagSlot + n, n < keep ? 27001 : 27002, 1)).ToArray();
+        var progress = new CharacterProgress(0, 0, 0, items, [], InventoryEnd: CharacterProgress.FirstBagSlot + 47);
+        Assert.Equal(enough, BotEngine.ThrowingIsEnough(progress, i => i.Vnum == 27002));
     }
 }
