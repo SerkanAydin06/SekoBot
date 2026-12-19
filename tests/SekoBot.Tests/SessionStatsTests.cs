@@ -80,6 +80,17 @@ public class SessionStatsTests
     }
 
     [Fact]
+    public void The_new_levels_need_read_first_does_not_count_a_whole_level()
+    {
+        var stats = Started();
+        stats.Update(World(96_000), S(0), HpPotion, MpPotion);
+        var between = World(97_000);
+        stats.Update(between with { Progress = between.Progress! with { NeedExp = 2_600_000 } }, S(1), HpPotion, MpPotion);
+        stats.Update(World(200, level: 13), S(2), HpPotion, MpPotion);
+        Assert.Equal(4_000 + 200, stats.Exp);
+    }
+
+    [Fact]
     public void Experience_over_a_level_up_and_potions_used()
     {
         var stats = Started();
