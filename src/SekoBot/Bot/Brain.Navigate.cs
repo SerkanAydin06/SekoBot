@@ -870,15 +870,42 @@ internal sealed partial class Brain
     /// <summary>Not gone for this long (a fight came between): the progress clock starts again.</summary>
     internal const int DropResumeMs = 4000;
     private double _dropBest = double.MaxValue;
+    /// <summary>The pickup key pressed this often beside an item without getting it: stepped right onto it, pressing on.</summary>
+    internal const int PressesBeforeStep = 3;
+    /// <summary>An item that took this long beside it is told in the log (to find why).</summary>
+    internal const int SlowPickMs = 3000;
+    /// <summary>An ordinary item with junk close by: the key again only after this long. The first press has mostly taken it
+    /// already and the game's list is a moment late: the second one took the junk (2026-12-20: "istenen 28 px; çöp: 84 px").</summary>
+    internal const int PressAgainByJunkMs = 900;
+    private int _dropPresses;
+    private TimeSpan _dropBesideSince = Never;
+    private string _dropName = "";
+
+    /// <summary>"0,4 m; Z 7 kez; istenen 38 px; …": how it stood with the item gone for.</summary>
+    private string DropScene(GameState state, GroundSpot drop) =>
+        (state.Position is Vec3 me && drop.At is Vec3 at ? $"{me.DistanceXY(at) / 100:0.0} m; " : "") + $"Z {_dropPresses} kez; {PickScene(state, drop.Spot)}";
+
+    /// <summary>The item gone for is gone from the ground: a slow one told.</summary>
+    private void NoteSlowPick(GameState state, List<BotAction> actions)
+    {
+        if (_dropId == 0 || _dropBesideSince == Never || state.Drops.Any(d => d.Id == _dropId) || state.FarDrops.Any(d => d.Id == _dropId))
+            return;
+        var took = state.Time - _dropBesideSince;
+        if (_dropPresses > 0 && took >= Ms(SlowPickMs) && state.Time - _dropTriedAt < Ms(1500))
+            actions.Add(new NoteAction($"👁 {(_dropName.Length > 0 ? _dropName : "Eşya")} {took.TotalSeconds:0.0} sn'de alındı (Z {_dropPresses} kez; {LastPickupScene})."));
+        _dropId = 0;
+        _dropBesideSince = Never;
+    }
     private TimeSpan _dropProgressAt = Never;
     private readonly List<(Vec3 At, TimeSpan Until)> _badDropSpots = [];
 
     /// <summary>The item couldn't be reached: left for a while, or for good the second time (its place noted).</summary>
-    private void DropFailed(GroundSpot drop, TimeSpan now, List<BotAction> actions, bool stuck = false)
+    private void DropFailed(GroundSpot drop, TimeSpan now, List<BotAction> actions, bool stuck = false, string scene = "")
     {
         int fails = _dropFails[drop.Id] = _dropFails.GetValueOrDefault(drop.Id) + 1;
         _dropId = 0;
-        string what = drop.Name.Length > 0 ? $" ({drop.Name})" : "";
+        string name = drop.Name.Length > 0 ? drop.Name : drop.Special ? "özel eşya" : "";
+        string what = name.Length + scene.Length > 0 ? $" ({string.Join("; ", new[] { name, scene }.Where(x => x.Length > 0))})" : "";
         // A special or valuable item: the first time stuck it is tried again like any other (it is worth a second go).
         if (stuck && (fails < DropTries || !(drop.Special || drop.Valuable)))
         {
@@ -1141,6 +1168,9 @@ internal sealed partial class Brain
             }
             _dropId = drop.Id;
             _dropSince = now;
+            _dropPresses = 0;
+            _dropBesideSince = Never;
+            _dropName = drop.Name;
             _dropTrying = TimeSpan.Zero;
             _dropBest = double.MaxValue;
             _dropProgressAt = now;
@@ -1165,7 +1195,7 @@ internal sealed partial class Brain
             {
                 // Mobs round us hold us up too (2026-12-18: most "takıldı" came right after a fight): then it isn't
                 // the place's fault — tried again in a while, the place not given up.
-                DropFailed(drop, now, actions, stuck: !state.Targets.Any(t => t.Distance <= MobsInTheWay));
+                DropFailed(drop, now, actions, stuck: !state.Targets.Any(t => t.Distance <= MobsInTheWay), scene: DropScene(state, drop));
                 SetMoves([], p, actions, refresh);
                 return false;
             }
@@ -1174,7 +1204,7 @@ internal sealed partial class Brain
         // isn't taken after a while (something in the way): left for a little, then tried again.
         if (_dropTrying > Ms(_dropMostMs))
         {
-            DropFailed(drop, now, actions);
+            DropFailed(drop, now, actions, scene: DropScene(state, drop));
             return false;
         }
         // Nothing to hit here: let go of the attack key, straight to the item.
@@ -1223,9 +1253,12 @@ internal sealed partial class Brain
         }
         else if (distance <= radius * 0.5)
         {
-            SetMoves([], p, actions, refresh);
+            if (_dropBesideSince == Never)
+                _dropBesideSince = now;
+            // Pressed a few times and still there: not stood beside it, stepped right onto it while pressing on.
+            SetMoves(_dropPresses >= PressesBeforeStep && distance > radius * 0.1 ? Towards(dx, dy, radius * 0.04, p) : [], p, actions, refresh);
             // An ordinary item: a moment for the junk of a mob just dead beside us to show first (stepped round then).
-            if (now - _lastDropTap >= Ms(400) && (drop.Special || _besideDiedAt == Never || now - _besideDiedAt >= Ms(DropsShownMs)))
+            if (now - _lastDropTap >= Ms(!drop.Special && JunkClose(state) ? PressAgainByJunkMs : 400) && (drop.Special || _besideDiedAt == Never || now - _besideDiedAt >= Ms(DropsShownMs)))
             {
                 // Looked at again as the key goes out: junk fallen closer meanwhile isn't taken for an ordinary item.
                 LastPickupScene = PickScene(state, drop.Spot);
@@ -1243,6 +1276,7 @@ internal sealed partial class Brain
                 });
                 LastPickupWhy = drop.Special || withJunk ? "özel eşyaya yürüyüp (yanında çöp olabilir)" : "eşyaya yürüyüp";
                 _lastDropTap = now;
+                _dropPresses++;
             }
         }
         else

@@ -1,4 +1,4 @@
-﻿using SekoBot.Bot;
+using SekoBot.Bot;
 using SekoBot.Config;
 using SekoBot.Memory;
 using SekoBot.Vision;
@@ -58,13 +58,67 @@ public class MemoryTripTests
         // Back there and it isn't in the game's list: gone after a moment.
         var back = World(new Vec3(500, 0, 0));
         precious.See(back, p, TimeSpan.FromSeconds(70));
-        Assert.Single(precious.Far(back, 1500));
+        Assert.Empty(precious.Far(back, 1500)); // picked up: no going back to the empty place
         precious.See(back, p, TimeSpan.FromSeconds(73));
         Assert.Empty(precious.Far(away, 1500));
         // Ticked "Alma": never.
         p.LootSkip.Add(95091);
         precious.See(World(new Vec3(500, 0, 0), card), p, TimeSpan.FromSeconds(80));
         Assert.Empty(precious.Far(away, 1500));
+    }
+
+    [Fact]
+    public void An_item_that_is_someone_elses_is_not_stood_over()
+    {
+        ItemBook.Learn(new ItemInfo(95092, "Define Sandığı", "ITEM_TREASURE_BOX", "", 0));
+        var p = new BotProfile { LootRewards = true };
+        var chest = new GroundItem(5, new Vec3(0, 0, 0), 95092, 1);
+        var precious = new PreciousDrops();
+        var far = new Vec3(2000, 0, 0);
+        precious.See(World(far, chest), p, TimeSpan.Zero);
+        Assert.Single(precious.Far(World(far, chest), 1500));
+        precious.See(World(far, chest with { Takeable = false }), p, TimeSpan.FromSeconds(1));
+        Assert.Empty(precious.Far(World(far, chest with { Takeable = false }), 1500));
+        precious.See(World(far, chest with { Takeable = true }), p, TimeSpan.FromSeconds(30)); // free now
+        Assert.Single(precious.Far(World(far, chest with { Takeable = true }), 1500));
+    }
+
+    [Fact]
+    public void An_item_the_key_does_not_take_is_stepped_onto()
+    {
+        var (brain, _) = Started();
+        var chest = new GroundSpot(9, new Point(1000, 560), Special: true, At: new Vec3(60, 5, 0), Name: "Sandık");
+        double pressed = -1, stepped = -1;
+        int taps = 0, after = 0;
+        var notes = new List<string>();
+        double t = 0;
+        for (; t < 5000; t += 100)
+            foreach (var a in brain.Tick(State(t) with { Drops = [chest] }))
+            {
+                if (a is KeyTapAction k && k.Key == Keys.Z) { taps++; if (pressed < 0) pressed = t; if (stepped >= 0) after++; }
+                if (a is KeyDownAction d && d.Key is Keys.D or Keys.S or Keys.Right or Keys.Down && pressed >= 0 && stepped < 0) stepped = t;
+            }
+        Assert.True(pressed >= 0);
+        Assert.InRange(stepped, pressed + 700, pressed + 2500);
+        Assert.True(after > 2); // and the key goes on being pressed
+        notes.AddRange(brain.Tick(State(t)).OfType<NoteAction>().Select(n => n.Text));
+        Assert.Contains(notes, n => n.Contains("Sandık") && n.Contains("sn'de alındı"));
+    }
+
+    [Fact]
+    public void With_junk_close_by_the_key_is_not_pressed_twice_in_a_row()
+    {
+        int Presses(double? junkMetres)
+        {
+            var (brain, _) = Started();
+            int taps = 0;
+            for (double t = 0; t < 800; t += 100)
+                taps += brain.Tick(State(t) with { Drops = [new GroundSpot(9, new Point(980, 545), At: new Vec3(20, 5, 0), Name: "Yang")], JunkNearMetres = junkMetres })
+                    .OfType<KeyTapAction>().Count(k => k.Key == Keys.Z);
+            return taps;
+        }
+        Assert.Equal(1, Presses(2));
+        Assert.True(Presses(null) >= 2);
     }
 
     [Fact]

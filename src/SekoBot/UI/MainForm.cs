@@ -628,6 +628,7 @@ internal sealed partial class MainForm : Form
             _updateTimer.Start();
             StartPool();
             AllLogs.Start();
+            AllLogsForm.OpenAgain();
             await ReportTelegramRestartAsync();
             if (Instance.IsFirst)
             {

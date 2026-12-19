@@ -87,6 +87,11 @@ internal sealed partial class BotEngine : IDisposable
         {
             if (World is { } w && IsLoginScreen(w.MapName))
                 return; // the login screen shows an empty bag: not out of potions
+            if (World?.Progress is { } bag && KindCount(bag, kind) > 0)
+            {
+                _log($"🧪 {kind} iksiri tuşundaki bitti; çantada {KindCount(bag, kind):N0} tane daha var, tuşa konacak.");
+                return; // only the key's: not a warning
+            }
             _log($"⚠ {kind} iksiri bitti! Envanterde kalmadı.");
             Notify($"⚠ {kind} iksiri bitti!");
         };

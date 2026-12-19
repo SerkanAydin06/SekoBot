@@ -129,6 +129,7 @@ internal sealed partial class Brain
         var actions = new List<BotAction>();
         _doing = null;
         NoteDropAges(state);
+        NoteSlowPick(state, actions);
         LeaveBadDropSpots(state);
         HearGame(state, actions);
         NoteWalking(state);
