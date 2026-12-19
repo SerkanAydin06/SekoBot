@@ -358,6 +358,38 @@ public class GameWorldTests
     }
 
     [Fact]
+    public void A_picked_up_item_whose_picture_still_lies_there_is_not_an_item_any_more()
+    {
+        var (game, level, actors, _) = World(out long gameData);
+        long gm = BitConverter.ToInt64(Read(game, gameData + 0x1F8, 8));
+        long itemClass = game.Class("droppedItem");
+        const int stride = 0x48;
+        long list = game.Alloc(2 * stride);
+        for (int i = 0; i < 2; i++)
+        {
+            long item = game.Object(itemClass, 0x300), root = game.Object(0, 0x200);
+            game.Memory.WriteLong(item + GameWorldReader.ActorRoot, root);
+            game.Vec(root + GameWorldReader.ComponentWorldLocation, 19660 + i * 100, 18060, 900);
+            actors.Add(item);
+            game.Memory.WriteLong(list + i * stride + 8, item);
+            game.Int(list + i * stride + 8 + 0xC, 1);  // yang
+            game.Int(list + i * stride + 8 + 0x10, 50);
+        }
+        long map = gm + 0x850;
+        game.Memory.WriteLong(map, list);
+        game.Int(map + 8, 2);
+        game.Int(map + 0x2C, 128);
+        game.Memory.Write(map + 0x10, 3);
+        SetActors(game, level, actors);
+        using var reader = new GameWorldReader(game.Memory, Module);
+        Assert.Equal([1, 1], reader.Read()!.Drops!.Select(d => d.Vnum));
+
+        game.Memory.Write(map + 0x10, 2); // the first one picked up: out of the list, its actor still there
+        System.Threading.Thread.Sleep(250);
+        Assert.Equal(actors[1], Assert.Single(reader.Read()!.Drops!).Id);
+    }
+
+    [Fact]
     public void Reads_which_game_windows_are_showing()
     {
         var (game, level, actors, _) = World(out long gameData);
