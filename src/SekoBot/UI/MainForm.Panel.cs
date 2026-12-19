@@ -732,7 +732,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
             run = [("TUR", e.ScanningMarket && e.MarketWatching ? c.Round.ToString("N0") : "—", Tone.Neutral), ("DÜKKAN", c.Read.ToString("N0"), Tone.Neutral),
                    ("KELEPİR", c.Deals.ToString("N0"), c.Deals > 0 ? Tone.Green : Tone.Neutral), ("ARANAN", c.Wanted.ToString("N0"), c.Wanted > 0 ? Tone.Green : Tone.Neutral)];
             runTime = e.ScanningMarket && e.MarketSince is DateTime since ? Duration(DateTime.Now - since) : "";
-            pace = e.ScanningMarket ? "Hiçbir şey satın alınmaz" : "";
+            pace = e.ScanningMarket ? "Yalnız \"otomatik al\" yazılanlar alınır" : "";
             if (board != null)
             {
                 // Where the round is, the wanted items against the market, how fresh the list is.

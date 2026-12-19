@@ -956,6 +956,17 @@ public sealed class MarketWant
     public long MaxPrice { get; set; }
     /// <summary>The bonuses it must have, each at least this high (none: any bonuses, or plain).</summary>
     public List<MarketBonus> Bonuses { get; set; } = [];
+    /// <summary>Bought by itself at its price or cheaper, at most this many pieces in all (0 = only told about; the user
+    /// 2026-12-19: "belirlediğim fiyat ve altında bir fiyata bulursa otomatik almasını istiyorum", with a count limit).</summary>
+    public int BuyMost { get; set; }
+    /// <summary>How many pieces were bought so far.</summary>
+    public int Bought { get; set; }
+
+    /// <summary>Pieces still to buy (0: none, or not bought by itself — a price is needed for that).</summary>
+    public int BuyLeft => MaxPrice > 0 ? Math.Max(0, BuyMost - Bought) : 0;
+
+    /// <summary>" · otomatik al 2/10" (empty when not bought by itself).</summary>
+    public string BuyLabel() => BuyMost > 0 && MaxPrice > 0 ? $" · otomatik al {Bought}/{BuyMost}" : "";
 
     public bool Matches(string itemName) => Name.Trim().Length > 0 && itemName.Contains(Name.Trim(), StringComparison.CurrentCultureIgnoreCase);
 

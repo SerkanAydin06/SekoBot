@@ -121,7 +121,7 @@ internal sealed class MarketForm : Form
             Theme.Button(top, "📈  Fiyat listesi", new Rectangle(156, 8, 150, 30), Theme.Secondary, Theme.SecondaryHover),
             Theme.Button(top, "🎯  Aranan ve kelepir", new Rectangle(312, 8, 180, 30), Theme.Secondary, Theme.SecondaryHover),
         ];
-        Theme.Label(top, "Hiçbir şey satın alınmaz; almak senin elinde.", new Rectangle(506, 8, 420, 30), 8.5f, Theme.Muted);
+        Theme.Label(top, "Yalnız \"otomatik al\" yazılan aranan ürünler alınır.", new Rectangle(506, 8, 420, 30), 8.5f, Theme.Muted);
 
         var body = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Background, Padding = new Padding(10, 6, 10, 6) };
         Controls.Add(body);
@@ -803,9 +803,12 @@ internal sealed class MarketForm : Form
             return (kind, Theme.Number(view, new Rectangle(x + 266, 62, 66, 24), -100, 100_000, 0));
         }
         (ComboBox Kind, NumericUpDown Min)[] conditions = [Condition(78), Condition(424)];
+        Theme.Label(view, "Otomatik al, en çok", new Rectangle(0, 94, 120, 28), 9f, Theme.Muted);
+        var buyMost = Theme.Number(view, new Rectangle(122, 96, 80, 24), 0, 1_000_000, 0, 0, 1);
+        Theme.Label(view, "tane (0 = sadece haber ver). Bu fiyata ya da altına bulununca dükkândan kendisi satın alır.", new Rectangle(210, 94, 546, 28), 8.5f, Theme.Muted);
         _wantList = new ListBox
         {
-            Bounds = new Rectangle(0, 96, 756, 186), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
+            Bounds = new Rectangle(0, 128, 756, 154), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
             Font = new Font("Segoe UI", 10f), IntegralHeight = false,
         };
         view.Controls.Add(_wantList);
@@ -818,10 +821,15 @@ internal sealed class MarketForm : Form
                 return;
             var want = new MarketWant
             {
-                Name = n, MaxPrice = (long)max.Value,
+                Name = n, MaxPrice = (long)max.Value, BuyMost = (int)buyMost.Value,
                 Bonuses = [.. conditions.Where(c => c.Kind.SelectedIndex > 0).DistinctBy(c => c.Kind.SelectedItem)
                     .Select(c => new MarketBonus { Name = (string)c.Kind.SelectedItem!, Min = (int)c.Min.Value })],
             };
+            if (want.BuyMost > 0 && want.MaxPrice <= 0)
+            {
+                _log("Otomatik almak için \"tanesi en fazla\" fiyatını yaz.");
+                return;
+            }
             _profile.MarketWanted.RemoveAll(want.SameAs);
             _profile.MarketWanted.Add(want);
             foreach (var (kind, min) in conditions)
@@ -829,6 +837,7 @@ internal sealed class MarketForm : Form
             _save();
             name.Text = "";
             max.Value = 0;
+            buyMost.Value = 0;
             ShowWanted();
         }
         add.Click += (_, _) => Add();
@@ -895,7 +904,7 @@ internal sealed class MarketForm : Form
     {
         _wantList.Items.Clear();
         foreach (var w in _profile.MarketWanted)
-            _wantList.Items.Add(w.MaxPrice > 0 ? $"{w.Label()}  —  tanesi ≤ {BotEngine.MarketYang(w.MaxPrice)} yang" : $"{w.Label()}  —  her fiyat");
+            _wantList.Items.Add(w.MaxPrice > 0 ? $"{w.Label()}  —  tanesi ≤ {BotEngine.MarketYang(w.MaxPrice)} yang{w.BuyLabel()}" : $"{w.Label()}  —  her fiyat");
         if (_profile.MarketWanted.Count == 0)
             _wantList.Items.Add("(boş — İlanlar'da bir satış seçip \"🎯 Bu fiyattan haber ver\"e de basabilirsin)");
     }

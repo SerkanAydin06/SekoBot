@@ -747,9 +747,12 @@ internal sealed partial class MainForm
         var wantMax = Theme.Number(market, new Rectangle(658, 94, 160, 26), 0, 2_000_000_000, 0, 0, 100_000);
         wantMax.ThousandsSeparator = true;
         var wantAdd = Theme.Button(market, "➕  Ekle", new Rectangle(826, 94, 92, 26), Theme.Primary, Theme.PrimaryHover);
+        Theme.Label(market, "otomatik al, en çok", new Rectangle(560, 126, 120, 26), 9f, Theme.Muted);
+        var wantBuy = Theme.Number(market, new Rectangle(682, 126, 80, 26), 0, 1_000_000, 0, 0, 1);
+        Theme.Label(market, "tane (0 = sadece haber ver)", new Rectangle(768, 126, 150, 26), 8.5f, Theme.Muted);
         var wantList = new ListBox
         {
-            Bounds = new Rectangle(560, 126, 358, 74), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
+            Bounds = new Rectangle(560, 156, 358, 44), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
             Font = new Font("Segoe UI", 9f), IntegralHeight = false,
         };
         market.Controls.Add(wantList);
@@ -758,7 +761,7 @@ internal sealed partial class MainForm
         {
             wantList.Items.Clear();
             foreach (var w in _profile.MarketWanted)
-                wantList.Items.Add(w.MaxPrice > 0 ? $"{w.Label()}  —  tanesi ≤ {BotEngine.MarketYang(w.MaxPrice)}" : $"{w.Label()}  —  her fiyat");
+                wantList.Items.Add(w.MaxPrice > 0 ? $"{w.Label()}  —  tanesi ≤ {BotEngine.MarketYang(w.MaxPrice)}{w.BuyLabel()}" : $"{w.Label()}  —  her fiyat");
             if (_profile.MarketWanted.Count == 0)
                 wantList.Items.Add("(boş)");
         }
@@ -767,12 +770,18 @@ internal sealed partial class MainForm
             string name = wantName.Text.Trim();
             if (name.Length == 0)
                 return;
-            var want = new MarketWant { Name = name, MaxPrice = (long)wantMax.Value };
+            var want = new MarketWant { Name = name, MaxPrice = (long)wantMax.Value, BuyMost = (int)wantBuy.Value };
+            if (want.BuyMost > 0 && want.MaxPrice <= 0)
+            {
+                WriteLog("Otomatik almak için \"tanesi en fazla\" fiyatını yaz.");
+                return;
+            }
             _profile.MarketWanted.RemoveAll(want.SameAs);
             _profile.MarketWanted.Add(want);
             SaveProfile();
             wantName.Text = "";
             wantMax.Value = 0;
+            wantBuy.Value = 0;
             ShowWanted();
         }
         wantAdd.Click += (_, _) => AddWanted();

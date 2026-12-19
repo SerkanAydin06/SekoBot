@@ -174,6 +174,23 @@ internal sealed class MarketBook
             .SelectMany(i => Wanted.Where(w => w.Matches(i.Name, i.Bonuses) && (w.MaxPrice <= 0 || i.Item.UnitPrice <= w.MaxPrice))
                 .Select(w => (w, w.Bonuses.Count > 0 ? $"{i.Name} ({i.Bonuses})" : i.Name, i.Item.UnitPrice)))];
 
+    /// <summary>The items of the shop to buy by themselves (cheapest first): wanted ones with a count still to buy, at the
+    /// price or cheaper, a stack no bigger than what is left to buy.</summary>
+    public List<(MarketWant Want, ShopItem Item, string Name)> BuyableIn(OpenShop shop) =>
+        [.. shop.Items.OrderBy(i => i.UnitPrice).Select(i => (Item: i, Name: Name(i), Bonuses: i.Bonuses.Count == 0 ? "" : ItemBonuses.Describe(i.Bonuses)))
+            .SelectMany(i => Wanted.Where(w => w.BuyLeft > 0 && i.Item.Count <= w.BuyLeft && i.Item.UnitPrice <= w.MaxPrice && w.Matches(i.Name, i.Bonuses))
+                .Take(1).Select(w => (w, i.Item, i.Name)))];
+
+    /// <summary>
+    /// Whether the game's question is the purchase meant: buying for exactly this price ("Örümcek Mızrağı+5 Eşyasını
+    /// 500.000 Yang karşılığında satın almak ister misin?"). The name isn't required: the game shows some items under
+    /// another name than its item table (2026-12-19: "Fasulyeli Hamur" in the table, "Kartopu" on the screen); the
+    /// question comes from right-clicking that very slot. Anything else is answered "Hayır".
+    /// </summary>
+    internal static bool AsksToBuy(string question, long price) =>
+        question.Contains("satın al", StringComparison.CurrentCultureIgnoreCase)
+        && System.Text.RegularExpressions.Regex.IsMatch(question, $@"(^|[^\d.]){System.Text.RegularExpressions.Regex.Escape(price.ToString("N0", Turkish))} Yang");
+
     /// <summary>The cheapest piece for sale of a wanted item (with the bonuses asked for); null: none.</summary>
     public MarketListing? Cheapest(MarketWant want)
     {
