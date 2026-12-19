@@ -31,8 +31,17 @@ public class SlotItemTests
         // Came up: EXP and speed learnt; on for 30 minutes.
         Assert.Equal(0, Presses(brain, State(8, 50216, Buff, Exp, Speed)));
         Assert.Equal(0, Presses(brain, State(600, 50216, Buff, Speed)));
-        // Running out: used again.
-        Assert.Equal(1, Presses(brain, State(1800, 50216, Buff, Exp with { Left = TimeSpan.FromSeconds(1) })));
+        // Still a second on it: waits; ended (still listed): used again.
+        Assert.Equal(0, Presses(brain, State(1800, 50216, Buff, Exp with { Left = TimeSpan.FromSeconds(1) })));
+        Assert.Equal(1, Presses(brain, State(1801, 50216, Buff, Exp with { Left = TimeSpan.FromSeconds(-1) })));
+        // The ended one is still listed: not "used", pressed again.
+        var used = brain.Tick(State(1805, 50216, Buff, Exp with { Left = TimeSpan.FromSeconds(-5) }));
+        Assert.DoesNotContain(used.OfType<NoteAction>(), n => n.Text.Contains("kullanıldı"));
+        Assert.Contains(used.OfType<KeyTapAction>(), k => k.Key == Keys.D5);
+        // The new one comes up under the same number: seen as used.
+        used = brain.Tick(State(1809, 50216, Buff, Exp));
+        Assert.Contains(used.OfType<NoteAction>(), n => n.Text.Contains("kullanıldı") && n.Text.Contains("30 dk"));
+        Assert.Equal(0, Presses(brain, State(1820, 50216, Buff, Exp)));
     }
 
     [Fact]

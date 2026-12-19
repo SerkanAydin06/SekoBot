@@ -14,7 +14,7 @@ internal sealed partial class Brain
     private readonly Dictionary<int, HashSet<int>> _itemEffects = [];
     private TimeSpan _slotItemAt = Never;
     private int _slotItemUsed;
-    private HashSet<int> _effectsBefore = [];
+    private Dictionary<int, TimeSpan?> _effectsBefore = [];
     private int _slotItemMisses;
 
     /// <summary>A press is looked at this long after (the effect comes up at once).</summary>
@@ -32,7 +32,8 @@ internal sealed partial class Brain
         // What the last press brought up.
         if (_slotItemAt != Never && _slotItemUsed != 0)
         {
-            var came = effects.Select(e => e.Id).Where(id => !_effectsBefore.Contains(id)).ToHashSet();
+            // Came up = new, or its time started again (the old one can still be listed for a moment, ended).
+            var came = effects.Where(e => Fresh(e, _effectsBefore)).Select(e => e.Id).ToHashSet();
             if (came.Count > 0)
             {
                 _itemEffects[_slotItemUsed] = came;
@@ -55,14 +56,21 @@ internal sealed partial class Brain
             return;
         if (state.Slot5Item is not int item || item <= 1)
             return;
+        // Pressed only once it has ended: while it runs the game does not take it (2026-12-19 01:20 a press 2 s early
+        // was lost, the next came 2 minutes later).
         bool on = _itemEffects.TryGetValue(item, out var known)
-            ? effects.Any(e => known.Contains(e.Id) && e.Left is not { TotalSeconds: < 3 })
-            : effects.Any(e => e.Text.Contains("EXP", StringComparison.OrdinalIgnoreCase) && e.Left is not { TotalSeconds: < 3 });
+            ? effects.Any(e => known.Contains(e.Id) && e.Left is not { Ticks: <= 0 })
+            : effects.Any(e => e.Text.Contains("EXP", StringComparison.OrdinalIgnoreCase) && e.Left is not { Ticks: <= 0 });
         if (on)
             return;
-        _effectsBefore = [.. effects.Where(e => e.Left is not { TotalSeconds: < 3 }).Select(e => e.Id)];
+        _effectsBefore = effects.GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.Max(e => e.Left));
         _slotItemUsed = item;
         _slotItemAt = now;
         actions.Add(new KeyTapAction(Keys.D5));
     }
+
+    /// <summary>An effect with time on it that was not there before the press, or whose time grew by a minute.</summary>
+    internal static bool Fresh(GameEffect e, IReadOnlyDictionary<int, TimeSpan?> before) =>
+        e.Left is { } left && left > TimeSpan.FromMinutes(1)
+        && (!before.TryGetValue(e.Id, out var was) || was is { } w && left > w + TimeSpan.FromMinutes(1));
 }
