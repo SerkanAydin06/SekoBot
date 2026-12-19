@@ -980,7 +980,7 @@ internal sealed partial class MainForm
         openFolder.Click += (_, _) => OpenProfileFolder();
         // Every bot's log side by side (the VMware machines' over VMware's network, see AllLogs).
         var allLogs = Theme.Button(advanced, "📋  Tüm günlükler", new Rectangle(555, 60, 178, 30), Theme.Secondary, Theme.SecondaryHover);
-        allLogs.Click += (_, _) => new AllLogsForm().Show();
+        allLogs.Click += (_, _) => AllLogsForm.Open();
         BuildProfileSettings(advanced, 112);
         BuildPoolSettings(advanced, 254);
     }

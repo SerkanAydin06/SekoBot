@@ -29,6 +29,8 @@ internal sealed class PreciousDrops
         public string Why = "";
         public TimeSpan SeenAt;
         public TimeSpan? MissingSince;
+        /// <summary>Someone else's just now: standing over it gets nothing.</summary>
+        public bool NotOurs;
     }
 
     private readonly Dictionary<long, Kept> _kept = [];
@@ -88,6 +90,8 @@ internal sealed class PreciousDrops
                 continue;
             if (item.Takeable == false)
             {
+                if (before != null)
+                    (before.NotOurs, before.SeenAt) = (true, now);
                 if (valuable)
                     Tell("sahipli", item, $"💎 Yerde: {ItemBook.NameOf(item.Vnum)} ({away / 100:0} m) — başkasının; sahipliği bitince alınacak.");
                 continue;
@@ -134,7 +138,9 @@ internal sealed class PreciousDrops
     {
         var there = (world.Drops ?? []).Select(d => d.Id).ToHashSet();
         return [.. _kept.Values
-            .Where(k => k.Item.Position.DistanceXY(world.Player) is var d && d <= Reach
+            // Near it and not in the game's list: it was picked up (2026-12-20: after nearly every event item the bot went
+            // back to the empty place and stood there for 2 s, the user: "eşyaya yaklaşıp duruyor öyle").
+            .Where(k => !k.NotOurs && k.MissingSince == null && k.Item.Position.DistanceXY(world.Player) is var d && d <= Reach
                 && (!there.Contains(k.Item.Id) || (k.Valuable ? near?.Invoke(k.Item) != true : d > from))
                 && world.Progress?.Fits(k.Item.Vnum) != false)
             .OrderBy(k => k.Valuable).ThenBy(k => k.Item.Position.DistanceXY(world.Player))

@@ -60,6 +60,66 @@ internal sealed class AllLogsForm : Form
         FormClosed += (_, _) => _timer.Dispose();
     }
 
+    // ── Open again after PARDUS restarted itself (the user: "güncelleme de gelince tekrar günlük açılmıyor") ──
+
+    private static string OpenMark => Path.Combine(Config.ProfileStore.Directory, "tum-gunlukler-acik.txt");
+    private static AllLogsForm? _open;
+
+    /// <summary>The window of this PARDUS: shown, or brought to the front.</summary>
+    public static void Open()
+    {
+        if (_open is { IsDisposed: false } there)
+        {
+            if (there.WindowState == FormWindowState.Minimized)
+                there.WindowState = FormWindowState.Normal;
+            there.Activate();
+            return;
+        }
+        var form = _open = new AllLogsForm();
+        if (ReadPlace(OpenMark) is { } place)
+        {
+            form.StartPosition = FormStartPosition.Manual;
+            form.Bounds = place.Bounds;
+            if (place.Full)
+                form.WindowState = FormWindowState.Maximized;
+        }
+        void Keep() => WritePlace(OpenMark, form.WindowState == FormWindowState.Normal ? form.Bounds : form.RestoreBounds, form.WindowState == FormWindowState.Maximized);
+        form.Shown += (_, _) => Keep();
+        form.ResizeEnd += (_, _) => Keep();
+        form.SizeChanged += (_, _) => { if (form.Visible && form.WindowState != FormWindowState.Minimized) Keep(); };
+        form.FormClosing += (_, e) =>
+        {
+            if (e.CloseReason == CloseReason.UserClosing)
+                try { File.Delete(OpenMark); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        };
+        form.Show();
+    }
+
+    /// <summary>At PARDUS's start: the window again when it was open as PARDUS closed.</summary>
+    public static void OpenAgain()
+    {
+        if (File.Exists(OpenMark))
+            Open();
+    }
+
+    internal static void WritePlace(string file, Rectangle b, bool full)
+    {
+        try { File.WriteAllText(file, $"{b.X} {b.Y} {b.Width} {b.Height} {(full ? 1 : 0)}"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Where it stood; null when not known or on no screen any more.</summary>
+    internal static (Rectangle Bounds, bool Full)? ReadPlace(string file)
+    {
+        try
+        {
+            var n = File.ReadAllText(file).Split(' ').Select(int.Parse).ToArray();
+            var b = new Rectangle(n[0], n[1], n[2], n[3]);
+            return b.Width > 200 && b.Height > 150 && Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(Rectangle.Inflate(b, -60, -60))) ? (b, n[4] == 1) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or IndexOutOfRangeException or OverflowException) { return null; }
+    }
+
     internal async Task LookAsync()
     {
         if (_looking || IsDisposed)

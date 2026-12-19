@@ -43,6 +43,33 @@ public class PotionRefillTests
     }
 
     [Fact]
+    public void A_key_nearly_used_up_gets_the_other_potion_of_its_kind_before_it_is_empty()
+    {
+        ItemBook.Learn(new ItemInfo(95193, "Kırmızı iksir yedek birincisi", "ITEM_USE", "", 0));
+        ItemBook.Learn(new ItemInfo(95194, "Kırmızı iksir öbür ikincisi", "ITEM_USE", "", 0));
+        ItemBook.Learn(new ItemInfo(95195, "Uzun Kestane Oltası", "ITEM_WEAPON", "", 0));
+        CharacterProgress With(int onKey, int other) =>
+            new(0, 1, 0, [new InventoryItem(20, 95193, onKey), new InventoryItem(21, 95194, other)], [20]);
+        Assert.Equal(95194, BotEngine.NextPotion(With(10, 800), "HP", 95193));
+        Assert.Null(BotEngine.NextPotion(With(200, 800), "HP", 95193)); // plenty on the key
+        Assert.Null(BotEngine.NextPotion(With(10, 12), "HP", 95193));   // not worth it: hardly any more of the other
+        Assert.Null(BotEngine.NextPotion(With(10, 800), "HP", 95195));  // something else the user put on the key
+    }
+
+    [Fact]
+    public void The_log_windows_place_is_kept()
+    {
+        string file = System.IO.Path.GetTempFileName();
+        var b = Screen.PrimaryScreen!.WorkingArea;
+        var place = new Rectangle(b.X + 20, b.Y + 20, 700, 500);
+        SekoBot.UI.AllLogsForm.WritePlace(file, place, true);
+        Assert.Equal((place, true), SekoBot.UI.AllLogsForm.ReadPlace(file));
+        System.IO.File.WriteAllText(file, "bozuk");
+        Assert.Null(SekoBot.UI.AllLogsForm.ReadPlace(file));
+        System.IO.File.Delete(file);
+    }
+
+    [Fact]
     public void The_page_holding_the_potion_is_opened_first_and_a_drag_that_doesnt_take_is_tried_once_more()
     {
         var r = new PotionRefill();

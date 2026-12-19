@@ -37,22 +37,21 @@ internal static class VisionItems
         return sb.ToString().Replace("\0", "");
     }
 
-    private static Dictionary<string, ItemInfo>? _byName;
-    private static int _bookCount = -1;
+    private sealed record NameMap(Dictionary<string, ItemInfo> Map, int Count);
+    private static volatile NameMap? _byName;
 
     private static Dictionary<string, ItemInfo> ByName()
     {
-        if (_byName == null || _bookCount != ItemBook.Count)
-        {
-            var map = new Dictionary<string, ItemInfo>();
-            int count = ItemBook.Count;
-            foreach (var info in ItemBook.All().OrderBy(i => i.Vnum))
-                map.TryAdd(Plain(info.Name), info);
-            // The count from before: an item learned meanwhile isn't in the map, so it is made again next time.
-            (_byName, _bookCount) = (map, count);
-            return map;
-        }
-        return _byName;
+        // Map and count kept as one: two threads building at once can't leave an old map with the new count.
+        int count = ItemBook.Count;
+        if (_byName is { } known && known.Count == count)
+            return known.Map;
+        var map = new Dictionary<string, ItemInfo>();
+        foreach (var info in ItemBook.All().OrderBy(i => i.Vnum))
+            map.TryAdd(Plain(info.Name), info);
+        // The count from before: an item learned meanwhile isn't in the map, so it is made again next time.
+        _byName = new NameMap(map, count);
+        return map;
     }
 
     /// <summary>The saved item with this name (read off the screen: one or two letters may be read wrong).</summary>
