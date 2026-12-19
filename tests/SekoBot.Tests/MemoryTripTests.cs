@@ -106,6 +106,22 @@ public class MemoryTripTests
     }
 
     [Fact]
+    public void A_special_item_not_reached_is_tried_more_often_than_an_ordinary_one()
+    {
+        int Fails(bool special)
+        {
+            var (brain, _) = Started();
+            int fails = 0;
+            for (double t = 0; t < 240_000; t += 200)
+                fails += brain.Tick(State(t) with { Drops = [new GroundSpot(9, new Point(1900, 540), Special: special, At: new Vec3(1200, 0, 0), Name: "Hamur")] })
+                    .OfType<NoteAction>().Count(n => n.Text.Contains("Yerdeki eşyaya"));
+            return fails;
+        }
+        Assert.Equal(Brain.SpecialDropTries, Fails(true));
+        Assert.Equal(1, Fails(false));
+    }
+
+    [Fact]
     public void With_junk_close_by_the_key_is_not_pressed_twice_in_a_row()
     {
         int Presses(double? junkMetres)

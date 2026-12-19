@@ -859,6 +859,12 @@ internal sealed partial class Brain
     /// </summary>
     internal const int DropTries = 2, BadDropSpotMs = 30 * 60_000;
     internal const double BadDropSpotRange = 150;
+    /// <summary>A special item (an event's) is tried this often: too dear to leave after two goes (2026-12-20: a Fasulyeli
+    /// Hamur 12–22 m off left for good, the way blocked by mobs and a wall).</summary>
+    internal const int SpecialDropTries = 4;
+    /// <summary>A special / valuable item further than this (world units) gets the longer time without progress: the way
+    /// round a wall leads away from it at first.</summary>
+    internal const double DropDetour = 500;
     private readonly Dictionary<long, int> _dropFails = [];
     /// <summary>Walking to an item without getting this much closer (world units) for <see cref="DropNoProgressMs"/>
     /// (side steps included): stuck on a tree or a rock — the item is left for good at once (the user: it kept walking
@@ -904,10 +910,11 @@ internal sealed partial class Brain
     {
         int fails = _dropFails[drop.Id] = _dropFails.GetValueOrDefault(drop.Id) + 1;
         _dropId = 0;
+        int tries = drop.Special ? SpecialDropTries : DropTries;
         string name = drop.Name.Length > 0 ? drop.Name : drop.Special ? "özel eşya" : "";
         string what = name.Length + scene.Length > 0 ? $" ({string.Join("; ", new[] { name, scene }.Where(x => x.Length > 0))})" : "";
         // A special or valuable item: the first time stuck it is tried again like any other (it is worth a second go).
-        if (stuck && (fails < DropTries || !(drop.Special || drop.Valuable)))
+        if (stuck && (fails < tries || !(drop.Special || drop.Valuable)))
         {
             if (drop.Special || drop.Valuable)
             {
@@ -921,7 +928,7 @@ internal sealed partial class Brain
             actions.Add(new NoteAction($"Yerdeki eşyaya{what} gidilirken takıldı (ağaç, kaya içinde ya da arkasında); bırakıldı, o noktaya düşenler de alınmayacak."));
             return;
         }
-        if (fails < DropTries)
+        if (fails < tries)
         {
             _ignoredDrops[drop.Id] = now + Ms(DropRetryMs);
             actions.Add(new NoteAction($"Yerdeki eşyaya{what} ulaşılamadı; biraz sonra bir kez daha denenecek."));
@@ -930,7 +937,7 @@ internal sealed partial class Brain
         _ignoredDrops[drop.Id] = now + Ms(BadDropSpotMs);
         if (drop.At is Vec3 at)
             _badDropSpots.Add((at, now + Ms(BadDropSpotMs)));
-        actions.Add(new NoteAction($"Yerdeki eşyaya{what} iki kez ulaşılamadı (ağacın, kayanın içinde olabilir); bırakıldı, o noktaya düşenler de alınmayacak."));
+        actions.Add(new NoteAction($"Yerdeki eşyaya{what} {(fails > 2 ? $"{fails}" : "iki")} kez ulaşılamadı (ağacın, kayanın içinde olabilir); bırakıldı, o noktaya düşenler de alınmayacak."));
     }
 
     /// <summary>A mob this near (world units, 2,5 m) while an item isn't got closer to: the mobs are in the way, not a tree.</summary>
@@ -1191,7 +1198,7 @@ internal sealed partial class Brain
                 _dropBest = Math.Min(_dropBest, away);
                 _dropProgressAt = now;
             }
-            else if (now - _dropProgressAt > Ms(drop.Far ? FarNoProgressMs : drop.Special || drop.Valuable ? SpecialNoProgressMs : DropNoProgressMs))
+            else if (now - _dropProgressAt > Ms(drop.Far || (drop.Special || drop.Valuable) && away > DropDetour ? FarNoProgressMs : drop.Special || drop.Valuable ? SpecialNoProgressMs : DropNoProgressMs))
             {
                 // Mobs round us hold us up too (2026-12-18: most "takıldı" came right after a fight): then it isn't
                 // the place's fault — tried again in a while, the place not given up.
