@@ -36,6 +36,8 @@ internal sealed class SessionStats
     /// <summary>The experience low this long with the level unchanged: the level up is taken as done (seen 2026-11-27:
     /// the level read stayed old for 20 minutes, nothing was counted, the bot stopped for "no EXP" among 17 mobs).</summary>
     internal static readonly TimeSpan LevelLag = TimeSpan.FromSeconds(8);
+    /// <summary>Since when the level reads higher with the experience not started anew yet.</summary>
+    private TimeSpan _levelFirst = TimeSpan.MinValue;
     private int? _hpLeft, _mpLeft;
 
     public int Kills { get; private set; }
@@ -58,7 +60,7 @@ internal sealed class SessionStats
         _exp = _needExp = _yang = null;
         _hpLeft = _mpLeft = null;
         _level = 0;
-        _lowSince = TimeSpan.MinValue;
+        _lowSince = _levelFirst = TimeSpan.MinValue;
         _levelTaken = false;
         _started = now;
         Kills = LevelsGained = HpPotionsUsed = MpPotionsUsed = 0;
@@ -75,7 +77,7 @@ internal sealed class SessionStats
         _exp = _needExp = _yang = null;
         _hpLeft = _mpLeft = null;
         _level = 0;
-        _lowSince = TimeSpan.MinValue;
+        _lowSince = _levelFirst = TimeSpan.MinValue;
         _levelTaken = false;
         _started += away;
         _lastExpUp += away;
@@ -96,6 +98,16 @@ internal sealed class SessionStats
         bool expUp = false;
         if (_exp is long exp && _needExp is long need)
         {
+            if (world.Level > _level && _level > 0 && !_levelTaken && progress.Exp >= exp && exp > 0)
+            {
+                // The level was raised a moment before the experience starts anew: the old level's whole experience would be
+                // counted once more (2026-12-20: 4.4 Mn too many at level 27). Waited for a little.
+                if (_levelFirst == TimeSpan.MinValue)
+                    _levelFirst = now;
+                if (now - _levelFirst < LevelLag)
+                    return false;
+            }
+            _levelFirst = TimeSpan.MinValue;
             if (world.Level > _level && _level > 0 && _levelTaken)
             {
                 // The level read caught up with a level up already counted.

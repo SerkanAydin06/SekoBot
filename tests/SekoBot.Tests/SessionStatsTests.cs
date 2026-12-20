@@ -91,6 +91,21 @@ public class SessionStatsTests
     }
 
     [Fact]
+    public void The_level_read_first_does_not_count_the_old_levels_experience_again()
+    {
+        // 2026-12-20: at level 27 the count went from 1.5 to 6.0 Mn.
+        var stats = new SessionStats();
+        stats.Reset(S(0));
+        stats.Update(World(900), S(0), HpPotion, MpPotion);
+        var before = World(900).Progress!.NeedExp;
+        stats.Update(World(900, level: 13), S(1), HpPotion, MpPotion);   // the level, the experience still the old one
+        Assert.Equal(0, stats.Exp);
+        stats.Update(World(20, level: 13), S(2), HpPotion, MpPotion);
+        Assert.Equal(before + 20, stats.Exp);
+        Assert.Equal(1, stats.LevelsGained);
+    }
+
+    [Fact]
     public void Experience_over_a_level_up_and_potions_used()
     {
         var stats = Started();
