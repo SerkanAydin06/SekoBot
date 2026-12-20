@@ -79,6 +79,8 @@ internal sealed partial class BotEngine
         {
             notices = _social.Update(social, profile, world.Level, DateTime.Now);
             _brain.GameSaid(_social.NotOurs, _social.SkillWaits, _social.NoRooms);
+            if (_social.NotOurs > 0 && _world is { } reader && PickProbe.OthersNamed(world, reader.CharacterName))
+                reader.TrustOwnerNames();
             if (_social.NotOurs > 0 && now - _refusedAt > TimeSpan.FromSeconds(10) && PickProbe.Refused(world) is { } refused)
             {
                 _refusedAt = now;
