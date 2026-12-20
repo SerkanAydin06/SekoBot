@@ -21,6 +21,11 @@ internal sealed partial class Brain
     internal static readonly TimeSpan SlotItemSettle = TimeSpan.FromSeconds(4);
     /// <summary>Three presses with nothing coming up: left this long.</summary>
     internal static readonly TimeSpan SlotItemRest = TimeSpan.FromMinutes(10);
+    /// <summary>An item that worked before: the PC's clock can run ahead of the game's, the effect then looks ended while
+    /// the game still has it on (2026-12-20: 1-2 minutes in the VMs; 10 minutes were lost each time). Tried on, every
+    /// 20 s for about 5 minutes.</summary>
+    internal static readonly TimeSpan SlotItemAgain = TimeSpan.FromSeconds(20);
+    private const int SlotItemTries = 3, SlotItemKnownTries = 17;
 
     private void UseSlotItem(GameState state, List<BotAction> actions)
     {
@@ -42,10 +47,16 @@ internal sealed partial class Brain
                     + string.Join(", ", effects.Where(e => came.Contains(e.Id)).Select(e => e.Text))
                     + (effects.Where(e => came.Contains(e.Id)).Select(e => e.Left).Max() is TimeSpan left ? $" ({left.TotalMinutes:0} dk)" : "") + "."));
             }
-            else if (++_slotItemMisses >= 3)
+            else if (++_slotItemMisses >= SlotItemTries && _itemEffects.ContainsKey(_slotItemUsed) && _slotItemMisses < SlotItemKnownTries)
             {
+                _slotItemAt = now + SlotItemAgain - SlotItemSettle;
+                _slotItemUsed = 0;
+                return;
+            }
+            else if (_slotItemMisses >= SlotItemTries)
+            {
+                actions.Add(new NoteAction($"🍹 5. yuvadaki {ItemBook.NameOf(_slotItemUsed)} {_slotItemMisses} kez basıldı, etkisi görülmedi; 10 dk sonra yeniden denenecek."));
                 _slotItemMisses = 0;
-                actions.Add(new NoteAction($"🍹 5. yuvadaki {ItemBook.NameOf(_slotItemUsed)} 3 kez basıldı, etkisi görülmedi; 10 dk sonra yeniden denenecek."));
                 _slotItemAt = now + SlotItemRest - SlotItemSettle;
                 _slotItemUsed = 0;
                 return;
