@@ -146,6 +146,22 @@ public class PullTests
     }
 
     [Fact]
+    public void The_sleeping_rest_of_a_group_that_came_is_gathered_right_away()
+    {
+        // 2026-12-20 logs: "Bu bölgede başka grup yok; toplanan 1 mob kesiliyor (en yakın uyuyan grup 5 m, az önce bırakılmıştı)".
+        var (brain, p) = Ready(max: 9);
+        p.PullAreaMetres = 20;
+        TargetInfo[] a = [At(10, 10, 100, 0), At(11, 10, 300, 100), At(12, 10, 350, -100)];
+        TargetInfo onUs = At(1, 1, 80, 0, attacks: true);
+        Run(brain, 0, 1000, [onUs, .. a]);
+        // Its first one comes (the group counts as gathered), then is killed; the other two still sleep 3–4 m off.
+        Run(brain, 1000, 1500, [onUs, At(10, 10, 100, 0, attacks: true), a[1], a[2]]);
+        var next = Run(brain, 1500, 2500, [onUs, a[1], a[2]]);
+        Assert.DoesNotContain(next, x => x is NoteAction n && n.Text.Contains("başka grup yok"));
+        Assert.Contains(next, x => x is KeyDownAction d && d.Key == p.Keys.MoveRight);
+    }
+
+    [Fact]
     public void With_mobs_after_us_a_group_13_m_away_is_not_gone_for()
     {
         // Recorded in the game: half the gatherings walked 5–11 s for 1–3 more mobs, the gathered ones hitting our back.
