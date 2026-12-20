@@ -13,6 +13,33 @@ internal static class TelegramNotifier
 
     private static string Url(string token, string method) => $"https://api.telegram.org/bot{token.Trim()}/{method}";
 
+    /// <summary>Waits before a notice that could not be sent is tried again (the line was away for a moment, Telegram busy).</summary>
+    internal static readonly TimeSpan[] TryAgain = [TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(60), TimeSpan.FromMinutes(5)];
+
+    /// <summary>Like <see cref="SendAsync"/>, tried again when it did not go out (2026-12-20 17:01: a level up never arrived).</summary>
+    public static Task<string?> SendSurelyAsync(string token, string chatId, string text) =>
+        SurelyAsync(() => SendAsync(token, chatId, text), Task.Delay);
+
+    internal static async Task<string?> SurelyAsync(Func<Task<string?>> send, Func<TimeSpan, Task> wait)
+    {
+        string? error = await send();
+        foreach (var pause in TryAgain)
+        {
+            if (error == null || !WorthAnotherTry(error))
+                break;
+            await wait(pause);
+            error = await send();
+        }
+        return error;
+    }
+
+    private const string Unreachable = "Telegram'a ulaşılamadı: ", TooMany = "Telegram'a kısa sürede çok mesaj gitti";
+
+    /// <summary>Not a wrong key or chat number: those stay wrong.</summary>
+    internal static bool WorthAnotherTry(string error) =>
+        error.StartsWith(Unreachable, StringComparison.Ordinal) || error.StartsWith(TooMany, StringComparison.Ordinal)
+        || error.StartsWith("Telegram mesajı gönderilemedi (5", StringComparison.Ordinal);
+
     /// <returns>Null when sent, else what went wrong (Turkish, for the log).</returns>
     public static async Task<string?> SendAsync(string token, string chatId, string text)
     {
@@ -55,13 +82,13 @@ internal static class TelegramNotifier
             {
                 401 or 404 => "Telegram bot anahtarını kabul etmedi; @BotFather'ın verdiği anahtarı tam yapıştır.",
                 400 or 403 => "Telegram bu sohbete yazamadı; sohbet numarasını kontrol et (\"Sohbeti bul\") ve botu engellemediğinden emin ol.",
-                429 => "Telegram'a kısa sürede çok mesaj gitti; biraz sonra yine denenecek.",
+                429 => TooMany + "; biraz sonra yine denenecek.",
                 int code => $"Telegram mesajı gönderilemedi ({code}).",
             };
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            return "Telegram'a ulaşılamadı: " + ex.Message;
+            return Unreachable + ex.Message;
         }
         catch (Exception ex) when (ex is UriFormatException or InvalidOperationException)
         {

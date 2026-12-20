@@ -264,7 +264,7 @@ internal sealed partial class BotEngine
         string message = $"PARDUS · {(CharacterName.Length > 0 ? CharacterName : _window.Title)}\n{text}";
         Background.Run(async () =>
         {
-            string? error = await Update.TelegramNotifier.SendAsync(p.TelegramToken, p.TelegramChatId, message);
+            string? error = await Update.TelegramNotifier.SendSurelyAsync(p.TelegramToken, p.TelegramChatId, message);
             if (error != null && !_telegramFailed)
             {
                 _telegramFailed = true;

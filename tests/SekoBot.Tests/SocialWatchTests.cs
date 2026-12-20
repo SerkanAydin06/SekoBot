@@ -28,6 +28,55 @@ public class SocialWatchTests
         Assert.Empty(watch.Update(Social([new("Ali", 4, []), new("Veli", 1, [])]), p, 20, Now));   // nothing new
     }
 
+    private static Whisper Level(int n) => new("SYSTEM", 0, $"Seviye Atladın! Tebrikler! Karakterin {n}. seviyeye ulaştı.");
+
+    [Fact]
+    public void The_game_loading_its_old_messages_again_is_not_told()
+    {
+        // 2026-12-20 08:13, 08:30, 08:45: at the vendor all old level ups came again, one of them half read or broken.
+        var watch = new SocialWatch();
+        var p = new BotProfile { NotifyWhispers = true };
+        Whisper[] all = [Level(17), Level(18), Level(19), Level(20), Level(21)];
+        Assert.Empty(watch.Update(Social([new("SYSTEM", 4, all[..4])]), p, 20, Now));
+        Assert.Contains("21. seviye", Assert.Single(watch.Update(Social([new("SYSTEM", 5, all)]), p, 21, Now)).Text);
+        Assert.Empty(watch.Update(Social([new("SYSTEM", 0, [])]), p, 21, Now));
+        Assert.Empty(watch.Update(Social([new("SYSTEM", 5, [all[0], new("SYSTEM", 0, "Tebrikler! Karakterin 18. seviyeye ulaştı."),
+            all[2], all[3], new("SYSTEM", 0, "Seviye Atladın!")])]), p, 21, Now));
+        // With a bare text number in it: waited for, then nothing new.
+        watch.Update(Social([new("SYSTEM", 0, [])]), p, 21, Now);
+        for (int i = 0; i < 10; i++)
+            Assert.Empty(watch.Update(Social([new("SYSTEM", 5, [all[0], all[1], new("SYSTEM", 0, "100510"), all[3], all[4]])]), p, 21, Now));
+        // The next level is told as ever.
+        Assert.Contains("22. seviye", Assert.Single(watch.Update(Social([new("SYSTEM", 6, [.. all[1..], Level(22)])]), p, 22, Now)).Text);
+    }
+
+    [Fact]
+    public void A_message_not_readable_yet_is_read_again()
+    {
+        var watch = new SocialWatch();
+        var p = new BotProfile { NotifyWhispers = true };
+        watch.Update(Social(), p, 20, Now);
+        Assert.Empty(watch.Update(Social([new("Ali", 1, [new("Ali", 40, "\u2B80\u0007\uE000")])]), p, 20, Now));
+        Assert.Equal("💬 Fısıltı — Ali (Sv 40): selam", Assert.Single(watch.Update(Social([new("Ali", 1, [new("Ali", 40, "selam")])]), p, 20, Now)).Text);
+        // The same word again is a new message.
+        Assert.Single(watch.Update(Social([new("Ali", 2, [new("Ali", 40, "selam"), new("Ali", 40, "selam")])]), p, 20, Now));
+        // Never readable: told without its text, once.
+        var told = Enumerable.Range(0, 10).SelectMany(_ => watch.Update(Social([new("Ali", 3, [])]), p, 20, Now)).ToList();
+        Assert.Contains("yeni mesaj yazdı", Assert.Single(told).Text);
+        Assert.True(SocialWatch.Readable("naber 😀 çğşİ ok?"));
+    }
+
+    [Fact]
+    public async Task A_notice_that_did_not_go_out_is_sent_again()
+    {
+        int sent = 0;
+        Assert.Null(await SekoBot.Update.TelegramNotifier.SurelyAsync(() => Task.FromResult(++sent < 3 ? "Telegram'a ulaşılamadı: yok" : null), _ => Task.CompletedTask));
+        Assert.Equal(3, sent);
+        sent = 0;
+        Assert.NotNull(await SekoBot.Update.TelegramNotifier.SurelyAsync(() => { sent++; return Task.FromResult<string?>("Telegram bot anahtarını kabul etmedi"); }, _ => Task.CompletedTask));
+        Assert.Equal(1, sent);
+    }
+
     [Fact]
     public void Requests_and_questions_are_told_once_while_they_last()
     {
