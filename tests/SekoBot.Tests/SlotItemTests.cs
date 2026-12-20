@@ -74,6 +74,20 @@ public class SlotItemTests
     }
 
     [Fact]
+    public void AnEffectOnBeforeTheStartIsTriedOnToo()
+    {
+        // 2026-12-20 17:36: PARDUS was updated while the Punç was on; it ended for the bot 90 s early.
+        var p = new BotProfile { LeashMeters = 0 };
+        var brain = new Brain(() => p);
+        brain.Start(TimeSpan.Zero);
+        Assert.Equal(0, Presses(brain, State(1, 50216, Exp)));
+        bool took = false;
+        for (double s = 600; s < 720; s += 0.5)
+            took |= Presses(brain, State(s, 50216)) > 0 && s >= 690;
+        Assert.True(took);
+    }
+
+    [Fact]
     public void ThreePressesWithoutAnEffectRest()
     {
         var p = new BotProfile { LeashMeters = 0 };
