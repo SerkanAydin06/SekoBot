@@ -55,6 +55,9 @@ internal sealed record TargetInfo(int Id, Point Spot, double Distance, double Re
 /// <param name="Far">Further off than items are gone for: an important one to go back for.</param>
 internal readonly record struct GroundSpot(long Id, Point Spot, bool Special = false, Vec3? At = null, bool Far = false, string Name = "", bool Valuable = false);
 
+/// <summary>An item on the ground as the pickup key sees it: its place in the game's list, and whether it is unwanted.</summary>
+internal readonly record struct GroundPick(long Id, Vec3 At, int Order, bool Junk);
+
 /// <summary>Everything the bot knows about one moment. The brain never sees pixels or memory.</summary>
 /// <param name="Hp">The character's HP (0..1), from memory; null when it can't be read.</param>
 /// <param name="TargetHp">The selected mob's HP (0..1; 0 = nothing selected), from memory; null when unknown.</param>
@@ -122,6 +125,9 @@ internal sealed record GameState(
 
     /// <summary>Items on the ground not wanted (on screen, may be off the playfield).</summary>
     public IReadOnlyList<Point> Junk { get; init; } = [];
+
+    /// <summary>All items on the ground near the character, for what the pickup key takes (null: not known).</summary>
+    public IReadOnlyList<GroundPick>? Picks { get; init; }
 
     /// <summary>The item on the ground right by the character to pick up with a second key press after a fight
     /// (picking up off); null with none.</summary>
