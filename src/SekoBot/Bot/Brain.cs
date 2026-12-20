@@ -103,7 +103,9 @@ internal sealed partial class Brain
         var now = state.Time;
         var confirm = Ms(Math.Max(0, p.BarConfirmMs));
         double? hp = state.Hp;
-        if (Confirmed(hp < p.PotionHpBelow, ref _hpLowSince, now, confirm) &&
+        // About to stand still without the bot (an update): HP filled up first, not left at the usual limit.
+        double hpBelow = WantsQuietFor != null ? Math.Max(p.PotionHpBelow, QuietHp) : p.PotionHpBelow;
+        if (Confirmed(hp < hpBelow, ref _hpLowSince, now, confirm) &&
             now - _lastHpPotion >= Ms(p.PotionCooldownMs))
         {
             actions.Add(new KeyTapAction(p.Keys.HpPotion));

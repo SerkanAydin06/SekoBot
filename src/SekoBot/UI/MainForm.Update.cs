@@ -213,7 +213,9 @@ internal sealed partial class MainForm
         }
         if (_afterUpdateInGame == DateTime.MinValue)
             _afterUpdateInGame = DateTime.Now;
-        if (DateTime.Now - _afterUpdateInGame < TimeSpan.FromSeconds(6))
+        // A mob on us already: no settling down, fought at once.
+        bool attacked = world != null && world.Mobs.Any(m => m.AttacksMe && m.Position.DistanceXY(world.Player) <= BotEngine.AttackerRange);
+        if (DateTime.Now - _afterUpdateInGame < TimeSpan.FromSeconds(attacked ? 1 : 6))
             return;
         _afterUpdateInGame = DateTime.Now;
         TryResume(AfterUpdateFile, character, DateTime.Now,

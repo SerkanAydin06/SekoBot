@@ -321,6 +321,23 @@ public class CleanSpotTests
         brain.WantsClean = false;
         Assert.False(brain.ReadyToClean);
     }
+
+    [Fact]
+    public void Before_an_update_the_health_is_filled_up()
+    {
+        // 2026-12-20 03:58: stopped for the update with HP not full, dead before PARDUS was back.
+        var p = new BotProfile { LeashMeters = 0, SkillEverySec = new int[5], AutoSkills = false };
+        var brain = new Brain(() => p);
+        brain.Start(TimeSpan.Zero);
+        brain.WantsQuietFor = "⬆ Güncelleme";
+        var all = new List<BotAction>();
+        for (double t = 0; t < 6000; t += 100)
+            all.AddRange(brain.Tick(State(t, []) with { Hp = 0.7 }));
+        Assert.False(brain.ReadyToClean);
+        Assert.Contains(all, a => a is KeyTapAction k && k.Key == p.Keys.HpPotion);
+        brain.Tick(State(6100, []) with { Hp = 0.95 });
+        Assert.True(brain.ReadyToClean);
+    }
 }
 
 public class ThrowCheapEquipmentTests
