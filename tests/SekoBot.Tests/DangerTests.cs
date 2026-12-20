@@ -215,4 +215,17 @@ public class DumpSpotTests
         Assert.Empty(avoiding.Drops);
         Assert.Single(avoiding.Junk);                          // and the pickup key isn't pressed by it
     }
+
+    [Fact]
+    public void A_chest_where_items_were_thrown_is_still_picked_up()
+    {
+        // 2026-12-20 08:10: the junk thrown away next to an axe there had been no room for; the axe left as one of the pile.
+        ItemBook.Learn(new ItemInfo(95093, "Deneme Sandığı", "ITEM_TREASURE_BOX", "", 0));
+        var me = new Vec3(20000, 18000, 900);
+        var p = new BotProfile { PickUpDrops = true, LootYang = true, LootRewards = true };
+        Assert.False(BotEngine.Dumped(new GroundItem(8, me, 95093, 1), p, me));
+        Assert.True(BotEngine.Dumped(new GroundItem(7, me, 1, 50), p, me));
+        p.LootThrow.Add(95093); // the user throws these away: part of the pile
+        Assert.True(BotEngine.Dumped(new GroundItem(8, me, 95093, 1), p, me));
+    }
 }

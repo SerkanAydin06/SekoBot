@@ -54,7 +54,7 @@ internal sealed class PreciousDrops
     private readonly HashSet<string> _told = [];
     private readonly List<string> _notes = [];
 
-    /// <summary>What is to be told in the log about the valuable ones since the last call.</summary>
+    /// <summary>What is to be told in the log about them since the last call.</summary>
     public IReadOnlyList<string> TakeNotes()
     {
         if (_notes.Count == 0)
@@ -86,7 +86,7 @@ internal sealed class PreciousDrops
             return;
         foreach (var item in drops)
         {
-            if (dump is Vec3 at && item.Position.DistanceXY(at) <= BotEngine.DumpRange)
+            if (BotEngine.Dumped(item, p, dump))
                 continue;
             double away = item.Position.DistanceXY(world.Player);
             bool known = _kept.TryGetValue(item.Id, out var before);
@@ -136,8 +136,9 @@ internal sealed class PreciousDrops
 
     private void Missed(Kept kept, string what)
     {
-        if (kept.Valuable)
-            Tell("kaçtı", kept.Item, $"💎 Alınamadı: {ItemBook.NameOf(kept.Item.Vnum)} — {what}{(kept.Why.Length > 0 ? $" (son sebep: {kept.Why})" : "")}.");
+        // The important ones too (2026-12-20: a chest 26 m away was never mentioned again: someone else's, or missed?).
+        string why = kept.NotOurs ? " (başkasınındı)" : kept.Why.Length > 0 ? $" (son sebep: {kept.Why})" : "";
+        Tell("kaçtı", kept.Item, $"{(kept.Valuable ? "💎" : "⭐")} Alınamadı: {ItemBook.NameOf(kept.Item.Vnum)} — {what}{why}.");
     }
 
     /// <summary>The items further than <paramref name="from"/> (nearer ones in the game's list are gone for anyway), and
