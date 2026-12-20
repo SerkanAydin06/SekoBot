@@ -62,6 +62,8 @@ internal static class PoolFiles
         new("gorunum-esya-gorselleri/*.png", PoolKind.Whole, TimeSpan.Zero),
         new("gorunum-satis-fiyatlari.json", PoolKind.Json, TimeSpan.FromMinutes(5)),
         new("etkinlik-esyalari.json", PoolKind.Json, TimeSpan.FromMinutes(5)),
+        // The user's own characters (their shops aren't the competition's).
+        new(Bot.OwnCharacters.FileName, PoolKind.Json, TimeSpan.Zero),
         // Market.
         new("pazar/gorunum-pazar.json", PoolKind.Json, TimeSpan.FromMinutes(2)),
         // The memory mode's market, a folder per game server (2026-12-18: every computer's reading in one list).

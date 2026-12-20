@@ -42,6 +42,43 @@ public class MarketBuyTests
     }
 
     [Fact]
+    public void TheUsersOwnShopsAreNeitherFoundNorBoughtFrom()
+    {
+        ItemBook.Learn(new ItemInfo(990019, "Deneme Çorabı", "", "", 0));
+        var want = new MarketWant { Name = "Deneme Çorabı", MaxPrice = 5_000, BuyMost = 10 };
+        var book = new MarketBook("shop") { Wanted = [want], Own = o => o == "Benim" };
+        var mine = new OpenShop(1, "Benim", 22, "", [new ShopItem(1, 990019, 1, 1_000, [])]);
+        var other = new OpenShop(2, "Ali", 40, "", [new ShopItem(1, 990019, 1, 4_000, [])]);
+        book.Add(mine, DateTime.Now);
+        book.Add(other, DateTime.Now);
+        Assert.Empty(book.WantedIn(mine));
+        Assert.Empty(book.BuyableIn(mine));
+        Assert.Single(book.BuyableIn(other));
+        Assert.Equal(2, Assert.Single(book.BuyTargets(new HashSet<int> { 1, 2 })).Id);
+        Assert.Equal("Ali", book.Cheapest(want)!.Owner);
+        Assert.Equal("Ali", Assert.Single(book.Stats()).MinSeller);
+        Assert.Equal(2, book.Shops); // still in the list
+    }
+
+    [Fact]
+    public void OwnCharactersGoRoundThroughThePool()
+    {
+        string file = Path.Combine(Path.GetTempPath(), "sekobot-own-" + Guid.NewGuid().ToString("N"), OwnCharacters.FileName);
+        try
+        {
+            Assert.Empty(OwnCharacters.Read(file)!);
+            Assert.True(OwnCharacters.AddTo(file, "Bir"));
+            Assert.False(OwnCharacters.AddTo(file, "Bir"));
+            Assert.Equal(["Bir"], OwnCharacters.Read(file)!);
+            // Two computers that each know their own character: both known after the pool's merge.
+            Assert.Equal(SekoBot.Pool.PoolKind.Json, SekoBot.Pool.PoolFiles.RuleOf(OwnCharacters.FileName)?.Kind);
+            File.WriteAllBytes(file, SekoBot.Pool.PoolMerge.Merge(null, File.ReadAllBytes(file), "[\"İki\"]"u8.ToArray())!);
+            Assert.True(OwnCharacters.Read(file)!.SetEquals(["Bir", "İki"]));
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(file)!, recursive: true); }
+    }
+
+    [Fact]
     public void ShopsWithSomethingToBuyAreGoneToFirst()
     {
         ItemBook.Learn(new ItemInfo(990018, "Deneme Kartopu", "", "", 0));

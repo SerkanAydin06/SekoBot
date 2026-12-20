@@ -839,7 +839,7 @@ internal sealed partial class BotEngine
     private int TellDeals(OpenShop shop)
     {
         var profile = Profile;
-        if (!profile.MarketDeals || profile.MarketDealPercent <= 0)
+        if (!profile.MarketDeals || profile.MarketDealPercent <= 0 || OwnCharacters.Has(shop.Owner))
             return 0;
         var stats = MarketStats();
         var history = CurrentHistory();
@@ -908,7 +908,7 @@ internal sealed partial class BotEngine
         _lastOpenShop = (shop.Id, shop.Items.Count);
         if (fresh)
         {
-            _log($"🛒 {shop.Owner} (Sv {shop.Level}): {shop.Items.Count} ürün" +
+            _log($"🛒 {shop.Owner} ({(OwnCharacters.Has(shop.Owner) ? "kendi dükkânın, " : "")}Sv {shop.Level}): {shop.Items.Count} ürün" +
                  (shop.Items.Count > 0 ? $", en pahalısı {ItemBook.NameOf(shop.Items.MaxBy(i => i.Price)!.Vnum)} {MarketBook.Yang(shop.Items.Max(i => i.Price))} yang" : "") + ".");
             // A wanted item at its price (or cheaper): told at once, also on Telegram (each sale once).
             foreach (var (_, item, price) in book.WantedIn(shop).GroupBy(f => f.Item).Select(g => g.MinBy(f => f.UnitPrice)))
