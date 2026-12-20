@@ -14,6 +14,8 @@ namespace SekoBot.UI;
 /// <summary>The numbers the panel shows (this run's items, the session, the character) and the controls' state.</summary>
 internal sealed partial class MainForm
 {
+    private string _ownNoted = "";
+
     /// <summary>This run's picked / thrown items, redrawn when they change.</summary>
     private void UpdateRunItems()
     {
@@ -101,6 +103,13 @@ internal sealed partial class MainForm
         }
         // GÖRÜNTÜ: the name read off the character window (C), never from memory.
         string name = (Vision ? _engine?.VisionCharacter?.Name : _engine?.CharacterName) ?? "";
+        // The user's own characters (their shops are told apart on the market); only names read from memory are exact.
+        if (!Vision && name.Length > 0 && name != _ownNoted)
+        {
+            _ownNoted = name;
+            if (OwnCharacters.Add(name))
+                WriteLog($"👤 {name} kendi karakterlerin arasına eklendi; pazardaki dükkânı başka satıcı sayılmayacak.");
+        }
         UseCharacter(name);
         TakeProfile(now: false);
         ShareStatus(name);

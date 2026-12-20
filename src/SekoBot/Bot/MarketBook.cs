@@ -102,6 +102,9 @@ internal sealed class MarketBook
     /// <summary>The items looked for (shown first in the report).</summary>
     public IReadOnlyList<MarketWant> Wanted { get; set; } = [];
 
+    /// <summary>Whether a shop's owner is one of the user's own characters (<see cref="OwnCharacters"/>).</summary>
+    public Func<string, bool> Own { get; set; } = OwnCharacters.Has;
+
     /// <summary>Every shop of the map now (where it stands). Shops gone from the map are taken out
     /// of the list (closed: what they sold can't be bought any more).</summary>
     /// <returns>How many known shops were gone.</returns>
@@ -169,14 +172,14 @@ internal sealed class MarketBook
     }
 
     /// <summary>The wanted items this shop sells at the wanted price or cheaper.</summary>
-    public List<(MarketWant Want, string Item, double UnitPrice)> WantedIn(OpenShop shop) =>
+    public List<(MarketWant Want, string Item, double UnitPrice)> WantedIn(OpenShop shop) => Own(shop.Owner) ? [] :
         [.. shop.Items.Select(i => (Item: i, Name: Name(i), Bonuses: i.Bonuses.Count == 0 ? "" : ItemBonuses.Describe(i.Bonuses)))
             .SelectMany(i => Wanted.Where(w => w.Matches(i.Name, i.Bonuses) && (w.MaxPrice <= 0 || i.Item.UnitPrice <= w.MaxPrice))
                 .Select(w => (w, w.Bonuses.Count > 0 ? $"{i.Name} ({i.Bonuses})" : i.Name, i.Item.UnitPrice)))];
 
     /// <summary>The items of the shop to buy by themselves (cheapest first): wanted ones with a count still to buy, at the
     /// price or cheaper, a stack no bigger than what is left to buy.</summary>
-    public List<(MarketWant Want, ShopItem Item, string Name)> BuyableIn(OpenShop shop) =>
+    public List<(MarketWant Want, ShopItem Item, string Name)> BuyableIn(OpenShop shop) => Own(shop.Owner) ? [] :
         [.. shop.Items.OrderBy(i => i.UnitPrice).Select(i => (Item: i, Name: Name(i), Bonuses: i.Bonuses.Count == 0 ? "" : ItemBonuses.Describe(i.Bonuses)))
             .SelectMany(i => Wanted.Where(w => w.BuyLeft > 0 && i.Item.Count <= w.BuyLeft && i.Item.UnitPrice <= w.MaxPrice && w.Matches(i.Name, i.Bonuses))
                 .Take(1).Select(w => (w, i.Item, i.Name)))];
@@ -188,7 +191,7 @@ internal sealed class MarketBook
     public List<(int Id, string Owner, double X, double Y, List<Item> Items)> BuyTargets(IReadOnlySet<int> onMarket)
     {
         lock (_gate)
-            return [.. _shops.Values.Where(s => onMarket.Contains(s.Id))
+            return [.. _shops.Values.Where(s => onMarket.Contains(s.Id) && !Own(s.Owner))
                 .Select(s => (s, Items: s.Items.Where(i => Wanted.Any(w => w.BuyLeft > 0 && i.Count <= w.BuyLeft && i.UnitPrice <= w.MaxPrice
                     && w.Matches(i.Name, i.Bonuses))).ToList()))
                 .Where(x => x.Items.Count > 0)
@@ -213,7 +216,7 @@ internal sealed class MarketBook
     public MarketListing? Cheapest(MarketWant want)
     {
         lock (_gate)
-            return _shops.Values.SelectMany(s => s.Items.Where(i => want.Matches(i.Name, i.Bonuses)).Select(i => (Item: i, Shop: s)))
+            return _shops.Values.Where(s => !Own(s.Owner)).SelectMany(s => s.Items.Where(i => want.Matches(i.Name, i.Bonuses)).Select(i => (Item: i, Shop: s)))
                 .OrderBy(x => x.Item.UnitPrice).FirstOrDefault() is { Item: { } i, Shop: { } s }
                 ? new MarketListing(i.Name, i.Count, i.Price, i.UnitPrice, i.Bonuses, s.Id, s.Owner, s.X, s.Y, s.Seen)
                 : null;
@@ -329,7 +332,7 @@ internal sealed class MarketBook
     {
         var estimate = Estimate();
         lock (_gate)
-            return [.. _shops.Values.SelectMany(s => s.Items.Select(i => (Item: i, Shop: s)))
+            return [.. _shops.Values.Where(s => !Own(s.Owner)).SelectMany(s => s.Items.Select(i => (Item: i, Shop: s)))
                 .GroupBy(x => MarketPrice.Key(x.Item.Name, x.Item.Bonuses), NameComparer)
                 .Select(g => (Group: g, Bonuses: g.First().Item.Bonuses,
                     Listings: (IReadOnlyList<(double, string)>)[.. g.Select(x => (x.Item.UnitPrice, x.Shop.Owner))]))
