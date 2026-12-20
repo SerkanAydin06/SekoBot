@@ -236,6 +236,12 @@ internal sealed partial class GameWorldReader
         if (!MemoryReads.IsPointer(text) || length <= 1 || length > maxLength)
             return "";
         var data = new byte[(length - 1) * 2];
-        return _memory.Read(text, data, data.Length) ? Encoding.Unicode.GetString(data) : "";
+        if (!_memory.Read(text, data, data.Length))
+            return "";
+        // A text ends at its first zero: one read while the game was replacing it had other memory behind it
+        // (2026-12-20 08:45 Telegram: "SYSTEM" + 30 broken letters).
+        string read = Encoding.Unicode.GetString(data);
+        int end = read.IndexOf('\0');
+        return end < 0 ? read : read[..end];
     }
 }

@@ -170,11 +170,14 @@ public class WhisperSenderTests
         var now = new DateTime(2026, 11, 10, 1, 0, 0);
         SocialSnapshot Social(params WhisperThread[] threads) => new("KAiZER06", threads, [], [], [], [], 0, 0);
         watch.Update(Social(new WhisperThread("OxyyGeN", 1, [], 67)), p, 20, now);
-        var notice = Assert.Single(watch.Update(Social(new WhisperThread("OxyyGeN", 2, [], 67)), p, 20, now));
+        // Read again for a few seconds first (its text may come).
+        List<SocialNotice> Reads(int count, int sec) => [.. Enumerable.Range(0, SocialWatch.UnreadMost)
+            .SelectMany(i => watch.Update(Social(new WhisperThread("OxyyGeN", count, [], 67)), p, 20, now.AddSeconds(sec + i)))];
+        var notice = Assert.Single(Reads(2, 0));
         Assert.Equal("💬 Fısıltı — OxyyGeN (Sv 67): yeni mesaj yazdı (oyunda mesaj penceresinde).", notice.Text);
         watch.ExpectOwn("oxyygen", now);
-        Assert.Empty(watch.Update(Social(new WhisperThread("OxyyGeN", 3, [], 67)), p, 20, now.AddSeconds(20)));   // our answer
-        Assert.Single(watch.Update(Social(new WhisperThread("OxyyGeN", 4, [], 67)), p, 20, now.AddSeconds(40))); // their reply
+        Assert.Empty(Reads(3, 20));   // our answer
+        Assert.Single(Reads(4, 40)); // their reply
     }
 }
 

@@ -16,6 +16,21 @@ internal readonly record struct SocialNotice(string Text, bool Urgent, bool Send
 internal sealed class SocialWatch
 {
     private readonly Dictionary<string, int> _threads = [];
+    /// <summary>The messages already seen in each conversation: the game loads the list anew now and then (2026-12-20, at the
+    /// vendor), its old messages then came to Telegram again, some of them half read.</summary>
+    private readonly Dictionary<string, HashSet<string>> _known = [];
+    /// <summary>How many reads a conversation's new messages could not be read.</summary>
+    private readonly Dictionary<string, int> _unread = [];
+    /// <summary>A message not readable yet is read again this many times (a second apart) before it is told without its text.</summary>
+    internal const int UnreadMost = 5;
+
+    /// <summary>Whether a text is what someone wrote, not memory the game was just changing.</summary>
+    internal static bool Readable(string text) =>
+        text.Trim().Length > 0 && !text.Any(c => c == '\uFFFD' || char.IsControl(c) && c is not ('\n' or '\r' or '\t')
+            || char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.OtherNotAssigned or System.Globalization.UnicodeCategory.PrivateUse);
+
+    /// <summary>The game's own message put into words: a bare text number ("100510") is a half read one.</summary>
+    private static bool ReadableOf(Whisper m, bool game) => Readable(m.Message) && (!game || !m.Message.All(char.IsDigit));
     private readonly HashSet<(RequestKind, string)> _requests = [];
     private readonly HashSet<int> _questions = [];
     private readonly HashSet<int> _events = [];
@@ -84,6 +99,8 @@ internal sealed class SocialWatch
         _toldAnnouncements.Clear();
         NotOurs = SkillWaits = NoRooms = 0;
         _threads.Clear();
+        _known.Clear();
+        _unread.Clear();
         _requests.Clear();
         _questions.Clear();
         _events.Clear();
@@ -102,11 +119,37 @@ internal sealed class SocialWatch
         // Private messages: the new ones in each conversation, not our own.
         foreach (var thread in social.Whispers)
         {
-            int before = _threads.TryGetValue(thread.With, out int seen) ? seen : first ? thread.Count : 0;
+            bool game = IsGame(thread.With);
+            bool met = _threads.TryGetValue(thread.With, out int seen);
+            // The game's own messages come one at a time: several at first sight are old ones, loaded now.
+            int before = met ? seen : first || game && thread.Count > 2 ? thread.Count : 0;
             _threads[thread.With] = thread.Count;
+            if (!_known.TryGetValue(thread.With, out var known))
+                _known[thread.With] = known = [];
             if (thread.Count <= before || !p.NotifyWhispers)
+            {
+                known.UnionWith(thread.Last.Where(m => ReadableOf(m, game)).Select(m => m.Message));
                 continue;
-            var fresh = thread.Last.TakeLast(Math.Min(thread.Count - before, thread.Last.Count)).Where(m => m.Message.Length > 0).ToList();
+            }
+            var came = thread.Last.TakeLast(Math.Min(thread.Count - before, thread.Last.Count)).ToList();
+            var fresh = came.Where(m => ReadableOf(m, game)).ToList();
+            if (fresh.Count < came.Count || came.Count == 0)
+            {
+                int tries = _unread.GetValueOrDefault(thread.With) + 1;
+                if (tries < UnreadMost)
+                {
+                    _unread[thread.With] = tries;
+                    _threads[thread.With] = before; // read again in a second
+                    continue;
+                }
+            }
+            _unread.Remove(thread.With);
+            bool nothingReadable = fresh.Count == 0;
+            // Several at once with ones already seen among them: the old list loaded again. (Half of a message of the
+            // game's counts as seen too.) One alone may well say the same again.
+            if (came.Count > 1)
+                fresh.RemoveAll(m => known.Contains(m.Message) || game && known.Any(k => k.Contains(m.Message, StringComparison.Ordinal)));
+            known.UnionWith(thread.Last.Where(m => ReadableOf(m, game)).Select(m => m.Message));
             foreach (var message in fresh)
                 if (IsGame(message.From.Length > 0 ? message.From : thread.With))
                     notices.Add(new($"🎮 Oyun mesajı: {message.Message}", true)); // the game's own (a level up…): no one to answer
@@ -114,7 +157,7 @@ internal sealed class SocialWatch
                     notices.Add(new($"💬 Fısıltı — {Who(message.From.Length > 0 ? message.From : thread.With, message.Level)}: {message.Message}", true));
             // The message itself isn't always readable (the DM window keeps only how many there are):
             // still told — unless it was our own answer.
-            if (fresh.Count == 0)
+            if (nothingReadable && !game)
             {
                 if (_ownTo.TryGetValue(thread.With, out var sent) && now - sent < TimeSpan.FromMinutes(2))
                     _ownTo.Remove(thread.With);
