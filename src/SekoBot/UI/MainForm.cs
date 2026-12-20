@@ -651,6 +651,7 @@ internal sealed partial class MainForm : Form
         {
             // Marked first: an error while closing doesn't make the watcher open PARDUS again.
             Watchdog.ClosedOnPurpose();
+            Watchdog.CloseForSure();
             _link?.Dispose();
             _sidePanel?.Close();
             foreach (var t in new[] { _scanTimer, _previewTimer, _statsTimer, _updateTimer }) t.Stop();

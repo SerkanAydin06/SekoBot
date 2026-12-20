@@ -64,6 +64,28 @@ internal static class Watchdog
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>Closing takes a second or two; after this long it is stuck.</summary>
+    public static readonly TimeSpan CloseWithin = TimeSpan.FromSeconds(15);
+    private static int _closing;
+
+    /// <summary>
+    /// PARDUS is closing (its user, an update): ended by force when it is still there after <see cref="CloseWithin"/>.
+    /// Stuck, it would stand there with its window frozen and the update never put in (2026-12-20, until closed by hand).
+    /// </summary>
+    public static void CloseForSure()
+    {
+        if (Interlocked.Exchange(ref _closing, 1) != 0)
+            return;
+        new Thread(() =>
+        {
+            Thread.Sleep(CloseWithin);
+            ClosedOnPurpose();
+            Log(Instance.Number, $"⚠ PARDUS {CloseWithin.TotalSeconds:0} sn içinde kapanamadı; zorla kapatılıyor.");
+            using var me = Process.GetCurrentProcess();
+            me.Kill();
+        }) { IsBackground = true, Name = "Kapanış bekçisi" }.Start();
+    }
+
     /// <summary>The error that ends PARDUS, kept for the PARDUS opened after it.</summary>
     public static void NoteCrash(object error)
     {
