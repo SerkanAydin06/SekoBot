@@ -597,6 +597,15 @@ internal sealed partial class GameWorldReader : IDisposable
     private readonly Dictionary<long, (int Vnum, int Count, bool? Takeable, string Owner, bool Mine, bool Locked, DropOwnership Whose)> _dropInfo = [];
     /// <summary>The owner read last for each drop (its object and number): a name caught half written isn't "nobody's".</summary>
     private readonly Dictionary<(long Actor, long Item), string> _dropOwners = [];
+    /// <summary>Our own name as it was found written over an item of ours: then the names can be told apart.</summary>
+    private string _ownDropName = "";
+
+    /// <summary>
+    /// Whether an item is ours. The game's "ours" byte alone isn't enough (2026-12-20: every item the game refused with
+    /// "toplayamazsın" had it set): the owner's name decides once ours was seen written the way we read it.
+    /// </summary>
+    internal static bool IsOurs(bool marked, string? owner, string me, bool ownNameSeen) =>
+        owner is { Length: > 0 } && owner != "null" && me.Length > 0 && (ownNameSeen || owner == me) ? owner == me : marked;
     private readonly Dictionary<long, int> _dropOrder = [];
     private long _dropInfoGm;
     /// <summary>An item was found in the game's list of drops: the list is read right, what isn't in it isn't there.</summary>
@@ -647,6 +656,9 @@ internal sealed partial class GameWorldReader : IDisposable
                             else
                                 name = _dropOwners.GetValueOrDefault(key);
                             bool locked = name is { Length: > 0 } && name != "null";
+                            if (locked && name == CharacterName)
+                                _ownDropName = CharacterName;
+                            mine = IsOurs(mine, name, CharacterName, _ownDropName == CharacterName);
                             string? owner = mine ? "" : name;
                             // Only what is surely ours or free is gone for (the user 2026-12-20: "bizim ya da serbest değilse
                             // neden almaya çalışıyor"): an owner that can't be read counts as someone's.
@@ -656,7 +668,7 @@ internal sealed partial class GameWorldReader : IDisposable
                             _dropOrder[BitConverter.ToInt64(elements, at)] = i;
                             _dropInfo[BitConverter.ToInt64(elements, at)] =
                                 (BitConverter.ToInt32(elements, at + 0xC), BitConverter.ToInt32(elements, at + 0x10), takeable,
-                                 takeable ? "" : owner ?? "", mine, locked, whose);
+                                 locked && name != CharacterName ? name! : "", mine, locked, whose);
                         }
             }
         }
