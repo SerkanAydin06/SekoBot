@@ -166,7 +166,11 @@ internal sealed partial class GameWorldReader : IDisposable
                 if (Pointer(actor + ActorRoot) is long itemRoot && TryVec3(itemRoot + ComponentWorldLocation, out var at))
                 {
                     var (vnum, amount, takeable, owner, mine, locked) = DropInfo(gm, gmClass, actor);
-                    drops.Add(new GroundItem(actor, at, vnum, amount, takeable, owner, mine, locked));
+                    // Not in the game's own list of drops: picked up already, only its picture still lies there a while (or
+                    // it is just falling). Taken for a wanted item, the bot stood over it pressing the key for seconds and
+                    // took the junk round it (2026-12-20: "eşya #0 4,1 sn'de alındı", "yang … Z 7 kez; istenen 7 px").
+                    if (vnum > 0 || !_dropListWorks)
+                        drops.Add(new GroundItem(actor, at, vnum, amount, takeable, owner, mine, locked));
                 }
             }
             else
@@ -578,6 +582,8 @@ internal sealed partial class GameWorldReader : IDisposable
 
     private readonly Dictionary<long, (int Vnum, int Count, bool? Takeable, string Owner, bool Mine, bool Locked)> _dropInfo = [];
     private long _dropInfoGm;
+    /// <summary>An item was found in the game's list of drops: the list is read right, what isn't in it isn't there.</summary>
+    private bool _dropListWorks;
     private DateTime _dropInfoAt = DateTime.MinValue;
 
     /// <summary>
@@ -622,7 +628,10 @@ internal sealed partial class GameWorldReader : IDisposable
                         }
             }
         }
-        return _dropInfo.TryGetValue(actor, out var info) ? info : (0, 0, null, "", false, false);
+        if (!_dropInfo.TryGetValue(actor, out var info))
+            return (0, 0, null, "", false, false);
+        _dropListWorks |= info.Vnum > 0;
+        return info;
     }
 
     private const int DropOwnerName = 0x20, DropMine = 0x30;
