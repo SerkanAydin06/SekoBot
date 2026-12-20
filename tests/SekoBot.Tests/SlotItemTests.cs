@@ -45,6 +45,35 @@ public class SlotItemTests
     }
 
     [Fact]
+    public void AnEffectThatLooksEndedTooEarlyIsTriedOn()
+    {
+        // 2026-12-20: the VM's clock ran 90 s ahead; the game took the Punç only when its own 30 minutes were over.
+        var p = new BotProfile { LeashMeters = 0 };
+        var brain = new Brain(() => p);
+        brain.Start(TimeSpan.Zero);
+        Assert.Equal(1, Presses(brain, State(1, 50216)));
+        Assert.Equal(0, Presses(brain, State(5, 50216, Exp)));
+        double took = 0;
+        int presses = 0;
+        for (double s = 1700; s < 2000 && took == 0; s += 0.5)
+        {
+            int n = Presses(brain, State(s, 50216));
+            presses += n;
+            if (n > 0 && s >= 1790)
+                took = s;
+        }
+        Assert.InRange(took, 1790, 1815);
+        Assert.InRange(presses, 4, 9);
+        var used = brain.Tick(State(took + 4, 50216, Exp));
+        Assert.Contains(used.OfType<NoteAction>(), n => n.Text.Contains("kullanıldı"));
+        // Run out (none left to use): not pressed for ever.
+        presses = 0;
+        for (double s = 4000; s < 4800; s += 0.5)
+            presses += Presses(brain, State(s, 50216));
+        Assert.Equal(17, presses);
+    }
+
+    [Fact]
     public void ThreePressesWithoutAnEffectRest()
     {
         var p = new BotProfile { LeashMeters = 0 };
