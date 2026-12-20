@@ -55,7 +55,7 @@ internal sealed partial class BotEngine
         if (profile.PickUpDrops)
             // What can't go into the bag any more isn't walked to (a full bag: only yang and items adding to a stack),
             // nor what is someone else's still (the game says whose; it is gone for once it is free).
-            foreach (var item in (world.Drops ?? []).Where(d => WantedLoot(d, profile, world.Progress?.FreeSlots()) && d.Takeable != false && world.Progress?.Fits(d.Vnum) != false && !AtDump(d.Position))
+            foreach (var item in (world.Drops ?? []).Where(d => WantedLoot(d, profile, world.Progress?.FreeSlots()) && d.Takeable != false && world.Progress?.Fits(d.Vnum) != false && !Dumped(d, profile, avoid))
                          .OrderBy(d => d.Position.DistanceXY(world.Player)))
             {
                 double away = item.Position.DistanceXY(world.Player);
@@ -238,7 +238,14 @@ internal sealed partial class BotEngine
     /// <summary>An item on the ground the bot doesn't want (or one lying where items were thrown away).</summary>
     internal static bool IsJunk(GroundItem item, WorldSnapshot world, BotProfile profile, Vec3? dump) =>
         !(WantedLoot(item, profile, world.Progress?.FreeSlots()) && item.Takeable != false && world.Progress?.Fits(item.Vnum) != false) ||
-        dump is Vec3 at && item.Position.DistanceXY(at) <= DumpRange;
+        Dumped(item, profile, dump);
+
+    /// <summary>Lying where the bot just threw items away: one of them, most likely. Never so an important item or a weapon
+    /// worth its price: those aren't thrown away (2026-12-20 08:10: no room for a Büyük Balta 2 m off, the junk thrown away
+    /// right there to make room, and the axe then left as part of the pile).</summary>
+    internal static bool Dumped(GroundItem item, BotProfile profile, Vec3? dump) =>
+        dump is Vec3 at && item.Position.DistanceXY(at) <= DumpRange
+        && !PreciousDrops.Important(item, profile) && !PreciousDrops.Valuable(item, profile);
 
     /// <summary>The items near the character in the way the pickup key sees them; those of others aren't taken by it.</summary>
     internal static IReadOnlyList<GroundPick>? PicksNear(WorldSnapshot? world, BotProfile profile, Vec3? dump) =>

@@ -106,6 +106,25 @@ public class MemoryTripTests
     }
 
     [Fact]
+    public void An_important_item_lost_is_told_with_the_reason()
+    {
+        ItemBook.Learn(new ItemInfo(95092, "Define Sandığı", "ITEM_TREASURE_BOX", "", 0));
+        var p = new BotProfile { LootRewards = true };
+        var chest = new GroundItem(5, new Vec3(0, 0, 0), 95092, 1);
+        foreach (bool others in new[] { true, false })
+        {
+            var precious = new PreciousDrops();
+            var near = new Vec3(1000, 0, 0);
+            precious.See(World(near, chest), p, TimeSpan.Zero, why: "saldıran mob vardı");
+            if (others)
+                precious.See(World(near, chest with { Takeable = false }), p, TimeSpan.FromSeconds(1));
+            for (int s = 2; s < 8; s++)
+                precious.See(World(near), p, TimeSpan.FromSeconds(s));
+            Assert.Contains(others ? "başkasınındı" : "saldıran mob vardı", Assert.Single(precious.TakeNotes()));
+        }
+    }
+
+    [Fact]
     public void An_item_the_key_does_not_take_is_stepped_onto()
     {
         var (brain, _) = Started();
