@@ -216,6 +216,18 @@ public class MemoryTripTests
         Assert.Equal(ours, GameWorldReader.IsOurs(marked, owner, me, seen));
 
     [Fact]
+    public void A_refusal_beside_an_item_marked_ours_with_another_name_makes_names_decide()
+    {
+        var foreign = new GroundItem(5, new Vec3(50, 0, 0), 11240, 1, true, "Baskasi", true, true) { Whose = DropOwnership.Ours };
+        var mine = new GroundItem(6, new Vec3(50, 0, 0), 11240, 1, true, "Ben", true, true) { Whose = DropOwnership.Ours };
+        var far = new GroundItem(7, new Vec3(900, 0, 0), 11240, 1, true, "Baskasi", true, true) { Whose = DropOwnership.Ours };
+        Assert.True(PickProbe.OthersNamed(World(new Vec3(0, 0, 0), foreign), "Ben"));
+        Assert.False(PickProbe.OthersNamed(World(new Vec3(0, 0, 0), mine), "Ben"));
+        Assert.False(PickProbe.OthersNamed(World(new Vec3(0, 0, 0), far), "Ben"));
+        Assert.False(PickProbe.OthersNamed(World(new Vec3(0, 0, 0), foreign), ""));
+    }
+
+    [Fact]
     public void A_weapon_worth_its_price_is_remembered_and_told_when_lost()
     {
         ItemBook.Learn(new ItemInfo(95080, "Büyük Kazma+0", "ITEM_WEAPON", "WEAPON_TWO_HANDED", 20000, 40, "ANTI_SURA"));

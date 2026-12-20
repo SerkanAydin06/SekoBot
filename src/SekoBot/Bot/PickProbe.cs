@@ -76,5 +76,12 @@ internal sealed class PickProbe
             + string.Join(", ", near.Select(d => $"{ItemBook.NameOf(d.Item.Vnum)} ({d.Away:0}/{d.Item.Order}, {Words(d.Item)})")) + ".";
     }
 
+    /// <summary>
+    /// The game refused an item while one beside us read "ours" with someone else's name over it (2026-12-20 IREOSTA after an
+    /// update: "hhhhuu" written, the "ours" byte set, our own name not seen on an item yet): the name is the truth.
+    /// </summary>
+    internal static bool OthersNamed(WorldSnapshot world, string me) => me.Length > 0 && (world.Drops ?? []).Any(d =>
+        d.Whose == DropOwnership.Ours && d.Owner is { Length: > 0 } o && o != "null" && o != me && d.Position.DistanceXY(world.Player) <= 150);
+
     internal static double Turn(double degrees) => degrees - 360 * Math.Floor((degrees + 180) / 360);
 }

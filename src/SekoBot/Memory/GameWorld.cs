@@ -599,6 +599,12 @@ internal sealed partial class GameWorldReader : IDisposable
     private readonly Dictionary<(long Actor, long Item), string> _dropOwners = [];
     /// <summary>Our own name as it was found written over an item of ours: then the names can be told apart.</summary>
     private string _ownDropName = "";
+    /// <summary>The game showed the "ours" byte lies (it refused such an item with another's name): names decide from now on.</summary>
+    internal void TrustOwnerNames()
+    {
+        if (CharacterName.Length > 0)
+            _ownDropName = CharacterName;
+    }
 
     /// <summary>
     /// Whether an item is ours. The game's "ours" byte alone isn't enough (2026-12-20: every item the game refused with
