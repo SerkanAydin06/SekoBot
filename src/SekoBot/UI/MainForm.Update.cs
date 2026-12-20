@@ -315,14 +315,17 @@ internal sealed partial class MainForm
         }
         try
         {
-            _engine?.Dispose();
-            _engine = null;
+            // The installer first (it waits for this PARDUS to end), then the closing, ended by force if it gets stuck:
+            // the other way round a closing that got stuck left the old version standing there (2026-12-20).
             UpdateService.InstallAfterExit(update);
             _pendingUpdate = null;
+            Watchdog.CloseForSure();
             Close();
         }
         catch (Exception ex)
         {
+            _engine?.Dispose();
+            _engine = null;
             _updating = false;
             _pendingUpdate = null;
             SetStatus("Bağlı değil", Theme.Muted, filled: false);

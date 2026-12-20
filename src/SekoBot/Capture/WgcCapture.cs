@@ -270,7 +270,20 @@ internal sealed class WgcCapture : ICaptureSource
         ThreadPool.QueueUserWorkItem(_ => Failed?.Invoke(message));
     }
 
+    /// <summary>
+    /// Closed on a multi-threaded (MTA) thread, like it is made (<see cref="OnMta"/>): from the UI thread it failed ("an
+    /// interface marshalled for a different thread") or never came back (2026-12-20: PARDUS stood still while closing for
+    /// an update in four VMs, the new version not put in). Not waited for longer than a few seconds.
+    /// </summary>
     public void Dispose()
+    {
+        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.MTA)
+            Release();
+        else
+            Background.WaitToEnd(Task.Run(Release), TimeSpan.FromSeconds(4), "Yakalama kapanışı");
+    }
+
+    private void Release()
     {
         lock (_gate)
         {
