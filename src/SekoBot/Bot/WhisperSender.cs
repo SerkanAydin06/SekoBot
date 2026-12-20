@@ -24,7 +24,32 @@ internal sealed class WhisperSender(Func<DmLayout?>? readNow = null)
     private int _opens, _selects, _checks, _closes;
     private int _matchingBeforeSend;
     private TaskCompletionSource<bool>? _typingPending, _sendPending;
-    private int Matching(DmLayout layout) => layout.Shown.Count(m => m.Mine && m.Message.Trim() == Text);
+    private int _threadBeforeSend;
+    private const int ChecksMost = 6;
+
+    private static string Plain(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    private bool Ours(string message) => Plain(message).Contains(Plain(Text), StringComparison.OrdinalIgnoreCase);
+    private int Matching(DmLayout layout) => layout.Shown.Count(m => m.Mine && Ours(m.Message));
+    private WhisperThread? Thread(DmLayout layout) =>
+        layout.Threads.FirstOrDefault(t => string.Equals(t.With.Trim(), To, StringComparison.OrdinalIgnoreCase));
+
+    private void Remember(DmLayout layout)
+    {
+        _matchingBeforeSend = Matching(layout);
+        _threadBeforeSend = Thread(layout)?.Count ?? -1;
+    }
+
+    /// <summary>The message came into the conversation after Enter: drawn as ours, or in the list behind the window (2026-12-20:
+    /// two answers "not seen", the player had answered the first one).</summary>
+    private bool Arrived(DmLayout layout) =>
+        Matching(layout) > _matchingBeforeSend
+        || _threadBeforeSend >= 0 && Thread(layout) is { } thread && thread.Count > _threadBeforeSend
+           && thread.Last.TakeLast(thread.Count - _threadBeforeSend).Any(m => Ours(m.Message) && !string.Equals(m.From.Trim(), To, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Typed and Enter pressed, but not seen in the game: most likely sent (not told as failed).</summary>
+    public bool Unsure { get; private set; }
+    /// <summary>What the window showed then, for the log.</summary>
+    public string Seen { get; private set; } = "";
     private bool _openedByUs;
 
     public bool Active { get; private set; }
@@ -46,7 +71,8 @@ internal sealed class WhisperSender(Func<DmLayout?>? readNow = null)
         // before anything is clicked or typed.
         _waitUntil = now + KeysSettle;
         _opens = _selects = _checks = _closes = 0;
-        _openedByUs = Sent = false;
+        _openedByUs = Sent = Unsure = false;
+        Seen = "";
         Problem = null;
     }
 
@@ -158,7 +184,7 @@ internal sealed class WhisperSender(Func<DmLayout?>? readNow = null)
                     Close("mesaj yazı alanı kapandı");
                     goto case Step.Close;
                 }
-                _matchingBeforeSend = Matching(dm);
+                Remember(dm);
                 if (readNow == null)
                     actions.Add(new KeyTapAction(Keys.Enter));
                 else
@@ -169,7 +195,7 @@ internal sealed class WhisperSender(Func<DmLayout?>? readNow = null)
                     {
                         if (!ReferenceEquals(Volatile.Read(ref _sendPending), pending) || !Conversation(live, recipient) || live.TextBox != dm.TextBox)
                             return false;
-                        _matchingBeforeSend = Matching(live);
+                        Remember(live);
                         return true;
                     }) });
                 }
@@ -188,15 +214,17 @@ internal sealed class WhisperSender(Func<DmLayout?>? readNow = null)
                     }
                     _sendPending = null;
                 }
-                if ((readNow == null || Conversation(dm, recipient)) && Matching(dm) > _matchingBeforeSend)
+                if (Arrived(dm))
                 {
                     Sent = true;
                     Close(null);
                     goto case Step.Close;
                 }
-                if (++_checks >= 3)
+                if (++_checks >= ChecksMost)
                 {
-                    Close("gönderildiği görülemedi (oyunda kontrol et)");
+                    Unsure = true;
+                    Seen = $"pencere {(dm.Open ? "açık" : "kapalı")}, {dm.Shown.Count} satır ({dm.Shown.Count(m => m.Mine)} bizim), konuşmada {_threadBeforeSend} → {Thread(dm)?.Count ?? -1} mesaj";
+                    Close("gönderildiği görülemedi");
                     goto case Step.Close;
                 }
                 _waitUntil = now + TimeSpan.FromSeconds(1);

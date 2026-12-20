@@ -50,6 +50,34 @@ public class WhisperSenderTests
         Assert.True(sender.Sent);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_message_in_the_list_behind_the_window_counts_as_sent(bool arrives)
+    {
+        var incoming = new DmShown("OxyyGeN", "selam", false);
+        var first = new Whisper("OxyyGeN", 30, "tamam mı");
+        var live = Open(incoming) with { Threads = [new("OxyyGeN", 1, [first])] };
+        var sender = new WhisperSender(() => live);
+        sender.Start(S(-1), "oxyygen", "tamam");
+        sender.Tick(S(0), live);
+        sender.Tick(S(3), live);
+        Assert.IsType<TypeTextAction>(Assert.Single(sender.Tick(S(6), live))).Completion!.SetResult(true);
+        var enter = Assert.IsType<KeyTapAction>(Assert.Single(sender.Tick(S(9), live)));
+        Assert.True(enter.StillWanted!());
+        enter.Completion!.SetResult(true);
+        // Their own new line with the same word isn't ours; the window doesn't draw ours as ours.
+        live = live with { Threads = [new("OxyyGeN", 2, [first, new("OxyyGeN", 30, "tamam")])] };
+        sender.Tick(S(12), live);
+        Assert.False(sender.Sent);
+        if (arrives)
+            live = live with { Threads = [new("OxyyGeN", 3, [first, new("OxyyGeN", 30, "tamam"), new("KAiZER06", 20, "tamam ")])] };
+        for (int i = 14; i < 24; i++)
+            sender.Tick(S(i), live);
+        Assert.Equal(arrives, sender.Sent);
+        Assert.Equal(!arrives, sender.Unsure);
+    }
+
     [Fact]
     public void Delayed_open_click_is_discarded_when_panel_already_opened()
     {
