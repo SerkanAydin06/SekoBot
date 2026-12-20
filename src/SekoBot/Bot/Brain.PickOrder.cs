@@ -36,6 +36,11 @@ internal sealed partial class Brain
         Takes(items, me, PickSure, gone) is { Junk: false } && Takes(items, me, (PickSure + PickMost) / 2, gone) is { Junk: false }
         && Takes(items, me, PickMost, gone) is { Junk: false };
 
+    /// <summary>With <paramref name="gone"/> taken already a press takes nothing unwanted (nothing at all is fine too).</summary>
+    internal static bool NoJunkLeft(IReadOnlyList<GroundPick> items, Vec3 me, long gone) =>
+        Takes(items, me, PickSure, gone) is not { Junk: true } && Takes(items, me, (PickSure + PickMost) / 2, gone) is not { Junk: true }
+        && Takes(items, me, PickMost, gone) is not { Junk: true };
+
     /// <summary>Where to stand so that the key takes <paramref name="wanted"/> and no junk: the nearest such spot round it;
     /// null when there is none (junk earlier in the list lies too close to it).</summary>
     internal static Vec3? PickSpot(IReadOnlyList<GroundPick> items, Vec3 me, GroundPick wanted)
@@ -64,7 +69,7 @@ internal sealed partial class Brain
             return null;
         // Both ways: the item pressed for a moment ago is gone already, or it isn't (the press got lost).
         return JustPicked(state.Time) is var gone and not 0
-            ? PickIsClean(items, me, gone) && PickIsClean(items, me)
+            ? NoJunkLeft(items, me, gone) && PickIsClean(items, me)
             : PickIsClean(items, me);
     }
 

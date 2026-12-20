@@ -121,7 +121,7 @@ public class MemoryTripTests
                 if (a is KeyDownAction d && d.Key is Keys.D or Keys.S or Keys.Right or Keys.Down && pressed >= 0 && stepped < 0) stepped = t;
             }
         Assert.True(pressed >= 0);
-        Assert.InRange(stepped, pressed + 700, pressed + 2500);
+        Assert.InRange(stepped, pressed + 400, pressed + 1200);
         Assert.True(after > 2); // and the key goes on being pressed
         notes.AddRange(brain.Tick(State(t)).OfType<NoteAction>().Select(n => n.Text));
         Assert.Contains(notes, n => n.Contains("Sandık") && n.Contains("sn'de alındı"));

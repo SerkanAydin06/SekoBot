@@ -877,7 +877,7 @@ internal sealed partial class Brain
     internal const int DropResumeMs = 4000;
     private double _dropBest = double.MaxValue;
     /// <summary>The pickup key pressed this often beside an item without getting it: stepped right onto it, pressing on.</summary>
-    internal const int PressesBeforeStep = 3;
+    internal const int PressesBeforeStep = 2;
     /// <summary>An item that took this long beside it is told in the log (to find why).</summary>
     internal const int SlowPickMs = 3000;
     /// <summary>An ordinary item with junk close by: the key again only after this long. The first press has mostly taken it
