@@ -64,8 +64,8 @@ internal sealed class PickProbe
     /// <summary>Whose an item is, in words.</summary>
     internal static string Words(GroundItem d) => d.Whose switch
     {
-        DropOwnership.Ours => "bizim", DropOwnership.OursFree => "bizimdi, herkese açılmıştı", DropOwnership.Free => "serbestti",
-        DropOwnership.NoOwner => "sahibi yazmıyordu", DropOwnership.Others => "başkasınındı", _ => "sahibi okunamadı",
+        DropOwnership.Ours => d.Owner.Length > 0 ? $"bizim, üstünde {d.Owner} yazıyor" : "bizim", DropOwnership.OursFree => "bizimdi, herkese açılmıştı", DropOwnership.Free => "serbestti",
+        DropOwnership.NoOwner => "sahibi yazmıyordu", DropOwnership.Others => d.Owner.Length > 0 ? $"başkasının: {d.Owner}" : "başkasınındı", _ => "sahibi okunamadı",
     };
 
     /// <summary>The items the key could have meant when the game said one isn't ours, with whose each is in memory.</summary>

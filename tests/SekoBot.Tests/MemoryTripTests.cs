@@ -203,6 +203,18 @@ public class MemoryTripTests
         Assert.True(Presses(null) >= 2);
     }
 
+    [Theory]
+    [InlineData(true, "Baskasi", "Ben", true, false)]  // marked ours, but another's name on it: refused by the game
+    [InlineData(true, "Baskasi", "Ben", false, true)]  // our name not seen on any item yet: the mark decides
+    [InlineData(true, "Ben", "Ben", false, true)]
+    [InlineData(false, "Ben", "Ben", true, true)]
+    [InlineData(true, "null", "Ben", true, true)]      // ours and free by now
+    [InlineData(false, "null", "Ben", true, false)]    // free for everyone
+    [InlineData(true, "Baskasi", "", true, true)]      // our own name not read
+    [InlineData(true, null, "Ben", true, true)]
+    public void Whose_an_item_is_is_told_by_the_owners_name(bool marked, string? owner, string me, bool seen, bool ours) =>
+        Assert.Equal(ours, GameWorldReader.IsOurs(marked, owner, me, seen));
+
     [Fact]
     public void A_weapon_worth_its_price_is_remembered_and_told_when_lost()
     {
