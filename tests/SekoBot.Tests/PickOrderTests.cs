@@ -35,6 +35,15 @@ public class PickOrderTests
     }
 
     [Fact]
+    public void A_lone_item_is_pressed_for_again_at_once()
+    {
+        // 2026-12-20: the last yang of a heap needed a second press, held back 0.9 s each time ("Z 4 kez", 3.2 s).
+        Assert.True(Brain.NoJunkLeft([Item(1, 60, 0, 5)], Me, gone: 1));
+        Assert.True(Brain.NoJunkLeft([Item(1, 60, 0, 5), Item(2, 60, 0, 9)], Me, gone: 1));
+        Assert.False(Brain.NoJunkLeft([Item(1, 60, 0, 5), Item(2, 60, 0, 9, junk: true)], Me, gone: 1));
+    }
+
+    [Fact]
     public void Stands_where_the_junk_is_out_of_reach()
     {
         var wanted = Item(1, 0, 0, 9);
