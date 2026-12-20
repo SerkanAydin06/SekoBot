@@ -516,6 +516,7 @@ internal sealed partial class BotEngine
         FrontTurn.Shared.LetGo();
         _sellStage = "💰 Satış bitti; alana dönülüyor";
         await WalkRouteAsync(input, home, WalkLimit(World?.Player ?? at, home), token, near: 300);
+        _brain.BackFromTrip();
         if (interrupted != null)
             return Failed($"satış tamamlanamadı ({interrupted}); {sold} eşya satıldı, çanta yeniden kontrol edilmeli");
         if (sold == 0 && bought.Length > 0)

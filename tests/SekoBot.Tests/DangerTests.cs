@@ -49,6 +49,53 @@ public class DangerTests
         Assert.Contains(back, a => a is KeyDownAction d && d.Key == p.Keys.Attack);
     }
 
+    private static TargetInfo[] Many(int count) => [.. Enumerable.Range(1, count).Select(i => Mob(i, 50 + i * 5, 80 + i * 3, true))];
+
+    [Fact]
+    public void Home_from_a_trip_with_mobs_behind_it_gets_away_earlier()
+    {
+        // 2026-12-20 04:28: home from the sale with HP at 41 % and 8 mobs after it: fought, dead in 5 s.
+        foreach (bool back in new[] { true, false })
+        {
+            var (brain, _) = Ready();
+            brain.Tick(State(0, 1, []));
+            if (back)
+                brain.BackFromTrip();
+            var actions = new List<BotAction>();
+            for (double t = 100; t < 1500; t += 100)
+                actions.AddRange(brain.Tick(State(t, 0.41, Many(8))));
+            Assert.Equal(back, actions.Any(a => a is NoteAction n && n.Text.Contains("Tehlike")));
+        }
+    }
+
+    [Fact]
+    public void Revived_among_mobs_it_gets_away_and_the_running_before_death_does_not_count()
+    {
+        var (brain, _) = Ready();
+        for (double t = 0; t < 1000; t += 100)
+            brain.Tick(State(t, 0.2, Many(4)));                       // running away
+        for (double t = 1000; t < 24_000; t += 100)
+            brain.Tick(State(t, 0, []) with { Dead = true });
+        var actions = new List<BotAction>();
+        for (double t = 24_000; t < 26_000; t += 100)
+            actions.AddRange(brain.Tick(State(t, 0.3, Many(2))));
+        Assert.DoesNotContain(actions, a => a is NoteAction n && n.Text.Contains("işe yaramadı"));
+        Assert.Contains(actions, a => a is NoteAction n && n.Text.Contains("Tehlike"));
+    }
+
+    [Fact]
+    public void On_a_trip_with_mobs_behind_it_drinks_earlier()
+    {
+        foreach (int behind in new[] { 0, 3 })
+        {
+            var (brain, p) = Ready();
+            var actions = new List<BotAction>();
+            for (double t = 0; t < 2000; t += 100)
+                actions.AddRange(brain.PotionTick(State(t, 0.75, Many(behind))));
+            Assert.Equal(behind > 0, actions.Any(a => a is KeyTapAction k && k.Key == p.Keys.HpPotion));
+        }
+    }
+
     [Fact]
     public void Low_hp_against_one_or_two_keeps_fighting()
     {
