@@ -128,6 +128,29 @@ public class MemoryTripTests
     }
 
     [Fact]
+    public void Coming_back_to_an_item_after_a_fight_counts_as_getting_closer()
+    {
+        // 2026-12-20 06:29: an axe 1 m away, left for a fight, gone back to from 15 m: "ulaşılamadı" at 3.6 m, walking well.
+        var (brain, _) = Started();
+        var notes = new List<string>();
+        void Run(double from, double to, Func<double, double> x, bool item)
+        {
+            for (double t = from; t < to; t += 100)
+            {
+                var me = new Vec3(x(t), 0, 0);
+                var state = State(t) with { Position = me };
+                if (item)
+                    state = state with { Drops = [new GroundSpot(9, new Point(960 + (int)((100 - me.X) * 0.7), 540), Special: false, At: new Vec3(100, 0, 0), Name: "Büyük Balta+0", Valuable: true)] };
+                notes.AddRange(brain.Tick(state).OfType<NoteAction>().Select(n => n.Text));
+            }
+        }
+        Run(0, 500, _ => 0, item: true);
+        Run(500, 30_000, _ => -1000, item: false);
+        Run(30_000, 37_500, t => -1000 + (t - 30_000) * 0.12, item: true);
+        Assert.DoesNotContain(notes, n => n.Contains("ulaşılamadı") || n.Contains("takıldı"));
+    }
+
+    [Fact]
     public void A_special_item_not_reached_is_tried_more_often_than_an_ordinary_one()
     {
         int Fails(bool special)

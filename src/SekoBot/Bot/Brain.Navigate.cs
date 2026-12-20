@@ -910,7 +910,7 @@ internal sealed partial class Brain
     {
         int fails = _dropFails[drop.Id] = _dropFails.GetValueOrDefault(drop.Id) + 1;
         _dropId = 0;
-        int tries = drop.Special ? SpecialDropTries : DropTries;
+        int tries = drop.Special || drop.Valuable ? SpecialDropTries : DropTries;
         string name = drop.Name.Length > 0 ? drop.Name : drop.Special ? "özel eşya" : "";
         string what = name.Length + scene.Length > 0 ? $" ({string.Join("; ", new[] { name, scene }.Where(x => x.Length > 0))})" : "";
         // A special or valuable item: the first time stuck it is tried again like any other (it is worth a second go).
@@ -1194,7 +1194,12 @@ internal sealed partial class Brain
         else if (now - _dropTriedAt < Ms(1000))
             _dropTrying += now - _dropTriedAt;
         else if (now - _dropTriedAt > Ms(DropResumeMs))
-            _dropProgressAt = now; // back to it after a fight: the progress clock starts again
+        {
+            // Back to it after a fight: the progress clock starts again, and so does how near we are (it had been 1 m away
+            // before the fight: coming back from 15 m never counted as getting closer, given up in 6 s).
+            _dropProgressAt = now;
+            _dropBest = double.MaxValue;
+        }
         _dropTriedAt = now;
         // Getting closer? Counted in real time, side steps around a tree included.
         if (state.Position is Vec3 me && drop.At is Vec3 there)
