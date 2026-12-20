@@ -105,6 +105,9 @@ internal sealed partial class BotEngine
                 ReleaseMarket(evenScanning: true);
                 _log($"🌐 Sunucu: {snapshot.Server}. Pazar bilgileri bu sunucunun klasöründen ({MarketFolder}).");
             }
+            if (snapshot != null)
+                lock (_thrownPiles)
+                    snapshot = MarkThrown(snapshot, _thrownPiles, now);
             Volatile.Write(ref _snapshot, snapshot);
             return snapshot;
         }

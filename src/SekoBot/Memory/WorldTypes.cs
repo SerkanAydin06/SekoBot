@@ -119,6 +119,8 @@ internal readonly record struct GroundItem(long Id, Vec3 Position, int Vnum = 0,
     public int Order { get; init; }
     /// <summary>Whose it is as the game's memory has it, for the log.</summary>
     public DropOwnership Whose { get; init; }
+    /// <summary>One the bot threw away itself (2026-12-20: armour picked for its bonuses, thrown, and picked again a minute later).</summary>
+    public bool Thrown { get; init; }
     public LootKind Kind => Loot.KindOf(Vnum);
 }
 
