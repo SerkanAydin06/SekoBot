@@ -287,6 +287,7 @@ internal sealed partial class BotEngine : IDisposable
                             FarDrops = FarDrops(world, profile, frame.Width, frame.Height, now),
                             FreeSlots = world?.Progress?.FreeSlots(),
                             NearbyPickupId = profile.PickUpDrops ? null : NearbyPickup(world, profile, DumpSpot(now)),
+                            Picks = PicksNear(world, profile, DumpSpot(now)),
                             JunkNearMetres = NearestJunkMetres(world, profile, DumpSpot(now)),
                             Attackers = view?.Attackers ?? [],
                             // Players who attacked us, close by, are fought like a mob attacking us.

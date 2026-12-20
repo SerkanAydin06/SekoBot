@@ -240,6 +240,13 @@ internal sealed partial class BotEngine
         !(WantedLoot(item, profile, world.Progress?.FreeSlots()) && item.Takeable != false && world.Progress?.Fits(item.Vnum) != false) ||
         dump is Vec3 at && item.Position.DistanceXY(at) <= DumpRange;
 
+    /// <summary>The items near the character in the way the pickup key sees them; those of others aren't taken by it.</summary>
+    internal static IReadOnlyList<GroundPick>? PicksNear(WorldSnapshot? world, BotProfile profile, Vec3? dump) =>
+        // Several and all at place 0: the game's list couldn't be read.
+        world?.Drops is not { } drops || drops.Count > 1 && drops.All(d => d.Order == 0) ? null
+            : [.. drops.Where(d => d.Takeable != false && d.Position.DistanceXY(world.Player) <= 600)
+                .Select(d => new GroundPick(d.Id, d.Position, d.Order, IsJunk(d, world, profile, dump)))];
+
     private static long? NearbyPickup(WorldSnapshot? world, BotProfile profile, Vec3? dump)
     {
         if (world?.Drops is not { Count: > 0 } drops) return null;

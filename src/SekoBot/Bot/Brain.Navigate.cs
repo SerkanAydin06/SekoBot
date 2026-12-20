@@ -1092,7 +1092,7 @@ internal sealed partial class Brain
         // pressed in the fight (2026-11-30: 73 of 134 unwanted items came in so); the wanted one is walked onto after.
         // Nor with a mob beside us about to die or just dead: its junk falls at our feet before the press gets to the game
         // (the user, 2026-12-17: "mobu öldürür öldürmez düşen çöp eşya direkt alınıyor").
-        if (_mobDying || !close || JunkClose(state))
+        if (_mobDying || (CleanNow(state) is bool clean ? !clean || !close && !WantedAtFeet(state) : !close || JunkClose(state)))
             return;
         LastPickupScene = PickScene(state, null);
         actions.Add(new KeyTapAction(p.Keys.Pickup)
@@ -1102,12 +1102,19 @@ internal sealed partial class Brain
                 var live = LatestState?.Invoke();
                 if (live != null)
                     LastPickupScene = PickScene(live, null);
-                return live is null || !JunkClose(live);
+                bool go = live is null || (CleanNow(live) ?? !JunkClose(live));
+                if (go && live != null)
+                    NotePick(live);
+                return go;
             },
         });
         LastPickupWhy = "dövüşte ayak dibindeki eşya";
         _lastDropTap = now;
     }
+
+    /// <summary>The item the key takes here isn't one given up on.</summary>
+    private bool WantedAtFeet(GameState state) =>
+        state.Picks is { } items && state.Position is Vec3 me && Takes(items, me, PickSure) is { Junk: false } first && !_ignoredDrops.ContainsKey(first.Id);
 
     /// <summary>A valuable item this near (world units, 3 m) is taken in a fight too.</summary>
     internal const double ValuableInFight = 300;
@@ -1227,6 +1234,23 @@ internal sealed partial class Brain
         // Standing on it (from memory): it is the closest now, whatever the screen shows — pressed, no circling.
         if (junkCloser && state.Position is Vec3 feet && drop.At is Vec3 lies && feet.DistanceXY(lies) <= DropOnTop)
             junkCloser = false;
+        // The game's own list known: what the key takes is known too, and where to stand for it.
+        bool onTop = JunkOnTop(state, drop.Spot);
+        Vec3? pickFrom = null;
+        bool listed = false, reached = false;
+        if (state.Picks is { } picks && state.Position is Vec3 here && picks.FirstOrDefault(i => i.Id == drop.Id) is { Id: not 0 } wantedPick)
+        {
+            listed = true;
+            junkCloser = onTop = false;
+            reached = wantedPick.At.DistanceXY(here) <= PickSure;
+            if (wantedPick.At.DistanceXY(here) <= PickPlan && !PickIsClean(picks, here))
+            {
+                pickFrom = PickSpot(picks, here, wantedPick);
+                onTop = pickFrom == null;
+                // Junk in reach: stepped to where it isn't. Nothing in reach yet: that spot is walked to as usual.
+                junkCloser = pickFrom != null && Takes(picks, here, PickMost) is { Junk: true };
+            }
+        }
         if (_junkStepDrop != drop.Id)
         {
             _junkStepDrop = drop.Id;
@@ -1240,7 +1264,7 @@ internal sealed partial class Brain
         // the junk (thrown away later), so is a weapon worth its price (the user, 2026-12-18); an ordinary one is left — not worth filling the bag with junk (the user:
         // daggers, fans and bows came in this way, and the bag was emptied every 7 minutes).
         bool withJunk = false;
-        if (junkCloser && now - _junkStepSince > Ms(JunkStepMaxMs) || !junkCloser && JunkOnTop(state, drop.Spot))
+        if (junkCloser && now - _junkStepSince > Ms(JunkStepMaxMs) || !junkCloser && onTop)
         {
             if (!drop.Special && !drop.Valuable)
             {
@@ -1254,18 +1278,27 @@ internal sealed partial class Brain
             junkCloser = false;
             withJunk = true;
         }
-        if (junkCloser && distance > radius * 0.08)
+        if (pickFrom is Vec3 stand && !withJunk && state.Camera is CameraView view && state.Position is Vec3 us)
+        {
+            // To the spot where the key takes this one and not the junk beside it.
+            var (right, up) = view.ToScreenDirection(stand.X - us.X, stand.Y - us.Y);
+            if (junkCloser)
+                SetMoves(Towards(right, -up, 12, p), p, actions, refresh);
+            else
+                SetMoves(Around(state, right, -up, 12, p, to: stand), p, actions, refresh);
+        }
+        else if (junkCloser && distance > radius * 0.08)
         {
             SetMoves(Towards(dx, dy, radius * 0.04, p), p, actions, refresh);
         }
-        else if (distance <= radius * 0.5)
+        else if (distance <= radius * 0.5 || reached)
         {
             if (_dropBesideSince == Never)
                 _dropBesideSince = now;
             // Pressed a few times and still there: not stood beside it, stepped right onto it while pressing on.
             SetMoves(_dropPresses >= PressesBeforeStep && distance > radius * 0.1 ? Towards(dx, dy, radius * 0.04, p) : [], p, actions, refresh);
             // An ordinary item: a moment for the junk of a mob just dead beside us to show first (stepped round then).
-            if (now - _lastDropTap >= Ms(!drop.Special && JunkClose(state) ? PressAgainByJunkMs : 400) && (drop.Special || _besideDiedAt == Never || now - _besideDiedAt >= Ms(DropsShownMs)))
+            if (now - _lastDropTap >= Ms(!drop.Special && (listed ? CleanNow(state) != true : JunkClose(state)) ? PressAgainByJunkMs : 400) && (drop.Special || _besideDiedAt == Never || now - _besideDiedAt >= Ms(DropsShownMs)))
             {
                 // Looked at again as the key goes out: junk fallen closer meanwhile isn't taken for an ordinary item.
                 if (LatestState == null)
@@ -1275,7 +1308,7 @@ internal sealed partial class Brain
                     StillWanted = () =>
                     {
                         var live = LatestState?.Invoke();
-                        bool go = drop.Special || withJunk || live is null || live.Drops.FirstOrDefault(d => d.Id == drop.Id) is { Id: not 0 } lying &&
+                        bool go = drop.Special || withJunk || live is null || live.Picks?.Any(i => i.Id == drop.Id) == true && CleanNow(live) == true || live.Picks == null && live.Drops.FirstOrDefault(d => d.Id == drop.Id) is { Id: not 0 } lying &&
                             (CleanPick(live, lying) || live.Position is Vec3 at && lying.At is Vec3 spot && at.DistanceXY(spot) <= DropOnTop && !JunkOnTop(live, lying.Spot));
                         // What was around as the key really went out (a press held back left its own scene here before,
                         // 2026-12-20: "istenen 44 px; çöp: 18 px"): told if junk comes in.
@@ -1283,7 +1316,11 @@ internal sealed partial class Brain
                             LastPickupScene = live.Drops.FirstOrDefault(d => d.Id == drop.Id) is { Id: not 0 } there
                                 ? PickScene(live, there.Spot) : "istenen artık yerde değildi; " + PickScene(live, null);
                         if (go)
+                        {
                             PickPressed?.Invoke(drop.Id);
+                            if (live != null)
+                                NotePick(live);
+                        }
                         return go;
                     },
                 });
