@@ -129,6 +129,10 @@ internal sealed class SessionStats
                 Exp += progress.Exp - exp;
                 expUp = true;
             }
+            else if (world.Level == _level && progress.Exp < exp && Lost(exp, need, progress))
+            {
+                // Died: nothing gained; counted on from here (below).
+            }
             else if (world.Level == _level && progress.Exp < exp && _lowSince != TimeSpan.MinValue && now - _lowSince >= LevelLag)
             {
                 // Low for long and the level still the old one: the level up is done, only its read lags.
@@ -167,6 +171,14 @@ internal sealed class SessionStats
         _mpLeft = Potions(progress, mpPotion, _mpLeft, used => MpPotionsUsed += used, "MP");
         return expUp;
     }
+
+    /// <summary>
+    /// The experience is lower because the character died, not because a new level began: the level is as long as before
+    /// (what is there plus what is left) and was far from full, or most of the experience is still there (a new level starts near 0). Taken for
+    /// a level up, the whole rest of the level was counted as gained (2026-12-20: 3 Mn too many after two deaths).
+    /// </summary>
+    private static bool Lost(long exp, long need, CharacterProgress progress) =>
+        Math.Abs(progress.Exp + progress.NeedExp - (exp + need)) <= (exp + need) / 1000 && need > (exp + need) / 10 || progress.Exp >= exp / 2 && progress.Exp > 0;
 
     private int? Potions(CharacterProgress progress, int? vnum, int? before, Action<int> used, string kind)
     {

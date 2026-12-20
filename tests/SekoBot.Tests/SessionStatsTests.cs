@@ -79,6 +79,28 @@ public class SessionStatsTests
         Assert.Equal(1, stats.LevelsGained);
     }
 
+    [Theory]
+    [InlineData(60_000, 57_000)] // 3 % of the level lost
+    [InlineData(2_000, 0)]       // at the start of a level: everything there lost
+    [InlineData(95_000, 92_000)] // just before the level up
+    public void Experience_lost_by_dying_is_no_level_up(long before, long after)
+    {
+        // 2026-12-20: died twice, 3 Mn EXP too many counted, "6 Mn EXP per hour" shown.
+        var stats = Started();
+        stats.Update(World(before - 500), S(0), HpPotion, MpPotion);
+        stats.Update(World(before), S(1), HpPotion, MpPotion);
+        for (int s = 2; s < 40; s++)
+            stats.Update(World(after), S(s), HpPotion, MpPotion);
+        stats.Update(World(after + 300), S(40), HpPotion, MpPotion);
+        Assert.Equal(800, stats.Exp);
+        Assert.Equal(0, stats.LevelsGained);
+        // The next real level up is counted as ever.
+        stats.Update(World(99_900), S(50), HpPotion, MpPotion);
+        stats.Update(World(150, level: 13), S(51), HpPotion, MpPotion);
+        Assert.Equal(1, stats.LevelsGained);
+        Assert.Equal(500 + 100_000 - after + 150, stats.Exp);
+    }
+
     [Fact]
     public void The_new_levels_need_read_first_does_not_count_a_whole_level()
     {
