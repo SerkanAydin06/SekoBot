@@ -65,7 +65,8 @@ internal sealed partial class Brain
     {
         _retreating = _potionsWereEnough = _potionWarned = false;
         _quietSince = Never;
-        _fleeing = false;
+        _fleeing = _backPending = false;
+        _backAt = _revivedAt = Never;
         _fleeSince = _fleeQuietSince = Never;
         WantsClean = false;
         WantsQuietFor = null;
@@ -76,6 +77,25 @@ internal sealed partial class Brain
     /// <summary>Running away at most this long at a time (then fight again: running forever loses the area).</summary>
     internal const int FleeMaxMs = 20_000;
     private bool _fleeing;
+
+    /// <summary>Back from a trip (the mobs met on the way are after us), or just revived among the mobs: for a while nothing
+    /// new is gathered and we get away with more HP left. 2026-12-20 04:28: home from the sale with HP at 41 % and 8 mobs
+    /// after it, fought on at once, dead 5 s later; revived with little HP among them and killed four more times.</summary>
+    internal const int BackFromTripMs = 40_000, JustRevivedMs = 25_000;
+    internal const double CarefulFleeAt = 0.5, BackFromTripHp = 0.95;
+    internal const int BackFleeFrom = 5, BackPullMost = 5;
+    private volatile bool _backPending;
+    private TimeSpan _backAt = Never, _revivedAt = Never;
+
+    /// <summary>The engine walked the character home from a trip.</summary>
+    internal void BackFromTrip() => _backPending = true;
+
+    private bool JustBack(TimeSpan now) => _backAt != Never && now - _backAt < Ms(BackFromTripMs);
+
+    /// <summary>With this little HP and this many on us we get away.</summary>
+    private bool InDanger(double hp, int attackers, BotProfile p, TimeSpan now) =>
+        hp < p.FleeAtHp && attackers >= 3
+        || hp < CarefulFleeAt && (JustBack(now) && attackers >= BackFleeFrom || _revivedAt != Never && now - _revivedAt < Ms(JustRevivedMs) && attackers >= 1);
     private TimeSpan _fleeSince = Never, _fleeQuietSince = Never;
 
     /// <summary>Seen in the game: 9 aggressive mobs took HP from 1071 to 0 in 10 s while the bot kept
@@ -88,7 +108,7 @@ internal sealed partial class Brain
         int attackers = Math.Max(state.Attackers.Count, state.Targets.Count(t => t.AttacksMe));
         if (!_fleeing)
         {
-            if (p.FleeAtHp <= 0 || !p.NavigateMode || state.Hp is not double low || low >= p.FleeAtHp || attackers < 3)
+            if (p.FleeAtHp <= 0 || !p.NavigateMode || state.Hp is not double low || !InDanger(low, attackers, p, now))
                 return false;
             _fleeing = true;
             _fleeSince = now;

@@ -109,6 +109,14 @@ internal sealed partial class Brain
             _pullCap = p.PullLearned.TryGetValue(state.MapName, out int learned) ? learned : Math.Min(PullStartMobs, p.PullMaxMobs);
         }
         int attackers = state.Targets.Count(t => t.AttacksMe);
+        // Those that followed us home from a trip weren't gathered: they say nothing about how many can be.
+        if (JustBack(state.Time))
+        {
+            _fightMostAttackers = 0;
+            _fightLowHp = 1;
+            _fightLowered = false;
+            return;
+        }
         if (attackers > 0)
         {
             _fightMostAttackers = Math.Max(_fightMostAttackers, attackers);
@@ -235,6 +243,9 @@ internal sealed partial class Brain
         if (state.Targets.Any(t => t.Priority && !t.AttacksMe))
             return EndPull(actions, null);
         int chasing = state.Targets.Count(t => t.AttacksMe);
+        // Home from a trip: those that followed first, HP full again, then a small group.
+        if (JustBack(now) && (state.Hp < BackFromTripHp || chasing >= BackPullMost))
+            return EndPull(actions, null);
         // A group right beside us is gathered with less HP too (the user: "keep gathering what is around, leave
         // no mob near"); only the far ones need the full setting. How many is still learned from the fights.
         bool besideOnly = state.Hp is double hpNow && hpNow < p.PullMinHp && hpNow >= BesideMinHp(p) && chasing <= BesideMaxChasing && GroupBeside(state, p);

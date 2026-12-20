@@ -93,18 +93,23 @@ internal sealed partial class Brain
     {
         var actions = new List<BotAction>();
         if (Phase != BotPhase.Stopped && !state.Dead && !state.Typing)
-            Drink(state, _profile(), actions);
+            // Walking on with mobs after us: kept well up, they are all still there when we arrive.
+            Drink(state, _profile(), actions, state.Attackers.Count > 0 || state.Targets.Any(t => t.AttacksMe) ? OnTheWayHp : 0);
         return actions;
     }
 
+    /// <summary>On a trip with mobs after us HP is kept above this.</summary>
+    internal const double OnTheWayHp = 0.85;
+
     /// <summary>The HP and MP potions, when the bars have been low for a moment.</summary>
-    private void Drink(GameState state, BotProfile p, List<BotAction> actions)
+    /// <param name="least">Drunk below this in any case.</param>
+    private void Drink(GameState state, BotProfile p, List<BotAction> actions, double least = 0)
     {
         var now = state.Time;
         var confirm = Ms(Math.Max(0, p.BarConfirmMs));
         double? hp = state.Hp;
         // About to stand still without the bot (an update): HP filled up first, not left at the usual limit.
-        double hpBelow = WantsQuietFor != null ? Math.Max(p.PotionHpBelow, QuietHp) : p.PotionHpBelow;
+        double hpBelow = Math.Max(least, WantsQuietFor != null ? Math.Max(p.PotionHpBelow, QuietHp) : p.PotionHpBelow);
         if (Confirmed(hp < hpBelow, ref _hpLowSince, now, confirm) &&
             now - _lastHpPotion >= Ms(p.PotionCooldownMs))
         {
@@ -200,7 +205,12 @@ internal sealed partial class Brain
             actions.Add(new NoteAction("Yeniden doğuldu; can dolduruluyor."));
             BuffsLost();
             Enter(BotPhase.Recovering, now);
-            _recoverSince = now;
+            _recoverSince = _revivedAt = now;
+        }
+        if (_backPending)
+        {
+            _backPending = false;
+            _backAt = now;
         }
         if (Phase == BotPhase.Recovering && !TravelPending(state, p) && Recover(state, p, actions) && Did("Can dolduruluyor"))
             return actions;
@@ -423,6 +433,7 @@ internal sealed partial class Brain
             actions.Add(new NoteAction("Karakter öldü; \"Burada yeniden başla\" bekleniyor."));
             Enter(BotPhase.Dead, now);
             Deaths++;
+            _fleeing = false; // its 20 s don't go on after it (seen: "Kaçmak işe yaramadı" right after reviving)
             _lastReviveClick = Never;
             _reviveTries = 0;
         }
