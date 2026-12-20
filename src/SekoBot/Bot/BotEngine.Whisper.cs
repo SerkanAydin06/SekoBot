@@ -72,8 +72,10 @@ internal sealed partial class BotEngine
         {
             string result = _whisper.Sent
                 ? $"✉ Mesaj gönderildi: {_whisper.To} ← \"{_whisper.Text}\""
+                : _whisper.Unsure
+                ? $"✉ Mesaj yazılıp gönderildi, ama oyunda göründüğü doğrulanamadı: {_whisper.To} ← \"{_whisper.Text}\""
                 : $"✉ Mesaj gönderilemedi ({_whisper.To}): {_whisper.Problem}";
-            _log(result);
+            _log(_whisper.Unsure ? $"{result} [{_whisper.Seen}]" : result);
             Notify(result);
             LetGoTurn();
         }
