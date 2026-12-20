@@ -120,6 +120,12 @@ internal sealed partial class Brain
         return true;
     }
 
+    /// <summary>Stopping for an update the character stands ~17 s without the bot (2026-12-20 03:58: stopped with HP
+    /// not full, a mob came by, dead before PARDUS was back): HP this full first, waited for at most this long.</summary>
+    internal const double QuietHp = 0.9;
+    internal const int QuietHpMostMs = 30_000;
+    private TimeSpan _quietHpSince = Never;
+
     /// <returns>True when this tick was spent getting to a quiet spot for throwing items away.</returns>
     private bool CleanTick(GameState state, BotProfile p, List<BotAction> actions)
     {
@@ -145,8 +151,16 @@ internal sealed partial class Brain
         _quietNoted = true;
         SetAttack(false, p, actions, refresh);
         FinishFight(p, actions, now);
-        if (GetAway(state, p, actions, refresh))
+        if (!GetAway(state, p, actions, refresh))
+            _quietHpSince = Never;
+        else if (WantsClean || WantsQuietFor == null || state.Hp is not double hp || hp >= QuietHp)
             ReadyToClean = true;
+        else
+        {
+            if (_quietHpSince == Never)
+                _quietHpSince = now;
+            ReadyToClean |= now - _quietHpSince >= Ms(QuietHpMostMs);
+        }
         return true;
     }
 
