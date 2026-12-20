@@ -20,6 +20,8 @@ internal sealed class PreciousDrops
     internal const double ValuableRange = 1500;
     /// <summary>Last seen with the character this near (world units, 2 m) and gone then: picked up.</summary>
     internal const double TakenRange = 200;
+    /// <summary>Last seen from this near (5 m) and not there now: just picked up, not walked back to.</summary>
+    internal const double PickedRange = 500;
 
     private sealed class Kept
     {
@@ -28,7 +30,10 @@ internal sealed class PreciousDrops
         public double LastAway;
         public string Why = "";
         public TimeSpan SeenAt;
+        /// <summary>Looked for within <see cref="SureRange"/> and not there: since when just now, and for how long in all (not
+        /// started again by a step back out of the range).</summary>
         public TimeSpan? MissingSince;
+        public TimeSpan Missing;
         /// <summary>Someone else's just now: standing over it gets nothing.</summary>
         public bool NotOurs;
     }
@@ -114,9 +119,13 @@ internal sealed class PreciousDrops
                 _kept.Remove(id);
                 Missed(kept, "6 dakika içinde yerine dönülemedi");
             }
-            else if (there.Contains(id) || kept.Item.Position.DistanceXY(world.Player) > SureRange)
+            else if (there.Contains(id))
+                (kept.MissingSince, kept.Missing) = (null, TimeSpan.Zero);
+            else if (kept.Item.Position.DistanceXY(world.Player) > SureRange)
                 kept.MissingSince = null;
-            else if (now - (kept.MissingSince ??= now) >= GoneAfter)
+            else if ((kept.Missing += now - (kept.MissingSince ?? now)) < GoneAfter)
+                kept.MissingSince = now;
+            else
             {
                 _kept.Remove(id); // picked up, or gone
                 if (kept.LastAway > TakenRange)
@@ -140,7 +149,7 @@ internal sealed class PreciousDrops
         return [.. _kept.Values
             // Near it and not in the game's list: it was picked up (2026-12-20: after nearly every event item the bot went
             // back to the empty place and stood there for 2 s, the user: "eşyaya yaklaşıp duruyor öyle").
-            .Where(k => !k.NotOurs && k.MissingSince == null && k.Item.Position.DistanceXY(world.Player) is var d && d <= Reach
+            .Where(k => !k.NotOurs && (k.MissingSince == null || k.LastAway > PickedRange) && k.Item.Position.DistanceXY(world.Player) is var d && d <= Reach
                 && (!there.Contains(k.Item.Id) || (k.Valuable ? near?.Invoke(k.Item) != true : d > from))
                 && world.Progress?.Fits(k.Item.Vnum) != false)
             .OrderBy(k => k.Valuable).ThenBy(k => k.Item.Position.DistanceXY(world.Player))

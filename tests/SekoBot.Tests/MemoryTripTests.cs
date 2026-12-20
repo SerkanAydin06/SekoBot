@@ -68,6 +68,28 @@ public class MemoryTripTests
     }
 
     [Fact]
+    public void An_item_gone_meanwhile_is_forgotten_at_the_edge_of_the_sure_range_too()
+    {
+        // 2026-12-20: "Çorap; 12,1 m … takıldı": at 12 m it wasn't in the list, the bot turned away, at 12,5 m it was
+        // believed in again — back and forth.
+        ItemBook.Learn(new ItemInfo(95196, "Kayıp Define Sandığı", "ITEM_TREASURE_BOX", "", 0));
+        var p = new BotProfile { LootRewards = true };
+        var precious = new PreciousDrops();
+        precious.See(World(new Vec3(1400, 0, 0), new GroundItem(5, new Vec3(0, 0, 0), 95196, 1)), p, TimeSpan.Zero);
+        double seconds = 10;
+        for (int i = 0; i < 10; i++)
+        {
+            var inside = World(new Vec3(1150, 0, 0));
+            precious.See(inside, p, TimeSpan.FromSeconds(seconds += 0.3));
+            if (i == 0)
+                Assert.Single(precious.Far(inside, 1500)); // walked on towards it, not turned away at the first look
+            precious.See(inside, p, TimeSpan.FromSeconds(seconds += 0.3));
+            precious.See(World(new Vec3(1250, 0, 0)), p, TimeSpan.FromSeconds(seconds += 0.3));
+        }
+        Assert.Empty(precious.Far(World(new Vec3(1250, 0, 0)), 1500));
+    }
+
+    [Fact]
     public void An_item_that_is_someone_elses_is_not_stood_over()
     {
         ItemBook.Learn(new ItemInfo(95092, "Define Sandığı", "ITEM_TREASURE_BOX", "", 0));
