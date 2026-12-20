@@ -1282,6 +1282,8 @@ internal sealed partial class Brain
                         if (go && live != null)
                             LastPickupScene = live.Drops.FirstOrDefault(d => d.Id == drop.Id) is { Id: not 0 } there
                                 ? PickScene(live, there.Spot) : "istenen artık yerde değildi; " + PickScene(live, null);
+                        if (go)
+                            PickPressed?.Invoke(drop.Id);
                         return go;
                     },
                 });
@@ -1525,6 +1527,8 @@ internal sealed partial class Brain
     private TaskCompletionSource<bool>? _firstPickup;
     private TimeSpan _pickupObservedAt, _pickupExpires;
     internal Func<GameState?>? LatestState { get; init; }
+    /// <summary>The pickup key goes out for this item just now.</summary>
+    internal Action<long>? PickPressed { get; init; }
 
     private void CheckSecondPickup(GameState state, BotProfile p, List<BotAction> actions)
     {

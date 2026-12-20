@@ -111,6 +111,8 @@ internal sealed record SkillInfo(int Id, string Name, int Level, SkillKind Kind,
 /// <param name="Locked">Still someone's (ours too): the game writes the owner's name over it.</param>
 internal readonly record struct GroundItem(long Id, Vec3 Position, int Vnum = 0, int Count = 0, bool? Takeable = null, string Owner = "", bool Mine = false, bool Locked = false)
 {
+    /// <summary>Its place in the game's list of drops.</summary>
+    public int Order { get; init; }
     public LootKind Kind => Loot.KindOf(Vnum);
 }
 
@@ -413,6 +415,9 @@ internal sealed record WorldSnapshot(Vec3 Player, CameraView? Camera, IReadOnlyL
     bool Stunned = false, IReadOnlyList<double?>? SkillWaits = null, IReadOnlyList<TownNpc>? TownNpcs = null, string Server = "", int Channel = 0,
     IReadOnlyList<GameEffect>? Effects = null)
 {
+    /// <summary>Which way the character faces in the world (degrees, 0 = +X), when known.</summary>
+    public double? Facing { get; init; }
+
     /// <summary>Dead, and "Burada yeniden başla" can be clicked.</summary>
     public bool ReviveReady => Dead && ReviveIn is <= 0;
 

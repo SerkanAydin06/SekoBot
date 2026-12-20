@@ -170,7 +170,7 @@ internal sealed partial class GameWorldReader : IDisposable
                     // it is just falling). Taken for a wanted item, the bot stood over it pressing the key for seconds and
                     // took the junk round it (2026-12-20: "eşya #0 4,1 sn'de alındı", "yang … Z 7 kez; istenen 7 px").
                     if (vnum > 0 || !_dropListWorks)
-                        drops.Add(new GroundItem(actor, at, vnum, amount, takeable, owner, mine, locked));
+                        drops.Add(new GroundItem(actor, at, vnum, amount, takeable, owner, mine, locked) { Order = _dropOrder.GetValueOrDefault(actor) });
                 }
             }
             else
@@ -249,7 +249,21 @@ internal sealed partial class GameWorldReader : IDisposable
         double? reviveIn = dead ? ReviveIn(Pointer(instance + Offset(instanceClass, "m2data_C", "uiMain"))) : null;
         var skillWaits = ReadSkillWaits(instance, instanceClass);
         return new WorldSnapshot(player, camera, mobs, players.Count, mapName, target, stats, dead, characterLevel, deadMobs, progress, players,
-            drops, safe, windows, reviveIn, _skills, attackDistance, attackPower, stunned, skillWaits, townNpcs, _server, _channel, _effects);
+            drops, safe, windows, reviveIn, _skills, attackDistance, attackPower, stunned, skillWaits, townNpcs, _server, _channel, _effects) { Facing = ReadFacing(pawn) };
+    }
+
+    /// <summary>The way an actor faces: the yaw of its root's rotation (a quaternion just before the place).</summary>
+    private double? ReadFacing(long actor)
+    {
+        long root = MemoryReads.IsPointer(actor) ? Pointer(actor + ActorRoot) : 0;
+        if (!MemoryReads.IsPointer(root))
+            return null;
+        const int rotation = ComponentWorldLocation - 0x10;
+        if (Float(root + rotation) is not double x || Float(root + rotation + 4) is not double y
+            || Float(root + rotation + 8) is not double z || Float(root + rotation + 12) is not double w
+            || Math.Abs(x * x + y * y + z * z + w * w - 1) > 0.05)
+            return null;
+        return Math.Atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)) * 180 / Math.PI;
     }
 
     private IReadOnlyList<GameEffect>? _effects;
@@ -581,6 +595,7 @@ internal sealed partial class GameWorldReader : IDisposable
     }
 
     private readonly Dictionary<long, (int Vnum, int Count, bool? Takeable, string Owner, bool Mine, bool Locked)> _dropInfo = [];
+    private readonly Dictionary<long, int> _dropOrder = [];
     private long _dropInfoGm;
     /// <summary>An item was found in the game's list of drops: the list is read right, what isn't in it isn't there.</summary>
     private bool _dropListWorks;
@@ -598,6 +613,7 @@ internal sealed partial class GameWorldReader : IDisposable
         if (gm != _dropInfoGm || DateTime.UtcNow - _dropInfoAt > TimeSpan.FromMilliseconds(200))
         {
             _dropInfo.Clear();
+            _dropOrder.Clear();
             _dropInfoGm = gm;
             _dropInfoAt = DateTime.UtcNow;
             long map = gm + Offset(gmClass, "gameManager", "drops");
@@ -622,6 +638,7 @@ internal sealed partial class GameWorldReader : IDisposable
                             bool locked = name is { Length: > 0 } && name != "null";
                             string? owner = mine ? "" : name;
                             bool? takeable = mine ? true : owner == null ? null : owner.Length == 0 || owner == "null";
+                            _dropOrder[BitConverter.ToInt64(elements, at)] = i;
                             _dropInfo[BitConverter.ToInt64(elements, at)] =
                                 (BitConverter.ToInt32(elements, at + 0xC), BitConverter.ToInt32(elements, at + 0x10), takeable,
                                  takeable == false ? owner! : "", mine, locked);

@@ -100,6 +100,7 @@ internal sealed partial class BotEngine
     }
 
     private readonly PreciousDrops _precious = new();
+    private readonly PickProbe _pickProbe = new();
 
     /// <summary>The important items seen before that lie further off than items are gone for (see <see cref="PreciousDrops"/>).</summary>
     private IReadOnlyList<GroundSpot> FarDrops(WorldSnapshot? world, BotProfile profile, int width, int height, TimeSpan now)
