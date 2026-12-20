@@ -216,6 +216,17 @@ public class MemoryTripTests
         Assert.Equal(ours, GameWorldReader.IsOurs(marked, owner, me, seen));
 
     [Fact]
+    public void Only_a_mob_coming_into_the_way_makes_it_found_again()
+    {
+        var me = new Vec3(0, 0, 0);
+        List<Vec3> way = [new(3000, 0, 0)];
+        static WorldMob M(double x, double y) => new(1, 101, "Ayı", 5, 100, 100, new Vec3(x, y, 0));
+        Assert.False(BotEngine.MobIntoTheWay([M(1500, 600), M(1000, -560)], me, way));   // gone round, 5,5–6 m off
+        Assert.True(BotEngine.MobIntoTheWay([M(1500, 200)], me, way));                   // stepped onto the way
+        Assert.False(BotEngine.MobIntoTheWay([M(1500, 200) with { Hp = 0 }], me, way));
+    }
+
+    [Fact]
     public void Items_thrown_away_are_known_by_their_id_and_not_picked_again()
     {
         var p = new BotProfile();

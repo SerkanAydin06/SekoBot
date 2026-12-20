@@ -632,6 +632,15 @@ internal sealed partial class BotEngine
     /// <summary>A mob this near the way ahead: the way is found again often (mobs move; seen: a way found 20 s before
     /// led straight into a group that had come onto the road meanwhile).</summary>
     internal static readonly TimeSpan MobWayRefresh = TimeSpan.FromSeconds(1.5);
+    /// <summary>
+    /// A mob closer than this to the way ahead (world units, 4 m) came into it: the way is found again. The mobs the way already
+    /// goes round (5,5 m off) don't count (2026-12-21: with 36–72 mobs within 20 m the way was found anew every 1,5 s, 82 times
+    /// in 141 s, and the walk made 23–62 m in 30 s instead of ~100).
+    /// </summary>
+    internal const double MobIntoWay = 400;
+
+    internal static bool MobIntoTheWay(IEnumerable<WorldMob> mobs, Vec3 me, IReadOnlyList<Vec3> way) =>
+        mobs.Any(m => m.Hp > 0 && m.Position.DistanceXY(me) < MapTerrain.MobsAhead && MapTerrain.NearWayAhead(me, way, m.Position, MobIntoWay));
     /// <summary>A mob's body (world units, 1,5 m): a mob right by the character is kept at least this far off.</summary>
     internal const double MobBody = 150;
     /// <summary>A town NPC is passed this far off (world units): not walked into.</summary>
@@ -869,8 +878,7 @@ internal sealed partial class BotEngine
                 // The way kept while we follow it (found anew each time it may lead another way round — seen: back and
                 // forth between two); found again when off it, stuck (way set to null), or now and then.
                 bool offWay = way is { Count: > 0 } current && OffTheWay(current, me);
-                bool mobAhead = way is { Count: > 0 } wayNow && world.Mobs.Any(m => m.Hp > 0 && m.Position.DistanceXY(me) < MapTerrain.MobsAhead
-                    && MapTerrain.NearWayAhead(me, wayNow, m.Position, PassMobsBy + 300));
+                bool mobAhead = way is { Count: > 0 } wayNow && MobIntoTheWay(world.Mobs, me, wayNow);
                 var refresh = mobAhead ? MobWayRefresh : TimeSpan.FromSeconds(me.DistanceXY(target) > 6000 ? 20 : 2);
                 if (way == null || offWay || _clock.Elapsed - wayAt > refresh)
                 {
