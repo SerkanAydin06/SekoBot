@@ -627,6 +627,8 @@ internal sealed partial class BotEngine
     /// <summary>Mobs on the way are passed this far off (world units, 5,5 m; seen at 3 m: walked through a group on the
     /// road, all of them after us).</summary>
     internal const double PassMobsBy = 550;
+    /// <summary>How often a walk tells how it goes.</summary>
+    internal static readonly TimeSpan TripToldEvery = TimeSpan.FromSeconds(30);
     /// <summary>A mob this near the way ahead: the way is found again often (mobs move; seen: a way found 20 s before
     /// led straight into a group that had come onto the road meanwhile).</summary>
     internal static readonly TimeSpan MobWayRefresh = TimeSpan.FromSeconds(1.5);
@@ -656,6 +658,27 @@ internal sealed partial class BotEngine
         List<Vec3>? way = null, walked = null;
         var wayAt = TimeSpan.FromDays(-1);
         int stuck = 0;
+        // Every 30 s a line in the log (2026-12-21: the way back from the shop took 1 to 6 minutes, nothing said why).
+        var toldAt = started;
+        double toldLeft = double.NaN, startLeft = double.NaN;
+        int redrawn = 0;
+        void Progress(WorldSnapshot w, bool end)
+        {
+            var now = _clock.Elapsed;
+            double left = w.Player.DistanceXY(target);
+            if (double.IsNaN(startLeft))
+                startLeft = toldLeft = left;
+            if (!end && now - toldAt < TripToldEvery)
+                return;
+            int chasing = w.Mobs.Count(m => m.Hp > 0 && m.AttacksMe);
+            int near = w.Mobs.Count(m => m.Hp > 0 && m.Position.DistanceXY(w.Player) < MapTerrain.MobsAhead / 2);
+            _log(end
+                ? $"🚶 Yürüyüş bitti: {(now - started).TotalSeconds:0} sn, {startLeft / 100:0} m → {left / 100:0} m kaldı; yol {redrawn} kez çizildi, {stuck} kez takılındı."
+                : $"🚶 Yol: kalan {left / 100:0} m, son {(now - toldAt).TotalSeconds:0} sn'de {(toldLeft - left) / 100:0} m yaklaşıldı; peşte {chasing} mob, 20 m içinde {near}; " +
+                  $"yol {redrawn} kez çizildi{(_onTaught ? " (öğretilen rota)" : walked != null ? " (yürünmüş yol)" : "")}, {stuck} kez takılındı.");
+            toldAt = now;
+            toldLeft = left;
+        }
         // Held up again and again in one place (not 3 m away since): the camera moved first — in some places it
         // catches on a building and the character can't walk until it is moved (the user, 2026-12-03: "kamera ile
         // oynayınca düzeliyor"); then longer steps back and aside.
@@ -713,6 +736,7 @@ internal sealed partial class BotEngine
                     continue;
                 }
                 var me = world.Player;
+                Progress(world, end: false);
                 if (me.DistanceXY(target) < near)
                     break;
                 if (TripDrop(world) is { } precious)
@@ -863,6 +887,7 @@ internal sealed partial class BotEngine
                     walked = taught != null || _terrain.Of(world.MapName)?.Roads != null ? null : _walked.Way(world.MapName, me, target, shun);
                     way = taught ?? walked ?? await Task.Run(() => Route(world, target, avoid), token);
                     wayAt = _clock.Elapsed;
+                    redrawn++;
                     if (walked != null && !_toldWalkedWay)
                     {
                         _toldWalkedWay = true;
@@ -894,6 +919,8 @@ internal sealed partial class BotEngine
         }
         finally
         {
+            if (World is { } last2 && !double.IsNaN(startLeft) && _clock.Elapsed - started >= TripToldEvery)
+                Progress(last2, end: true);
             _tripWalking = false;
             foreach (var k in held)
                 input.Enqueue(new KeyUpAction(k));
