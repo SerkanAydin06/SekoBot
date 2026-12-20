@@ -165,12 +165,12 @@ internal sealed partial class GameWorldReader : IDisposable
                 // Lying on the ground (a picked-up item is removed from the world).
                 if (Pointer(actor + ActorRoot) is long itemRoot && TryVec3(itemRoot + ComponentWorldLocation, out var at))
                 {
-                    var (vnum, amount, takeable, owner, mine, locked) = DropInfo(gm, gmClass, actor);
+                    var (vnum, amount, takeable, owner, mine, locked, whose) = DropInfo(gm, gmClass, actor);
                     // Not in the game's own list of drops: picked up already, only its picture still lies there a while (or
                     // it is just falling). Taken for a wanted item, the bot stood over it pressing the key for seconds and
                     // took the junk round it (2026-12-20: "eşya #0 4,1 sn'de alındı", "yang … Z 7 kez; istenen 7 px").
                     if (vnum > 0 || !_dropListWorks)
-                        drops.Add(new GroundItem(actor, at, vnum, amount, takeable, owner, mine, locked) { Order = _dropOrder.GetValueOrDefault(actor) });
+                        drops.Add(new GroundItem(actor, at, vnum, amount, takeable, owner, mine, locked) { Order = _dropOrder.GetValueOrDefault(actor), Whose = whose });
                 }
             }
             else
@@ -594,7 +594,9 @@ internal sealed partial class GameWorldReader : IDisposable
         return fields;
     }
 
-    private readonly Dictionary<long, (int Vnum, int Count, bool? Takeable, string Owner, bool Mine, bool Locked)> _dropInfo = [];
+    private readonly Dictionary<long, (int Vnum, int Count, bool? Takeable, string Owner, bool Mine, bool Locked, DropOwnership Whose)> _dropInfo = [];
+    /// <summary>The owner read last for each drop (its object and number): a name caught half written isn't "nobody's".</summary>
+    private readonly Dictionary<(long Actor, long Item), string> _dropOwners = [];
     private readonly Dictionary<long, int> _dropOrder = [];
     private long _dropInfoGm;
     /// <summary>An item was found in the game's list of drops: the list is read right, what isn't in it isn't there.</summary>
@@ -608,7 +610,7 @@ internal sealed partial class GameWorldReader : IDisposable
     /// game, not in the reflection): the owner's name (FString at +0x20: the killer's name, "null"
     /// once the item is free for everyone) and at +0x30 a byte that is 1 when it is ours.
     /// </summary>
-    private (int Vnum, int Count, bool? Takeable, string Owner, bool Mine, bool Locked) DropInfo(long gm, long gmClass, long actor)
+    private (int Vnum, int Count, bool? Takeable, string Owner, bool Mine, bool Locked, DropOwnership Whose) DropInfo(long gm, long gmClass, long actor)
     {
         if (gm != _dropInfoGm || DateTime.UtcNow - _dropInfoAt > TimeSpan.FromMilliseconds(200))
         {
@@ -635,18 +637,31 @@ internal sealed partial class GameWorldReader : IDisposable
                             // The owner's name stays while the item is still someone's, ours too (the "ours" byte
                             // stays after the game frees it).
                             string? name = DropOwner(data + at + DropOwnerName);
+                            var key = (BitConverter.ToInt64(elements, at), BitConverter.ToInt64(elements, at + 8));
+                            if (name != null)
+                            {
+                                if (_dropOwners.Count > 5000)
+                                    _dropOwners.Clear();
+                                _dropOwners[key] = name;
+                            }
+                            else
+                                name = _dropOwners.GetValueOrDefault(key);
                             bool locked = name is { Length: > 0 } && name != "null";
                             string? owner = mine ? "" : name;
-                            bool? takeable = mine ? true : owner == null ? null : owner.Length == 0 || owner == "null";
+                            // Only what is surely ours or free is gone for (the user 2026-12-20: "bizim ya da serbest değilse
+                            // neden almaya çalışıyor"): an owner that can't be read counts as someone's.
+                            bool takeable = mine || owner is "" or "null";
+                            var whose = mine ? locked ? DropOwnership.Ours : DropOwnership.OursFree
+                                : owner switch { null => DropOwnership.NotRead, "" => DropOwnership.NoOwner, "null" => DropOwnership.Free, _ => DropOwnership.Others };
                             _dropOrder[BitConverter.ToInt64(elements, at)] = i;
                             _dropInfo[BitConverter.ToInt64(elements, at)] =
                                 (BitConverter.ToInt32(elements, at + 0xC), BitConverter.ToInt32(elements, at + 0x10), takeable,
-                                 takeable == false ? owner! : "", mine, locked);
+                                 takeable ? "" : owner ?? "", mine, locked, whose);
                         }
             }
         }
         if (!_dropInfo.TryGetValue(actor, out var info))
-            return (0, 0, null, "", false, false);
+            return (0, 0, null, "", false, false, DropOwnership.NotRead);
         _dropListWorks |= info.Vnum > 0;
         return info;
     }

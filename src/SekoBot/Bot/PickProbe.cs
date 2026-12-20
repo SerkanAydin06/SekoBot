@@ -51,10 +51,29 @@ internal sealed class PickProbe
             {
                 double dx = d.Position.X - before.Player.X, dy = d.Position.Y - before.Player.Y;
                 string turn = before.Facing is double f ? $"{Turn(Math.Atan2(dy, dx) * 180 / Math.PI - f):0}°" : "?";
-                return $"{(d.Id == _wanted ? "*" : "")}{d.Vnum}:{Math.Sqrt(dx * dx + dy * dy):0}/{turn}/{d.Order}{(d.Takeable == false ? "x" : "")}{(gone.Any(g => g.Id == d.Id) ? "+" : "")}";
+                return $"{(d.Id == _wanted ? "*" : "")}{d.Vnum}:{Math.Sqrt(dx * dx + dy * dy):0}/{turn}/{d.Order}{Mark(d.Whose)}{(gone.Any(g => g.Id == d.Id) ? "+" : "")}";
             }
             return $"🔬 Z {_presses}× {(now - _at).TotalMilliseconds:0} ms: {string.Join(" ", round.Take(8).Select(One))}";
         }
+    }
+
+    /// <summary>Whose: b ours, f ours and free by now, s free, ? no owner written, x someone's.</summary>
+    private static string Mark(DropOwnership whose) =>
+        whose switch { DropOwnership.Ours => "b", DropOwnership.OursFree => "f", DropOwnership.Free => "s", DropOwnership.NoOwner => "?", DropOwnership.Others => "x", _ => "" };
+
+    /// <summary>Whose an item is, in words.</summary>
+    internal static string Words(GroundItem d) => d.Whose switch
+    {
+        DropOwnership.Ours => "bizim", DropOwnership.OursFree => "bizimdi, herkese açılmıştı", DropOwnership.Free => "serbestti",
+        DropOwnership.NoOwner => "sahibi yazmıyordu", DropOwnership.Others => "başkasınındı", _ => "sahibi okunamadı",
+    };
+
+    /// <summary>The items the key could have meant when the game said one isn't ours, with whose each is in memory.</summary>
+    internal static string? Refused(WorldSnapshot world)
+    {
+        var near = (world.Drops ?? []).Select(d => (Item: d, Away: d.Position.DistanceXY(world.Player))).Where(d => d.Away <= 150).OrderBy(d => d.Away).Take(6).ToList();
+        return near.Count == 0 ? null : "🔬 \"Toplayamazsın\" — yanımızdakiler: "
+            + string.Join(", ", near.Select(d => $"{ItemBook.NameOf(d.Item.Vnum)} ({d.Away:0}/{d.Item.Order}, {Words(d.Item)})")) + ".";
     }
 
     internal static double Turn(double degrees) => degrees - 360 * Math.Floor((degrees + 180) / 360);

@@ -104,6 +104,10 @@ internal sealed record SkillInfo(int Id, string Name, int Level, SkillKind Kind,
     }
 }
 
+/// <summary>Whose a ground item is. <see cref="NoOwner"/>: the owner's field is empty (never written), not "null" as the game
+/// writes when an item becomes free — items that fell out of our sight may come so although they are someone's.</summary>
+internal enum DropOwnership { NotRead, Ours, OursFree, Free, NoOwner, Others }
+
 /// <summary>An item lying on the ground: its item number (1 = yang) and how many (the yang amount).</summary>
 /// <param name="Takeable">The game lets us pick it up: ours, or free for everyone (null: not known).</param>
 /// <param name="Owner">Whose it is while it isn't free ("" when free or not known).</param>
@@ -113,6 +117,8 @@ internal readonly record struct GroundItem(long Id, Vec3 Position, int Vnum = 0,
 {
     /// <summary>Its place in the game's list of drops.</summary>
     public int Order { get; init; }
+    /// <summary>Whose it is as the game's memory has it, for the log.</summary>
+    public DropOwnership Whose { get; init; }
     public LootKind Kind => Loot.KindOf(Vnum);
 }
 
