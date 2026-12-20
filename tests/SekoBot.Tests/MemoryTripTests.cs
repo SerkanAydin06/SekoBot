@@ -99,6 +99,8 @@ public class MemoryTripTests
         var far = new Vec3(2000, 0, 0);
         precious.See(World(far, chest), p, TimeSpan.Zero);
         Assert.Single(precious.Far(World(far, chest), 1500));
+        Assert.Contains("sahibi yazmıyordu", PickProbe.Refused(World(chest.Position, chest with { Whose = DropOwnership.NoOwner })));
+        Assert.Null(PickProbe.Refused(World(far, chest)));
         precious.See(World(far, chest with { Takeable = false }), p, TimeSpan.FromSeconds(1));
         Assert.Empty(precious.Far(World(far, chest with { Takeable = false }), 1500));
         precious.See(World(far, chest with { Takeable = true }), p, TimeSpan.FromSeconds(30)); // free now
@@ -225,7 +227,7 @@ public class MemoryTripTests
         // Gone with us 10 m off: told, with why it wasn't gone for.
         for (int s = 21; s < 25; s++)
             precious.See(World(new Vec3(1000, 0, 0)), p, TimeSpan.FromSeconds(s));
-        Assert.Contains("Alınamadı: Büyük Kazma+0 — artık yerde yok (son sebep: saldıran mob vardı)", Assert.Single(precious.TakeNotes()));
+        Assert.Matches(@"Alınamadı: Büyük Kazma\+0 — artık yerde yok \(sahibi okunamadı; son görüldüğünde \d+ m; son sebep: saldıran mob vardı\)", Assert.Single(precious.TakeNotes()));
         // Picked up: nothing to tell.
         var other = axe with { Id = 25, Position = new Vec3(5000, 0, 0) };
         precious.See(World(new Vec3(5050, 0, 0), other), p, TimeSpan.FromSeconds(30));

@@ -67,7 +67,7 @@ internal sealed partial class BotEngine
         profile.EventPickVersion = BotProfile.EventPickUpgrade;
         return changed;
     }
-    private TimeSpan _socialReadAt = TimeSpan.FromDays(-1);
+    private TimeSpan _socialReadAt = TimeSpan.FromDays(-1), _refusedAt = TimeSpan.FromDays(-1);
 
     private void SocialTick(WorldSnapshot world, BotProfile profile, TimeSpan now)
     {
@@ -79,6 +79,11 @@ internal sealed partial class BotEngine
         {
             notices = _social.Update(social, profile, world.Level, DateTime.Now);
             _brain.GameSaid(_social.NotOurs, _social.SkillWaits, _social.NoRooms);
+            if (_social.NotOurs > 0 && now - _refusedAt > TimeSpan.FromSeconds(10) && PickProbe.Refused(world) is { } refused)
+            {
+                _refusedAt = now;
+                _log(refused);
+            }
             // Every event's reward, not only the one going on now (an item may still drop or lie around).
             var fresh = KeepEventItems(_social.EventItems);
             if (TickEventItems(profile, fresh, _knownEventItems))

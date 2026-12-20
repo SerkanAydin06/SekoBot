@@ -137,7 +137,8 @@ internal sealed class PreciousDrops
     private void Missed(Kept kept, string what)
     {
         // The important ones too (2026-12-20: a chest 26 m away was never mentioned again: someone else's, or missed?).
-        string why = kept.NotOurs ? " (başkasınındı)" : kept.Why.Length > 0 ? $" (son sebep: {kept.Why})" : "";
+        string why = kept.NotOurs ? " (başkasınındı)"
+            : $" ({PickProbe.Words(kept.Item)}; son görüldüğünde {kept.LastAway / 100:0} m{(kept.Why.Length > 0 ? $"; son sebep: {kept.Why}" : "")})";
         Tell("kaçtı", kept.Item, $"{(kept.Valuable ? "💎" : "⭐")} Alınamadı: {ItemBook.NameOf(kept.Item.Vnum)} — {what}{why}.");
     }
 
