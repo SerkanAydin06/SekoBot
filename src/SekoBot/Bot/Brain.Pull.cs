@@ -18,6 +18,9 @@ internal sealed partial class Brain
     internal const double PullRange = 1500;
 
     private readonly Dictionary<int, TimeSpan> _pulled = [];
+    /// <summary>Groups of <see cref="_pulled"/> left for not waking up or not being reached (or let go for the walk home):
+    /// these wait <see cref="PullBesideRetryMs"/> even right beside us; a group that came doesn't.</summary>
+    private readonly HashSet<int> _pulledQuiet = [];
     private int _pullGroup;
     private TimeSpan _pullHitSince = Never;
     /// <summary>Since when walking to the group being pulled hasn't got us closer: one we can't get
@@ -170,6 +173,7 @@ internal sealed partial class Brain
         _fightLowered = false;
         _easyFights = 0;
         _pulled.Clear();
+        _pulledQuiet.Clear();
         _pullGroup = 0;
         _pullHitSince = Never;
         _pullWalkSince = Never;
@@ -181,7 +185,10 @@ internal sealed partial class Brain
     private void DropPull(TimeSpan now)
     {
         if (_pullGroup != 0)
+        {
             _pulled[_pullGroup] = now; // not again within the minute, but not left for 5 minutes either
+            _pulledQuiet.Add(_pullGroup);
+        }
         _pullGroup = 0;
         _pullHitSince = _pullWalkSince = _pullWalkStarted = Never;
         _pullClosest = double.MaxValue;
@@ -207,14 +214,17 @@ internal sealed partial class Brain
 
     /// <summary>A group left a moment ago (it didn't wake up, or came and was fought): not gone for again for a
     /// minute — but one right beside us after <see cref="PullBesideRetryMs"/> already (seen: groups 1–7 m away
-    /// skipped as "left a moment ago" while the gathering ended).</summary>
+    /// skipped as "left a moment ago" while the gathering ended). The sleeping rest of a group that came (its woken one
+    /// killed already) isn't waited for at all when beside us (the user, 2026-12-21: 190 gatherings a day ended with
+    /// 1–3 mobs, the rest of the group asleep within 7 m — a player hits them too).</summary>
     private bool Left(GameState state, int group)
     {
         if (!_pulled.TryGetValue(group, out var when))
             return false;
+        bool beside = state.Targets.Where(t => t.Group == group).Select(t => t.Distance).DefaultIfEmpty(double.MaxValue).Min() <= PullBeside;
         if (state.Time - when <= Ms(PullBesideRetryMs))
-            return true;
-        return !(state.Targets.Where(t => t.Group == group).Select(t => t.Distance).DefaultIfEmpty(double.MaxValue).Min() <= PullBeside);
+            return !beside || _pulledQuiet.Contains(group);
+        return !beside;
     }
     internal const int PullBesideRetryMs = 15_000;
 
@@ -283,12 +293,16 @@ internal sealed partial class Brain
 
         foreach (var (pulledGroup, when) in _pulled.ToList())
             if (now - when > Ms(60_000))
+            {
                 _pulled.Remove(pulledGroup);
+                _pulledQuiet.Remove(pulledGroup);
+            }
 
         // The group being pulled has come (one is after us, or hurt): on to the next.
         if (_pullGroup != 0 && state.Targets.Where(t => t.Group == _pullGroup).Any(t => t.AttacksMe || t.Hp < t.MaxHp))
         {
             _pulled[_pullGroup] = now;
+            _pulledQuiet.Remove(_pullGroup);
             _pullGroup = 0;
             _pullHitSince = Never;
         }
@@ -344,6 +358,7 @@ internal sealed partial class Brain
             else if (now - _pullHitSince > Ms(3000))
             {
                 _pulled[group.Key] = now; // didn't wake up: leave it
+                _pulledQuiet.Add(group.Key);
                 _pullGroup = 0;
                 _pullHitSince = Never;
             }
@@ -374,6 +389,7 @@ internal sealed partial class Brain
                 _walkGoal = member.Position;
                 StuckHere(state);
                 _pulled[group.Key] = now;
+                _pulledQuiet.Add(group.Key);
                 // Not again in a minute (recorded on c3: 30 give-ups in 22 min, the same groups
                 // tried again and again): its mobs are left for 5 minutes unless they come to us.
                 foreach (var t in group)
