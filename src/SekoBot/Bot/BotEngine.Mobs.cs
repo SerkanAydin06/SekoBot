@@ -244,7 +244,7 @@ internal sealed partial class BotEngine
     /// worth its price: those aren't thrown away (2026-12-20 08:10: no room for a Büyük Balta 2 m off, the junk thrown away
     /// right there to make room, and the axe then left as part of the pile).</summary>
     internal static bool Dumped(GroundItem item, BotProfile profile, Vec3? dump) =>
-        dump is Vec3 at && item.Position.DistanceXY(at) <= DumpRange
+        (item.Thrown || dump is Vec3 at && item.Position.DistanceXY(at) <= DumpRange)
         && !PreciousDrops.Important(item, profile) && !PreciousDrops.Valuable(item, profile);
 
     /// <summary>The items near the character in the way the pickup key sees them; those of others aren't taken by it.</summary>

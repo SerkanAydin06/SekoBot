@@ -564,6 +564,39 @@ internal sealed partial class BotEngine
     private TimeSpan _dumpUntil;
     internal static readonly TimeSpan DumpAvoidFor = TimeSpan.FromMinutes(1);
 
+    /// <summary>
+    /// Items thrown away, each known by its ground id (2026-12-20 KikYorEs: Aslan Plaka Zırh picked for its bonuses, thrown,
+    /// and picked again 65–85 s later, once the pile was no longer kept away from — 9 times in 10 minutes). The ids are taken
+    /// in the first seconds after the throw (those of the thrown kinds lying here); a new drop of the same kind isn't one.
+    /// </summary>
+    internal sealed class ThrownPile(Vec3 at, IEnumerable<int> vnums, TimeSpan thrownAt)
+    {
+        public Vec3 At { get; } = at;
+        public HashSet<int> Vnums { get; } = [.. vnums];
+        public TimeSpan ThrownAt { get; } = thrownAt;
+        public HashSet<long> Ids { get; } = [];
+    }
+    private readonly List<ThrownPile> _thrownPiles = [];
+    /// <summary>Thrown items are known this long (they are gone from the ground before that).</summary>
+    internal static readonly TimeSpan ThrownKnownFor = TimeSpan.FromMinutes(10);
+    /// <summary>The ids of the thrown items are taken this long after the throw, within <see cref="ThrownPileRange"/>.</summary>
+    internal static readonly TimeSpan ThrownIdsWithin = TimeSpan.FromSeconds(6);
+    internal const double ThrownPileRange = 500;
+
+    /// <summary>The drops thrown away by us marked (<see cref="GroundItem.Thrown"/>); the piles' ids learned meanwhile.</summary>
+    internal static WorldSnapshot MarkThrown(WorldSnapshot world, List<ThrownPile> piles, TimeSpan now)
+    {
+        piles.RemoveAll(p => now - p.ThrownAt > ThrownKnownFor);
+        if (piles.Count == 0 || world.Drops is not { Count: > 0 } drops)
+            return world;
+        foreach (var pile in piles.Where(p => now - p.ThrownAt <= ThrownIdsWithin))
+            foreach (var d in drops.Where(d => pile.Vnums.Contains(d.Vnum) && d.Position.DistanceXY(pile.At) <= ThrownPileRange))
+                pile.Ids.Add(d.Id);
+        if (!drops.Any(d => piles.Any(p => p.Ids.Contains(d.Id))))
+            return world;
+        return world with { Drops = [.. drops.Select(d => piles.Any(p => p.Ids.Contains(d.Id)) ? d with { Thrown = true } : d)] };
+    }
+
     private Vec3? DumpSpot(TimeSpan now) => _dumpAt is Vec3 at && now < _dumpUntil ? at : null;
 
     private void CleaningDone()
@@ -587,6 +620,9 @@ internal sealed partial class BotEngine
             {
                 _dumpAt = here;
                 _dumpUntil = _clock.Elapsed + DumpAvoidFor;
+                if (!_cleaner.Selling && _cleaner.ThrownItems.Count > 0)
+                    lock (_thrownPiles)
+                        _thrownPiles.Add(new ThrownPile(here, _cleaner.ThrownItems.Select(t => t.Vnum), _clock.Elapsed));
             }
             _log($"🗑 {_cleaner.Thrown} eşya atıldı" + (_cleaner.Problem is { } p ? $" ({p})" : "") +
                  "; avlanmaya devam. Atılan yığının 10 m çevresine 1 dakika yaklaşılmıyor.");

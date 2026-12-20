@@ -216,6 +216,26 @@ public class MemoryTripTests
         Assert.Equal(ours, GameWorldReader.IsOurs(marked, owner, me, seen));
 
     [Fact]
+    public void Items_thrown_away_are_known_by_their_id_and_not_picked_again()
+    {
+        var p = new BotProfile();
+        var piles = new List<BotEngine.ThrownPile> { new(new Vec3(0, 0, 0), [11240], TimeSpan.FromSeconds(100)) };
+        var thrown = new GroundItem(5, new Vec3(80, 0, 0), 11240, 1, true);
+        var other = new GroundItem(6, new Vec3(80, 0, 0), 3030, 1, true);
+        var marked = BotEngine.MarkThrown(World(new Vec3(0, 0, 0), thrown, other), piles, TimeSpan.FromSeconds(102));
+        Assert.True(marked.Drops![0].Thrown);
+        Assert.False(marked.Drops[1].Thrown);
+        // Two minutes on, the pile no longer kept away from: the thrown one is still junk, a new one of its kind isn't.
+        var fresh = new GroundItem(7, new Vec3(60, 0, 0), 11240, 1, true);
+        var later = BotEngine.MarkThrown(World(new Vec3(0, 0, 0), thrown, fresh), piles, TimeSpan.FromSeconds(220));
+        Assert.True(BotEngine.Dumped(later.Drops![0], p, null));
+        Assert.False(BotEngine.Dumped(later.Drops[1], p, null));
+        // Gone from memory after ten minutes.
+        BotEngine.MarkThrown(World(new Vec3(0, 0, 0), thrown), piles, TimeSpan.FromSeconds(100) + BotEngine.ThrownKnownFor + TimeSpan.FromSeconds(1));
+        Assert.Empty(piles);
+    }
+
+    [Fact]
     public void A_refusal_beside_an_item_marked_ours_with_another_name_makes_names_decide()
     {
         var foreign = new GroundItem(5, new Vec3(50, 0, 0), 11240, 1, true, "Baskasi", true, true) { Whose = DropOwnership.Ours };
