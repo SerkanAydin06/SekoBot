@@ -69,15 +69,19 @@ internal sealed partial class BotEngine
     }
     private TimeSpan _socialReadAt = TimeSpan.FromDays(-1), _refusedAt = TimeSpan.FromDays(-1);
 
-    private void SocialTick(WorldSnapshot world, BotProfile profile, TimeSpan now)
+    /// <param name="market">The market scan goes on (no farm): only told what came, the farm's reactions (channel, picking) left out.</param>
+    private void SocialTick(WorldSnapshot world, BotProfile profile, TimeSpan now, bool market = false)
     {
         if (now - _socialReadAt < TimeSpan.FromSeconds(1) || _world?.ReadSocial() is not { } social)
             return;
         _socialReadAt = now;
+        HeardChat(social.NewChat);
         List<SocialNotice> notices;
         lock (_social)
         {
             notices = _social.Update(social, profile, world.Level, DateTime.Now);
+            if (market)
+                goto Told;
             _brain.GameSaid(_social.NotOurs, _social.SkillWaits, _social.NoRooms);
             if (_social.BotTalk is var (talker, said) && DateTime.Now - _botTalkAt >= BotTalkCooldown && profile.Attack)
             {
@@ -103,6 +107,7 @@ internal sealed partial class BotEngine
             Loot.AllEventItems = [.. _knownEventItems];
             Loot.EventItems = profile.EventLoot ? [.. _knownEventItems] : [];
         }
+        Told:
         foreach (var notice in notices)
         {
             _log(notice.Text);

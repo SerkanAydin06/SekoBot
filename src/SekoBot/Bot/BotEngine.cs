@@ -335,6 +335,10 @@ internal sealed partial class BotEngine : IDisposable
                                 SocialTick(world, profile, now);
                                 NotifyEvents(world);
                             }
+                            // In the market (the bot not farming): messages, requests and our name in the chat are
+                            // still told (the user 2026-12-21: an answer to the global message must reach Telegram).
+                            else if (world != null && ScanningMarket)
+                                SocialTick(world, profile, now, market: true);
                             if (world != null)
                             {
                                 TrackPicked(world, now);

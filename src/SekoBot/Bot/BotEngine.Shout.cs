@@ -46,10 +46,17 @@ internal sealed partial class BotEngine
         _shoutOff = false;
     }
 
-    private SocialSnapshot? ReadSocialNow()
+    /// <summary>The chat lines read lately (by <see cref="SocialTick"/>), with when they came: the shout looks for itself there.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(DateTime At, ChatLine Line)> _heard = new();
+
+    private void HeardChat(IEnumerable<ChatLine> lines)
     {
-        lock (_worldGate) return _world?.ReadSocial();
+        foreach (var line in lines)
+            _heard.Enqueue((DateTime.Now, line));
+        while (_heard.Count > 200 && _heard.TryDequeue(out _)) { }
     }
+
+    private IEnumerable<ChatLine> HeardSince(DateTime since) => _heard.Where(h => h.At >= since).Select(h => h.Line);
 
     private static async Task<bool> RunAsync(InputExecutor input, BotAction action, CancellationToken token)
     {
@@ -67,7 +74,7 @@ internal sealed partial class BotEngine
             return false;
         _shoutAt = DateTime.Now;
         string line = ShoutLine(p.MarketShoutText);
-        ReadSocialNow(); // the lines so far are passed over: only what comes now counts
+        var pressedAt = DateTime.Now; // only lines that come now count
         await RunAsync(input, new KeyTapAction(Keys.Enter), token);
         await Task.Delay(PressTime.Vary(600), token);
         if (!await RunAsync(input, new TypeTextAction(line, ClearFirst: true), token))
@@ -83,7 +90,7 @@ internal sealed partial class BotEngine
         for (int i = 0; i < 10 && !seen; i++)
         {
             await Task.Delay(500, token);
-            seen = ReadSocialNow() is { } social && ShoutSeen(social.NewChat, line);
+            seen = ShoutSeen(HeardSince(pressedAt), line);
         }
         if (seen)
         {
