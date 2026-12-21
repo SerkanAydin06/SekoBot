@@ -748,7 +748,7 @@ internal sealed class MarketForm : Form
         if (i < 0 || i >= _priceRows.Count)
             return new ListViewItem(["", "", "", "", "", "", "", "", ""]);
         var s = _priceRows[i];
-        string trend = History()?.Trend(s.Name) is double t ? $"{(t < 0 ? "−" : "+")}%{Math.Abs(t) * 100:0}" : "";
+        string trend = s.Agreed && History()?.Trend(s.Name) is double t ? $"{(t < 0 ? "−" : "+")}%{Math.Abs(t) * 100:0}" : "";
         return new ListViewItem([s.Name, s.Listings + (s.Parked > 0 ? $" ({s.Parked} uçuk)" : ""), (s.Sellers > 0 ? s.Sellers : s.Shops).ToString(),
             s.Pieces.ToString("N0"), BotEngine.MarketYang(s.Min), BotEngine.MarketYang(s.Average) + (s.Sure ? "" : " ?"),
             s.High > 0 ? $"{MarketBoard.Short(s.Low)} – {MarketBoard.Short(s.High)}" : "", trend, s.MinSeller]);

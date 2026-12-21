@@ -43,7 +43,7 @@ public class MarketBoardTests
     [Fact]
     public void Prices_moving_little_or_sold_rarely_are_left_out()
     {
-        ItemStats Item(string name, int listings) => new(name, 1, listings, listings, 100, "", 1, 100, 100, 100);
+        ItemStats Item(string name, int listings) => new(name, 1, listings, listings, 100, "", 1, 100, 100, 100, Sellers: listings);
         var trends = new Dictionary<string, double?> { ["A"] = -0.30, ["B"] = -0.02, ["C"] = 0.25, ["D"] = -0.5, ["E"] = 0.10 };
         var (down, up) = MarketBoard.Movers([Item("A", 5), Item("B", 9), Item("C", 4), Item("D", 1), Item("E", 3)], n => trends[n]);
         Assert.Equal(["A"], down.Select(m => m.Name));
@@ -81,5 +81,19 @@ public class MarketBoardTests
         Assert.Equal(("Kurt Postu · Ali", "20.000 · %60"), MarketBoard.FindRow(each[0]));
         Assert.Equal(("Zehir Kılıcı · Ahmet", "4,5 milyon"), MarketBoard.FindRow("🎯 Pazarda bulundu: Zehir Kılıcı — tanesi 4,5 milyon yang, satıcı Ahmet."));
         Assert.Equal(["🎯 Pazarda bulundu: Zehir Kılıcı — tanesi 4,5 milyon yang, satıcı Ahmet."], MarketBoard.EachFind("🎯 Pazarda bulundu: Zehir Kılıcı — tanesi 4,5 milyon yang, satıcı Ahmet."));
+    }
+
+    [Fact]
+    public void Sellers_who_dont_agree_on_a_price_make_no_move()
+    {
+        // 2026-12-21: Görev Kitabı(Uzman) at 5.000 / 200.000 / 10 million / 30 million: "20 million, up 7.900 %".
+        var price = MarketPrice.Of([(5_000, "a"), (200_000, "b"), (10_008_888, "c"), (30_000_000, "d")])!;
+        Assert.Equal(2, price.Agree);
+        ItemStats Book(int agree) => new("Görev Kitabı(Uzman)", 4, 4, 4, 5_000, "a", 1, price.Market, 10_008_888, 30_000_000,
+            Sellers: 4, Agree: agree);
+        Assert.False(Book(price.Agree).Agreed);
+        Assert.Empty(MarketBoard.Movers([Book(price.Agree)], _ => 79.0).Up);
+        Assert.Single(MarketBoard.Movers([Book(3)], _ => 79.0).Up);
+        Assert.True(Book(0).Agreed); // an older saved list: as before
     }
 }

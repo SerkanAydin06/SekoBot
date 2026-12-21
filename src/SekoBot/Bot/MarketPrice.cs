@@ -21,7 +21,8 @@ internal static class MarketPrice
     /// <summary>Sellers needed before a price is "the usual one" (a deal is told against it).</summary>
     public const int SureSellers = 3;
 
-    internal sealed record Result(double Market, double Low, double High, int Sellers, int Parked);
+    /// <param name="Agree">Sellers within the market price's band (fewer than half: the sellers don't agree on a price).</param>
+    internal sealed record Result(double Market, double Low, double High, int Sellers, int Parked, int Agree = 0);
 
     /// <summary>The price from listings (piece price, seller); null without any.</summary>
     public static Result? Of(IEnumerable<(double Price, string Seller)> listings)
@@ -41,7 +42,7 @@ internal static class MarketPrice
         if (normal.Count == 0)
             normal = near;
         int parked = all.Count(l => l.Price > middle * ParkFactor);
-        return new Result(Median(normal), Quantile(normal, 0.25), Quantile(normal, 0.75), perSeller.Count, parked);
+        return new Result(Median(normal), Quantile(normal, 0.25), Quantile(normal, 0.75), perSeller.Count, parked, normal.Count);
     }
 
     /// <summary>The middle of sorted prices (two in the middle: halfway).</summary>

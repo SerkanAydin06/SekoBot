@@ -21,8 +21,12 @@ namespace SekoBot.Bot;
 /// <param name="EstimateSpread">Three of four such guesses are within this many times the price.</param>
 internal sealed record ItemStats(string Name, int Shops, int Listings, long Pieces, double Min, string MinSeller, int MinShop,
     double Average, double Median, double Max, int Sellers = 0, double Low = 0, double High = 0, int Parked = 0,
-    double Floor = 0, int FloorSellers = 0, double Estimate = 0, double EstimateSpread = 0)
+    double Floor = 0, int FloorSellers = 0, double Estimate = 0, double EstimateSpread = 0, int Agree = 0)
 {
+    /// <summary>The market price is one most sellers ask: over half of them within its band (older saved lists: <see cref="Sure"/>).
+    /// 2026-12-21: Görev Kitabı(Uzman) at 5.000 / 200.000 / 10 million / 30 million was "20 million", "up 7.900 %".</summary>
+    [JsonIgnore] public bool Agreed => Sure && (Agree == 0 || Agree * 2 > (Sellers > 0 ? Sellers : Shops));
+
     /// <summary>Sellers enough for "the usual price" (older saved lists: by shops).</summary>
     public bool Sure => (Sellers > 0 ? Sellers : Shops) >= MarketPrice.SureSellers;
 
@@ -350,7 +354,7 @@ internal sealed class MarketBook
                     return new ItemStats(g.Key, g.Select(x => x.Shop.Id).Distinct().Count(), prices.Count, g.Sum(x => (long)x.Item.Count),
                         prices[0], cheapest.Shop.Owner, cheapest.Shop.Id, price?.Market ?? 0, prices[prices.Count / 2], prices[^1],
                         price?.Sellers ?? 0, price?.Low ?? 0, price?.High ?? 0, price?.Parked ?? 0, floor?.Market ?? 0, floor?.Sellers ?? 0,
-                        about, about > 0 ? estimate!.Spread : 0);
+                        about, about > 0 ? estimate!.Spread : 0, price?.Agree ?? 0);
                 }))
                 .OrderBy(s => s.Name, StringComparer.Create(Turkish, true))];
     }

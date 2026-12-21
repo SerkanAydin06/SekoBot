@@ -171,11 +171,11 @@ internal sealed record MarketBoard(
 
     /// <summary>
     /// The prices moving most over about a week: the <paramref name="count"/> falling and rising most, among items sold
-    /// often enough to say so (one listing more or less is no move) and by at least 5 %.
+    /// often enough to say so (one listing more or less is no move) and by at least 5 %, and whose sellers agree on a price.
     /// </summary>
     internal static (List<Mover> Down, List<Mover> Up) Movers(IEnumerable<ItemStats> stats, Func<string, double?> trend, int count = 10, int minListings = 3)
     {
-        var moves = stats.Where(s => s.Listings >= minListings)
+        var moves = stats.Where(s => s.Listings >= minListings && s.Agreed)
             .Select(s => trend(s.Name) is double t && Math.Abs(t) >= 0.05 ? new Mover(s.Name, t, s.Average) : null)
             .OfType<Mover>().ToList();
         return ([.. moves.Where(m => m.Change < 0).OrderBy(m => m.Change).Take(count)],
