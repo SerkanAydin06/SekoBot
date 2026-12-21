@@ -229,6 +229,13 @@ public class MemoryTripTests
         Assert.Equal(bot, SocialWatch.SaysBot(message));
 
     [Fact]
+    public void A_shout_is_not_the_chat_around_us()
+    {
+        Assert.False(SocialWatch.NearbyChat(new SekoBot.Memory.ChatLine(-5, "Biri", 30, "bot satılık")));
+        Assert.True(SocialWatch.NearbyChat(new SekoBot.Memory.ChatLine(1234, "Biri", 30, "botsun")));
+    }
+
+    [Fact]
     public void Two_player_kills_within_15_minutes_send_us_to_town()
     {
         var kills = new List<DateTime>();

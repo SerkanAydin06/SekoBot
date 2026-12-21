@@ -69,6 +69,9 @@ internal sealed class SocialWatch
         "çular", "cular", "lar", "ları", "larla", "la", "lamı", "luyor", "lıyor", "layan", "lu", "suz", "s", "z"];
 
     /// <summary>The message calls someone a bot (a word "bot", "botsun", "b0t", "botçu"…, "makro", "hile…").</summary>
+    /// <summary>A player's line in the chat around us (not the game's, not a shout).</summary>
+    internal static bool NearbyChat(ChatLine line) => line.Sender > 0;
+
     internal static bool SaysBot(string message)
     {
         var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
@@ -202,10 +205,10 @@ internal sealed class SocialWatch
                 notices.Add(new("❓ Oyun soruyor: " + question.Text, true));
         _questions.IntersectWith(social.Questions.Select(q => q.Id));
 
-        // Someone in the chat calling us a bot.
+        // Someone in the chat around us calling us a bot (not a shout, Sender -5: anyone on the map, the user 2026-12-21).
         if (!first)
             foreach (var line in social.NewChat)
-                if (line.Sender != -1 && line.Name.Length > 0 && !SameName(line.Name, me) && !OwnCharacters.Has(line.Name) && SaysBot(line.Message))
+                if (NearbyChat(line) && line.Name.Length > 0 && !SameName(line.Name, me) && !OwnCharacters.Has(line.Name) && SaysBot(line.Message))
                     BotTalk = (line.Name, line.Message);
 
         // The game's own lines the bot acts on.
