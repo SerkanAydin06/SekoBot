@@ -46,3 +46,13 @@ public class ShoutTests
         Assert.True(NamedProfiles.Outside(nameof(BotProfile.MarketShoutText)));
     }
 }
+
+public class ShoutLinesTests
+{
+    [Fact]
+    public void Each_line_is_a_message_of_its_own_empty_ones_left_out()
+    {
+        var lines = BotEngine.ShoutLines("Satılık balta\r\n\r\n !Alınık kılıç \n   \nÜçüncü");
+        Assert.Equal(["!Satılık balta", "!Alınık kılıç", "!Üçüncü"], lines);
+    }
+}

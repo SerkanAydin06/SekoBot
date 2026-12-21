@@ -1212,6 +1212,11 @@ internal sealed class Field : Panel
     protected override void OnLayout(LayoutEventArgs levent)
     {
         base.OnLayout(levent);
+        if (_box.Multiline)
+        {
+            _box.Bounds = new Rectangle(8, 6, Width - 14, Height - 12);
+            return;
+        }
         int pad = Math.Max(4, Height / 4);
         _box.Bounds = new Rectangle(pad + 2, (Height - _box.PreferredHeight) / 2, Width - 2 * pad - 4, _box.PreferredHeight);
     }

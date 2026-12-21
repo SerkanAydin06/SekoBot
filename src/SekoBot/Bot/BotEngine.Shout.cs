@@ -15,7 +15,7 @@ internal sealed partial class BotEngine
     internal const int ShoutSecondsLeast = 15;
     private const int ShoutMissesMost = 3;
     private DateTime _shoutAt = DateTime.MinValue;
-    private int _shoutMissed, _shoutsSent;
+    private int _shoutMissed, _shoutsSent, _shoutNext;
     private bool _shoutOff;
 
     /// <summary>The line to type: the text with the global chat's "!" in front (once).</summary>
@@ -26,8 +26,12 @@ internal sealed partial class BotEngine
         return t.Length == 0 ? "" : "!" + t;
     }
 
+    /// <summary>The messages to shout in turn: one a line (the user 2026-12-21: five messages, one every 120 s, in turn).</summary>
+    internal static List<string> ShoutLines(string? text) =>
+        [.. (text ?? "").Split('\n').Select(ShoutLine).Where(l => l.Length > 1)];
+
     internal static bool ShoutDue(BotProfile p, DateTime last, DateTime now) =>
-        p.MarketShout && ShoutLine(p.MarketShoutText).Length > 1 &&
+        p.MarketShout && ShoutLines(p.MarketShoutText).Count > 0 &&
         now - last >= TimeSpan.FromSeconds(Math.Max(ShoutSecondsLeast, p.MarketShoutSeconds));
 
     /// <summary>The chat line shows our message (the game may draw it with the name in front, without the "!").</summary>
@@ -42,7 +46,7 @@ internal sealed partial class BotEngine
     private void ResetShout()
     {
         _shoutAt = DateTime.MinValue;
-        _shoutMissed = _shoutsSent = 0;
+        _shoutMissed = _shoutsSent = _shoutNext = 0;
         _shoutOff = false;
     }
 
@@ -73,7 +77,8 @@ internal sealed partial class BotEngine
         if (_shoutOff || !ShoutDue(p, _shoutAt, DateTime.Now))
             return false;
         _shoutAt = DateTime.Now;
-        string line = ShoutLine(p.MarketShoutText);
+        var lines = ShoutLines(p.MarketShoutText);
+        string line = lines[_shoutNext++ % lines.Count];
         var pressedAt = DateTime.Now; // only lines that come now count
         await RunAsync(input, new KeyTapAction(Keys.Enter), token);
         await Task.Delay(PressTime.Vary(600), token);
