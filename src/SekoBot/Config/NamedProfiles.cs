@@ -25,7 +25,7 @@ internal static class NamedProfiles
         nameof(BotProfile.AutoLogin), nameof(BotProfile.AutoLoginMinutes),
         nameof(BotProfile.KeepInterceptionFocus), nameof(BotProfile.InterceptionKeys), nameof(BotProfile.UsbBoardKeys),
         nameof(BotProfile.RecordFrameIntervalMs), nameof(BotProfile.RecordMaxMb), nameof(BotProfile.GoalPlayedMinutes), nameof(BotProfile.GoalSavedAt),
-        nameof(BotProfile.Empire),
+        nameof(BotProfile.Empire), nameof(BotProfile.MarketShout), nameof(BotProfile.MarketShoutText), nameof(BotProfile.MarketShoutSeconds),
     ];
 
     /// <summary>Not in a profile: this PARDUS's own settings and what each character learned (in its own file).</summary>

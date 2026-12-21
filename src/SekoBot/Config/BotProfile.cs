@@ -318,6 +318,12 @@ internal sealed class BotProfile
     /// <summary>A scan stopped half way on the same map within a few hours goes on where it was.</summary>
     public bool MarketResume { get; set; } = true;
 
+    /// <summary>While the market is scanned: shout <see cref="MarketShoutText"/> in the global chat ("!" in front).</summary>
+    public bool MarketShout { get; set; }
+    public string MarketShoutText { get; set; } = "";
+    /// <summary>Seconds between two shouts (15 at least).</summary>
+    public int MarketShoutSeconds { get; set; } = 40;
+
     /// <summary>Continuous market watch: a shop is read again once its reading is older than this (minutes).</summary>
     public int MarketRefreshMinutes { get; set; } = 30;
 
