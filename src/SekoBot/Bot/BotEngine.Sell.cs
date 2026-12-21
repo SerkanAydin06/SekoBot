@@ -186,7 +186,7 @@ internal sealed partial class BotEngine
             {
                 _log($"💰 Satış olmadı; alana dönülüyor ({away.Player.DistanceXY(home) / 100:0} m).");
                 _sellStage = "💰 Satış olmadı; alana dönülüyor";
-                await WalkRouteAsync(input, home, WalkLimit(away.Player, home), token, near: 300);
+                await WalkRouteAsync(input, home, WalkLimit(away.Player, home), token, near: 300, home: true);
             }
             return message;
         }
@@ -515,7 +515,7 @@ internal sealed partial class BotEngine
         ShrinkAfterWork();
         FrontTurn.Shared.LetGo();
         _sellStage = "💰 Satış bitti; alana dönülüyor";
-        await WalkRouteAsync(input, home, WalkLimit(World?.Player ?? at, home), token, near: 300);
+        await WalkRouteAsync(input, home, WalkLimit(World?.Player ?? at, home), token, near: 300, home: true);
         _brain.BackFromTrip();
         if (interrupted != null)
             return Failed($"satış tamamlanamadı ({interrupted}); {sold} eşya satıldı, çanta yeniden kontrol edilmeli");
@@ -627,6 +627,11 @@ internal sealed partial class BotEngine
     /// <summary>Mobs on the way are passed this far off (world units, 5,5 m; seen at 3 m: walked through a group on the
     /// road, all of them after us).</summary>
     internal const double PassMobsBy = 550;
+    /// <summary>Back home: this close (world units, 60 m) with no <see cref="HomeProgress"/> got for <see cref="HomeStall"/>,
+    /// the walk ends and the farm goes on from there.</summary>
+    internal const double HomeNear = 6000, HomeProgress = 300;
+    internal static readonly TimeSpan HomeStall = TimeSpan.FromSeconds(20);
+    internal static bool HomeCloseEnough(double left, TimeSpan stalled) => left <= HomeNear && stalled >= HomeStall;
     /// <summary>How often a walk tells how it goes.</summary>
     internal static readonly TimeSpan TripToldEvery = TimeSpan.FromSeconds(30);
     /// <summary>A mob this near the way ahead: the way is found again often (mobs move; seen: a way found 20 s before
@@ -654,8 +659,12 @@ internal sealed partial class BotEngine
     /// every second (mobs move). Stuck: the spot is noted as an obstacle (for every bot), the character
     /// steps back and the route is drawn around it. Returns how many times it got stuck.
     /// </summary>
-    private async Task<int> WalkRouteAsync(InputExecutor input, Vec3 target, TimeSpan limit, CancellationToken token, double near)
+    private async Task<int> WalkRouteAsync(InputExecutor input, Vec3 target, TimeSpan limit, CancellationToken token, double near, bool home = false)
     {
+        // Back home, close and no nearer for a while: the farm takes it from here (2026-12-21 KikYorEs: 30 m from the area
+        // for 3,5 minutes among ~27 mobs, the way drawn round them again and again, the character going round in place).
+        double homeBest = double.MaxValue;
+        var homeBestAt = _clock.Elapsed;
         var keys = Profile.Keys;
         var held = new HashSet<Keys>();
         var started = _clock.Elapsed;
@@ -764,6 +773,20 @@ internal sealed partial class BotEngine
                     continue;
                 }
                 closest = Math.Min(closest, me.DistanceXY(target));
+                if (home)
+                {
+                    double left = me.DistanceXY(target);
+                    if (left < homeBest - HomeProgress)
+                    {
+                        homeBest = left;
+                        homeBestAt = _clock.Elapsed;
+                    }
+                    else if (HomeCloseEnough(left, _clock.Elapsed - homeBestAt))
+                    {
+                        _log($"🚶 Alana {left / 100:0} m kaldı, {(_clock.Elapsed - homeBestAt).TotalSeconds:0} sn'dir yaklaşılamıyor (yolda moblar); yürüyüş bırakıldı, alana avlanarak girilecek.");
+                        break;
+                    }
+                }
                 if (stillAt is not Vec3 still || me.DistanceXY(still) > FrozenMoves)
                 {
                     stillAt = me;

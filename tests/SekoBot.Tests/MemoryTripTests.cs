@@ -216,6 +216,14 @@ public class MemoryTripTests
         Assert.Equal(ours, GameWorldReader.IsOurs(marked, owner, me, seen));
 
     [Fact]
+    public void Back_home_close_by_and_no_nearer_the_walk_ends()
+    {
+        Assert.True(BotEngine.HomeCloseEnough(3000, TimeSpan.FromSeconds(21)));
+        Assert.False(BotEngine.HomeCloseEnough(3000, TimeSpan.FromSeconds(10)));
+        Assert.False(BotEngine.HomeCloseEnough(9000, TimeSpan.FromSeconds(60)));
+    }
+
+    [Fact]
     public void Only_a_mob_coming_into_the_way_makes_it_found_again()
     {
         var me = new Vec3(0, 0, 0);
