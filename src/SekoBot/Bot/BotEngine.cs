@@ -323,6 +323,7 @@ internal sealed partial class BotEngine : IDisposable
                             if (world != null && BotRunning)
                             {
                                 _session.Update(world, now, PotionVnum(world, profile.Keys.HpPotion), PotionVnum(world, profile.Keys.MpPotion));
+                                KeepMemoryRunTick(world, now);
                                 CheckSafety(world, profile);
                                 CheckPotionKeys(world, profile);
                                 WatchTick(world, profile, now);
@@ -600,6 +601,12 @@ internal sealed partial class BotEngine : IDisposable
                         Vision.ResetCounts();
                     FreshRun(fromDisk);
                 }
+                GoOnFromDisk = false;
+            }
+            else
+            {
+                if (!goOn)
+                    FreshMemoryRun(GoOnFromDisk);
                 GoOnFromDisk = false;
             }
             _cleaner.Abort(null, Profile, "");

@@ -683,7 +683,12 @@ internal sealed partial class BotEngine
         void Progress(WorldSnapshot w, bool end)
         {
             var now = _clock.Elapsed;
-            double left = w.Player.DistanceXY(target);
+            // What is left along the way (the straight line said "-26 m" where the taught route first goes sideways).
+            if (way is not { Count: > 0 } && !end)
+                return;
+            double left = way is { Count: > 0 } along
+                ? MapTerrain.Length(w.Player, along.Skip(MapTerrain.NextCorner(along, w.Player)).ToList())
+                : w.Player.DistanceXY(target);
             if (double.IsNaN(startLeft))
                 startLeft = toldLeft = left;
             if (!end && now - toldAt < TripToldEvery)

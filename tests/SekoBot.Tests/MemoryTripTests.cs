@@ -216,6 +216,19 @@ public class MemoryTripTests
         Assert.Equal(ours, GameWorldReader.IsOurs(marked, owner, me, seen));
 
     [Fact]
+    public void Counts_kept_before_an_update_are_gone_on_with()
+    {
+        var stats = new SessionStats();
+        stats.Reset(TimeSpan.FromMinutes(100));
+        stats.Restore(kills: 40, exp: 900_000, levels: 1, yang: 5000, hpPotions: 12, mpPotions: 3, took: TimeSpan.FromMinutes(90));
+        var report = stats.Report(null, TimeSpan.FromMinutes(100));
+        Assert.Equal((40, 900_000L, 1, 5000L, 12, 3), (report.Kills, report.Exp, report.LevelsGained, report.Yang, report.HpPotionsUsed, report.MpPotionsUsed));
+        var now = new DateTime(2026, 12, 21, 7, 0, 0);
+        Assert.True(BotEngine.GoesOn(now.AddMinutes(-3), now));
+        Assert.False(BotEngine.GoesOn(now.AddMinutes(-30), now));
+    }
+
+    [Fact]
     public void Back_home_close_by_and_no_nearer_the_walk_ends()
     {
         Assert.True(BotEngine.HomeCloseEnough(3000, TimeSpan.FromSeconds(21)));
