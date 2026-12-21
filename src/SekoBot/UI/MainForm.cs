@@ -582,6 +582,7 @@ internal sealed partial class MainForm : Form
             else Background.Step("Oyuna yeniden giriş", LoginTick);
             Background.Step("İstenen yeniden başlatma", RestartTick);
             Background.Step("IP değişiminden sonra oyunu açma", IpBackTick);
+            Background.Step("IP denetimi", PeersTick);
             Background.Step("İşe kaldığı yerden devam", ResumeTick);
             Background.Step("Görüntü modunda yeniden giriş", VisionLoginTick);
             Background.Step("USB kartın geri gelmesi", BoardBackTick);
@@ -640,6 +641,7 @@ internal sealed partial class MainForm : Form
             ResumeAfterCrash();
             _link = new ConnectionWatch(() => _engine is { } connected && Win32.IsWindow(connected.Window.Handle) ? connected.Window.ProcessId : 0);
             _link.AddressChanged += (before, now) => PostUi(() => AddressChanged(before, now));
+            StartPeers();
             RefreshWindows();
             _scanTimer.Start();
             _statsTimer.Start();

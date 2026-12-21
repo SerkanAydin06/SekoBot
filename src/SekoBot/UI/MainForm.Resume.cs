@@ -305,7 +305,7 @@ internal sealed partial class MainForm
                 }
                 return;
             }
-            if (now - _startPressedAt < TimeSpan.FromSeconds(15))
+            if (now - _startPressedAt < TimeSpan.FromSeconds(15) || IpTaken("karakter seçiminde 'Başla'ya basılmıyor"))
                 return;
             _startPressedAt = now;
             _startPresses++;
@@ -449,7 +449,7 @@ internal sealed partial class MainForm
             _gameGoneAt = DateTime.MinValue;
             return;
         }
-        if (!TakeGameTurn())
+        if (IpTaken("oyun açılmıyor") || !TakeGameTurn())
             return;
         try
         {

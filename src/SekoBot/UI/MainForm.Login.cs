@@ -64,7 +64,7 @@ internal sealed partial class MainForm
             _nextLoginAt = now + TimeSpan.FromSeconds(10 + 25 * (Instance.Number - 1));
             WriteLog($"Oyun giriş ekranında. Sunucu açılana kadar her {_profile.AutoLoginMinutes:0.#} dakikada bir giriş denenecek (oyunun kayıtlı bilgileriyle; şifreye dokunulmaz).");
         }
-        if (s.Waiting || now < _nextLoginAt)
+        if (s.Waiting || now < _nextLoginAt || IpTaken("giriş yapılmıyor"))
             return;
         Win32.GetClientRect(e.Window.Handle, out var client);
         bool cut = s.Button is not { } b || b.Bottom > client.Bottom - client.Top || b.Right > client.Right - client.Left || b.Width < 4;
