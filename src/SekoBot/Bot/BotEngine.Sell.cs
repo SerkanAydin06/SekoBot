@@ -100,7 +100,8 @@ internal sealed partial class BotEngine
     /// Inside <see cref="_botGate"/>, when the bag is to be emptied: off to a market NPC instead of throwing,
     /// when one is known near on this map and there is something to sell. The keys to let go, or null.
     /// </summary>
-    private IReadOnlyList<BotAction>? TryStartSellTrip(BotProfile p)
+    /// <param name="townVisit">Up in the town anyway: potions short of the target are a reason too.</param>
+    private IReadOnlyList<BotAction>? TryStartSellTrip(BotProfile p, bool townVisit = false)
     {
         if (!p.SellToNpc && !p.BuyPotions || _selling || World is not { } world || SellWaiting)
             return null;
@@ -108,10 +109,10 @@ internal sealed partial class BotEngine
         int toSell = p.SellToNpc ? (world.Progress?.Inventory ?? []).Count(i => ShouldSell(i, p, picked)) : 0;
         // Potions running low: to the shop selling them (selling there too).
         bool potions = PotionNeeds(world, p).Count > 0 && CanPay(world, p) && PotionShop(world) != null;
-        if (toSell == 0 && !potions)
-            return null;
         // Going to sell anyway: to the shop with potions when any is short of the target (filled up there).
         bool topUp = p.BuyPotions && PotionNeeds(world, p, topUp: true).Count > 0 && CanPay(world, p);
+        if (toSell == 0 && !potions && !(townVisit && topUp && PotionShop(world) != null))
+            return null;
         var npc = (potions || topUp) && PotionShop(world) is { } potionShop ? potionShop : NearShop(world);
         if (npc == null)
         {
@@ -1014,7 +1015,7 @@ internal sealed partial class BotEngine
     /// <summary>The way along a route the user taught (see <see cref="TaughtWay"/>); null: none fits.</summary>
     private List<Vec3>? Taught(WorldSnapshot world, Vec3 target, IReadOnlyList<MapTerrain.Circle> stuckHere)
     {
-        if (_tripLooting || _terrain.Of(world.MapName) is not { } map)
+        if (!TaughtInMemory || _tripLooting || _terrain.Of(world.MapName) is not { } map)
             return null;
         var around = InTheWay(world, world.Player.DistanceXY(target) + 3000).Concat(stuckHere)
             .Where(c => !c.Holds(target, MapTerrain.Margin) && !c.Holds(world.Player, MapTerrain.Margin)).ToList();

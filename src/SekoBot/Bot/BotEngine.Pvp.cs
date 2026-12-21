@@ -139,6 +139,12 @@ internal sealed partial class BotEngine
             return DeadTick(state, p, world, players, now);
         _pvpDeathAt = null;
         _holdRevive = false;
+        if (_townRevive)
+        {
+            _townRevive = false;
+            _townErrand = true;
+            AskChannel("🏙 Şehirde dirilindi; kanal değiştiriliyor.");
+        }
 
         // Alive: HP falling with no mob on us and a player right by — a player is hitting us.
         if (state.Hp is double hp)
@@ -206,6 +212,16 @@ internal sealed partial class BotEngine
                 ? $"öldüren: {string.Join(", ", killers)}{(told == null ? " (bizi hedef almıştı)" : "")}"
                 : $"öldüren kesin bilinmiyor; yakında {near.Count} oyuncu vardı";
             _log($"⚔ Karakter oyuncu tarafından öldürüldü ({who}); hemen dirilmiyor, gidip gitmedikleri izleniyor.");
+            if (SecondKill(_pvpKills, now))
+            {
+                // The second within 15 minutes (the user): no waiting here — up in the town, another channel, the shop.
+                _log($"⚔ {TwoKillsWithin.TotalMinutes:0} dakikada ikinci kez oyuncu tarafından öldürüldü ({who}); şehirde dirilinecek, kanal değiştirilecek, sonra satıcıya gidilecek.");
+                Notify($"⚔ {world.MapName}: {CharacterName} {TwoKillsWithin.TotalMinutes:0} dakikada ikinci kez öldürüldü ({who}); şehirde dirilip kanal değiştiriyor.");
+                _townRevive = true;
+                _holdRevive = false;
+                _pvpDeathAt = DateTime.MaxValue;
+                return null;
+            }
             Notify($"⚔ {world.MapName}: {CharacterName} oyuncu tarafından öldürüldü ({who}). Bot bekliyor; giderlerse dirilecek, en geç 1 dakika sonra yine dirilecek.");
         }
         // The game's line naming the killer may come a moment after the death.
@@ -260,6 +276,8 @@ internal sealed partial class BotEngine
             foreach (var o in ReadPlaces(SekoBot.Instance.Number).Where(o => o.Map == here.MapName && o.Server == here.Server && o.Channel > 0
                          && Math.Sqrt((o.X - here.Player.X) * (o.X - here.Player.X) + (o.Y - here.Player.Y) * (o.Y - here.Player.Y)) <= SamePart))
                 _channelAvoid.Add(o.Channel);
+        if (World is { } map)
+            _channelAvoid.UnionWith(OwnChannels(map.MapName, now));
         _channelGrown = false;
         lock (_worldGate)
             _channelFrom = _world?.ReadChannels()?.Current ?? 0;

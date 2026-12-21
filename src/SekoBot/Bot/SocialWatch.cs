@@ -62,6 +62,25 @@ internal sealed class SocialWatch
 
     /// <summary>From the last update: how many times the game said the item doesn't fit the bag ("Envanterde yeterli boşluk yok.").</summary>
     public int NoRooms { get; private set; }
+    /// <summary>Someone (not us, not one of ours) wrote "bot" or the like just now: who and what; null when no one did.</summary>
+    public (string Name, string Message)? BotTalk { get; private set; }
+
+    private static readonly string[] BotEndings = ["", "u", "un", "a", "ta", "tan", "sun", "musun", "mu", "mı", "mısın", "misin", "çu", "cu",
+        "çular", "cular", "lar", "ları", "larla", "la", "lamı", "luyor", "lıyor", "layan", "lu", "suz", "s", "z"];
+
+    /// <summary>The message calls someone a bot (a word "bot", "botsun", "b0t", "botçu"…, "makro", "hile…").</summary>
+    internal static bool SaysBot(string message)
+    {
+        var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+        foreach (var word in System.Text.RegularExpressions.Regex.Split(message.ToLower(tr), @"[^\p{L}0-9]+"))
+        {
+            string w = word.Replace('0', 'o');
+            if (w.StartsWith("bot", StringComparison.Ordinal) && BotEndings.Contains(w[3..])
+                || w.StartsWith("makro", StringComparison.Ordinal) || w.StartsWith("macro", StringComparison.Ordinal) || w.StartsWith("hile", StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
 
     private string _announcement = "";
     private readonly HashSet<string> _toldAnnouncements = [];
@@ -112,6 +131,7 @@ internal sealed class SocialWatch
     public List<SocialNotice> Update(SocialSnapshot social, BotProfile p, int level, DateTime now)
     {
         var notices = new List<SocialNotice>();
+        BotTalk = null;
         bool first = !_started;
         _started = true;
         string me = social.OwnName;
@@ -151,6 +171,9 @@ internal sealed class SocialWatch
                 fresh.RemoveAll(m => known.Contains(m.Message) || game && known.Any(k => k.Contains(m.Message, StringComparison.Ordinal)));
             known.UnionWith(thread.Last.Where(m => ReadableOf(m, game)).Select(m => m.Message));
             foreach (var message in fresh)
+                if (!game && !first && !SameName(message.From, me) && !OwnCharacters.Has(message.From.Length > 0 ? message.From : thread.With) && SaysBot(message.Message))
+                    BotTalk = (message.From.Length > 0 ? message.From : thread.With, message.Message);
+            foreach (var message in fresh)
                 if (IsGame(message.From.Length > 0 ? message.From : thread.With))
                     notices.Add(new($"🎮 Oyun mesajı: {message.Message}", true)); // the game's own (a level up…): no one to answer
                 else if (!SameName(message.From, me))
@@ -178,6 +201,12 @@ internal sealed class SocialWatch
             if (_questions.Add(question.Id) && !first && p.NotifyRequests)
                 notices.Add(new("❓ Oyun soruyor: " + question.Text, true));
         _questions.IntersectWith(social.Questions.Select(q => q.Id));
+
+        // Someone in the chat calling us a bot.
+        if (!first)
+            foreach (var line in social.NewChat)
+                if (line.Sender != -1 && line.Name.Length > 0 && !SameName(line.Name, me) && !OwnCharacters.Has(line.Name) && SaysBot(line.Message))
+                    BotTalk = (line.Name, line.Message);
 
         // The game's own lines the bot acts on.
         NotOurs = social.NewChat.Count(IsNotOurs);

@@ -157,6 +157,8 @@ internal sealed record GameState(
     public bool ReviveReady { get; init; }
     /// <summary>Killed by a player who is still around: "Burada yeniden başla" waits (see BotEngine.PvpTick).</summary>
     public bool HoldRevive { get; init; }
+    /// <summary>This death: "Şehirde yeniden başla" (killed by players twice in a short time; see BotEngine.Moves).</summary>
+    public bool ReviveInTown { get; init; }
 
     public bool WindowsUnreadable { get; init; }
     public string? PopupTarget { get; init; }

@@ -215,6 +215,37 @@ public class MemoryTripTests
     public void Whose_an_item_is_is_told_by_the_owners_name(bool marked, string? owner, string me, bool seen, bool ours) =>
         Assert.Equal(ours, GameWorldReader.IsOurs(marked, owner, me, seen));
 
+    [Theory]
+    [InlineData("bot musun sen", true)]
+    [InlineData("BOTSUN", true)]
+    [InlineData("b0t", true)]
+    [InlineData("şu botçular yine burada", true)]
+    [InlineData("makro basıyor", true)]
+    [InlineData("hile mi bu", true)]
+    [InlineData("selam nasılsın", false)]
+    [InlineData("botanik bahçesi", false)]
+    [InlineData("robot gibi", false)]
+    public void Someone_calling_us_a_bot_is_noticed(string message, bool bot) =>
+        Assert.Equal(bot, SocialWatch.SaysBot(message));
+
+    [Fact]
+    public void Two_player_kills_within_15_minutes_send_us_to_town()
+    {
+        var kills = new List<DateTime>();
+        var t = new DateTime(2026, 12, 21, 4, 0, 0);
+        Assert.False(BotEngine.SecondKill(kills, t));
+        Assert.False(BotEngine.SecondKill(kills, t.AddMinutes(20)));
+        Assert.True(BotEngine.SecondKill(kills, t.AddMinutes(30)));
+        Assert.False(BotEngine.SecondKill(kills, t.AddMinutes(31))); // forgotten once acted on
+    }
+
+    [Fact]
+    public void Of_two_of_ours_only_the_later_name_moves()
+    {
+        Assert.True(BotEngine.ShouldYield("KikYorEs", "HustDoDit"));
+        Assert.False(BotEngine.ShouldYield("HustDoDit", "KikYorEs"));
+    }
+
     [Fact]
     public void Counts_kept_before_an_update_are_gone_on_with()
     {

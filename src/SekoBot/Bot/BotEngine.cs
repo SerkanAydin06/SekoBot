@@ -259,7 +259,7 @@ internal sealed partial class BotEngine : IDisposable
                             TargetSpot = MemoryTargetSpot(world, frame.Width, frame.Height),
                         };
                         if (world is { Dead: true })
-                            state = state with { ReviveReady = world.ReviveReady, HoldRevive = _holdRevive };
+                            state = state with { ReviveReady = world.ReviveReady, HoldRevive = _holdRevive, ReviveInTown = _townRevive };
                         if (BotRunning && !state.Dead)
                         {
                             var (windows, ignored) = _popupGuard.Filter(world?.OpenWindows);

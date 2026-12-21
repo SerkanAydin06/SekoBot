@@ -449,11 +449,13 @@ internal sealed partial class Brain
         {
             if (state.Width <= 0 || state.Height <= 0)
                 return;
-            var center = ReviveHereButton(state.Width, state.Height);
+            // The town's button tried 3 times: the one we know for sure (never left dead).
+            bool town = state.ReviveInTown && _reviveTries < 3;
+            var center = town ? ReviveTownButton(state.Width, state.Height) : ReviveHereButton(state.Width, state.Height);
             var spot = BagCleaner.DropClickPoint(center, new Rectangle(0, 0, state.Width, state.Height));
             actions.Add(new ClickAction(spot, Slow: true, StillWanted: ReviveState == null ? null : () =>
                 ReviveState() is { Dead: true, ReviveReady: true, HoldRevive: false } live && live.Width == state.Width && live.Height == state.Height));
-            actions.Add(new NoteAction(_reviveTries == 0
+            actions.Add(new NoteAction(town ? "\"Şehirde yeniden başla\" tıklandı." : _reviveTries == 0
                 ? "\"Burada yeniden başla\" tıklandı."
                 : $"Hâlâ ölü; \"Burada yeniden başla\" tekrar tıklandı ({_reviveTries + 1}. deneme)."));
             _lastReviveClick = now;
@@ -465,6 +467,9 @@ internal sealed partial class Brain
     /// <summary>Where "Burada yeniden başla" is on the death window (client pixels; measured on
     /// a 1920×1080 screenshot, the window scales with the screen).</summary>
     internal static Point ReviveHereButton(int width, int height) => new(width / 2, (int)(height * 0.144));
+
+    /// <summary>"Şehirde yeniden başla", right under it (as GÖRÜNTÜ mode measured the two buttons).</summary>
+    internal static Point ReviveTownButton(int width, int height) => new(width / 2, (int)(height * 0.225));
 
     /// <summary>Right after reviving: drink HP potions up to ReviveHealTo before fighting again.</summary>
     /// <returns>True while still healing (nothing else should happen this tick).</returns>
