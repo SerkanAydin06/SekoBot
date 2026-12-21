@@ -13,7 +13,9 @@ namespace SekoBot.Native;
 internal sealed class ConnectionWatch : IDisposable
 {
     /// <summary>The delay to the game's server is measured this often, the outside address asked this often.</summary>
-    internal static readonly TimeSpan PingEvery = TimeSpan.FromSeconds(5), AddressEvery = TimeSpan.FromSeconds(60);
+    internal static readonly TimeSpan PingEvery = TimeSpan.FromSeconds(5), AddressEvery = TimeSpan.FromSeconds(5),
+        // After a failed read (no internet, the service refusing so many asks): a while before the next one.
+        AddressAfterFailure = TimeSpan.FromSeconds(30);
 
     private readonly CancellationTokenSource _cts = new();
     private readonly Func<uint> _gamePid;
@@ -81,9 +83,11 @@ internal sealed class ConnectionWatch : IDisposable
     {
         while (!_cts.IsCancellationRequested)
         {
+            bool read = false;
             try
             {
                 string now = AddressIn(await Http.GetStringAsync("https://1.1.1.1/cdn-cgi/trace", _cts.Token));
+                read = now.Length > 0;
                 // Only an address really read counts (a failed try is no change).
                 if (now.Length > 0)
                 {
@@ -94,7 +98,8 @@ internal sealed class ConnectionWatch : IDisposable
                 }
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException) { }
-            try { await Task.Delay(AddressEvery, _cts.Token); }
+            // Every 5 s like the ping (the user 2026-12-21: the game closed sooner when the address changes).
+            try { await Task.Delay(read ? AddressEvery : AddressAfterFailure, _cts.Token); }
             catch (OperationCanceledException) { return; }
         }
     }
