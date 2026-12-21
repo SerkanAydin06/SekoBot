@@ -81,7 +81,7 @@ internal sealed partial class MainForm
         {
             _visionInGameSince = DateTime.MinValue;
             _visionEnters = 0;
-            if (now - _visionPressedAt < every)
+            if (now - _visionPressedAt < every || IpTaken("giriş yapılmıyor"))
                 return;
             _visionPressedAt = now;
             _visionLoginTries++;
