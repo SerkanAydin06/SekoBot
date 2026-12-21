@@ -491,12 +491,23 @@ internal sealed partial class MainForm : Form
         Check(watchCard, "Kamerayı kuş bakışına al", 18, 416, 360, () => _profile.MarketBirdsEye, v => _profile.MarketBirdsEye = v);
         // A message shouted in the global chat while the market is scanned (this PARDUS only, not shared in the profile).
         Check(watchCard, "Global sohbete mesaj yaz", 400, 416, 340, () => _profile.MarketShout, v => _profile.MarketShout = v);
-        TextRow(watchCard, "Mesaj", 18, 452, () => _profile.MarketShoutText, v => _profile.MarketShoutText = v, 380);
+        // One message a line: shouted in turn, one each time.
+        Theme.Label(watchCard, "Mesajlar\nher satır bir mesaj,\nsırayla yazılır", new Rectangle(18, 452, 132, 62), 8.5f, Theme.Muted);
+        var shoutText = new TextBox
+        {
+            Text = (_profile.MarketShoutText ?? "").Replace("\r\n", "\n").Replace("\n", "\r\n"),
+            Multiline = true, AcceptsReturn = true, WordWrap = false, ScrollBars = ScrollBars.Vertical,
+            BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 9f),
+        };
+        shoutText.TextChanged += (_, _) => { if (_reloading) return; _profile.MarketShoutText = shoutText.Text.Replace("\r\n", "\n"); SaveProfile(); };
+        _reloads.Add(() => shoutText.Text = (_profile.MarketShoutText ?? "").Replace("\r\n", "\n").Replace("\n", "\r\n"));
+        watchCard.Controls.Add(new Field(shoutText) { Bounds = new Rectangle(152, 451, 380, 92) });
+        Theme.DarkScrollBars(shoutText);
         Theme.Label(watchCard, "Kaç sn'de bir", new Rectangle(546, 452, 100, 26), 9f, Theme.Muted);
-        var shoutEvery = Theme.Number(watchCard, new Rectangle(650, 452, 92, 26), BotEngine.ShoutSecondsLeast, 600,
-            Math.Clamp(_profile.MarketShoutSeconds, BotEngine.ShoutSecondsLeast, 600), 0, 5);
+        var shoutEvery = Theme.Number(watchCard, new Rectangle(650, 452, 92, 26), BotEngine.ShoutSecondsLeast, 3600,
+            Math.Clamp(_profile.MarketShoutSeconds, BotEngine.ShoutSecondsLeast, 3600), 0, 5);
         shoutEvery.ValueChanged += (_, _) => { if (_reloading) return; _profile.MarketShoutSeconds = (int)shoutEvery.Value; SaveProfile(); };
-        _reloads.Add(() => shoutEvery.Value = Math.Clamp(_profile.MarketShoutSeconds, BotEngine.ShoutSecondsLeast, 600));
+        _reloads.Add(() => shoutEvery.Value = Math.Clamp(_profile.MarketShoutSeconds, BotEngine.ShoutSecondsLeast, 3600));
 
         var findsCard = new Card { Bounds = new Rectangle(770, 0, 386, 480), Caption = "SON BULUNANLAR", CaptionRight = "aranan · kelepir", Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left };
         _marketDash.Controls.Add(findsCard);
