@@ -32,6 +32,9 @@ internal sealed class SessionItems(string? reportPath = null)
         Save(force: true);
     }
 
+    /// <summary>Counts kept from before a restart added back.</summary>
+    public void Restore(int vnum, int picked, int thrown, int sold) => Add(vnum, Math.Max(0, picked), Math.Max(0, thrown), Math.Max(0, sold));
+
     public void Picked(int vnum, int count) => Add(vnum, count, 0, 0);
 
     public void Thrown(int vnum, int count) => Add(vnum, 0, count, 0);

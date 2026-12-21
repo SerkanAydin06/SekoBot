@@ -67,6 +67,19 @@ internal sealed class SessionStats
         Exp = Yang = 0;
     }
 
+    /// <summary>The counts of the run before a restart (an update) added back; <paramref name="took"/> the time it had run
+    /// (the rates count it too).</summary>
+    public void Restore(int kills, long exp, int levels, long yang, int hpPotions, int mpPotions, TimeSpan took)
+    {
+        Kills += Math.Max(0, kills);
+        Exp += Math.Max(0, exp);
+        LevelsGained += Math.Max(0, levels);
+        Yang += Math.Max(0, yang);
+        HpPotionsUsed += Math.Max(0, hpPotions);
+        MpPotionsUsed += Math.Max(0, mpPotions);
+        _started -= took;
+    }
+
     /// <summary>The run goes on after <paramref name="away"/> (a break, kicked): the counts kept, the time away not counted
     /// (for the rates), the game's numbers read anew (the login screen reads nothing).</summary>
     public void GoOn(TimeSpan away)

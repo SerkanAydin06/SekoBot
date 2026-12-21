@@ -233,13 +233,18 @@ internal sealed class MapTerrain
     internal const double OffRoadMost = 1000;
     /// <summary>Mobs on the way are looked for this far ahead (world units, 40 m); further ones move on before we come.</summary>
     internal const double MobsAhead = 4000;
+    /// <summary>At most this many groups of mobs on the way are walked round at once.</summary>
+    internal const int MobGroupsMost = 4;
 
     /// <summary>
     /// The road way still passes through a mob (the road full of them — the road way only makes them dear, never
     /// shuts them): from a little before the first to a little after the last, round them on firm ground (no wall,
     /// no slope), kept within <see cref="OffRoadMost"/> of the road; else the way as it was.
     /// </summary>
-    internal List<Vec3> AroundMobs(Vec3 from, List<Vec3> way, IReadOnlyList<Circle> mobs, IReadOnlyList<Circle>? avoid, double margin = Margin)
+    /// <remarks>Every group within <see cref="MobsAhead"/> is walked round, not only the first (2026-12-21: the way went
+    /// round the first group only, ran into the next one a moment later and was drawn anew ~every 1,6 s on the trip).</remarks>
+    internal List<Vec3> AroundMobs(Vec3 from, List<Vec3> way, IReadOnlyList<Circle> mobs, IReadOnlyList<Circle>? avoid, double margin = Margin,
+        double ahead = MobsAhead, int depth = 0)
     {
         if (way.Count == 0 || Roads is not { } roads)
             return way;
@@ -265,7 +270,7 @@ internal sealed class MapTerrain
         double first = -1, last = -1;
         foreach (var (p, d, _) in points)
         {
-            if (d > MobsAhead && first < 0)
+            if (d > ahead && first < 0)
                 break;
             if (!InMob(p))
             {
@@ -324,7 +329,11 @@ internal sealed class MapTerrain
         if (startAt > 0)
             result.Add(start);
         result.AddRange(detour);
-        result.AddRange(way.Skip(CornerAfter(endAt) is var k && way[Math.Min(k, way.Count - 1)].DistanceXY(end) < 1 ? k + 1 : k));
+        var rest = way.Skip(CornerAfter(endAt) is var k && way[Math.Min(k, way.Count - 1)].DistanceXY(end) < 1 ? k + 1 : k).ToList();
+        // The next group further on, from where this detour ends (at most a few: the ones far ahead move on before we come).
+        if (rest.Count > 0 && depth < MobGroupsMost - 1 && ahead - endAt > 0)
+            rest = AroundMobs(end, rest, mobs, avoid, margin, ahead - endAt, depth + 1);
+        result.AddRange(rest);
         return result;
     }
 

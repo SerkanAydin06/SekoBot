@@ -77,6 +77,25 @@ public class RoadOnlyWayTests
     }
 
     [Fact]
+    public void Two_groups_on_the_road_are_both_walked_round()
+    {
+        var map = Bend();
+        MapTerrain.Circle a = new(1500, 1250, BotEngine.PassMobsBy), b = new(3200, 1250, BotEngine.PassMobsBy);
+        var way = map.WayTo(Farm, Shop, roads: true, mobs: [a, b])!;
+        Assert.Equal(Shop, way[^1]);
+        var prev = Farm;
+        foreach (var corner in way)
+        {
+            for (double t = 0; t <= 1; t += 0.02)
+            {
+                var p = new Vec3(prev.X + (corner.X - prev.X) * t, prev.Y + (corner.Y - prev.Y) * t, 0);
+                Assert.False(a.Holds(p, 0) || b.Holds(p, 0), $"through the mobs at ({p.X:0},{p.Y:0})");
+            }
+            prev = corner;
+        }
+    }
+
+    [Fact]
     public void A_trip_the_road_does_not_help_goes_straight()
     {
         var map = Bend();

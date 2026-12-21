@@ -47,6 +47,9 @@ internal sealed partial class Brain
     public int Potions { get; private set; }
     public int Deaths { get; private set; }
 
+    /// <summary>Deaths counted before a restart (an update) added back.</summary>
+    public void AddDeaths(int deaths) => Deaths += Math.Max(0, deaths);
+
     /// <param name="keepCounts">The run goes on (after a break): its counts kept.</param>
     public void Start(TimeSpan now, bool keepCounts = false)
     {
