@@ -1177,6 +1177,14 @@ internal sealed partial class SidePanel : Form
     private void DrawMarket(Graphics g, RectangleF area, MarketBoard b, Font bold, Font small, Font tiny)
     {
         float s = S, gap = 8 * s, head = 26 * s, rowH = 19 * s, padY = 6 * s;
+        // The connection (ping, IP) at the very bottom as on the farm's and fishing's DURUM (the user 2026-12-21).
+        if (_now.Tiles.FirstOrDefault(t => t.Caption == "BAĞLANTI") is { } link && area.Height > 240 * s)
+        {
+            area = area with { Height = area.Height - 38 * s };
+            var linkRow = new RectangleF(area.X, area.Bottom + gap, area.Width, 30 * s);
+            Clickable(linkRow, TabOf(link.Caption));
+            DrawSlim(g, linkRow, link, bold, small, tiny);
+        }
         var left = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
         var right = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
 
