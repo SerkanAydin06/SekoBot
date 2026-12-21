@@ -492,6 +492,7 @@ internal sealed partial class BotEngine
         string why = "";
         int missedInARow = 0;
         DateTime? otherMapSince = null;
+        ResetShout();
         try
         {
             // A window open from before: written down and closed first.
@@ -555,6 +556,9 @@ internal sealed partial class BotEngine
                     }
                     continue;
                 }
+                // The user's message in the global chat, when its time came.
+                if (await ShoutIfDueAsync(input, token))
+                    continue;
                 // A wanted item to buy seen earlier at its price: that shop first (bought at once, or told it was sold).
                 book.Wanted = [.. Profile.MarketWanted.Where(w => w.Name.Trim().Length > 0)];
                 MarketShop? next = null;
@@ -598,6 +602,7 @@ internal sealed partial class BotEngine
                         _marketStatus = $"🔁 {round}. tur bitti; yeni tur {(until - DateTime.Now).TotalSeconds:0} sn sonra (yeni açılan dükkan olursa hemen) · listede {book.Shops} dükkan, {book.Items} ürün.";
                         MarketRound = new MarketRoundNow(round, roundRead, 0, roundGone, 0, roundStarted, until, _lastShopRead);
                         await Task.Delay(2000, token);
+                        await ShoutIfDueAsync(input, token);
                         var now2 = MarketShops();
                         if (now2.Count > 0 && now2.Any(s => !standing.Contains(s.Id) && !book.Has(s.Id)))
                             break; // a new shop opened: read it now (not one that couldn't be opened)

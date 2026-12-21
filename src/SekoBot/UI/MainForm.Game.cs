@@ -279,9 +279,7 @@ internal sealed partial class MainForm
             {
                 UpdateControls();
                 UpdateStats();
-                // The list shown in PARDUS's own market window (the user: not a browser page; that one stays in the menu).
-                if (BotEngine.LatestReport is { } report && DateTime.Now - File.GetLastWriteTime(report) < TimeSpan.FromMinutes(1))
-                    OpenMarketWindow();
+                // The market window opens only when the user opens it (the user 2026-12-21: it opened by itself when the scan stopped).
             });
             engine.BotStopped += reason => PostUi(() =>
             {

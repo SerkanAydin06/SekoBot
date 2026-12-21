@@ -449,7 +449,7 @@ internal sealed partial class MainForm : Form
         _mState = Theme.Label(watchCard, "", new Rectangle(18, 40, 724, 34), 10.5f, Theme.Text, FontStyle.Bold);
         StatCard Number(Card card, string caption, int x, int y, int width)
         {
-            var stat = new StatCard { Caption = caption, Bounds = new Rectangle(x, y, width, 92), Font = new Font("Segoe UI", 14f, FontStyle.Bold) };
+            var stat = new StatCard { Caption = caption, Bounds = new Rectangle(x, y, width, 80), Font = new Font("Segoe UI", 14f, FontStyle.Bold) };
             card.Controls.Add(stat);
             return stat;
         }
@@ -458,15 +458,15 @@ internal sealed partial class MainForm : Form
         _mRead = Number(watchCard, "OKUNAN DÜKKAN", 18 + (mw + 12), 82, mw);
         _mDeals = Number(watchCard, "KELEPİR", 18 + 2 * (mw + 12), 82, mw);
         _mWanted = Number(watchCard, "ARANAN", 18 + 3 * (mw + 12), 82, mw);
-        _mShops = Number(watchCard, "DÜKKAN", 18, 184, mw);
-        _mItems = Number(watchCard, "ÜRÜN", 18 + (mw + 12), 184, mw);
-        _mOldest = Number(watchCard, "EN ESKİ OKUMA", 18 + 2 * (mw + 12), 184, mw);
-        _mNever = Number(watchCard, "OKUNMAMIŞ", 18 + 3 * (mw + 12), 184, mw);
-        var mReport = Theme.Button(watchCard, "📊  Rapor", new Rectangle(18, 290, 172, 34), Theme.Secondary, Theme.SecondaryHover);
+        _mShops = Number(watchCard, "DÜKKAN", 18, 172, mw);
+        _mItems = Number(watchCard, "ÜRÜN", 18 + (mw + 12), 172, mw);
+        _mOldest = Number(watchCard, "EN ESKİ OKUMA", 18 + 2 * (mw + 12), 172, mw);
+        _mNever = Number(watchCard, "OKUNMAMIŞ", 18 + 3 * (mw + 12), 172, mw);
+        var mReport = Theme.Button(watchCard, "📊  Rapor", new Rectangle(18, 264, 172, 34), Theme.Secondary, Theme.SecondaryHover);
         mReport.Click += (_, _) => { if (BotEngine.LatestReport is { } r) OpenFile(r); else WriteLog("Henüz pazar listesi yok."); };
-        var mExcel = Theme.Button(watchCard, "📄  Excel", new Rectangle(202, 290, 172, 34), Theme.Secondary, Theme.SecondaryHover);
+        var mExcel = Theme.Button(watchCard, "📄  Excel", new Rectangle(202, 264, 172, 34), Theme.Secondary, Theme.SecondaryHover);
         mExcel.Click += (_, _) => { if (BotEngine.LatestReport is { } r && File.Exists(Path.ChangeExtension(r, ".csv"))) OpenFile(Path.ChangeExtension(r, ".csv")); else WriteLog("Henüz pazar listesi yok."); };
-        var mGuide = Theme.Button(watchCard, "📚  Efsun rehberi", new Rectangle(386, 290, 172, 34), Theme.Secondary, Theme.SecondaryHover);
+        var mGuide = Theme.Button(watchCard, "📚  Efsun rehberi", new Rectangle(386, 264, 172, 34), Theme.Secondary, Theme.SecondaryHover);
         mGuide.Click += (_, _) =>
         {
             try
@@ -478,18 +478,25 @@ internal sealed partial class MainForm : Form
             }
             catch (IOException ex) { WriteLog("Efsun rehberi yazılamadı: " + ex.Message); }
         };
-        var mFolder = Theme.Button(watchCard, "📂  Klasör", new Rectangle(570, 290, 172, 34), Theme.Secondary, Theme.SecondaryHover);
+        var mFolder = Theme.Button(watchCard, "📂  Klasör", new Rectangle(570, 264, 172, 34), Theme.Secondary, Theme.SecondaryHover);
         mFolder.Click += (_, _) => { Directory.CreateDirectory(BotEngine.MarketFolder); OpenFile(BotEngine.MarketFolder); };
-        watchCard.Controls.Add(new Panel { Bounds = new Rectangle(18, 336, 724, 1), BackColor = Theme.Border });
-        Theme.Label(watchCard, "AYARLAR", new Rectangle(18, 344, 300, 20), 7.5f, Theme.Faint, FontStyle.Bold);
-        NumberRow(watchCard, "Yeniden okuma (dk)", 18, 370, 5, 1440, () => _profile.MarketRefreshMinutes, 0, 5,
+        watchCard.Controls.Add(new Panel { Bounds = new Rectangle(18, 310, 724, 1), BackColor = Theme.Border });
+        Theme.Label(watchCard, "AYARLAR", new Rectangle(18, 318, 300, 20), 7.5f, Theme.Faint, FontStyle.Bold);
+        NumberRow(watchCard, "Yeniden okuma (dk)", 18, 344, 5, 1440, () => _profile.MarketRefreshMinutes, 0, 5,
             v => _profile.MarketRefreshMinutes = (int)v);
-        NumberRow(watchCard, "Kelepir eşiği (% ucuz)", 18, 406, 10, 90, () => _profile.MarketDealPercent, 0, 5,
+        NumberRow(watchCard, "Kelepir eşiği (% ucuz)", 18, 380, 10, 90, () => _profile.MarketDealPercent, 0, 5,
             v => _profile.MarketDealPercent = (int)v);
-        Check(watchCard, "Bulunanları Telegram'a yaz", 400, 370, 340, () => _profile.MarketNotify, v => _profile.MarketNotify = v);
-        Check(watchCard, "Kelepirleri bildir", 400, 406, 340, () => _profile.MarketDeals, v => _profile.MarketDeals = v);
-        Check(watchCard, "Kamerayı kuş bakışına al", 18, 442, 360, () => _profile.MarketBirdsEye, v => _profile.MarketBirdsEye = v);
-        Theme.Label(watchCard, "Yalnız \"otomatik al\" yazılan aranan ürünler alınır.", new Rectangle(400, 442, 342, 26), 8.5f, Theme.Faint);
+        Check(watchCard, "Bulunanları Telegram'a yaz", 400, 344, 340, () => _profile.MarketNotify, v => _profile.MarketNotify = v);
+        Check(watchCard, "Kelepirleri bildir", 400, 380, 340, () => _profile.MarketDeals, v => _profile.MarketDeals = v);
+        Check(watchCard, "Kamerayı kuş bakışına al", 18, 416, 360, () => _profile.MarketBirdsEye, v => _profile.MarketBirdsEye = v);
+        // A message shouted in the global chat while the market is scanned (this PARDUS only, not shared in the profile).
+        Check(watchCard, "Global sohbete mesaj yaz", 400, 416, 340, () => _profile.MarketShout, v => _profile.MarketShout = v);
+        TextRow(watchCard, "Mesaj", 18, 452, () => _profile.MarketShoutText, v => _profile.MarketShoutText = v, 380);
+        Theme.Label(watchCard, "Kaç sn'de bir", new Rectangle(546, 452, 100, 26), 9f, Theme.Muted);
+        var shoutEvery = Theme.Number(watchCard, new Rectangle(650, 452, 92, 26), BotEngine.ShoutSecondsLeast, 600,
+            Math.Clamp(_profile.MarketShoutSeconds, BotEngine.ShoutSecondsLeast, 600), 0, 5);
+        shoutEvery.ValueChanged += (_, _) => { if (_reloading) return; _profile.MarketShoutSeconds = (int)shoutEvery.Value; SaveProfile(); };
+        _reloads.Add(() => shoutEvery.Value = Math.Clamp(_profile.MarketShoutSeconds, BotEngine.ShoutSecondsLeast, 600));
 
         var findsCard = new Card { Bounds = new Rectangle(770, 0, 386, 480), Caption = "SON BULUNANLAR", CaptionRight = "aranan · kelepir", Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left };
         _marketDash.Controls.Add(findsCard);
