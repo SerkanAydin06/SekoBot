@@ -9,6 +9,10 @@ namespace SekoBot.Bot;
 /// </summary>
 internal sealed partial class BotEngine
 {
+    /// <summary>BELLEK mode walks the roads it reads, not the taught routes (the user, 2026-12-21: "öğrettiğim rotayı görüntü
+    /// modunda kullansak sadece"); the routes stay for GÖRÜNTÜ.</summary>
+    internal static readonly bool TaughtInMemory = false;
+
     /// <summary>Nearer than this to where we go (world units, 25 m) no route is taken: straight there.</summary>
     internal const double TaughtFrom = 2500;
     /// <summary>A route is joined (or left) over more than this (world units, 15 m): the way onto it is looked for.</summary>

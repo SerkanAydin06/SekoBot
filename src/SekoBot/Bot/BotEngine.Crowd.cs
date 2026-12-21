@@ -39,7 +39,7 @@ internal sealed partial class BotEngine
     {
         if (!BotRunning)
             return "🔀 Kanal değiştirmek için bot çalışıyor olmalı.";
-        _channelAsked = true;
+        AskChannel("🔀 İstenildiği için kanal değiştiriliyor.");
         return "🔀 Kanal değiştirilecek (botlarımızın olmadığı en boş kanala).";
     }
 
@@ -66,7 +66,8 @@ internal sealed partial class BotEngine
         {
             _channelAsked = false;
             _channelAvoid.Clear();
-            _log("🔀 İstenildiği için kanal değiştiriliyor.");
+            _log(_channelWhy ?? "🔀 İstenildiği için kanal değiştiriliyor.");
+            _channelWhy = null;
             return StartChannelChange(state, p, now);
         }
         if (now - _channelReadAt > TimeSpan.FromSeconds(30) || _myChannel == 0)
@@ -75,6 +76,8 @@ internal sealed partial class BotEngine
             lock (_worldGate)
                 _myChannel = _world?.ReadChannels()?.Current ?? _myChannel;
         }
+        if (OwnAndErrandTick(state, p, world, now) is { } own)
+            return own;
         if (now - _placeWrittenAt < TimeSpan.FromSeconds(5))
             return null;
         _placeWrittenAt = now;
