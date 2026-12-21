@@ -236,6 +236,23 @@ internal sealed partial class BotEngine
     }
 
     /// <summary>Per item name: how many sell it, the cheapest, the average (refreshed every 2 minutes at most).</summary>
+    private (IReadOnlyList<int> List, HashSet<string> Names) _junkNames = ([], new(StringComparer.CurrentCultureIgnoreCase));
+
+    /// <summary>An item the user throws away ("At", the user 2026-12-21: Görev Kitabı listed at silly prices): junk in the
+    /// market too — no price move, no deal, not among the most sold, no sale advice. By name (the market groups by name).</summary>
+    public bool MarketJunk(string key)
+    {
+        var list = Profile.LootThrow;
+        var cached = _junkNames;
+        if (!ReferenceEquals(cached.List, list))
+            _junkNames = cached = (list, list.Select(ItemBook.NameOf).Where(n => n.Length > 0).ToHashSet(StringComparer.CurrentCultureIgnoreCase));
+        return cached.Names.Contains(MarketPrice.NameOf(key));
+    }
+
+    /// <summary><see cref="MarketStats"/> without the user's junk.</summary>
+    public IReadOnlyDictionary<string, ItemStats> MarketStatsKept() =>
+        MarketStats().Where(kv => !MarketJunk(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, MarketBook.NameComparer);
+
     public IReadOnlyDictionary<string, ItemStats> MarketStats()
     {
         if (DateTime.Now - _marketStatsAt < TimeSpan.FromMinutes(2))
@@ -859,7 +876,7 @@ internal sealed partial class BotEngine
             string key = MarketPrice.Key(name, bonuses);
             // A skill book / spirit stone whose skill isn't known: all of them share the name, their price says nothing.
             // Against those with the very same bonuses; too few of them: against the nearest poorer ones (worth no less).
-            if (!PricedByName(name) || !stats.TryGetValue(key, out var group) || group.Comparable is not { } s)
+            if (!PricedByName(name) || profile.LootThrow.Contains(item.Vnum) || MarketJunk(name) || !stats.TryGetValue(key, out var group) || group.Comparable is not { } s)
                 continue;
             bool poorer = !group.Sure;
             // The usual price: today's market price with the last week's days (a day of odd prices doesn't move it).

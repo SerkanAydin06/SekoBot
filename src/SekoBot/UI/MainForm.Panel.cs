@@ -686,17 +686,18 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         if (book != null && (now - _boardCache.At > TimeSpan.FromSeconds(10) || _boardCache.Map != book.Map))
         {
             var wants = MarketBoard.Wants(_profile.MarketWanted, book.Cheapest);
-            var stats = e.MarketStats().Values;
+            var kept = e.MarketStatsKept();
+            var stats = kept.Values;
             var (down, up) = e.CurrentHistory() is { } history ? MarketBoard.Movers(stats, history.Trend) : ([], []);
             var (onMap, never) = book.Coverage();
             var sales = book.Sales;
-            var changes = sales?.All() ?? [];
-            var sold = MarketBoard.SoldOf(sales?.SoldSince(now) ?? [], e.MarketStats());
-            var sellers = MarketBoard.SellersOf(book.AllShops(), e.MarketStats(), sales?.BySeller(now) ?? new Dictionary<string, (int, int, int)>());
+            var changes = (sales?.All() ?? []).Where(x => !e.MarketJunk(x.Key)).ToList();
+            var sold = MarketBoard.SoldOf((sales?.SoldSince(now) ?? []).Where(x => !e.MarketJunk(x.Key)), kept);
+            var sellers = MarketBoard.SellersOf(book.AllShops(), kept, sales?.BySeller(now) ?? new Dictionary<string, (int, int, int)>());
             var bagItems = (e.World?.Progress?.Inventory ?? []).Where(i => i.Slot >= SekoBot.Memory.CharacterProgress.FirstBagSlot && i.Vnum > 0)
                 .Select(i => (Name: SekoBot.Memory.ItemBook.NameOf(i.Vnum), Bonuses: i.Bonuses is { Length: > 0 } b ? SekoBot.Memory.ItemBonuses.Describe(b) : "", Count: Math.Max(1, i.Count)))
-                .Where(i => i.Name.Length > 0);
-            var bag = MarketBoard.BagOf(bagItems, e.MarketStats(), (name, bonuses) =>
+                .Where(i => i.Name.Length > 0 && !e.MarketJunk(i.Name));
+            var bag = MarketBoard.BagOf(bagItems, kept, (name, bonuses) =>
                 book.Listings(name).FirstOrDefault(l => string.Equals(l.Bonuses, bonuses, StringComparison.Ordinal)) is { } low ? (low.UnitPrice, low.Owner) : null);
             _boardCache = (now, book.Map, wants, down, up, onMap, never, book.OldestRead(), book.Shops, book.Items, MarketBoard.Hottest(stats),
                 sold, [.. changes.Where(c => c.At > now.AddDays(-1)).OrderByDescending(c => c.At).Take(60)], sellers, bag);
