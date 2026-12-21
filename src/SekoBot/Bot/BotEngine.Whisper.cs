@@ -1,3 +1,4 @@
+using SekoBot.Input;
 using SekoBot.Config;
 using SekoBot.Memory;
 using SekoBot.Vision;
@@ -24,8 +25,8 @@ internal sealed partial class BotEngine
     /// <summary>Queues a message for a player (from Telegram). Returns what to answer there.</summary>
     public string QueueWhisper(string to, string text)
     {
-        if (!BotRunning)
-            return "Bot çalışmıyor; mesaj yalnızca bot çalışırken gönderilebilir.";
+        if (!BotRunning && !ScanningMarket)
+            return "Bot çalışmıyor; mesaj yalnızca bot ya da pazar taraması çalışırken gönderilebilir.";
         lock (_botGate)
         {
             if (_whisper.Active || _pendingWhisper != null)
@@ -33,7 +34,7 @@ internal sealed partial class BotEngine
             _pendingWhisper = (to, text, _clock.Elapsed);
         }
         _log($"Telegram'dan mesaj: {to} ← {text}");
-        return $"✉ {to} kişisine yazılacak: \"{text}\" (dövüş bitince, en geç 30 sn içinde).";
+        return $"✉ {to} kişisine yazılacak: \"{text}\" ({(BotRunning ? "dövüş bitince, en geç 30 sn içinde" : "pazarda o anki dükkân okununca")}).";
     }
 
     /// <summary>The DM window, read only while a message is being sent (on the perception thread).</summary>
@@ -70,6 +71,15 @@ internal sealed partial class BotEngine
             actions.AddRange(_whisper.Tick(state.Time, _dmLayout));
         if (!_whisper.Active)
         {
+            WhisperEnded();
+            LetGoTurn();
+        }
+        return actions;
+    }
+
+    /// <summary>The message's end told in the log and on Telegram.</summary>
+    private void WhisperEnded()
+    {
             string result = _whisper.Sent
                 ? $"✉ Mesaj gönderildi: {_whisper.To} ← \"{_whisper.Text}\""
                 : _whisper.Unsure
@@ -77,8 +87,49 @@ internal sealed partial class BotEngine
                 : $"✉ Mesaj gönderilemedi ({_whisper.To}): {_whisper.Problem}";
             _log(_whisper.Unsure ? $"{result} [{_whisper.Seen}]" : result);
             Notify(result);
-            LetGoTurn();
+    }
+
+    /// <summary>
+    /// The market scan's turn to send a message from Telegram (the user 2026-12-21: answering those who write after the global
+    /// message): the same steps as on the farm, driven here between two shops. True when one was sent (or tried).
+    /// </summary>
+    private async Task<bool> WhisperInMarketAsync(InputExecutor input, CancellationToken token)
+    {
+        (string To, string Text, TimeSpan Since) pending;
+        lock (_botGate)
+        {
+            if (_whisper.Active || _pendingWhisper is not { } queued)
+                return false;
+            pending = queued;
+            _pendingWhisper = null;
+            _whisper.Start(_clock.Elapsed, pending.To, pending.Text);
         }
-        return actions;
+        lock (_social)
+            _social.ExpectOwn(pending.To, DateTime.Now);
+        while (_whisper.Active)
+        {
+            token.ThrowIfCancellationRequested();
+            var world = World;
+            if (world == null || world.Dead || world.Stats is { } stats && stats.HpFraction < 0.35)
+            {
+                _whisper.Abort(world == null ? "oyun okunamadı" : "can çok düştü");
+                break;
+            }
+            foreach (var action in _whisper.Tick(_clock.Elapsed, ReadMessagesNow()))
+            {
+                // The sender waits on its own completions (typing, Enter); the others are waited for here.
+                if (action.Completion is { } own)
+                {
+                    input.Enqueue(action);
+                    try { await own.Task.WaitAsync(TimeSpan.FromSeconds(30), token); }
+                    catch (TimeoutException) { }
+                }
+                else
+                    await RunAsync(input, action, token);
+            }
+            await Task.Delay(150, token);
+        }
+        WhisperEnded();
+        return true;
     }
 }

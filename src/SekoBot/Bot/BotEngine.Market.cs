@@ -556,7 +556,9 @@ internal sealed partial class BotEngine
                     }
                     continue;
                 }
-                // The user's message in the global chat, when its time came.
+                // An answer written on Telegram, then the user's message in the global chat when its time came.
+                if (await WhisperInMarketAsync(input, token))
+                    continue;
                 if (await ShoutIfDueAsync(input, token))
                     continue;
                 // A wanted item to buy seen earlier at its price: that shop first (bought at once, or told it was sold).
@@ -602,6 +604,7 @@ internal sealed partial class BotEngine
                         _marketStatus = $"🔁 {round}. tur bitti; yeni tur {(until - DateTime.Now).TotalSeconds:0} sn sonra (yeni açılan dükkan olursa hemen) · listede {book.Shops} dükkan, {book.Items} ürün.";
                         MarketRound = new MarketRoundNow(round, roundRead, 0, roundGone, 0, roundStarted, until, _lastShopRead);
                         await Task.Delay(2000, token);
+                        await WhisperInMarketAsync(input, token);
                         await ShoutIfDueAsync(input, token);
                         var now2 = MarketShops();
                         if (now2.Count > 0 && now2.Any(s => !standing.Contains(s.Id) && !book.Has(s.Id)))
