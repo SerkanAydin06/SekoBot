@@ -578,6 +578,8 @@ internal sealed partial class BotEngine
                     continue;
                 if (await ShoutIfDueAsync(input, token))
                     continue;
+                if (await CameraBackAsync(input, profile, world, camera, token))
+                    continue;
                 // A wanted item to buy seen earlier at its price: that shop first (bought at once, or told it was sold).
                 book.Wanted = [.. Profile.MarketWanted.Where(w => w.Name.Trim().Length > 0)];
                 MarketShop? next = null;
@@ -1200,6 +1202,47 @@ internal sealed partial class BotEngine
         input.Enqueue(new KeyHoldAction(profile.Keys.CameraTop, profile.CameraSetupHoldMs));
         input.Enqueue(new KeyHoldAction(profile.Keys.ZoomOut, profile.CameraSetupHoldMs));
         await Task.Delay(2 * profile.CameraSetupHoldMs + 600, token);
+    }
+
+    /// <summary>Camera put back from above at most this often; after <see cref="MarketCameraTries"/> tries in a row this long a pause.</summary>
+    internal static readonly TimeSpan MarketCameraEvery = TimeSpan.FromSeconds(8), MarketCameraPause = TimeSpan.FromMinutes(2);
+    internal const int MarketCameraTries = 3;
+    private DateTime _marketCameraAt;
+    private int _marketCameraTries;
+
+    /// <summary>The camera seen from above when the scan began, so the shops are found on screen.</summary>
+    internal static bool MarketCameraOff(CameraView camera, Vec3 player) =>
+        !Brain.BirdView(camera.Pitch, camera.Location.DistanceXY(player) + Math.Abs(camera.Location.Z - player.Z));
+
+    /// <summary>
+    /// The camera moved meanwhile during a scan / watch (the user, 2026-12-21: "tarama sürerken kamera kayarsa da
+    /// düzeltsin"): put from above and far again, between two shops. Not when the setting is off.
+    /// </summary>
+    private async Task<bool> CameraBackAsync(InputExecutor input, BotProfile profile, WorldSnapshot world, CameraView camera, CancellationToken token)
+    {
+        if (!profile.MarketBirdsEye || ShopOpenNow() != null)
+            return false;
+        if (!MarketCameraOff(camera, world.Player))
+        {
+            if (_marketCameraTries > 0)
+                _log("📷 Kamera yeniden kuş bakışında.");
+            _marketCameraTries = 0;
+            return false;
+        }
+        var now = DateTime.Now;
+        if (now - _marketCameraAt < (_marketCameraTries >= MarketCameraTries ? MarketCameraPause : MarketCameraEvery))
+            return false;
+        if (_marketCameraTries >= MarketCameraTries)
+            _marketCameraTries = 0;
+        _marketCameraTries++;
+        _marketCameraAt = now;
+        double distance = camera.Location.DistanceXY(world.Player) + Math.Abs(camera.Location.Z - world.Player.Z);
+        _log($"📷 Kamera kaymış (açı {camera.Pitch:0}°, uzaklık {distance / 100:0.0} m); yeniden kuş bakışına alınıyor" +
+             (_marketCameraTries > 1 ? $" ({_marketCameraTries}. deneme)." : "."));
+        input.Enqueue(new KeyHoldAction(profile.Keys.CameraTop, profile.CameraSetupHoldMs));
+        input.Enqueue(new KeyHoldAction(profile.Keys.ZoomOut, profile.CameraSetupHoldMs));
+        await Task.Delay(2 * profile.CameraSetupHoldMs + 600, token);
+        return true;
     }
 
     // ── Dükkana götür ──
