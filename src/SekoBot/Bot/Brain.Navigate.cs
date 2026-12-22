@@ -63,6 +63,7 @@ internal sealed partial class Brain
         _ignoredDrops.Clear();
         _noRoomDrops.Clear();
         _farTold.Clear();
+        _dropIs.Clear();
         _sidestepUntil = _notMovingSince = _walkStartedAt = _blockCheckedAt = _attackReleasedAt = Never;
         _sidestepKeys = [];
         _sidesteps = 0;
@@ -410,6 +411,7 @@ internal sealed partial class Brain
             if (!_specialNoted)
                 actions.Add(new NoteAction("Özel eşya yerde: saldırı bırakılıp alınıyor."));
             _specialNoted = true;
+            FarWait = "yanına gidiliyordu";
             FinishFight(p, actions, now);
             return;
         }
@@ -966,6 +968,40 @@ internal sealed partial class Brain
     /// <summary>When each item on the ground was first seen (its age tells when it is free).</summary>
     private readonly Dictionary<long, TimeSpan> _dropSeenAt = [];
     private readonly HashSet<long> _waitTold = [];
+
+    /// <summary>What each number on the ground was, and where.</summary>
+    private readonly Dictionary<long, (Vec3 At, string Name)> _dropIs = [];
+    /// <summary>The same item doesn't move further than this (world units).</summary>
+    internal const double DropStays = 150;
+
+    /// <summary>
+    /// An item's number is its place in the game's memory, and the game gives it to a new item once the old one is gone:
+    /// what was noted about the old one ("left for 30 minutes") is forgotten then. (2026-12-23 01:50: a Çorap fell 2 m
+    /// away and wasn't even walked to, the bot took the yang beside it; two minutes later it was gone.)
+    /// </summary>
+    private void ForgetReusedDrops(GameState state)
+    {
+        foreach (var d in state.Drops.Concat(state.FarDrops))
+        {
+            if (d.At is not Vec3 at)
+                continue;
+            if (_dropIs.TryGetValue(d.Id, out var was) && (was.Name != d.Name || was.At.DistanceXY(at) > DropStays))
+            {
+                _ignoredDrops.Remove(d.Id);
+                _dropFails.Remove(d.Id);
+                _noRoomDrops.Remove(d.Id);
+                _dropSeenAt.Remove(d.Id);
+                _waitTold.Remove(d.Id);
+                _farTold.Remove(d.Id);
+                if (_dropId == d.Id)
+                    _dropId = 0;
+            }
+            _dropIs[d.Id] = (at, d.Name);
+        }
+        if (_dropIs.Count > 1000)
+            foreach (long id in _dropIs.Keys.Where(id => !_ignoredDrops.ContainsKey(id)).ToList())
+                _dropIs.Remove(id);
+    }
 
     private void NoteDropAges(GameState state)
     {

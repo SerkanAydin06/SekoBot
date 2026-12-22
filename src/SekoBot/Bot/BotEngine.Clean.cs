@@ -592,9 +592,11 @@ internal sealed partial class BotEngine
         foreach (var pile in piles.Where(p => now - p.ThrownAt <= ThrownIdsWithin))
             foreach (var d in drops.Where(d => pile.Vnums.Contains(d.Vnum) && d.Position.DistanceXY(pile.At) <= ThrownPileRange))
                 pile.Ids.Add(d.Id);
-        if (!drops.Any(d => piles.Any(p => p.Ids.Contains(d.Id))))
+        // The number alone isn't enough: the game gives it to a new item later.
+        bool Ours(GroundItem d) => piles.Any(p => p.Ids.Contains(d.Id) && p.Vnums.Contains(d.Vnum) && d.Position.DistanceXY(p.At) <= ThrownPileRange);
+        if (!drops.Any(Ours))
             return world;
-        return world with { Drops = [.. drops.Select(d => piles.Any(p => p.Ids.Contains(d.Id)) ? d with { Thrown = true } : d)] };
+        return world with { Drops = [.. drops.Select(d => Ours(d) ? d with { Thrown = true } : d)] };
     }
 
     private Vec3? DumpSpot(TimeSpan now) => _dumpAt is Vec3 at && now < _dumpUntil ? at : null;

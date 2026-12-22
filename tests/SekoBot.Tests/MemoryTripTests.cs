@@ -353,6 +353,28 @@ public class MemoryTripTests
     }
 
     [Fact]
+    public void A_number_used_again_for_another_item_isnt_left_because_of_the_old_one()
+    {
+        var (brain, _) = Started();
+        var old = new GroundSpot(9, new Point(1300, 540), At: new Vec3(300, 0, 0), Name: "Yang");
+        double t = 0;
+        bool Goes(GroundSpot drop, double forMs)
+        {
+            bool went = false;
+            for (double end = t + forMs; t < end; t += 100)
+                {
+                brain.Tick(State(t) with { Drops = [drop] });
+                went |= brain.Phase == BotPhase.Looting;
+            }
+            return went;
+        }
+        Goes(old, 60000); // never got closer: left
+        Assert.False(Goes(old, 1000));
+        var sock = new GroundSpot(9, new Point(1300, 540), Special: true, At: new Vec3(300, 0, 0), Name: "Çorap");
+        Assert.True(Goes(sock, 1000));
+    }
+
+    [Fact]
     public void A_valuable_weapon_is_taken_with_the_junk_on_it_but_only_after_the_fight()
     {
         TargetInfo attacker = new(30, new Point(1000, 540), 90, 130, 365, 400, 585, 56, false, AttacksMe: true);

@@ -99,6 +99,8 @@ internal static class Fx
                     grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
                     grid.RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.DisableResizing;
                 }
+                if (c is NumericUpDown spin)
+                    DarkArrows(spin);
                 if (c is NumericUpDown number && number.BackColor.ToArgb() == SystemColors.Window.ToArgb())
                 {
                     number.BackColor = Theme.Inset;
@@ -109,6 +111,48 @@ internal static class Fx
                     Walk(c);
             }
         }
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NumericUpDown, object> Spins = [];
+
+    /// <summary>A number box's up and down buttons in the dark look (Windows draws them light grey): thin arrows, gold
+    /// under the mouse.</summary>
+    public static void DarkArrows(NumericUpDown number)
+    {
+        if (number.Controls.Count == 0 || Spins.TryGetValue(number, out _))
+            return;
+        Spins.Add(number, new object());
+        var buttons = number.Controls[0];
+        void Again(object? sender, EventArgs e) => buttons.Invalidate();
+        buttons.MouseMove += Again;
+        buttons.MouseLeave += Again;
+        number.EnabledChanged += Again;
+        // Raised after Windows' own drawing: painted over it.
+        buttons.Paint += (_, e) =>
+        {
+            var g = e.Graphics;
+            int w = buttons.Width, h = buttons.Height, half = h / 2;
+            var mouse = buttons.IsHandleCreated && number.Enabled ? buttons.PointToClient(Control.MousePosition) : new Point(-1, -1);
+            using (var back = new SolidBrush(number.BackColor))
+                g.FillRectangle(back, 0, 0, w, h);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            for (int i = 0; i < 2; i++)
+            {
+                var part = new Rectangle(0, i == 0 ? 0 : half, w, i == 0 ? half : h - half);
+                bool over = part.Contains(mouse);
+                if (over)
+                {
+                    using var lit = new SolidBrush(Mix(number.BackColor, Theme.Gold, Control.MouseButtons == MouseButtons.Left ? 0.38f : 0.2f));
+                    using var path = Theme.RoundRect(new RectangleF(part.X + 0.5f, part.Y + 0.5f, part.Width - 1.5f, part.Height - 1f), 3);
+                    g.FillPath(lit, path);
+                }
+                float x = part.X + part.Width / 2f - 0.5f, y = part.Y + part.Height / 2f, size = Math.Max(2.5f, Math.Min(part.Width, part.Height) * 0.27f);
+                float tip = i == 0 ? -size / 2 : size / 2;
+                using var pen = new Pen(!number.Enabled ? Theme.Faint : over ? Theme.GoldLight : Theme.Muted, Math.Max(1.3f, size * 0.4f)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+                g.DrawLines(pen, [new PointF(x - size, y - tip), new PointF(x, y + tip), new PointF(x + size, y - tip)]);
+            }
+        };
+        buttons.Invalidate();
     }
 
     /// <summary>A list to choose from in the dark look: a flat dark box, the chosen line gold.</summary>
