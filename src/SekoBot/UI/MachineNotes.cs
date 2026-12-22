@@ -25,11 +25,13 @@ internal static class MachineNotes
     internal const string HostKey = "bilgisayar";
 
     /// <summary>One machine's file.</summary>
-    internal sealed record Paper(IpPeers.Note Said, DateTime AtUtc, BotCard? Card = null, string[]? Lines = null);
+    /// <param name="Far">A computer's note: it takes the logs and isn't the VMware computer (the user's laptop at work, 2026-12-22).</param>
+    internal sealed record Paper(IpPeers.Note Said, DateTime AtUtc, BotCard? Card = null, string[]? Lines = null, bool Far = false);
 
     private static DateTime _wroteAt = DateTime.MinValue, _hostAt = DateTime.MinValue;
     private static bool _toldIn;
     private static readonly Dictionary<string, string> LastLine = [];
+    private static readonly Dictionary<string, DateTime> PooledAt = [];
 
     internal static string Dir(string root) => Path.Combine(root, Folder);
 
@@ -40,13 +42,17 @@ internal static class MachineNotes
     {
         if (!mine.InGame && !_toldIn)
             return; // not playing here (the computer's own PARDUS): nothing to tell
-        bool cut = AllLogs.CutOff(DateTime.UtcNow) && HostListens(root);
+        var hosts = Hosts(root);
+        // The log goes through the pool when it doesn't reach the computer, or a computer far off (no VMware) takes the logs.
+        bool cut = AllLogs.CutOff(DateTime.UtcNow) && hosts.Count > 0, lines = cut || hosts.Any(h => h.Far);
         // Out of the game: told at once (else the address would look taken for minutes).
-        if (now - _wroteAt < (cut ? WhileCut : Heartbeat) && mine.InGame == _toldIn)
+        if (now - _wroteAt < (lines ? WhileCut : Heartbeat) && mine.InGame == _toldIn)
             return;
         _wroteAt = now;
         _toldIn = mine.InGame;
-        var paper = cut ? new Paper(mine, DateTime.UtcNow, AllLogs.CardNow(), AllLogs.TakeWaiting(Lines)) : new Paper(mine, DateTime.UtcNow);
+        if (cut)
+            AllLogs.DropWaiting(); // they go this way (sent later too they would be twice in the column)
+        var paper = lines ? new Paper(mine, DateTime.UtcNow, AllLogs.CardNow(), AllLogs.TakePooled(Lines)) : new Paper(mine, DateTime.UtcNow);
         try
         {
             Directory.CreateDirectory(Dir(root));
@@ -58,23 +64,42 @@ internal static class MachineNotes
     /// <summary>On the computer, while it takes the machines' logs: said in the pool now and then.</summary>
     public static void HostBeat(string root, DateTime now)
     {
-        if (now - _hostAt < Heartbeat || !AllLogsNet.State.StartsWith("Botlar bekleniyor", StringComparison.Ordinal))
+        if (now - _hostAt < Heartbeat || !AllLogs.Listening)
             return;
         _hostAt = now;
         try
         {
             Directory.CreateDirectory(Dir(root));
-            var said = new IpPeers.Note(IpPeers.Hello, HostKey, Environment.MachineName, "", "", false, DateTime.MinValue);
-            Trouble.WriteSafely(Path.Combine(Dir(root), FileName(HostKey)), JsonSerializer.Serialize(new Paper(said, DateTime.UtcNow)));
+            string key = HostKey + "-" + Environment.MachineName;
+            var said = new IpPeers.Note(IpPeers.Hello, key, Environment.MachineName, "", "", false, DateTime.MinValue);
+            bool far = AllLogsNet.HostAddress() == null;
+            Trouble.WriteSafely(Path.Combine(Dir(root), FileName(key)), JsonSerializer.Serialize(new Paper(said, DateTime.UtcNow, Far: far)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>The computer's PARDUS said lately that it takes the logs.</summary>
-    internal static bool HostListens(string root)
+    /// <summary>The computers that said lately that they take the logs (not this one).</summary>
+    internal static List<Paper> Hosts(string root)
     {
-        var f = new FileInfo(Path.Combine(Dir(root), FileName(HostKey)));
-        return f.Exists && DateTime.UtcNow - f.LastWriteTimeUtc < Old;
+        var all = new List<Paper>();
+        try
+        {
+            if (!Directory.Exists(Dir(root)))
+                return all;
+            foreach (var f in new DirectoryInfo(Dir(root)).GetFiles(HostKey + "*.json"))
+            {
+                if (DateTime.UtcNow - f.LastWriteTimeUtc > Old)
+                    continue;
+                try
+                {
+                    if (JsonSerializer.Deserialize<Paper>(File.ReadAllBytes(f.FullName)) is { } p && p.Said.Machine != Environment.MachineName)
+                        all.Add(p);
+                }
+                catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return all;
     }
 
     /// <summary>The other machines' notes brought lately (not this one's, not the computer's).</summary>
@@ -92,7 +117,7 @@ internal static class MachineNotes
                 try
                 {
                     if (JsonSerializer.Deserialize<Paper>(File.ReadAllBytes(f.FullName)) is { Said: { Hello: IpPeers.Hello, Key.Length: > 0 } said } paper
-                        && said.Key != myKey && said.Key != HostKey)
+                        && said.Key != myKey && !said.Key.StartsWith(HostKey, StringComparison.Ordinal))
                         all.Add(paper);
                 }
                 catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
@@ -122,12 +147,18 @@ internal static class MachineNotes
             if (name.Length == 0)
                 continue;
             var state = new FileInfo(Path.Combine(folder, name + AllLogs.StatusEnd));
-            if (state.Exists && DateTime.UtcNow - state.LastWriteTimeUtc < TimeSpan.FromSeconds(60) && !LastLine.ContainsKey(name))
-                continue; // it reaches the computer itself
+            // It reaches this computer itself (the local network wrote its state since we did): not twice.
+            if (state.Exists && DateTime.UtcNow - state.LastWriteTimeUtc < TimeSpan.FromSeconds(60)
+                && state.LastWriteTimeUtc > PooledAt.GetValueOrDefault(name).AddSeconds(3))
+                continue;
             var fresh = New(lines, LastLine.GetValueOrDefault(name));
             if (lines.Length > 0)
                 LastLine[name] = lines[^1];
-            try { AllLogs.Save(folder, new BotNews(name, fresh, card with { Name = name })); }
+            try
+            {
+                AllLogs.Save(folder, new BotNews(name, fresh, card with { Name = name }));
+                PooledAt[name] = DateTime.UtcNow;
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
