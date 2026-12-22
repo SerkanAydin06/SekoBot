@@ -77,7 +77,8 @@ internal sealed partial class BotEngine
         foreach (var pl in (world.Players ?? []).Where(RealPlayer))
         {
             double away = pl.Position.DistanceXY(world.Player);
-            if (!_enemies.TryGetValue(pl.Name, out var seen) || now - seen > TimeSpan.FromSeconds(30) || away > EnemyFightRange)
+            if (!_enemies.TryGetValue(pl.Name, out var seen) || now - seen > TimeSpan.FromSeconds(30) || away > EnemyFightRange
+                || PvpClosed(pl, _ownEmpire, _pvpWasOn.Contains(pl.Name)))
                 continue;
             var spot = camera.ToScreen(pl.Position, width, height) is PointF on && OnPlayfield(on, width, height)
                 ? Point.Round(on) : OffScreenSpot(camera, world.Player, pl.Position, width, height);
@@ -85,6 +86,18 @@ internal sealed partial class BotEngine
         }
         return targets;
     }
+
+    /// <summary>The players of our kingdom seen with PvP on (their fight mode not 0).</summary>
+    private readonly HashSet<string> _pvpWasOn = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A player of our own kingdom who had PvP on and has turned it off: the game no longer lets us hit them (the
+    /// user: "pvp yi kapatınca artık saldırılamaz oluyor"), so they stop being an enemy. Only after PvP was seen on
+    /// for them: never seen on, the fight mode read tells nothing and a player hitting us is fought back as before.
+    /// Another kingdom's player can always be hit.
+    /// </summary>
+    internal static bool PvpClosed(OtherPlayer p, int ownEmpire, bool wasOn) =>
+        wasOn && p.PvpMode == 0 && !(ownEmpire > 0 && p.Empire > 0 && p.Empire != ownEmpire);
 
     /// <summary>Whether this player counts as an enemy by what the game tells of it (another kingdom, PvP on).</summary>
     internal static bool LooksHostile(OtherPlayer p, int ownEmpire) =>
@@ -113,6 +126,16 @@ internal sealed partial class BotEngine
         var players = (world.Players ?? []).Where(RealPlayer).ToList();
         if (world.Mobs.Any(m => m.AttacksMe && m.Hp > 0))
             _mobHitAt = now;
+        foreach (var pl in players)
+        {
+            if (pl.PvpMode != 0)
+                _pvpWasOn.Add(pl.Name);
+            else if (_enemies.ContainsKey(pl.Name) && PvpClosed(pl, _ownEmpire, _pvpWasOn.Contains(pl.Name)))
+            {
+                _enemies.Remove(pl.Name);
+                _log($"🕊 {pl.Name} PvP'yi kapattı; artık ona vurulamaz, saldırı bırakılıyor.");
+            }
+        }
         foreach (var pl in players)
             if (_enemies.ContainsKey(pl.Name) && pl.Position.DistanceXY(me) <= EnemyAround)
             {
@@ -152,7 +175,8 @@ internal sealed partial class BotEngine
             _hpTrail.Add((now, hp));
             _hpTrail.RemoveAll(t => now - t.At > TimeSpan.FromSeconds(6));
             double lost = _hpTrail.Max(t => t.Hp) - hp;
-            var hitters = players.Where(pl => pl.Position.DistanceXY(me) <= HitterRange).ToList();
+            var hitters = players.Where(pl => pl.Position.DistanceXY(me) <= HitterRange
+                && !PvpClosed(pl, _ownEmpire, _pvpWasOn.Contains(pl.Name))).ToList();
             // Strictly: a mob close by (an archer, one not marked as attacking) may be the one hurting us.
             bool mobClose = world.Mobs.Any(m => m.Hp > 0 && m.Position.DistanceXY(me) <= 1000);
             // Only with HP really going down (a player merely having us selected is no attack; seen: a channel change
@@ -416,6 +440,7 @@ internal sealed partial class BotEngine
         _holdRevive = false;
         _pvpDeathAt = DateTime.MaxValue;
         _enemies.Clear(); // a new channel: other players
+        _pvpWasOn.Clear();
         _hpTrail.Clear();
         _log(message);
         if (notify)
