@@ -44,6 +44,8 @@ internal sealed class GitHubPool : IPoolRemote
     private static readonly HttpClient Http = MakeClient();
     private readonly string _repo, _token;
     private string? _branch;
+    /// <summary>Contents sent already: a write someone else got before is made again without sending them anew.</summary>
+    private readonly HashSet<string> _uploaded = [];
 
     public GitHubPool(string repo, string token)
     {
@@ -69,7 +71,7 @@ internal sealed class GitHubPool : IPoolRemote
 
     private static HttpClient MakeClient()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
         client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("PARDUS", "1"));
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return client;
@@ -178,11 +180,15 @@ internal sealed class GitHubPool : IPoolRemote
         foreach (var (path, content) in files)
         {
             string? sha = null;
-            if (content != null)
+            if (content != null && _uploaded.Contains(GitId.Of(content)))
+                sha = GitId.Of(content);
+            else if (content != null)
             {
                 var blob = await OkAsync(HttpMethod.Post, "/git/blobs",
                     new JsonObject { ["content"] = Convert.ToBase64String(content), ["encoding"] = "base64" }, cancel);
                 sha = blob["sha"]?.GetValue<string>();
+                if (sha != null)
+                    _uploaded.Add(sha);
             }
             entries.Add(new JsonObject { ["path"] = path, ["mode"] = "100644", ["type"] = "blob", ["sha"] = sha });
         }
@@ -194,6 +200,8 @@ internal sealed class GitHubPool : IPoolRemote
             ["parents"] = new JsonArray(parent),
         }, cancel);
         string version = made["sha"]?.GetValue<string>() ?? throw new PoolException("GitHub'ın cevabı okunamadı");
+        if (_uploaded.Count > 2000)
+            _uploaded.Clear();
         var (refCode, refNode) = await SendAsync(HttpMethod.Patch, "/git/refs/heads/" + branch,
             new JsonObject { ["sha"] = version, ["force"] = false }, cancel);
         if (refCode == HttpStatusCode.UnprocessableEntity || refCode == HttpStatusCode.Conflict)

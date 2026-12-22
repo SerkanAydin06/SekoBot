@@ -21,6 +21,8 @@ public sealed class PoolTests : IDisposable
     {
         public readonly List<Dictionary<string, byte[]>> Versions = [];
         private readonly Dictionary<string, byte[]> _blobs = [];
+        public readonly List<string[]> Writes = [];
+        public int Busy;
 
         public Task<string?> HeadAsync(CancellationToken cancel) =>
             Task.FromResult(Versions.Count == 0 ? null : (Versions.Count - 1).ToString());
@@ -35,6 +37,12 @@ public sealed class PoolTests : IDisposable
 
         public Task<string?> WriteAsync(string? parent, IReadOnlyDictionary<string, byte[]?> files, CancellationToken cancel)
         {
+            Writes.Add([.. files.Keys]);
+            if (Busy > 0 && Versions.Count > 0)
+            {
+                Busy--; // someone else writes just before
+                Versions.Add(new(Versions[^1]));
+            }
             if ((Versions.Count == 0 ? null : (Versions.Count - 1).ToString()) != parent)
                 return Task.FromResult<string?>(null);
             var next = Versions.Count == 0 ? new Dictionary<string, byte[]>() : new Dictionary<string, byte[]>(Versions[^1]);
@@ -146,6 +154,31 @@ public sealed class PoolTests : IDisposable
         await b.RoundAsync();
         Assert.Equal(2, J(Read("B", "gorunum-engeller.json"))!["c2"]!.AsArray().Count);
         Assert.DoesNotContain("\"X\":1", Read("B", "gorunum-engeller.json"));
+    }
+
+    [Fact]
+    public async Task Someone_writing_first_is_tried_again_at_once_and_small_files_go_before_the_big_ones()
+    {
+        var pool = new FakePool();
+        var a = Sync("a", pool);
+        Write("a", "gorunum-engeller.json", """{"c2":[1]}""");
+        await a.RoundAsync();
+        _now = _now.AddHours(1);
+        Write("a", "makineler/A-1.json", "{}");
+        Write("a", "pazar/Tuva/pazar-shop.json", "{\"x\":\"" + new string('a', PoolSync.SmallFile + 1) + "\"}");
+        pool.Writes.Clear();
+        pool.Busy = 2;
+        var round = await a.RoundAsync();
+        Assert.False(round.Retry);
+        Assert.Equal(["makineler/A-1.json"], pool.Writes[0]);
+        Assert.Equal(["pazar/Tuva/pazar-shop.json"], pool.Writes[^1]);
+        Assert.NotNull(pool.Text("makineler/A-1.json"));
+        Assert.NotNull(pool.Text("pazar/Tuva/pazar-shop.json"));
+        // Always someone first: given up for this round, not for ever.
+        Write("a", "gorunum-engeller.json", """{"c2":[1,2]}""");
+        _now = _now.AddHours(1);
+        pool.Busy = 100;
+        Assert.True((await a.RoundAsync()).Retry);
     }
 
     [Fact]
