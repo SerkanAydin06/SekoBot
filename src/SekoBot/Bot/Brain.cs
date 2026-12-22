@@ -138,6 +138,7 @@ internal sealed partial class Brain
         var now = state.Time;
         var actions = new List<BotAction>();
         _doing = null;
+        ForgetReusedDrops(state);
         NoteDropAges(state);
         NoteSlowPick(state, actions);
         LeaveBadDropSpots(state);
