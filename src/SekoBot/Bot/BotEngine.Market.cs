@@ -510,6 +510,7 @@ internal sealed partial class BotEngine
         int missedInARow = 0;
         DateTime? otherMapSince = null;
         ResetShout();
+        var quiet = new MarketQuiet();
         try
         {
             // A window open from before: written down and closed first.
@@ -547,6 +548,22 @@ internal sealed partial class BotEngine
                 {
                     why = "karakterin canı azaldı";
                     break;
+                }
+                if (quiet.Told(readNow, DateTime.Now) is { } still)
+                    _log(still);
+                // A shop that opened late (more than 5 s after the click): read and closed. It used to stay open, and no
+                // other stall is clicked while one is (nothing read, nothing written down).
+                if (ShopOpenNow() is not null)
+                {
+                    quiet.Did("geç açılan dükkân kapatıldı");
+                    if (await TakeOpenShop(input, book, token, close: true) is { } late)
+                    {
+                        readNow++;
+                        roundRead++;
+                        _lastShopRead = late.Owner;
+                        MarketCounts = MarketCounts with { Round = round, Read = readNow };
+                    }
+                    continue;
                 }
                 shops = MarketShops();
                 roundGone += book.SetAllShops(shops); // shops closed meanwhile go out of the list at once
@@ -648,7 +665,11 @@ internal sealed partial class BotEngine
                     // A tap that couldn't be made (the window covered, the mouse in use) uses no try.
                     if (!await OpenStallAsync(input, p, yieldMouse: true, token,
                             () => ClickPoint(next, world, camera, state, ScreenCoverNow()), at => StallStillAt(next.Id, at)))
+                    {
+                        quiet.Did("tezgâha tıklanamadı");
+                        await Task.Delay(150, token);
                         continue;
+                    }
                     tries[next.Id] = tries.GetValueOrDefault(next.Id) + 1;
                     if (await WaitForShop(token) != null)
                     {
@@ -667,7 +688,7 @@ internal sealed partial class BotEngine
                             MarketCounts = MarketCounts with { Round = round, Read = readNow };
                         }
                     }
-                    else if (++missedInARow >= ShopClicksWithoutOpen)
+                    else if (quiet.Did("tıklandı, dükkân açılmadı") && ++missedInARow >= ShopClicksWithoutOpen)
                     {
                         // The continuous watch waits a little and tries again (something passed over the stalls);
                         // three times in a row: it stops.
@@ -692,9 +713,11 @@ internal sealed partial class BotEngine
                 if (away <= ShopClickFrom * 0.6)
                 {
                     tries[next.Id] = tries.GetValueOrDefault(next.Id) + 1;
+                    quiet.Did("yakındaki tezgâh ekranda tıklanacak yerde değildi");
                     await WalkToAsync(input, where, TimeSpan.FromSeconds(3), token, () => { }, near: 150);
                     continue;
                 }
+                quiet.Did("uzaktaki dükkâna yüründü");
                 await WalkToAsync(input, where, TimeSpan.FromSeconds(8), token, () => { }, near: ShopClickFrom * 0.6);
                 if (World?.Player is Vec3 now && now.DistanceXY(where) > ShopClickFrom)
                     tries[next.Id] = tries.GetValueOrDefault(next.Id) + 1; // can't get there (a wall, the edge)
@@ -713,6 +736,38 @@ internal sealed partial class BotEngine
         return $"🛒 Pazar taraması {(why.Length > 0 ? $"bitti ({why})" : "bitti")}: {readNow} dükkan okundu" +
                (failed > 0 ? $", {failed} dükkan açılamadı" : "") + (left > 0 ? $", {left} dükkana sıra gelmedi (yeniden basınca sürer)" : "") +
                $". Listede {book.Shops} dükkan, {book.Items} ürün." + (report.Length > 0 ? " Pazar sekmesinde \"📊 Raporu aç\"." : "");
+    }
+
+    /// <summary>What the scan did while no shop was read, told when that lasted (2026-12-23: 5 minutes without a word).</summary>
+    internal sealed class MarketQuiet
+    {
+        internal static readonly TimeSpan After = TimeSpan.FromSeconds(45);
+        private readonly Dictionary<string, int> _did = [];
+        private int _read = -1;
+        private DateTime _since, _toldAt;
+
+        /// <summary>Always true (so it can be written into a condition).</summary>
+        public bool Did(string what)
+        {
+            _did[what] = _did.GetValueOrDefault(what) + 1;
+            return true;
+        }
+
+        /// <summary>The line to write: no shop read for <see cref="After"/>, then once every two minutes; else null.</summary>
+        public string? Told(int read, DateTime now)
+        {
+            if (read != _read)
+            {
+                (_read, _since, _toldAt) = (read, now, DateTime.MinValue);
+                _did.Clear();
+                return null;
+            }
+            if (now - _since < After || now - _toldAt < TimeSpan.FromMinutes(2))
+                return null;
+            _toldAt = now;
+            string did = _did.Count == 0 ? "bir şey yapılamadı" : string.Join(", ", _did.OrderByDescending(d => d.Value).Select(d => $"{d.Key} ({d.Value} kez)"));
+            return $"🔍 {(now - _since).TotalSeconds:0} sn'dir dükkân okunmadı: {did}.";
+        }
     }
 
     /// <summary>The nearest shop to open next; a stall drawn right on the character is passed over (a click there hits the character).</summary>
