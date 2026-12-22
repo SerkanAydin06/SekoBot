@@ -286,7 +286,8 @@ internal sealed partial class MainForm
             e?.World?.Progress?.FreeSlots(), hp, mp,
             _profile.ScreenPlay ? e?.VisionKills ?? 0 : session?.Kills ?? 0, _profile.ScreenPlay ? e?.VisionExp?.Gained ?? 0 : session?.Exp ?? 0,
             _profile.ScreenPlay ? e?.VisionYang ?? 0 : session?.Yang ?? 0, _profile.ScreenPlay ? e?.VisionDeaths ?? 0 : e?.Stats.Deaths ?? 0,
-            sum.RunTime, sum.Alerts.Count > 0 ? sum.Alerts[0].Text : ""));
+            sum.RunTime, sum.Alerts.Count > 0 ? sum.Alerts[0].Text : "", _link?.PublicIp ?? "", Environment.MachineName,
+            e is { Fishing: true } or { FishingPaused: true } ? "Balık" : e is { ScanningMarket: true } ? "Pazar" : e is { BotRunning: true } ? "Farm" : ""));
     }
 
     private static string StatusFile(int number) => Path.Combine(ProfileStore.Directory, $"durum-{number}.txt");
