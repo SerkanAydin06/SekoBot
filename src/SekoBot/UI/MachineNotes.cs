@@ -156,7 +156,7 @@ internal static class MachineNotes
                 LastLine[name] = lines[^1];
             try
             {
-                AllLogs.Save(folder, new BotNews(name, fresh, card with { Name = name }));
+                AllLogs.Save(folder, new BotNews(name, fresh, card with { Name = name, Via = "havuz" }));
                 PooledAt[name] = DateTime.UtcNow;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

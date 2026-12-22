@@ -6,7 +6,8 @@ namespace SekoBot.UI;
 
 /// <summary>What one bot shows on top of its column in "Tüm günlükler" (written beside its log every few seconds).</summary>
 internal sealed record BotCard(string Name, int Level, string Now, Tone Tone, bool Running, double? Hp, double? Mp,
-    int? BagFree, int? HpPotions, int? MpPotions, int Kills, long Exp, long Yang, int Deaths, string Run, string Alert = "");
+    int? BagFree, int? HpPotions, int? MpPotions, int Kills, long Exp, long Yang, int Deaths, string Run, string Alert = "",
+    string Ip = "", string Machine = "", string Mode = "", string Via = "");
 
 /// <summary>
 /// Every bot's log in one folder (the user 2026-12-19: "tüm botları ve günlüklerini aynı anda görebilmenin bir yolu var

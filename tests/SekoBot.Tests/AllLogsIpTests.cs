@@ -1,0 +1,32 @@
+using SekoBot.UI;
+using Xunit;
+
+namespace SekoBot.Tests;
+
+public class AllLogsIpTests
+{
+    private static BotCard Card(string name, string ip) =>
+        new(name, 1, "", Tone.Neutral, true, null, null, null, null, null, 0, 0, 0, 0, "", "", ip);
+
+    [Fact]
+    public void SameAddressOnTwoBotsIsFound()
+    {
+        var twice = AllLogsForm.Twice([Card("a", "1.1.1.1"), Card("b", "2.2.2.2"), Card("c", "1.1.1.1"), Card("d", ""), Card("e", "")]);
+        Assert.Equal(["1.1.1.1"], twice);
+    }
+
+    [Fact]
+    public void OldStatusWithoutAddressStillReads()
+    {
+        var card = System.Text.Json.JsonSerializer.Deserialize<BotCard>("""{"Name":"x","Level":3,"Now":"","Tone":0,"Running":true,"Kills":1,"Exp":2,"Yang":3,"Deaths":0,"Run":""}""");
+        Assert.NotNull(card);
+        Assert.Equal("", card!.Ip ?? "");
+    }
+
+    [Fact]
+    public void PickUpDetailsAreHidden()
+    {
+        Assert.True(AllLogsForm.Detail(AllLogsForm.Parse("2026-12-22 [10:00:00] 🔬 Z 1× 200 ms")!));
+        Assert.False(AllLogsForm.Detail(AllLogsForm.Parse("2026-12-22 [10:00:00] ⭐ Yere düştü")!));
+    }
+}
