@@ -337,7 +337,8 @@ internal sealed partial class BotEngine : IDisposable
                             }
                             // In the market (the bot not farming): messages, requests and our name in the chat are
                             // still told (the user 2026-12-21: an answer to the global message must reach Telegram).
-                            else if (world != null && ScanningMarket)
+                            // Fishing the same (the user 2026-12-22: bans, system messages, GM, whispers while fishing too).
+                            else if (world != null && (ScanningMarket || Fishing))
                                 SocialTick(world, profile, now, market: true);
                             if (world != null)
                             {
