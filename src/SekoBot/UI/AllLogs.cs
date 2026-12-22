@@ -25,7 +25,7 @@ internal static class AllLogs
     public static string HostFolder => Path.Combine(ProfileStore.Directory, "tum-gunlukler");
 
     private static readonly object Gate = new(), Files = new();
-    private static readonly Queue<string> Waiting = new();
+    private static readonly Queue<string> Waiting = new(), Pooled = new();
     /// <summary>When a line to the computer last took something (the bot's log reached it).</summary>
     private static DateTime _reachedUtc = DateTime.UtcNow;
     internal static readonly TimeSpan CutAfter = TimeSpan.FromSeconds(90);
@@ -41,6 +41,13 @@ internal static class AllLogs
             Waiting.Enqueue(line);
             while (Waiting.Count > MostWaiting)
                 Waiting.Dequeue();
+            // Through the pool only what tells something (the 🔬 pick-up lines are half the log).
+            if (!line.Contains("🔬", StringComparison.Ordinal))
+            {
+                Pooled.Enqueue(line);
+                while (Pooled.Count > MachineNotes.Lines)
+                    Pooled.Dequeue();
+            }
         }
     }
 
@@ -58,16 +65,26 @@ internal static class AllLogs
     /// <summary>The log hasn't reached the computer for a while (no line to it: a VPN, the computer's PARDUS closed).</summary>
     public static bool CutOff(DateTime nowUtc) => nowUtc - _reachedUtc > CutAfter;
 
-    /// <summary>The lines waiting for the computer, taken (the last <paramref name="most"/>; they go another way).</summary>
-    public static string[] TakeWaiting(int most)
+    /// <summary>The lines waiting for the computer dropped: they went through the pool.</summary>
+    public static void DropWaiting()
+    {
+        lock (Gate)
+            Waiting.Clear();
+    }
+
+    /// <summary>The lines kept for the pool (not the pick-up details), taken: the last <paramref name="most"/>.</summary>
+    public static string[] TakePooled(int most)
     {
         lock (Gate)
         {
-            string[] all = [.. Waiting.Skip(Math.Max(0, Waiting.Count - most))];
-            Waiting.Clear();
+            string[] all = [.. Pooled.Skip(Math.Max(0, Pooled.Count - most))];
+            Pooled.Clear();
             return all;
         }
     }
+
+    /// <summary>This PARDUS takes the machines' logs ("Tüm günlükler" opened here once).</summary>
+    public static bool Listening => Volatile.Read(ref _listening) == 1;
 
     public static BotCard? CardNow()
     {

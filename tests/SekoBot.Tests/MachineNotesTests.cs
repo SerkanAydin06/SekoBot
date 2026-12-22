@@ -40,11 +40,11 @@ public class MachineNotesTests
         try
         {
             Directory.CreateDirectory(MachineNotes.Dir(root));
-            foreach (var key in new[] { "ME", "OTHER", MachineNotes.HostKey })
+            foreach (var key in new[] { "ME", "OTHER", MachineNotes.HostKey + "-LAPTOP" })
                 File.WriteAllText(Path.Combine(MachineNotes.Dir(root), MachineNotes.FileName(key)),
-                    JsonSerializer.Serialize(new MachineNotes.Paper(Note(key), DateTime.UtcNow)));
+                    JsonSerializer.Serialize(new MachineNotes.Paper(Note(key), DateTime.UtcNow, Far: key != "ME" && key != "OTHER")));
             Assert.Equal("OTHER", Assert.Single(MachineNotes.Others(root, "ME")).Said.Key);
-            Assert.True(MachineNotes.HostListens(root));
+            Assert.True(Assert.Single(MachineNotes.Hosts(root)).Far);
         }
         finally { Directory.Delete(root, true); }
     }
