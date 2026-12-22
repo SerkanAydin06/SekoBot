@@ -21,13 +21,18 @@ internal static class MachineNotes
     /// <summary>A note not brought again for this long (the file's time here: the machines' clocks differ) is old.</summary>
     internal static readonly TimeSpan Old = TimeSpan.FromMinutes(7);
     /// <summary>The lines in a note: several minutes of them, so a note the pool missed loses none.</summary>
-    internal const int Lines = 100;
+    internal const int Lines = 250;
     /// <summary>The computer's own note: its PARDUS takes the machines' logs.</summary>
     internal const string HostKey = "bilgisayar";
 
     /// <summary>One machine's file.</summary>
     /// <param name="Far">A computer's note: it takes the logs and isn't the VMware computer (the user's laptop at work, 2026-12-22).</param>
-    internal sealed record Paper(IpPeers.Note Said, DateTime AtUtc, BotCard? Card = null, string[]? Lines = null, bool Far = false);
+    internal sealed record Paper(IpPeers.Note Said, DateTime AtUtc, BotCard? Card = null, string[]? Lines = null, bool Far = false)
+    {
+        /// <summary>When it came here (the file's time: the machines' clocks differ).</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public DateTime CameUtc { get; init; }
+    }
 
     private static DateTime _wroteAt = DateTime.MinValue, _hostAt = DateTime.MinValue;
     private static bool _toldIn;
@@ -118,7 +123,7 @@ internal static class MachineNotes
                 {
                     if (JsonSerializer.Deserialize<Paper>(File.ReadAllBytes(f.FullName)) is { Said: { Hello: IpPeers.Hello, Key.Length: > 0 } said } paper
                         && said.Key != myKey && !said.Key.StartsWith(HostKey, StringComparison.Ordinal))
-                        all.Add(paper);
+                        all.Add(paper with { CameUtc = f.LastWriteTimeUtc });
                 }
                 catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
             }
@@ -146,6 +151,8 @@ internal static class MachineNotes
             string name = AllLogs.SafeName(card.Name.Trim().Length > 0 ? card.Name.Trim() : p.Said.Character);
             if (name.Length == 0)
                 continue;
+            if (PooledAt.TryGetValue(name, out var taken) && taken == p.CameUtc)
+                continue; // shown already: an old note isn't news (it stood "canlı" for minutes)
             var state = new FileInfo(Path.Combine(folder, name + AllLogs.StatusEnd));
             // It reaches this computer itself (the local network wrote its state since we did): not twice.
             if (state.Exists && DateTime.UtcNow - state.LastWriteTimeUtc < TimeSpan.FromSeconds(60)
@@ -155,7 +162,9 @@ internal static class MachineNotes
             {
                 var fresh = New(lines, AllLogs.LastSaved(folder, name));
                 AllLogs.Save(folder, new BotNews(name, fresh, card with { Name = name, Via = "havuz" }));
-                PooledAt[name] = DateTime.UtcNow;
+                // The column tells how old the news is.
+                File.SetLastWriteTimeUtc(state.FullName, p.CameUtc);
+                PooledAt[name] = p.CameUtc;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }

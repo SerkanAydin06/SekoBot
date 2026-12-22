@@ -14,7 +14,8 @@ internal sealed class AllLogsForm : Form
     public const string Arg = "--gunlukler";
     /// <summary>A bot not heard of this long is taken off (the user 2026-12-22: only the ones open now; the pool brings a note a minute).</summary>
     internal static readonly TimeSpan Forgotten = TimeSpan.FromMinutes(5);
-    internal static readonly TimeSpan Late = TimeSpan.FromSeconds(30);
+    /// <summary>Nothing heard this long: something is wrong (through the pool the news comes every minute or two).</summary>
+    internal static readonly TimeSpan Late = TimeSpan.FromSeconds(30), LatePooled = TimeSpan.FromMinutes(4);
     /// <summary>Narrower than this a column goes to a second row.</summary>
     private const int ColumnLeast = 330, RowLeast = 380;
 
@@ -203,7 +204,7 @@ internal sealed class AllLogsForm : Form
     internal static HashSet<string> Twice(IEnumerable<BotCard> cards) =>
         [.. cards.Where(c => c.Ip.Length > 0).GroupBy(c => c.Ip).Where(g => g.Count() > 1).Select(g => g.Key)];
 
-    internal static bool IsLate(BotLogReader reader) => DateTime.UtcNow - reader.SeenUtc > Late;
+    internal static bool IsLate(BotLogReader reader) => DateTime.UtcNow - reader.SeenUtc > (reader.Card?.Via == "havuz" ? LatePooled : Late);
 
     /// <summary>A run's sum by the hour, from its time as shown ("1 sa 20 dk"); null: under 5 minutes, or no time told.</summary>
     internal static long? PerHour(long sum, string run)
@@ -599,7 +600,7 @@ internal sealed class AllLogsForm : Form
                 }
             }
             var quiet = DateTime.UtcNow - _reader.SeenUtc;
-            string seen = late ? (quiet.TotalMinutes < 2 ? $"{quiet.TotalSeconds:0} sn" : $"{quiet.TotalMinutes:0} dk") + " önce" : "canlı";
+            string seen = late || quiet > Late ? (quiet.TotalMinutes < 2 ? $"{quiet.TotalSeconds:0} sn" : $"{quiet.TotalMinutes:0} dk") + " önce" : "canlı";
             Text((card?.Run is { Length: > 0 } run ? run + "  ·  " : "") + seen, Small, late ? Theme.Red : Theme.Faint, left, 34, w - left - pad, 16);
 
             // ── Row 2: the internet address, the machine, how the log comes ──

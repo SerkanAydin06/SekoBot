@@ -138,8 +138,31 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>One round: what changed is taken and sent. Throws <see cref="PoolException"/> when the pool can't be reached.</summary>
+    /// <summary>Another computer wrote first: tried again at once this many times (the next minute it would only happen again).</summary>
+    internal const int Tries = 4;
+    /// <summary>Files up to this size go first, in a version of their own: a machine's note doesn't wait for the market's 12 MB.</summary>
+    internal const int SmallFile = 256 * 1024;
+
+    /// <summary>
+    /// One round: what changed is taken and sent. Throws <see cref="PoolException"/> when the pool can't be reached.
+    /// Seen 2026-12-23: five computers write every minute; the laptop's market took longer than that to go up, someone else
+    /// always wrote first, and its small files (the bot's log) stayed behind with it for eight minutes.
+    /// </summary>
     public async Task<PoolRound> RoundAsync(CancellationToken cancel = default)
+    {
+        var came = new List<string>();
+        var went = new List<string>();
+        for (int turn = 1; ; turn++)
+        {
+            var round = await OnceAsync(cancel);
+            came.AddRange(round.Came.Except(came).ToList());
+            went.AddRange(round.Went.Except(went).ToList());
+            if (!round.Retry || turn >= Tries)
+                return new PoolRound(came, went, round.Retry);
+        }
+    }
+
+    private async Task<PoolRound> OnceAsync(CancellationToken cancel)
     {
         Load();
         var came = new List<string>();
@@ -216,14 +239,17 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
         }
         var went = new List<string>();
         bool retry = false;
-        if (send.Count > 0)
+        foreach (var part in send.GroupBy(f => f.Value is { Length: > SmallFile }).OrderBy(g => g.Key).Select(g => g.ToDictionary(StringComparer.Ordinal)))
         {
-            string? made = await remote.WriteAsync(version, send, cancel);
+            string? made = await remote.WriteAsync(version, part, cancel);
             if (made == null)
-                retry = true; // another computer wrote first: next round reads it and tries again
+            {
+                retry = true; // another computer wrote first: read again, then tried again
+                break;
+            }
             else
             {
-                foreach (var (path, content) in send)
+                foreach (var (path, content) in part)
                 {
                     var rule = PoolFiles.RuleOf(path)!;
                     KeepBase(path, rule, content);
@@ -238,6 +264,7 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
                 // A new pool's first version holds a README too: the list is read again next round.
                 if (version == null)
                     _state.Version = null;
+                version = made;
             }
         }
         if (!retry)
