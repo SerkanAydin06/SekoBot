@@ -375,6 +375,22 @@ public class MemoryTripTests
     }
 
     [Fact]
+    public void A_market_scan_that_reads_nothing_says_what_it_did()
+    {
+        var quiet = new BotEngine.MarketQuiet();
+        var t = new DateTime(2026, 12, 23, 2, 35, 0);
+        Assert.Null(quiet.Told(5, t));
+        quiet.Did("uzaktaki dükkâna yüründü");
+        quiet.Did("uzaktaki dükkâna yüründü");
+        Assert.Null(quiet.Told(5, t.AddSeconds(40)));
+        Assert.Contains("uzaktaki dükkâna yüründü (2 kez)", quiet.Told(5, t.AddSeconds(50)));
+        Assert.Null(quiet.Told(5, t.AddSeconds(60)));
+        Assert.NotNull(quiet.Told(5, t.AddSeconds(175)));
+        Assert.Null(quiet.Told(6, t.AddSeconds(180)));
+        Assert.Null(quiet.Told(6, t.AddSeconds(200)));
+    }
+
+    [Fact]
     public void A_valuable_weapon_is_taken_with_the_junk_on_it_but_only_after_the_fight()
     {
         TargetInfo attacker = new(30, new Point(1000, 540), 90, 130, 365, 400, 585, 56, false, AttacksMe: true);

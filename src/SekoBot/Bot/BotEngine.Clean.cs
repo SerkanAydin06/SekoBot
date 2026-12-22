@@ -307,7 +307,9 @@ internal sealed partial class BotEngine
             _brain.WantsClean = true;
         }
         int count = (world.Progress?.Inventory ?? []).Count(i => ShouldThrow(i, profile, BotPicked));
-        _log($"Envanterde yer azaldı (zırh ya da uzun silah sığmıyor olabilir); çantada atılacak {count} eşya var ('At' işaretli ya da botun yanlışlıkla aldığı istenmeyen eşya). Sakin bir yerde atılacak.");
+        _log("Envanterde yer azaldı (zırh ya da uzun silah sığmıyor olabilir); " + (count > 0
+            ? $"çantada atılacak {count} eşya var ('At' işaretli ya da botun yanlışlıkla aldığı istenmeyen eşya). Sakin bir yerde atılacak."
+            : "atılacak eşya yok, satılacaklar için sakin bir yere geçiliyor."));
         return true;
     }
 
