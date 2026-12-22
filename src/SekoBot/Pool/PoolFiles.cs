@@ -78,6 +78,8 @@ internal static class PoolFiles
         new("dogma-sureleri.json", PoolKind.Json, TimeSpan.FromMinutes(15)),
         new("efsun-denemeleri.json", PoolKind.Counters, TimeSpan.FromMinutes(15)),
         new("gorunum-rotalar.json", PoolKind.Json, TimeSpan.Zero),
+        // Each machine's note (IP check, and its log when the local network doesn't carry it): only its own writes it.
+        new(UI.MachineNotes.Folder + "/*.json", PoolKind.Whole, TimeSpan.FromMinutes(1)),
     ];
 
     /// <summary>The rule for a path (the first that fits); null: not pooled.</summary>

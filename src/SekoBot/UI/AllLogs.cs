@@ -26,6 +26,9 @@ internal static class AllLogs
 
     private static readonly object Gate = new(), Files = new();
     private static readonly Queue<string> Waiting = new();
+    /// <summary>When a line to the computer last took something (the bot's log reached it).</summary>
+    private static DateTime _reachedUtc = DateTime.UtcNow;
+    internal static readonly TimeSpan CutAfter = TimeSpan.FromSeconds(90);
     private static string _name = "", _sentName = "";
     private static BotCard? _card;
     private static bool _started;
@@ -50,6 +53,26 @@ internal static class AllLogs
             if (card.Name.Trim().Length > 0)
                 _name = card.Name.Trim();
         }
+    }
+
+    /// <summary>The log hasn't reached the computer for a while (no line to it: a VPN, the computer's PARDUS closed).</summary>
+    public static bool CutOff(DateTime nowUtc) => nowUtc - _reachedUtc > CutAfter;
+
+    /// <summary>The lines waiting for the computer, taken (the last <paramref name="most"/>; they go another way).</summary>
+    public static string[] TakeWaiting(int most)
+    {
+        lock (Gate)
+        {
+            string[] all = [.. Waiting.Skip(Math.Max(0, Waiting.Count - most))];
+            Waiting.Clear();
+            return all;
+        }
+    }
+
+    public static BotCard? CardNow()
+    {
+        lock (Gate)
+            return _card is { } c && _name.Length > 0 ? c with { Name = _name } : _card;
     }
 
     public static void Start()
@@ -92,7 +115,10 @@ internal static class AllLogs
                     }
                 }
                 if (line != null)
+                {
                     Send(line.Send, card);
+                    _reachedUtc = DateTime.UtcNow;
+                }
                 else if (Directory.Exists(HostFolder))
                     Send(news => Save(HostFolder, news), card);
                 if (card)
