@@ -20,7 +20,8 @@ internal static class MachineNotes
     internal static readonly TimeSpan Heartbeat = TimeSpan.FromMinutes(3), WhileCut = TimeSpan.FromMinutes(1);
     /// <summary>A note not brought again for this long (the file's time here: the machines' clocks differ) is old.</summary>
     internal static readonly TimeSpan Old = TimeSpan.FromMinutes(7);
-    internal const int Lines = 400;
+    /// <summary>The lines in a note: several minutes of them, so a note the pool missed loses none.</summary>
+    internal const int Lines = 100;
     /// <summary>The computer's own note: its PARDUS takes the machines' logs.</summary>
     internal const string HostKey = "bilgisayar";
 
@@ -30,7 +31,6 @@ internal static class MachineNotes
 
     private static DateTime _wroteAt = DateTime.MinValue, _hostAt = DateTime.MinValue;
     private static bool _toldIn;
-    private static readonly Dictionary<string, string> LastLine = [];
     private static readonly Dictionary<string, DateTime> PooledAt = [];
 
     internal static string Dir(string root) => Path.Combine(root, Folder);
@@ -52,7 +52,7 @@ internal static class MachineNotes
         _toldIn = mine.InGame;
         if (cut)
             AllLogs.DropWaiting(); // they go this way (sent later too they would be twice in the column)
-        var paper = lines ? new Paper(mine, DateTime.UtcNow, AllLogs.CardNow(), AllLogs.TakePooled(Lines)) : new Paper(mine, DateTime.UtcNow);
+        var paper = lines ? new Paper(mine, DateTime.UtcNow, AllLogs.CardNow(), AllLogs.LastPooled()) : new Paper(mine, DateTime.UtcNow);
         try
         {
             Directory.CreateDirectory(Dir(root));
@@ -151,11 +151,9 @@ internal static class MachineNotes
             if (state.Exists && DateTime.UtcNow - state.LastWriteTimeUtc < TimeSpan.FromSeconds(60)
                 && state.LastWriteTimeUtc > PooledAt.GetValueOrDefault(name).AddSeconds(3))
                 continue;
-            var fresh = New(lines, LastLine.GetValueOrDefault(name));
-            if (lines.Length > 0)
-                LastLine[name] = lines[^1];
             try
             {
+                var fresh = New(lines, AllLogs.LastSaved(folder, name));
                 AllLogs.Save(folder, new BotNews(name, fresh, card with { Name = name, Via = "havuz" }));
                 PooledAt[name] = DateTime.UtcNow;
             }
@@ -163,12 +161,21 @@ internal static class MachineNotes
         }
     }
 
-    /// <summary>The lines after the last one taken (all of them when it isn't among them).</summary>
+    /// <summary>
+    /// The lines after the last one in the bot's log here; when that one isn't among them (a pick-up detail the local
+    /// network brought, or a long gap), the ones later than it.
+    /// </summary>
     internal static string[] New(string[] lines, string? last)
     {
         if (last == null)
             return lines;
-        int at = Array.LastIndexOf(lines, last);
-        return at < 0 ? lines : lines[(at + 1)..];
+        int at = Array.FindLastIndex(lines, l => l.TrimEnd('\r', '\n') == last.TrimEnd('\r', '\n'));
+        if (at >= 0)
+            return lines[(at + 1)..];
+        return Dated(last) ? [.. lines.SkipWhile(l => !Dated(l) || string.CompareOrdinal(l, 0, last, 0, StampLength) <= 0)] : lines;
     }
+
+    /// <summary>"2026-12-23 [00:36:20] …": its first letters sort by time.</summary>
+    private const int StampLength = 21;
+    internal static bool Dated(string line) => line.Length > StampLength && char.IsAsciiDigit(line[0]) && line[10] == ' ' && line[11] == '[' && line[20] == ']';
 }

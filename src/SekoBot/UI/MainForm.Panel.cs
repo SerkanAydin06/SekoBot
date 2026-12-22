@@ -303,6 +303,8 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         {
             // Not a death (the "Ölümcül Plaka Zırh"), not stuck (the mobs "peşe takılıyor").
             string l = text.ToLower(new System.Globalization.CultureInfo("tr-TR")).Replace("ölümcül", "").Replace("peşe takıl", "");
+            // A run's sum tells its deaths too: red only with one ("… · 0 ölüm" of a good run stood red).
+            l = System.Text.RegularExpressions.Regex.Replace(l, @"(?<!\d)0 ölüm", "");
             bool Has(params string[] words) => words.Any(l.Contains);
             if (Has("💀", "ölüm") || (l.Contains("öldü") && !l.Contains("öldür"))) // not "… öldürdü!" of the game's chat
                 return new(at, "ÖLÜM", Tone.Red, "skull", "dead", text, true);
