@@ -10,7 +10,8 @@ internal sealed class AllLogsForm : Form
 {
     public const string Arg = "--gunlukler";
     /// <summary>A bot not heard of this long is left out; its column warns well before.</summary>
-    private static readonly TimeSpan Forgotten = TimeSpan.FromHours(12);
+    /// <summary>A bot not heard of this long is taken off (the user 2026-12-22: only the ones open now; the pool brings a note a minute).</summary>
+    internal static readonly TimeSpan Forgotten = TimeSpan.FromMinutes(5);
     internal static readonly TimeSpan Late = TimeSpan.FromSeconds(30);
 
     private readonly string _folder;
