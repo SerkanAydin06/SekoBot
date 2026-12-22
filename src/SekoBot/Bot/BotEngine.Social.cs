@@ -69,7 +69,7 @@ internal sealed partial class BotEngine
     }
     private TimeSpan _socialReadAt = TimeSpan.FromDays(-1), _refusedAt = TimeSpan.FromDays(-1);
 
-    /// <param name="market">The market scan goes on (no farm): only told what came, the farm's reactions (channel, picking) left out.</param>
+    /// <param name="market">The market scan or fishing goes on (no farm): only told what came, the farm's reactions (channel, picking) left out.</param>
     private void SocialTick(WorldSnapshot world, BotProfile profile, TimeSpan now, bool market = false)
     {
         if (now - _socialReadAt < TimeSpan.FromSeconds(1) || _world?.ReadSocial() is not { } social)
