@@ -15,6 +15,8 @@ internal sealed partial class MainForm
     private DateTime _inSinceUtc = DateTime.MinValue, _clashSince = DateTime.MinValue, _ipFreeSince = DateTime.MinValue;
     private string _peersTold = "", _takenTold = "";
     private bool _clashClosed;
+    private DateTime _papersAt = DateTime.MinValue;
+    private List<MachineNotes.Paper> _papers = [];
     private (int Mode, bool Work, string Character, uint Pid) _clashWork;
 
     /// <summary>Two in with one address this long (both have heard each other) before this one goes out.</summary>
@@ -55,10 +57,23 @@ internal sealed partial class MainForm
             _inSinceUtc = DateTime.UtcNow;
         string character = _engine?.CharacterName is { Length: > 0 } name ? name : _lastCharacter;
         peers.Tell(link.PublicIp, character, inGame, _inSinceUtc);
-        var others = peers.Others(now);
+        var heardHere = peers.Others(now);
+        // Through the pool too: a machine whose VPN cuts it off from the local network (the user 2026-12-22).
+        string root = Config.ProfileStore.Directory;
+        MachineNotes.HostBeat(root, now);
+        MachineNotes.Write(root, new IpPeers.Note(IpPeers.Hello, peers.Key, Environment.MachineName, link.PublicIp, character, inGame, _inSinceUtc), now);
+        var papers = now - _papersAt >= TimeSpan.FromSeconds(20) ? MachineNotes.Others(root, peers.Key) : null;
+        if (papers != null)
+        {
+            _papersAt = now;
+            _papers = papers;
+            MachineNotes.IntoAllLogs(papers, AllLogs.HostFolder);
+        }
+        var others = heardHere.Concat(MachineNotes.AsPeers(_papers, heardHere, now)).ToList();
 
         // Which machines are heard, told when it changes (to see in the log that the notes go round).
-        string heard = string.Join(", ", others.Select(p => p.Said.Character.Length > 0 ? p.Said.Character : p.Said.Machine).Order());
+        string heard = string.Join(", ", others.Select(p => (p.Said.Character.Length > 0 ? p.Said.Character : p.Said.Machine)
+            + (heardHere.Contains(p) ? "" : " (havuzdan)")).Order());
         if (heard != _peersTold)
         {
             _peersTold = heard;
@@ -132,8 +147,11 @@ internal sealed partial class MainForm
     /// </summary>
     private bool IpTaken(string what)
     {
-        if (_peers is not { } peers || _link is not { PublicIp.Length: > 0 } link
-            || IpPeers.InWith(peers.Others(DateTime.Now), link.PublicIp) is not { } with)
+        var now = DateTime.Now;
+        if (_peers is not { } peers || _link is not { PublicIp.Length: > 0 } link)
+            return false;
+        var heard = peers.Others(now);
+        if (IpPeers.InWith(heard.Concat(MachineNotes.AsPeers(_papers, heard, now)), link.PublicIp) is not { } with)
             return false;
         string key = with.Key + link.PublicIp;
         if (_takenTold != key)
