@@ -145,6 +145,8 @@ internal sealed partial class BotEngine
         "chatHistoryWindow_C", // the chat history: Esc doesn't close it (seen: Esc opened the game menu instead)
         "playerProfiler", // a player's little menu (trade, message…): Esc doesn't close it either (seen: the game menu opened
                           // again and again while fighting back a player); it goes by itself
+        "group", // the party's member list, on the screen as long as we are in a party: Esc doesn't close it. At the
+                 // shop the Esc pressed for it closed the shop (seen 2026-12-22: 10 items took 64 s, reopened 7 times)
     ];
     private bool SamePopupOpen(string expected)
     {

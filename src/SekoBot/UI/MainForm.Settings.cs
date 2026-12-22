@@ -955,14 +955,14 @@ internal sealed partial class MainForm
         };
         advanced.Controls.Add(_dryRun);
         _calibrationState = Theme.Label(advanced, "", new Rectangle(310, 0, 340, 26), 9f, Theme.Muted);
-        _technical = Theme.Label(advanced, "", new Rectangle(658, 0, 260, 26), 8.5f, Theme.Muted, FontStyle.Regular, ContentAlignment.MiddleRight);
-        _calibrationHint = Theme.Label(advanced, "", new Rectangle(0, 30, 918, 22), 8.5f, Theme.Muted);
-        _record = Theme.Button(advanced, "⏺  Kaydet", new Rectangle(740, 60, 178, 30), Theme.Secondary, Theme.SecondaryHover);
+        _technical = Theme.Label(advanced, "", new Rectangle(658, 0, 236, 26), 8.5f, Theme.Muted, FontStyle.Regular, ContentAlignment.MiddleRight);
+        _calibrationHint = Theme.Label(advanced, "", new Rectangle(0, 30, 894, 22), 8.5f, Theme.Muted);
+        _record = Theme.Button(advanced, "⏺  Kaydet", new Rectangle(720, 60, 174, 30), Theme.Secondary, Theme.SecondaryHover);
         _record.Click += (_, _) => ToggleRecording();
         _replay = Theme.Button(advanced, "▶  Kaydı oynat", new Rectangle(150, 100, 142, 30), Theme.Secondary, Theme.SecondaryHover);
         _replay.Click += async (_, _) => await ReplayAsync();
         _replay.Visible = false; // a developer tool
-        var reports = Theme.Button(advanced, "📊  Oturum raporları", new Rectangle(0, 60, 178, 30), Theme.Secondary, Theme.SecondaryHover);
+        var reports = Theme.Button(advanced, "📊  Oturum raporları", new Rectangle(0, 60, 174, 30), Theme.Secondary, Theme.SecondaryHover);
         reports.Click += (_, _) =>
         {
             if (!File.Exists(SessionLog.FilePath))
@@ -974,12 +974,12 @@ internal sealed partial class MainForm
             catch (Exception ex) { WriteLog("Rapor açılamadı: " + ex.Message); }
         };
         // ── This computer: what the game sees, what Windows shows (a window of its own) ──
-        var machine = Theme.Button(advanced, "🖥  Bilgisayar bilgileri", new Rectangle(185, 60, 178, 30), Theme.Secondary, Theme.SecondaryHover);
+        var machine = Theme.Button(advanced, "🖥  Bilgisayar bilgileri", new Rectangle(180, 60, 174, 30), Theme.Secondary, Theme.SecondaryHover);
         machine.Click += (_, _) => OpenMachineWindow();
-        var openFolder = Theme.Button(advanced, "📁  Ayar klasörü", new Rectangle(370, 60, 178, 30), Theme.Secondary, Theme.SecondaryHover);
+        var openFolder = Theme.Button(advanced, "📁  Ayar klasörü", new Rectangle(360, 60, 174, 30), Theme.Secondary, Theme.SecondaryHover);
         openFolder.Click += (_, _) => OpenProfileFolder();
         // Every bot's log side by side (the VMware machines' over VMware's network, see AllLogs).
-        var allLogs = Theme.Button(advanced, "📋  Tüm günlükler", new Rectangle(555, 60, 178, 30), Theme.Secondary, Theme.SecondaryHover);
+        var allLogs = Theme.Button(advanced, "📋  Tüm günlükler", new Rectangle(540, 60, 174, 30), Theme.Secondary, Theme.SecondaryHover);
         allLogs.Click += (_, _) => AllLogsForm.Open();
         BuildProfileSettings(advanced, 112);
         BuildPoolSettings(advanced, 254);

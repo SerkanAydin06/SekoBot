@@ -29,4 +29,13 @@ public class AllLogsIpTests
         Assert.True(AllLogsForm.Detail(AllLogsForm.Parse("2026-12-22 [10:00:00] 🔬 Z 1× 200 ms")!));
         Assert.False(AllLogsForm.Detail(AllLogsForm.Parse("2026-12-22 [10:00:00] ⭐ Yere düştü")!));
     }
+
+    [Theory]
+    [InlineData(1_000_000, "1 sa 20 dk", 750_000L)]
+    [InlineData(200_000, "15 dk", 800_000L)]
+    [InlineData(900_000, "3 sa", 300_000L)]
+    [InlineData(5_000, "2 dk", null)]
+    [InlineData(5_000, "", null)]
+    [InlineData(0, "40 dk", null)]
+    public void HourlyFromTheTimeShown(long exp, string run, long? hourly) => Assert.Equal(hourly, AllLogsForm.PerHour(exp, run));
 }

@@ -28,6 +28,13 @@ public class PopupGuardTests
     }
 
     [Fact]
+    public void The_party_list_is_no_window_to_close()
+    {
+        Assert.Null(PopupWatch.Target(["group"]));
+        Assert.Equal("settings", PopupWatch.Target(["group", "settings"]));
+    }
+
+    [Fact]
     public void A_window_closed_by_Esc_is_not_ignored()
     {
         var guard = new PopupGuard();

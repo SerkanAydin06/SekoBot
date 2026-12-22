@@ -205,6 +205,15 @@ internal sealed class AllLogsForm : Form
 
     internal static bool IsLate(BotLogReader reader) => DateTime.UtcNow - reader.SeenUtc > Late;
 
+    /// <summary>A run's sum by the hour, from its time as shown ("1 sa 20 dk"); null: under 5 minutes, or no time told.</summary>
+    internal static long? PerHour(long sum, string run)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(run, @"^(?:(\d{1,4}) sa)? ?(?:(\d{1,4}) dk)?$");
+        int Part(int group) => m.Groups[group].Success ? int.Parse(m.Groups[group].Value) : 0;
+        int minutes = m.Success ? Part(1) * 60 + Part(2) : 0;
+        return minutes < 5 || sum <= 0 ? null : sum * 60 / minutes;
+    }
+
     internal static string Big(long n) => n >= 1_000_000 ? $"{n / 1e6:0.##} M" : n >= 10_000 ? $"{n / 1e3:0.#} B" : n.ToString("N0");
 
     private void Arrange()
@@ -255,6 +264,9 @@ internal sealed class AllLogsForm : Form
                 _chips.Add(("ÇALIŞAN", $"{running} / {all}", running == all ? Theme.Green : Theme.Yellow));
                 _chips.Add(("MOB", alive.Sum(c => c.Kills).ToString("N0"), Theme.Text));
                 _chips.Add(("EXP", Big(alive.Sum(c => c.Exp)), Theme.Violet));
+                long hourly = alive.Sum(c => PerHour(c.Exp, c.Run) ?? 0);
+                if (hourly > 0)
+                    _chips.Add(("EXP / SAAT", Big(hourly), Theme.Violet));
                 _chips.Add(("YANG", Big(alive.Sum(c => c.Yang)), Theme.Gold));
                 int deaths = alive.Sum(c => c.Deaths);
                 _chips.Add(("ÖLÜM", deaths.ToString(), deaths > 0 ? Theme.Red : Theme.Text));
@@ -651,7 +663,10 @@ internal sealed class AllLogsForm : Form
             }
             y = 172;
             Text($"🎒 Çanta {(card.BagFree is int free ? free + " boş" : "—")}    🧪 İksir {Count(card.HpPotions)} / {Count(card.MpPotions)}", Small,
-                card.BagFree is <= 4 ? Theme.Yellow : Theme.Muted, pad, y, w - 2 * pad, 14);
+                card.BagFree is <= 4 ? Theme.Yellow : Theme.Muted, pad, y, w - 2 * pad - 92, 14);
+            // How well it does, on the right: the first thing compared between the bots.
+            if (PerHour(card.Exp, card.Run) is long hourly)
+                Text(Big(hourly) + " EXP/sa", Small, Theme.Violet, w - pad - 90, y, 90, 14, TextFormatFlags.Right);
             using var under = new Pen(Theme.Border);
             g.DrawLine(under, 0, Height - 1, w, Height - 1);
         }

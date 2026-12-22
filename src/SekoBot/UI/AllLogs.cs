@@ -73,15 +73,30 @@ internal static class AllLogs
             Waiting.Clear();
     }
 
-    /// <summary>The lines kept for the pool (not the pick-up details), taken: the last <paramref name="most"/>.</summary>
-    public static string[] TakePooled(int most)
+    /// <summary>The last lines kept for the pool (not the pick-up details). They stay: a note written over before the pool
+    /// took it loses nothing, the next one has them too (the computer adds only the new ones).</summary>
+    public static string[] LastPooled()
     {
         lock (Gate)
-        {
-            string[] all = [.. Pooled.Skip(Math.Max(0, Pooled.Count - most))];
-            Pooled.Clear();
-            return all;
-        }
+            return [.. Pooled];
+    }
+
+    /// <summary>The last line in a bot's log on this computer (in the file before it, just turned); null: none.</summary>
+    internal static string? LastSaved(string folder, string name)
+    {
+        lock (Files)
+            foreach (string end in new[] { LogEnd, OldEnd })
+            {
+                string path = Path.Combine(folder, name + end);
+                if (!File.Exists(path))
+                    continue;
+                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                file.Seek(-Math.Min(file.Length, 8 * 1024), SeekOrigin.End);
+                using var reader = new StreamReader(file);
+                if (reader.ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r')).LastOrDefault(MachineNotes.Dated) is { } line)
+                    return line;
+            }
+        return null;
     }
 
     /// <summary>This PARDUS takes the machines' logs ("Tüm günlükler" opened here once).</summary>

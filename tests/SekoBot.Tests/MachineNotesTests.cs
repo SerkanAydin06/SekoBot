@@ -24,6 +24,36 @@ public class MachineNotesTests
     }
 
     [Fact]
+    public void ALastLineNotAmongThemIsLookedUpByItsTime()
+    {
+        string[] lines = ["2026-12-22 [23:59:58] a\r\n", "2026-12-23 [00:00:01] b\r\n", "2026-12-23 [00:00:05] c\r\n"];
+        Assert.Equal(lines[2..], MachineNotes.New(lines, "2026-12-23 [00:00:02] 🔬 Z"));
+        Assert.Empty(MachineNotes.New(lines, "2026-12-23 [00:00:09] x"));
+        Assert.Equal(lines[1..], MachineNotes.New(lines, "2026-12-22 [23:59:58] a"));
+    }
+
+    [Fact]
+    public void TheSameNoteTwiceAddsNothing()
+    {
+        string folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string[] lines = ["2026-12-23 [00:00:01] b\r\n", "2026-12-23 [00:00:05] c\r\n"];
+            for (int i = 0; i < 2; i++)
+                AllLogs.Save(folder, new BotNews("Bot", MachineNotes.New(lines, AllLogs.LastSaved(folder, "Bot")), null));
+            Assert.Equal(2, File.ReadAllLines(Path.Combine(folder, "Bot.gunluk.txt")).Length);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public void ARunWithNoDeathIsNotRed()
+    {
+        Assert.NotEqual(Tone.Red, MainForm.LogLine.Of(DateTime.Now, "Oturum: 97 dk · 1.327 mob · 0 ölüm").Tone);
+        Assert.Equal(Tone.Red, MainForm.LogLine.Of(DateTime.Now, "Oturum: 97 dk · 1.327 mob · 10 ölüm").Tone);
+    }
+
+    [Fact]
     public void HeardOnTheNetworkGoesFirst()
     {
         var heard = new List<IpPeers.Peer> { new(Note("A"), DateTime.Now) };
