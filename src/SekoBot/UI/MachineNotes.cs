@@ -26,8 +26,9 @@ internal static class MachineNotes
     internal const string HostKey = "bilgisayar";
 
     /// <summary>One machine's file.</summary>
+    /// <param name="Wants">A computer's note: the machines whose screen it asks for (<see cref="ScreenAsk"/>).</param>
     /// <param name="Far">A computer's note: it takes the logs and isn't the VMware computer (the user's laptop at work, 2026-12-22).</param>
-    internal sealed record Paper(IpPeers.Note Said, DateTime AtUtc, BotCard? Card = null, string[]? Lines = null, bool Far = false)
+    internal sealed record Paper(IpPeers.Note Said, DateTime AtUtc, BotCard? Card = null, string[]? Lines = null, bool Far = false, ScreenWish[]? Wants = null)
     {
         /// <summary>When it came here (the file's time: the machines' clocks differ).</summary>
         [System.Text.Json.Serialization.JsonIgnore]
@@ -36,6 +37,7 @@ internal static class MachineNotes
 
     private static DateTime _wroteAt = DateTime.MinValue, _hostAt = DateTime.MinValue;
     private static bool _toldIn;
+    private static ScreenWish[] _wants = [];
     private static readonly Dictionary<string, DateTime> PooledAt = [];
 
     internal static string Dir(string root) => Path.Combine(root, Folder);
@@ -48,6 +50,7 @@ internal static class MachineNotes
         if (!mine.InGame && !_toldIn)
             return; // not playing here (the computer's own PARDUS): nothing to tell
         var hosts = Hosts(root);
+        ScreenAsk.AnswerPool(hosts.SelectMany(h => h.Wants ?? []), AllLogs.CardNow()?.Name ?? "", root);
         // The log goes through the pool when it doesn't reach the computer, or a computer far off (no VMware) takes the logs.
         bool cut = AllLogs.CutOff(DateTime.UtcNow) && hosts.Count > 0, lines = cut || hosts.Any(h => h.Far);
         // Out of the game: told at once (else the address would look taken for minutes).
@@ -69,16 +72,20 @@ internal static class MachineNotes
     /// <summary>On the computer, while it takes the machines' logs: said in the pool now and then.</summary>
     public static void HostBeat(string root, DateTime now)
     {
-        if (now - _hostAt < Heartbeat || !AllLogs.Listening)
+        if (!AllLogs.Listening)
             return;
-        _hostAt = now;
+        // A screen asked for (or come): said at once.
+        var wants = ScreenAsk.Wishes(AllLogs.HostFolder, root);
+        if (now - _hostAt < Heartbeat && wants.SequenceEqual(_wants))
+            return;
+        (_hostAt, _wants) = (now, wants);
         try
         {
             Directory.CreateDirectory(Dir(root));
             string key = HostKey + "-" + Environment.MachineName;
             var said = new IpPeers.Note(IpPeers.Hello, key, Environment.MachineName, "", "", false, DateTime.MinValue);
             bool far = AllLogsNet.HostAddress() == null;
-            Trouble.WriteSafely(Path.Combine(Dir(root), FileName(key)), JsonSerializer.Serialize(new Paper(said, DateTime.UtcNow, Far: far)));
+            Trouble.WriteSafely(Path.Combine(Dir(root), FileName(key)), JsonSerializer.Serialize(new Paper(said, DateTime.UtcNow, Far: far, Wants: wants)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }

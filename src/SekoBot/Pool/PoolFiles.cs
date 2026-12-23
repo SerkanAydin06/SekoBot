@@ -82,6 +82,8 @@ internal static class PoolFiles
         new("gorunum-rotalar.json", PoolKind.Json, TimeSpan.Zero),
         // Each machine's note (IP check, and its log when the local network doesn't carry it): only its own writes it.
         new(UI.MachineNotes.Folder + "/*.json", PoolKind.Whole, TimeSpan.FromMinutes(1)),
+        // A machine's screen, written only when it was asked for.
+        new(UI.ScreenAsk.PoolFolder + "/*.jpg", PoolKind.Whole, TimeSpan.Zero),
     ];
 
     /// <summary>The rule for a path (the first that fits); null: not pooled.</summary>

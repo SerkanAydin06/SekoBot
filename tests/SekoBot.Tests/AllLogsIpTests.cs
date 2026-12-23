@@ -26,8 +26,8 @@ public class AllLogsIpTests
     [Fact]
     public void PickUpDetailsAreHidden()
     {
-        Assert.True(AllLogsForm.Detail(AllLogsForm.Parse("2026-12-22 [10:00:00] 🔬 Z 1× 200 ms")!));
-        Assert.False(AllLogsForm.Detail(AllLogsForm.Parse("2026-12-22 [10:00:00] ⭐ Yere düştü")!));
+        Assert.True((AllLogsForm.Story("2026-12-22 [10:00:00] 🔬 Z 1× 200 ms")!.Topic == LogTopic.Detail));
+        Assert.False((AllLogsForm.Story("2026-12-22 [10:00:00] ⭐ Yere düştü")!.Topic == LogTopic.Detail));
     }
 
     [Theory]

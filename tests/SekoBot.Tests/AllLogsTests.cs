@@ -159,8 +159,8 @@ public class AllLogsTests
         var line = AllLogsForm.Parse("2026-12-19 [05:43:13] 💰 Satış: 40 eşya");
         Assert.Equal(new DateTime(2026, 12, 19, 5, 43, 13), line?.At);
         Assert.Equal("💰 Satış: 40 eşya", line?.Text);
-        Assert.True(AllLogsForm.Important(line!));
-        Assert.False(AllLogsForm.Important(AllLogsForm.Parse("2026-12-19 [05:43:13] Kısa mola (4 sn).")!));
+        Assert.True(AllLogsForm.Story("2026-12-19 [05:43:13] 💰 Satış: 40 eşya")!.Important);
+        Assert.False(AllLogsForm.Story("2026-12-19 [05:43:13] Kısa mola (4 sn).")!.Important);
         Assert.NotEqual("dead", AllLogsForm.Parse("2026-12-19 [05:43:13] 💎 Yere düştü: Ölümcül Plaka Zırh+0")!.Kind);
         Assert.NotEqual("warn", AllLogsForm.Parse("2026-12-19 [05:43:13] Gruplar toplanıyor (peşe takılıyor).")!.Kind);
         Assert.Null(AllLogsForm.Parse("Sv 20 · devamı"));

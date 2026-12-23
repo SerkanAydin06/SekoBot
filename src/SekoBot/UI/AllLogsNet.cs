@@ -10,13 +10,16 @@ using System.Text.Json;
 namespace SekoBot.UI;
 
 /// <summary>What a bot sends at once: its new log lines, and now and then its state.</summary>
-internal sealed record BotNews(string Name, string[] Lines, BotCard? Card, string Before = "", VideoPiece? Video = null);
+/// <param name="Shows">It knows "the screen too" (an older PARDUS would take that answer for a broken line).</param>
+/// <param name="Screen">Its game's picture (JPEG), when it was asked for.</param>
+internal sealed record BotNews(string Name, string[] Lines, BotCard? Card, string Before = "", VideoPiece? Video = null,
+    bool Shows = false, byte[]? Screen = null);
 
 /// <summary>
 /// The bots' logs over VMware's own network (the machines' shared folders needed VMware Tools, which didn't answer in the
 /// user's machines): the computer listens on its address there only (VMnet8, the NAT network: nobody from the internet or
 /// the home network reaches it), and a machine finds it by itself, as the NAT network's gateway is x.x.x.2 and the
-/// computer x.x.x.1. Only logs are taken, only into one folder; nothing is ever sent back but "taken".
+/// computer x.x.x.1. Only logs are taken, only into one folder; nothing is ever sent back but "taken" (or "taken, and show your screen").
 /// </summary>
 internal static class AllLogsNet
 {
@@ -161,7 +164,11 @@ internal static class AllLogsNet
                         return;
                     AllLogs.Save(folder, news with { Name = name, Before = AllLogs.SafeName(news.Before ?? "") });
                     bool video = news.Video is { } piece && VideoPost.Save(Path.Combine(Path.GetDirectoryName(folder)!, "videolar"), piece);
-                    await stream.WriteAsync(new byte[] { (byte)(video ? 2 : 1) }, quiet.Token); // 2: the video's piece too (an older PARDUS never says it)
+                    if (news.Screen != null)
+                        ScreenAsk.Save(ScreenAsk.LocalShot(folder, name), news.Screen);
+                    // 2: the video's piece too (an older PARDUS never says it); 3: somebody looks at its screen.
+                    byte said = (byte)(video ? 2 : news.Shows && ScreenAsk.Wanted(folder, name) ? 3 : 1);
+                    await stream.WriteAsync(new[] { said }, quiet.Token);
                 }
             }
             catch (Exception ex) when (ex is IOException or OperationCanceledException or SocketException or JsonException or UnauthorizedAccessException or ObjectDisposedException)
@@ -216,6 +223,9 @@ internal static class AllLogsNet
             }
         }
 
+        /// <summary>The computer's last answer: somebody looks at this machine's screen.</summary>
+        public bool ScreenWanted { get; private set; }
+
         /// <summary>Back only when the computer has it written.</summary>
         public void Send(BotNews news) => SendAll(news);
 
@@ -228,8 +238,10 @@ internal static class AllLogsNet
             json.CopyTo(all, 4);
             _stream.Write(all);
             int said = _stream.ReadByte();
-            if (said is not (1 or 2))
+            if (said is not (1 or 2 or 3))
                 throw new IOException("Bağlantı kapandı");
+            if (news.Video == null)
+                ScreenWanted = said == 3;
             return said == 2;
         }
 

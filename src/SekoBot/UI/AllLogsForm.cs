@@ -27,6 +27,8 @@ internal sealed class AllLogsForm : Form
     private readonly Panel _area;
     private bool _looking;
     private string? _focus;
+    /// <summary>Every bot's lines in one list, in the order they happened.</summary>
+    private readonly LogFeed _together;
 
     public AllLogsForm(string? folder = null)
     {
@@ -40,14 +42,17 @@ internal sealed class AllLogsForm : Form
         BackColor = Theme.Background;
         ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 9f);
-        _top = new TopBar { Dock = DockStyle.Top, Height = 58 };
-        _top.Changed += () => { foreach (var c in _columns) c.Filter(_top.Important, _top.Details); };
+        _top = new TopBar { Dock = DockStyle.Top, Height = TopBar.Tall };
+        _top.Changed += Filter;
+        _top.Screens += () => OpenScreens(null);
         _area = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Background, Padding = new Padding(8, 6, 8, 8) };
         _help = new Label
         {
             Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Theme.Muted, Font = new Font("Segoe UI", 11f),
         };
         _area.Controls.Add(_help);
+        _together = new LogFeed { BotColor = ColorOf, Visible = false };
+        _area.Controls.Add(_together);
         _area.Resize += (_, _) => Arrange();
         Controls.Add(_area);
         Controls.Add(_top);
@@ -57,6 +62,11 @@ internal sealed class AllLogsForm : Form
         {
             if (e.KeyCode == Keys.Escape && _focus != null)
                 FocusOn(null);
+            else if (e.KeyCode == Keys.F && e.Control)
+            {
+                _top.Search();
+                e.SuppressKeyPress = e.Handled = true;
+            }
         };
         // The folder given: the tests' / a trial's; else the machines' logs are taken from now on.
         if (folder == null)
@@ -65,6 +75,22 @@ internal sealed class AllLogsForm : Form
         Shown += async (_, _) => { await LookAsync(); _timer.Start(); };
         FormClosed += (_, _) => _timer.Dispose();
     }
+
+    private void Filter()
+    {
+        foreach (var c in _columns)
+            c.Filter(_top.Filter, _top.Details, _top.Find);
+        _together.Show(_top.Filter, _top.Details, _top.Find);
+        if (_together.Visible != (_top.Together && _columns.Count > 0))
+            Arrange();
+    }
+
+    /// <summary>The filter chosen as with its button (for a trial's pictures).</summary>
+    internal void Choose(int filter, bool together) => _top.Choose(filter, together);
+
+    /// <summary>A bot's game picture (null: all of them).</summary>
+    internal void OpenScreens(string? only) => ScreenView.Open(this, _folder, Path.GetDirectoryName(_folder) ?? _folder,
+        () => IsDisposed ? [] : [.. _columns.Select(c => (c.Reader.Key, c.Reader.Card?.Via == "havuz", c.Reader.Card?.Now ?? ""))], only);
 
     /// <summary>One bot fills the window (double-click its card); null: all of them again.</summary>
     private void FocusOn(string? key)
@@ -142,7 +168,8 @@ internal sealed class AllLogsForm : Form
         {
             var known = _columns.ToDictionary(c => c.Reader.Key, c => c.Reader);
             var read = await Task.Run(() => BotLogReader.Keys(_folder, Forgotten)
-                .Select(k => known.GetValueOrDefault(k) ?? new BotLogReader(_folder, k)).Select(r => (Reader: r, Lines: r.Read())).ToList());
+                .Select(k => known.GetValueOrDefault(k) ?? new BotLogReader(_folder, k))
+                .Select(r => (Reader: r, Lines: r.Read().Select(Story).OfType<LogStory>().ToList())).ToList());
             if (!IsDisposed)
                 Show(read);
         }
@@ -150,7 +177,7 @@ internal sealed class AllLogsForm : Form
         finally { _looking = false; }
     }
 
-    private void Show(List<(BotLogReader Reader, List<string> Lines)> read)
+    private void Show(List<(BotLogReader Reader, List<LogStory> Lines)> read)
     {
         bool changed = false;
         foreach (var gone in _columns.Where(c => read.All(r => r.Reader.Key != c.Reader.Key)).ToList())
@@ -164,13 +191,16 @@ internal sealed class AllLogsForm : Form
             var column = _columns.FirstOrDefault(c => c.Reader.Key == reader.Key);
             if (column == null)
             {
-                column = new Column(reader, _top.Important, _top.Details);
+                column = new Column(reader);
+                column.Filter(_top.Filter, _top.Details, _top.Find);
+                column.ScreenAsked += () => OpenScreens(column.Reader.Key);
                 column.Zoomed += () => FocusOn(column.Reader.Key);
                 _columns.Add(column);
                 _area.Controls.Add(column);
                 changed = true;
             }
             column.Take(lines);
+            _together.Add(lines, reader.Key);
         }
         if (_focus != null && _columns.All(c => c.Reader.Key != _focus))
         {
@@ -197,7 +227,7 @@ internal sealed class AllLogsForm : Form
             c.SameIp = c.Reader.Card is { Ip.Length: > 0 } card && !IsLate(c.Reader) && twice.Contains(card.Ip);
         _top.Show(cards.Count, alive, cards.Count - alive.Count, twice.Count);
         foreach (var c in _columns)
-            c.Invalidate(true);
+            c.ShowCard();
     }
 
     /// <summary>The addresses more than one bot has.</summary>
@@ -219,7 +249,10 @@ internal sealed class AllLogsForm : Form
 
     private void Arrange()
     {
-        var shown = _focus == null ? _columns : _columns.Where(c => c.Reader.Key == _focus).ToList();
+        bool together = _top.Together && _columns.Count > 0;
+        _together.Visible = together;
+        _together.Bounds = _area.DisplayRectangle;
+        var shown = together ? [] : _focus == null ? _columns : _columns.Where(c => c.Reader.Key == _focus).ToList();
         foreach (var c in _columns)
             c.Visible = shown.Contains(c);
         int n = shown.Count;
@@ -239,21 +272,51 @@ internal sealed class AllLogsForm : Form
         }
     }
 
-    /// <summary>The summary and the two switches over the columns.</summary>
+    /// <summary>Over the columns: the bots' sums and the pictures' buttons; under them the views, the filters, the search.</summary>
     private sealed class TopBar : Control
     {
-        private static readonly Font Title = new("Segoe UI Semibold", 8.25f), Value = new("Segoe UI Semibold", 11f), Small = new("Segoe UI", 8f);
+        private static readonly Font Title = new("Segoe UI Semibold", 7.5f), Value = new("Segoe UI Semibold", 11f), Small = new("Segoe UI Semibold", 8.25f);
         private readonly List<(string Label, string Value, Color Color)> _chips = [];
-        private Rectangle _importantBox, _detailsBox, _videosBox;
-        public bool Important { get; private set; }
+        private readonly List<(Rectangle Box, Action Click, string Tip)> _spots = [];
+        private readonly TextBox _find;
+        private readonly ToolTip _tips = new() { InitialDelay = 500 };
+        private string _tip = "";
+        private Rectangle _findBox;
+        private int _filter;
+        private const int Row = 52;
+        public const int Tall = Row + 42;
+        public LogFilter Filter => LogFilter.All[_filter];
+        public string Find => _find.Text;
         public bool Details { get; private set; }
+        public bool Together { get; private set; }
         public event Action? Changed;
+        public event Action? Screens;
 
         public TopBar()
         {
             DoubleBuffered = true;
             ResizeRedraw = true;
-            Cursor = Cursors.Default;
+            _find = new TextBox { BorderStyle = BorderStyle.None, BackColor = Theme.Inset, ForeColor = Theme.Text, Font = new Font("Segoe UI", 9f), PlaceholderText = "Günlükte ara…", Visible = false, TabStop = false };
+            _find.TextChanged += (_, _) => { Invalidate(); Changed?.Invoke(); };
+            _find.KeyDown += (_, e) =>
+            {
+                if (e.KeyCode != Keys.Escape)
+                    return;
+                _find.Text = "";
+                e.SuppressKeyPress = e.Handled = true;
+                Parent?.Focus();
+            };
+            Controls.Add(_find);
+        }
+
+        /// <summary>Ctrl+F.</summary>
+        public void Search() => _find.Focus();
+
+        public void Choose(int filter, bool together)
+        {
+            (_filter, Together) = (filter, together);
+            Invalidate();
+            Changed?.Invoke();
         }
 
         public void Show(int all, List<BotCard> alive, int quiet, int sameIp)
@@ -263,6 +326,10 @@ internal sealed class AllLogsForm : Form
             {
                 int running = alive.Count(c => c.Running);
                 _chips.Add(("ÇALIŞAN", $"{running} / {all}", running == all ? Theme.Green : Theme.Yellow));
+                if (quiet > 0)
+                    _chips.Add(("HABER YOK", quiet + " bot", Theme.Yellow));
+                if (sameIp > 0)
+                    _chips.Add(("AYNI IP", sameIp + " adres", Theme.Red));
                 _chips.Add(("MOB", alive.Sum(c => c.Kills).ToString("N0"), Theme.Text));
                 _chips.Add(("EXP", Big(alive.Sum(c => c.Exp)), Theme.Violet));
                 long hourly = alive.Sum(c => PerHour(c.Exp, c.Run) ?? 0);
@@ -271,55 +338,133 @@ internal sealed class AllLogsForm : Form
                 _chips.Add(("YANG", Big(alive.Sum(c => c.Yang)), Theme.Gold));
                 int deaths = alive.Sum(c => c.Deaths);
                 _chips.Add(("ÖLÜM", deaths.ToString(), deaths > 0 ? Theme.Red : Theme.Text));
-                if (quiet > 0)
-                    _chips.Add(("HABER YOK", quiet + " bot", Theme.Yellow));
-                if (sameIp > 0)
-                    _chips.Add(("AYNI IP", sameIp + " adres", Theme.Red));
             }
             Invalidate();
         }
+
+        private static int Wide(string text, Font font) => TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.NoPadding).Width;
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Theme.Background);
+            _spots.Clear();
             using (var line = new Pen(Theme.Border))
                 g.DrawLine(line, 0, Height - 1, Width, Height - 1);
+            // ── The sums ──
             int x = 14;
-            Fx.CaptionMark(g, x, Height / 2f, 26);
+            Fx.CaptionMark(g, x, Row / 2f + 2, 26);
             x += 12;
-            TextRenderer.DrawText(g, "TÜM BOTLAR", Value, new Rectangle(x, 0, 140, Height), Theme.GoldLight, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            x += TextRenderer.MeasureText("TÜM BOTLAR", Value).Width + 18;
-            // Switches on the right first: the chips take what is left.
+            const TextFormatFlags Mid = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
+            TextRenderer.DrawText(g, "TÜM BOTLAR", Value, new Rectangle(x, 2, 140, Row), Theme.GoldLight, Mid);
+            x += Wide("TÜM BOTLAR", Value) + 18;
             int right = Width - 12;
-            _detailsBox = Switch(g, ref right, "Eşya alma ayrıntısı", Details);
-            _importantBox = Switch(g, ref right, "Yalnız önemli", Important);
-            _videosBox = Push(g, ref right, "🎬 Videolar");
+            Push(g, ref right, "Videolar", "film", "Yanımızda uzun duran oyuncuların videoları", OpenVideos);
+            Push(g, ref right, "Ekranlar", "screen", "Bütün botların oyun ekranı yan yana", () => Screens?.Invoke());
             foreach (var (label, value, color) in _chips)
             {
-                int w = Math.Max(TextRenderer.MeasureText(label, Title).Width, TextRenderer.MeasureText(value, Value).Width) + 22;
+                int w = Math.Max(Wide(label, Title), Wide(value, Value)) + 24;
                 if (x + w > right - 10)
                     break;
-                var box = new RectangleF(x, 9, w, Height - 18);
+                var box = new RectangleF(x, 8, w, Row - 12);
                 using (var path = Theme.RoundRect(box, 7))
                     Fx.Surface(g, path, box, Theme.Secondary);
-                TextRenderer.DrawText(g, label, Title, new Rectangle(x, 11, w, 15), Theme.Faint, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
-                TextRenderer.DrawText(g, value, Value, new Rectangle(x, 25, w, 20), color, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
-                x += w + 8;
+                TextRenderer.DrawText(g, label, Title, new Rectangle(x, 11, w, 14), Theme.Faint, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, value, Value, new Rectangle(x, 24, w, 20), color, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+                x += w + 7;
+            }
+
+            // ── The views, the filters, the search ──
+            const int h = 28;
+            int y = Row + 5;
+            x = 12;
+            x = Segment(g, x, y, h, [("Yan yana", !Together, () => Choose(_filter, false), "Her bot kendi sütununda"),
+                ("Birlikte", Together, () => Choose(_filter, true), "Bütün botlar tek listede, olay sırasıyla")]) + 12;
+            right = Width - 12;
+            Switch(g, ref right, y, h, "Eşya alma ayrıntısı", Details, "Her toplama tuşunun teknik kaydı (🔬)", () => { Details = !Details; Changed?.Invoke(); });
+            int findW = Math.Clamp((Width - 700) / 3, 130, 230);
+            _findBox = new Rectangle(right - findW, y, findW, h);
+            right = _findBox.X - 10;
+            using (var path = Theme.RoundRect(_findBox, h / 2f))
+            using (var fill = new SolidBrush(Theme.Inset))
+            using (var pen = new Pen(_find.TextLength > 0 ? Theme.Gold : Theme.BorderStrong))
+            {
+                g.FillPath(fill, path);
+                g.DrawPath(pen, path);
+            }
+            Icons.Draw(g, "search", new RectangleF(_findBox.X + 9, y + 7, 14, 14), Theme.Faint, 2.2f);
+            var typed = new Rectangle(_findBox.X + 28, y + (h - _find.PreferredHeight) / 2 + 1, _findBox.Width - 40, _find.PreferredHeight);
+            if (_find.Bounds != typed || !_find.Visible)
+                (_find.Bounds, _find.Visible) = (typed, true);
+            // The filters with their names; no room: only their signs (the chosen one's name stays).
+            int whole = LogFilter.All.Sum(f => Wide(f.Name, Small) + 38);
+            bool names = x + whole <= right;
+            for (int i = 0; i < LogFilter.All.Length; i++)
+            {
+                var f = LogFilter.All[i];
+                bool on = i == _filter;
+                int w = names || on ? Wide(f.Name, Small) + 34 : 30;
+                if (x + w > right)
+                    break;
+                var box = new Rectangle(x, y, w, h);
+                using (var path = Theme.RoundRect(box, h / 2f))
+                {
+                    if (on)
+                        Fx.Surface(g, path, box, Fx.Mix(Theme.Secondary, Theme.Gold, 0.2f), Theme.Gold);
+                    else if (_over == box)
+                    {
+                        using var fill = new SolidBrush(Theme.Secondary);
+                        g.FillPath(fill, path);
+                    }
+                }
+                var ink = on ? Theme.GoldLight : _over == box ? Theme.Text : Theme.Muted;
+                Icons.Draw(g, f.Icon, new RectangleF(x + 9, y + 8, 12, 12), ink, 2.3f);
+                if (names || on)
+                    TextRenderer.DrawText(g, f.Name, Small, new Rectangle(x + 25, y, w, h), ink, Mid);
+                int chosen = i;
+                _spots.Add((box, () => Choose(chosen, Together), names ? "" : f.Name));
+                x += w + 4;
             }
         }
 
-        /// <summary>A small button, the switches' height.</summary>
-        private Rectangle Push(Graphics g, ref int right, string text)
+        /// <summary>A small button at the right of the sums.</summary>
+        private void Push(Graphics g, ref int right, string text, string icon, string tip, Action click)
         {
-            int w = TextRenderer.MeasureText(text, Small).Width + 20, h = 26;
-            var box = new Rectangle(right - w, (Height - h) / 2, w, h);
+            int w = Wide(text, Small) + 40, h = 30;
+            var box = new Rectangle(right - w, (Row - h) / 2 + 2, w, h);
             right = box.X - 8;
             using (var path = Theme.RoundRect(box, h / 2f))
-                Fx.Surface(g, path, box, Theme.Secondary);
-            TextRenderer.DrawText(g, text, Small, box, Theme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
-            return box;
+                Fx.Surface(g, path, box, _over == box ? Theme.SecondaryHover : Theme.Secondary);
+            Icons.Draw(g, icon, new RectangleF(box.X + 11, box.Y + 8, 14, 14), Theme.GoldLight, 2f);
+            TextRenderer.DrawText(g, text, Small, new Rectangle(box.X + 30, box.Y, w, h), Theme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            _spots.Add((box, click, tip));
+        }
+
+        private int Segment(Graphics g, int x, int y, int h, (string Text, bool On, Action Click, string Tip)[] parts)
+        {
+            int all = parts.Sum(p => Wide(p.Text, Small) + 26) + 4;
+            var back = new RectangleF(x, y, all, h);
+            using (var path = Theme.RoundRect(back, h / 2f))
+            using (var fill = new SolidBrush(Theme.Inset))
+            using (var pen = new Pen(Theme.BorderStrong))
+            {
+                g.FillPath(fill, path);
+                g.DrawPath(pen, path);
+            }
+            x += 2;
+            foreach (var (text, on, click, tip) in parts)
+            {
+                var box = new Rectangle(x, y + 2, Wide(text, Small) + 26, h - 4);
+                if (on)
+                    using (var path = Theme.RoundRect(box, box.Height / 2f))
+                        Fx.Surface(g, path, box, Theme.Gold);
+                TextRenderer.DrawText(g, text, Small, box, on ? Theme.OnGold : _over == box ? Theme.Text : Theme.Muted,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                _spots.Add((box, click, tip));
+                x = box.Right;
+            }
+            return x + 2;
         }
 
         /// <summary>The folder with the videos of the players who stood by a bot, all the machines' together.</summary>
@@ -333,84 +478,84 @@ internal sealed class AllLogsForm : Form
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { Background.Quiet("Video klasörü", ex); }
         }
 
-        private Rectangle Switch(Graphics g, ref int right, string text, bool on)
+        private void Switch(Graphics g, ref int right, int y, int h, string text, bool on, string tip, Action click)
         {
-            int tw = TextRenderer.MeasureText(text, Small).Width, w = tw + 46, h = 26;
-            var box = new Rectangle(right - w, (Height - h) / 2, w, h);
-            right = box.X - 8;
+            bool words = Width > 1080;
+            int tw = words ? Wide(text, Small) : 0, w = tw + (words ? 50 : 40);
+            var box = new Rectangle(right - w, y, w, h);
+            right = box.X - 10;
             using (var path = Theme.RoundRect(box, h / 2f))
                 Fx.Surface(g, path, box, on ? Fx.Mix(Theme.Secondary, Theme.Gold, 0.18f) : Theme.Secondary, on ? Theme.Gold : null);
-            var knob = new RectangleF(box.X + 8, box.Y + 7, 24, 12);
+            var knob = new RectangleF(box.X + 8, box.Y + (h - 12) / 2f, 24, 12);
             using (var path = Theme.RoundRect(knob, 6))
             using (var fill = new SolidBrush(on ? Theme.Gold : Theme.Inset))
                 g.FillPath(fill, path);
             using (var dot = new SolidBrush(on ? Theme.OnGold : Theme.Faint))
                 g.FillEllipse(dot, on ? knob.Right - 11 : knob.X + 1, knob.Y + 1, 10, 10);
-            TextRenderer.DrawText(g, text, Small, new Rectangle(box.X + 38, box.Y, tw + 4, h), on ? Theme.Text : Theme.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            return box;
+            if (words)
+                TextRenderer.DrawText(g, text, Small, new Rectangle(box.X + 39, box.Y, tw + 4, h), on ? Theme.Text : Theme.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            _spots.Add((box, click, words ? tip : text));
         }
+
+        private Rectangle _over;
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            Cursor = _importantBox.Contains(e.Location) || _detailsBox.Contains(e.Location) || _videosBox.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+            var (box, click, tip) = _spots.FirstOrDefault(s => s.Box.Contains(e.Location));
+            Cursor = click != null ? Cursors.Hand : _findBox.Contains(e.Location) ? Cursors.IBeam : Cursors.Default;
+            if (box != _over)
+            {
+                _over = box;
+                Invalidate();
+            }
+            if ((tip ?? "") != _tip)
+                _tips.SetToolTip(this, _tip = tip ?? "");
             base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _over = Rectangle.Empty;
+            Invalidate();
+            base.OnMouseLeave(e);
         }
 
         protected override void OnMouseClick(MouseEventArgs e)
         {
-            if (_videosBox.Contains(e.Location))
-            {
-                OpenVideos();
-                return;
-            }
-            if (_importantBox.Contains(e.Location))
-                Important = !Important;
-            else if (_detailsBox.Contains(e.Location))
-                Details = !Details;
+            if (_findBox.Contains(e.Location))
+                _find.Focus();
             else
-                return;
+                _spots.FirstOrDefault(s => s.Box.Contains(e.Location)).Click?.Invoke();
             Invalidate();
-            Changed?.Invoke();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                _tips.Dispose();
+            base.Dispose(disposing);
         }
     }
 
     /// <summary>One bot: its card, then its log.</summary>
     private sealed class Column : Panel
     {
-        private const int KeepLines = 1500, ShowLines = 300;
         public BotLogReader Reader { get; }
         public bool SameIp { get => _head.SameIp; set => _head.SameIp = value; }
         public event Action? Zoomed;
+        public event Action? ScreenAsked;
         private readonly Head _head;
-        private readonly RichTextBox _box;
-        private readonly Font _bold;
-        private readonly List<MainForm.LogLine> _lines = [];
-        private readonly List<MainForm.LogLine> _held = [];
-        private bool _important, _details;
-        private int _shown;
+        private readonly LogFeed _feed = new() { Dock = DockStyle.Fill };
 
-        public Column(BotLogReader reader, bool important, bool details)
+        public Column(BotLogReader reader)
         {
             Reader = reader;
-            _important = important;
-            _details = details;
             BackColor = Theme.Surface;
             Padding = new Padding(1);
             _head = new Head(reader) { Dock = DockStyle.Top, Height = Head.Full };
             _head.DoubleClick += (_, _) => Zoomed?.Invoke();
-            _box = new RichTextBox
-            {
-                Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, ReadOnly = true, WordWrap = true, DetectUrls = false, TabStop = false,
-                ScrollBars = RichTextBoxScrollBars.Vertical, BackColor = Theme.Surface, ForeColor = Theme.Muted, Font = new Font("Segoe UI", 8.75f),
-            };
-            _bold = new Font(_box.Font, FontStyle.Bold);
-            Theme.DarkScrollBars(_box);
-            // Read in peace: nothing moves while the mouse is over the text.
-            _box.MouseLeave += (_, _) => Flush();
-            _box.Resize += (_, _) => ToEnd();
-            var pad = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10, 6, 2, 6), BackColor = Theme.Surface };
-            pad.Controls.Add(_box);
-            Controls.Add(pad);
+            _head.ScreenAsked += () => ScreenAsked?.Invoke();
+            Controls.Add(_feed);
             Controls.Add(_head);
         }
 
@@ -429,97 +574,24 @@ internal sealed class AllLogsForm : Form
             e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
         }
 
-        protected override void Dispose(bool disposing)
+        public void Take(List<LogStory> lines) => _feed.Add(lines);
+
+        public void Filter(LogFilter filter, bool details, string find) => _feed.Show(filter, details, find);
+
+        public void ShowCard()
         {
-            if (disposing)
-                _bold.Dispose();
-            base.Dispose(disposing);
-        }
-
-        public void Take(List<string> lines)
-        {
-            _held.AddRange(lines.Select(Parse).OfType<MainForm.LogLine>());
-            bool read = _box.IsHandleCreated && Form.ActiveForm == FindForm() && _box.ClientRectangle.Contains(_box.PointToClient(Cursor.Position));
-            if (!read || _shown == 0)
-                Flush();
-        }
-
-        public void Filter(bool important, bool details)
-        {
-            (_important, _details) = (important, details);
-            Again();
-        }
-
-        private void Flush()
-        {
-            if (_held.Count == 0)
-                return;
-            var held = _held.ToList();
-            _held.Clear();
-            _lines.AddRange(held);
-            if (_lines.Count > KeepLines)
-                _lines.RemoveRange(0, _lines.Count - KeepLines);
-            var show = held.Where(Wanted).ToList();
-            if (_shown + show.Count > 2 * ShowLines)
-            {
-                Again();
-                return;
-            }
-            foreach (var line in show)
-                Put(line);
-            if (show.Count > 0)
-                ToEnd();
-        }
-
-        private void Again()
-        {
-            _box.Clear();
-            _shown = 0;
-            foreach (var line in _lines.Where(Wanted).TakeLast(ShowLines))
-                Put(line);
-            ToEnd();
-        }
-
-        private bool Wanted(MainForm.LogLine line) => (!_important || Important(line)) && (_details || !Detail(line));
-
-        private void ToEnd()
-        {
-            // The last line at the bottom edge (ScrollToCaret put it at the top: an empty column).
-            if (_box.IsHandleCreated)
-                SendMessage(_box.Handle, WmVScroll, SbBottom, 0);
-        }
-
-        private const int WmVScroll = 0x115, SbBottom = 7;
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        private static extern nint SendMessage(nint window, int message, nint w, nint l);
-
-        private void Put(MainForm.LogLine line)
-        {
-            void Add(string text, Color color, Font font)
-            {
-                _box.Select(_box.TextLength, 0);
-                _box.SelectionColor = color;
-                _box.SelectionFont = font;
-                _box.SelectedText = text;
-            }
-            _shown++;
-            var color = line.Tone switch { Tone.Red => Theme.Red, Tone.Amber => Theme.Yellow, Tone.Green => Theme.Green, _ => Important(line) ? Theme.Text : Theme.Muted };
-            // A long line wraps under its text, not under its time.
-            _box.Select(_box.TextLength, 0);
-            _box.SelectionIndent = 0;
-            _box.SelectionHangingIndent = TextRenderer.MeasureText("00:00:00  ", _box.Font).Width;
-            Add(line.At.ToString("HH:mm:ss") + "  ", Theme.Faint, _box.Font);
-            Add(line.Text + "\n", color, line.Tone == Tone.Red ? _bold : _box.Font);
+            _head.Invalidate();
+            Invalidate();
         }
     }
 
-    /// <summary>The pick-up details (🔬 Z …): half the log, for looking into a pick-up only.</summary>
-    internal static bool Detail(MainForm.LogLine line) => line.Text.AsSpan().TrimStart().StartsWith("🔬");
+    private static readonly Color[] BotColors = [Theme.GoldLight, Theme.Blue, Color.FromArgb(240, 140, 200), Theme.Green, Theme.Violet, Color.FromArgb(255, 150, 120), Color.FromArgb(94, 214, 214), Color.FromArgb(190, 210, 110)];
 
-    /// <summary>Deaths, warnings, sales, levels, the special items: what "Yalnız önemli satırlar" leaves.</summary>
-    internal static bool Important(MainForm.LogLine line) =>
-        line.Kind is "dead" or "warn" or "sell" or "level" or "channel" || line.Text.AsSpan().TrimStart() is var t &&
-        (t.StartsWith("⭐") || t.StartsWith("💎") || t.StartsWith("🛍") || t.StartsWith("🎉") || t.StartsWith("🎯") || t.StartsWith("🪨"));
+    /// <summary>A bot's own colour in the list of all of them.</summary>
+    private Color ColorOf(string bot) => BotColors[Math.Max(0, _columns.FindIndex(c => c.Reader.Key == bot)) % BotColors.Length];
+
+    /// <summary>A line of the log file as a story; null: no such line (the rest of one before).</summary>
+    internal static LogStory? Story(string line) => Parse(line) is { } parsed && parsed.Text.Length > 0 ? LogStory.Of(parsed.At, parsed.Text) : null;
 
     /// <summary>"2026-12-19 [14:13:02] text" as it stands in the log file; null: no such line (the rest of one before).</summary>
     internal static MainForm.LogLine? Parse(string line) =>
@@ -533,7 +605,9 @@ internal sealed class AllLogsForm : Form
         private readonly BotLogReader _reader;
         private static readonly Font NameFont = new("Segoe UI Semibold", 12.5f), Small = new("Segoe UI", 8.25f), NowFont = new("Segoe UI Semibold", 9f),
             Tiny = new("Segoe UI Semibold", 7f), Stat = new("Segoe UI Semibold", 10.5f), Initial = new("Segoe UI Semibold", 13f), Mono = new("Consolas", 9f);
-        private Rectangle _ipBox;
+        private Rectangle _ipBox, _screenBox;
+        private bool _overScreen;
+        public event Action? ScreenAsked;
         private DateTime _copiedAt = DateTime.MinValue;
         public bool SameIp { get; set; }
         public bool Tight { get; set; }
@@ -548,12 +622,27 @@ internal sealed class AllLogsForm : Form
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            Cursor = _ipBox.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+            bool screen = _screenBox.Contains(e.Location);
+            Cursor = screen || _ipBox.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+            if (screen != _overScreen)
+            {
+                _overScreen = screen;
+                Invalidate();
+            }
             base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _overScreen = false;
+            Invalidate();
+            base.OnMouseLeave(e);
         }
 
         protected override void OnMouseClick(MouseEventArgs e)
         {
+            if (_screenBox.Contains(e.Location))
+                ScreenAsked?.Invoke();
             // The address copied with a click.
             if (_ipBox.Contains(e.Location) && _reader.Card is { Ip.Length: > 0 } card)
             {
@@ -635,9 +724,18 @@ internal sealed class AllLogsForm : Form
             // ── Row 2: the internet address, the machine, how the log comes ──
             int y = 58;
             string ip = card is { Ip.Length: > 0 } ? card.Ip : "IP bilinmiyor";
+            // Its screen: a button at the row's end (only its sign on a narrow card).
+            bool words = w >= 400;
+            int sw = words ? Measure("Ekranı göster", Small) + 34 : 32;
+            _screenBox = new Rectangle(w - pad - sw, y - 1, sw, 24);
+            using (var path = Theme.RoundRect(_screenBox, 12))
+                Fx.Surface(g, path, _screenBox, _overScreen ? Fx.Mix(Theme.Secondary, Theme.Gold, 0.3f) : Fx.Mix(Theme.Secondary, Theme.Gold, 0.14f), Color.FromArgb(150, Theme.Gold));
+            Icons.Draw(g, "screen", new RectangleF(_screenBox.X + 9, _screenBox.Y + 5, 14, 14), Theme.GoldLight, 2f);
+            if (words)
+                Text("Ekranı göster", Small, Theme.GoldLight, _screenBox.X + 27, _screenBox.Y, sw - 28, 24);
             bool copied = DateTime.Now - _copiedAt < TimeSpan.FromSeconds(2);
             string ipText = copied ? "Kopyalandı ✓" : ip;
-            int ipW = Measure(ipText, Mono) + 30;
+            int ipW = Math.Min(Measure(ipText, Mono) + 30, _screenBox.X - pad - 6);
             _ipBox = new Rectangle(pad, y, ipW, 22);
             var ipColor = SameIp ? Theme.Red : card is { Ip.Length: > 0 } ? Theme.Blue : Theme.Faint;
             using (var path = Theme.RoundRect(_ipBox, 6))
@@ -651,7 +749,7 @@ internal sealed class AllLogsForm : Form
             Text(ipText, Mono, SameIp ? Theme.Red : Theme.Text, pad + 24, y, ipW - 26, 22);
             string where = (SameIp ? "⚠ AYNI IP  ·  " : "") + (card?.Machine is { Length: > 0 } m ? m : "") +
                            (card == null ? "" : card.Via == "havuz" ? "  ·  havuzdan" : "  ·  yerel ağ");
-            Text(where.TrimStart(' ', '·'), Small, SameIp ? Theme.Red : Theme.Faint, pad + ipW + 8, y, w - 2 * pad - ipW - 8, 22);
+            Text(where.TrimStart(' ', '·'), Small, SameIp ? Theme.Red : Theme.Faint, pad + ipW + 8, y, w - 2 * pad - ipW - 16 - sw, 22);
 
             // ── Row 3: what it does now ──
             y = 88;

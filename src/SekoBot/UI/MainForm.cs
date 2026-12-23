@@ -112,7 +112,7 @@ internal sealed partial class MainForm : Form
         "Görüntü modu: farm alanının sınırı (küçük haritadan) ve mob toplama.",
         "Görüntü modu: botun topladığı eşyaların satılması, atılması ya da tutulması.",
     ];
-    private readonly RichTextBox _log;
+    private readonly LogFeed _log;
     private readonly System.Windows.Forms.Timer _scanTimer, _previewTimer, _statsTimer, _updateTimer;
     private readonly GlobalHotkeys _hotkeys = new();
 
@@ -393,12 +393,12 @@ internal sealed partial class MainForm : Form
         var logCard = _logCard = new Card { Bounds = new Rectangle(0, 0, LeftW, 230), Caption = "GÜNLÜK" };
         _dashBottom.Controls.Add(logCard);
         // Which lines: all, the sales, the warnings, the deaths.
-        (string Name, string Kind)[] filters = [("Tümü", ""), ("Satış", "sell"), ("Uyarı", "warn"), ("Ölüm", "dead")];
+        string[] filters = ["Hepsi", "Önemli", "Eşya", "Satış", "Sorun"];
         _logFilters = new NavButton[filters.Length];
         for (int i = 0; i < filters.Length; i++)
         {
-            string kind = filters[i].Kind;
-            var button = _logFilters[i] = new NavButton { Text = filters[i].Name, Segment = true, Selected = i == 0, Tag = kind,
+            string kind = filters[i];
+            var button = _logFilters[i] = new NavButton { Text = kind, Segment = true, Selected = i == 0, Tag = kind,
                 Bounds = new Rectangle(LeftW - 14 - (filters.Length - i) * 66, 7, 62, 26), Font = new Font("Segoe UI", 8.5f), Anchor = AnchorStyles.Top | AnchorStyles.Right };
             button.Click += (_, _) => FilterLog(kind);
             logCard.Controls.Add(button);
@@ -424,22 +424,8 @@ internal sealed partial class MainForm : Form
         _runItems.SetColumns("Eşya", "Alınan", "Atılan", "Satılan");
         itemsCard.Controls.Add(_runItems);
         _runItemsInfo = Theme.Label(itemsCard, "Bot başlayınca dolar; her turda yenilenir.", new Rectangle(16, 206, RightW - 32, 18), 8f, Theme.Faint);
-        _log = new RichTextBox
-        {
-            Bounds = new Rectangle(16, 42, LeftW - 32, 176),
-            BorderStyle = BorderStyle.None,
-            ReadOnly = true,
-            // Long lines wrap under their own text (they were cut at the card's edge in the normal window).
-            WordWrap = true,
-            ScrollBars = RichTextBoxScrollBars.Vertical,
-            DetectUrls = false,
-            BackColor = Theme.Surface,
-            ForeColor = Theme.Muted,
-            Font = new Font("Consolas", 8.5f),
-            TabStop = false
-        };
+        _log = new LogFeed { Bounds = new Rectangle(8, 40, LeftW - 14, 182), Font = new Font("Segoe UI", 8.75f), TabStop = false, EmptyText = "Bot çalışınca yaptıkları burada yazar." };
         logCard.Controls.Add(_log);
-        Theme.DarkScrollBars(_log);
 
         // ── PAZAR mode: the market watch at a glance; the full search in the market window ──
         _marketDash = new Panel { Bounds = new Rectangle(12, B + 108, 1156, 400), BackColor = Theme.Background, Visible = false };
@@ -647,6 +633,7 @@ internal sealed partial class MainForm : Form
             _statsTimer.Start();
             _updateTimer.Start();
             StartPool();
+            ScreenAsk.Camera = side => ScreenAsk.Take(_engine, side);
             AllLogs.Start();
             AllLogsForm.OpenAgain();
             await ReportTelegramRestartAsync();
@@ -914,14 +901,8 @@ internal sealed partial class MainForm : Form
         if (_logLines.Count > 600)
         {
             _logLines.RemoveRange(0, 200);
-            ShowLog();
         }
-        else if (_logFilter.Length == 0 || entry.Kind == _logFilter)
-        {
-            AppendLog(entry);
-            _log.SelectionStart = _log.TextLength;
-            _log.ScrollToCaret();
-        }
+        _log.Add([LogStory.Of(entry.At, message)]);
         if (entry.Feed)
             _feed.Add(new Feed.Line(entry.At, entry.Tone, entry.Icon, entry.Short));
     }
