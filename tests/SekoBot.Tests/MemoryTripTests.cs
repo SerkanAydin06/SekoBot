@@ -375,6 +375,17 @@ public class MemoryTripTests
     }
 
     [Fact]
+    public void A_shop_that_cant_be_got_to_isnt_walked_to_for_ever()
+    {
+        var nearest = new Dictionary<int, double>();
+        Assert.True(BotEngine.GotNearer(nearest, 7, 3000, 1500));
+        Assert.True(BotEngine.GotNearer(nearest, 7, 1500, 700));
+        Assert.False(BotEngine.GotNearer(nearest, 7, 700, 690)); // held up 7 m away
+        Assert.False(BotEngine.GotNearer(nearest, 7, 900, 700)); // back and forth
+        Assert.True(BotEngine.GotNearer(nearest, 8, 700, 480)); // another shop
+    }
+
+    [Fact]
     public void A_market_scan_that_reads_nothing_says_what_it_did()
     {
         var quiet = new BotEngine.MarketQuiet();
