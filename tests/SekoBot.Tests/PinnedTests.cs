@@ -20,6 +20,13 @@ public class PinnedTests
         Assert.False(MainForm.LeftPinned([Stop, "2026-12-23 [05:00:00] Bot durdu: kullanıcı durdurdu", Update, Open], Now));
         Assert.False(MainForm.LeftPinned([Stop, Update, Open], Now.AddHours(9)));
         Assert.False(MainForm.LeftPinned([], Now));
+        // The market watch that ended by itself is gone on with the same way.
+        const string Ended = "2026-12-23 [05:01:14] 🔁 Sürekli pazar takibi bitti (8 denemede hiçbir dükkan açılmadı; karakter dükkanların yanında mı?): 1 tur, 174 dükkan okundu.";
+        Assert.True(MainForm.LeftMarket([Ended, Update, Open], Now));
+        Assert.False(MainForm.LeftPinned([Ended, Update, Open], Now));
+        Assert.False(MainForm.LeftMarket([Ended, Open], Now));
+        Assert.False(MainForm.LeftMarket(["2026-12-23 [05:01:14] 🔁 Sürekli pazar takibi bitti (durduruldu): 1 tur", Update, Open], Now));
+        Assert.False(MainForm.LeftMarket([Ended, "2026-12-23 [05:02:00] Bot başladı.", Update, Open], Now));
     }
 
     [Fact]

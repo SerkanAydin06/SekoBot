@@ -29,6 +29,21 @@ public class ScreenWindowTests
         return Frame.FromArray(W, H, bytes);
     }
 
+    /// <summary>One picture on a screen of its own size.</summary>
+    internal static Frame Picture(string file, int w, int h, int x, int y)
+    {
+        var bytes = new byte[w * h * 4];
+        using var piece = new Bitmap(Path.Combine(AppContext.BaseDirectory, "Ekran", file));
+        for (int py = 0; py < piece.Height; py++)
+            for (int px = 0; px < piece.Width; px++)
+            {
+                var c = piece.GetPixel(px, py);
+                int d = ((y + py) * w + x + px) * 4;
+                (bytes[d], bytes[d + 1], bytes[d + 2], bytes[d + 3]) = (c.B, c.G, c.R, 255);
+            }
+        return Frame.FromArray(w, h, bytes);
+    }
+
     [Fact]
     public void The_inventory_shows_which_slots_are_free()
     {

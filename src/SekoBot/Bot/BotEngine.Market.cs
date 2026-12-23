@@ -1,3 +1,4 @@
+using SekoBot.Vision;
 using SekoBot.Config;
 using SekoBot.Input;
 using SekoBot.Capture;
@@ -349,6 +350,44 @@ internal sealed partial class BotEngine
         return true;
     }
 
+    /// <summary>Said in the log when the scan ended because no shop opened (looked for after an update, see MainForm.LeftMarket).</summary>
+    internal const string NoShopOpened = "denemede hiçbir dükkan açılmadı";
+    /// <summary>So many times in a row no shop opened before the continuous watch ends (every 10 minutes from the third on).</summary>
+    internal const int ShopMissStreaks = 14;
+    /// <summary>After this many clicks that opened nothing the game's trade warning is looked for on the screen.</summary>
+    internal const int NoticeAfterMisses = 2;
+
+    /// <summary>
+    /// The game's trade warning over the market (2026-12-24 00:26: it swallowed every click, the watch ended): its "Tamam"
+    /// clicked, as while throwing items (<see cref="NoticeTick"/>). True: it was there and is gone.
+    /// </summary>
+    private async Task<bool> CloseNoticeAsync(InputExecutor input, CancellationToken token)
+    {
+        for (int i = 0; ; i++)
+        {
+            Point? ok = null;
+            try
+            {
+                if (WithLatestFrame(f => ScreenNotice.Cut(f)) is { } piece)
+                    ok = await ScreenNotice.Read(piece);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { } // the reader busy: looked at again
+            if (ok is not Point at)
+                return i > 0;
+            if (i == 4)
+            {
+                string text = $"⚠ {CharacterName}: oyunun ticaret uyarısı \"Tamam\" ile kapanmıyor; bakman gerekebilir.";
+                _log(text);
+                Notify(text);
+                return false;
+            }
+            if (i == 0)
+                _log("⚠ Oyunun ticaret uyarısı açıldı; \"Tamam\" ile kapatılıyor.");
+            await input.ClickAndWaitAsync(new ClickAction(at, Slow: true, Yield: true), token);
+            await Task.Delay(1500, token);
+        }
+    }
+
     private OpenShop? ShopOpenNow()
     {
         lock (_worldGate)
@@ -691,19 +730,27 @@ internal sealed partial class BotEngine
                             MarketCounts = MarketCounts with { Round = round, Read = readNow };
                         }
                     }
-                    else if (quiet.Did("tıklandı, dükkân açılmadı") && ++missedInARow >= ShopClicksWithoutOpen)
+                    else if (++missedInARow >= NoticeAfterMisses && await CloseNoticeAsync(input, token))
+                    {
+                        // The clicks under the warning don't count against the shops.
+                        quiet.Did("oyunun uyarısı kapatıldı");
+                        missedInARow = 0;
+                        tries.Clear();
+                    }
+                    else if (quiet.Did("tıklandı, dükkân açılmadı") && missedInARow >= ShopClicksWithoutOpen)
                     {
                         // The continuous watch waits a little and tries again (something passed over the stalls);
-                        // three times in a row: it stops.
-                        if (continuous && ++missStreaks < 3)
+                        // three times in a row: a long wait, tried for two hours (2026-12-24 00:31: it stopped for the night).
+                        if (continuous && ++missStreaks < ShopMissStreaks)
                         {
-                            _log($"{ShopClicksWithoutOpen} denemede hiçbir dükkan açılmadı; 30 sn sonra yeniden denenecek.");
+                            bool soon = missStreaks < 3;
+                            _log($"{ShopClicksWithoutOpen} denemede hiçbir dükkan açılmadı; {(soon ? "30 sn" : "10 dakika")} sonra yeniden denenecek.");
                             missedInARow = 0;
                             tries.Clear();
-                            await Task.Delay(30_000, token);
+                            await Task.Delay(soon ? 30_000 : 600_000, token);
                             continue;
                         }
-                        why = $"{ShopClicksWithoutOpen} denemede hiçbir dükkan açılmadı; karakter dükkanların yanında mı?";
+                        why = $"{ShopClicksWithoutOpen} {NoShopOpened}; karakter dükkanların yanında mı?";
                         break;
                     }
                     if (readNow > 0 && readNow % 25 == 0)
