@@ -159,7 +159,8 @@ internal sealed partial class Brain
     /// or one attacking us. True when the area limit is off or not known yet.</summary>
     private bool InArea(TargetInfo t, BotProfile p) =>
         p.LeashMeters <= 0 || _home is not Vec3 home || t.Position is not Vec3 at || t.AttacksMe
-        || at.DistanceXY(home) <= p.LeashMeters * 100 * 0.9;
+        // The one gone for already is kept to the very edge (a mob strolling along it was gone for and left by turns).
+        || at.DistanceXY(home) <= p.LeashMeters * 100 * (t.Id == _targetId ? 1.0 : 0.9);
 
     /// <returns>True when the area logic drove this tick (walking home).</returns>
     private bool LeashTick(GameState state, BotProfile p, List<BotAction> actions, bool refresh, bool mobNextToUs)

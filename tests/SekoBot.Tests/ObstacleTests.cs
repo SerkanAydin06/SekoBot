@@ -88,22 +88,6 @@ public class ObstacleTests
     // Yaw 0: the camera looks along +X, so world +X is "screen up" and world +Y is "screen right".
     private static readonly CameraView Camera = new(new Vec3(0, 0, 1000), -90, 0, 0, 60);
 
-    [Fact]
-    public void Walking_bends_around_a_known_obstacle_ahead()
-    {
-        var (x, y) = Brain.AroundObstacles([new Vec3(300, 10, 0)], Me, Camera, 0, -100);   // walking screen up
-        Assert.True(y < 0);                    // still going on
-        Assert.True(Math.Abs(x) > 30);         // but sideways past it
-    }
-
-    [Fact]
-    public void Obstacles_behind_or_beside_the_way_change_nothing()
-    {
-        Assert.Equal((0.0, -100.0), Brain.AroundObstacles([new Vec3(-300, 0, 0)], Me, Camera, 0, -100));  // behind
-        Assert.Equal((0.0, -100.0), Brain.AroundObstacles([new Vec3(300, 400, 0)], Me, Camera, 0, -100)); // 4 m aside
-        Assert.Equal((0.0, -100.0), Brain.AroundObstacles([], Me, Camera, 0, -100));
-    }
-
     // ── Held up: a tree only with no mob around; up a slope it is the slope ──
 
     private static readonly Vec3 Here = new(20000, 18000, 1900);

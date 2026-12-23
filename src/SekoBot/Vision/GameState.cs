@@ -1,4 +1,4 @@
-﻿using SekoBot.Memory;
+using SekoBot.Memory;
 
 namespace SekoBot.Vision;
 
@@ -58,6 +58,12 @@ internal readonly record struct GroundSpot(long Id, Point Spot, bool Special = f
 /// <summary>An item on the ground as the pickup key sees it: its place in the game's list, and whether it is unwanted.</summary>
 internal readonly record struct GroundPick(long Id, Vec3 At, int Order, bool Junk);
 
+/// <summary>Somebody standing or walking near the character that can't be walked through (from memory): a mob (wanted
+/// or not) or another player.</summary>
+/// <param name="Id">The mob's number (as in <see cref="TargetInfo"/>); below 0 for a player.</param>
+/// <param name="Asleep">A mob that isn't after us: kept further away from, not to wake it.</param>
+internal readonly record struct WorldBody(int Id, Vec3 At, double Radius, bool Player, bool Asleep);
+
 /// <summary>Everything the bot knows about one moment. The brain never sees pixels or memory.</summary>
 /// <param name="Hp">The character's HP (0..1), from memory; null when it can't be read.</param>
 /// <param name="TargetHp">The selected mob's HP (0..1; 0 = nothing selected), from memory; null when unknown.</param>
@@ -80,6 +86,9 @@ internal sealed record GameState(
 
     /// <summary>The mobs with their distance, reach and value (from memory); empty without memory.</summary>
     public IReadOnlyList<TargetInfo> Targets { get; init; } = [];
+
+    /// <summary>Everybody around the character (mobs and players), to walk round them; empty without memory.</summary>
+    public IReadOnlyList<WorldBody> Bodies { get; init; } = [];
 
     /// <summary>The saved farm spot to walk to before starting, when it is used.</summary>
     public Vec3? FarmSpot { get; init; }

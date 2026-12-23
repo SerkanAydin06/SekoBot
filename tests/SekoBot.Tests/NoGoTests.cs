@@ -61,16 +61,16 @@ public class NoGoTests
         var noGo = new NoGoMap();
         noGo.GaveUp("c3", new Vec3(600, 0, 0), DateTime.Now);
         var camera = new CameraView(new Vec3(0, 0, 1000), -90, 0, 0, 90);
-        TargetInfo Lake(bool attacks) => new(5, new Point(1080, 540), 600, 130, 365, 600, 600, 50, false, AttacksMe: attacks) { Position = new Vec3(600, 0, 0) };
-        // When the walk to it (to the right) starts, in ms; null: never in the first second.
+        TargetInfo Lake(bool attacks) => new(5, new Point(960, 180), 600, 130, 365, 600, 600, 50, false, AttacksMe: attacks) { Position = new Vec3(600, 0, 0) };
+        // When the walk to it (up the screen: +X with the camera at yaw 0) starts, in ms; null: never in the first 1.5 s (one attacking us is waited for 0.9 s first).
         double? WalksTo(NoGoMap? known, bool attacks)
         {
             var brain = new Brain(() => p) { NoGo = known };
             brain.Start(TimeSpan.Zero);
-            for (double t = 0; t < 1000; t += 100)
+            for (double t = 0; t < 1500; t += 100)
                 if (brain.Tick(new GameState(TimeSpan.FromMilliseconds(t), 1920, 1080, 1, 1, 0, 1)
                         { Walking = true, Position = new Vec3(0, 0, 0), Camera = camera, MapName = "c3", Targets = [Lake(attacks)], AttackPower = 189 })
-                    .Any(a => a is KeyDownAction d && d.Key == p.Keys.MoveRight))
+                    .Any(a => a is KeyDownAction d && d.Key == p.Keys.MoveForward))
                     return t;
             return null;
         }
