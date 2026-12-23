@@ -64,6 +64,17 @@ internal sealed class SocialWatch
     public int NoRooms { get; private set; }
     /// <summary>Someone (not us, not one of ours) wrote "bot" or the like just now: who and what; null when no one did.</summary>
     public (string Name, string Message)? BotTalk { get; private set; }
+    /// <summary>Someone (not us, not one of ours) wrote of a video or a recording just now; null when no one did.</summary>
+    public (string Name, string Message)? VideoTalk { get; private set; }
+
+    /// <summary>The message speaks of a video or a recording ("video kaydi acik", "KAYIT ALIYORUM"…).</summary>
+    internal static bool SaysVideo(string message)
+    {
+        string text = message.ToLower(System.Globalization.CultureInfo.GetCultureInfo("tr-TR")).Replace('ı', 'i');
+        return System.Text.RegularExpressions.Regex.Split(text, @"[^\p{L}0-9]+").Any(w =>
+            w.StartsWith("video", StringComparison.Ordinal) || w.StartsWith("kayit", StringComparison.Ordinal)
+            || w.StartsWith("kayd", StringComparison.Ordinal) && !w.StartsWith("kaydir", StringComparison.Ordinal));
+    }
 
     private static readonly string[] BotEndings = ["", "u", "un", "a", "ta", "tan", "sun", "musun", "mu", "mı", "mısın", "misin", "çu", "cu",
         "çular", "cular", "lar", "ları", "larla", "la", "lamı", "luyor", "lıyor", "layan", "lu", "suz", "s", "z"];
@@ -135,6 +146,7 @@ internal sealed class SocialWatch
     {
         var notices = new List<SocialNotice>();
         BotTalk = null;
+        VideoTalk = null;
         bool first = !_started;
         _started = true;
         string me = social.OwnName;
@@ -174,8 +186,14 @@ internal sealed class SocialWatch
                 fresh.RemoveAll(m => known.Contains(m.Message) || game && known.Any(k => k.Contains(m.Message, StringComparison.Ordinal)));
             known.UnionWith(thread.Last.Where(m => ReadableOf(m, game)).Select(m => m.Message));
             foreach (var message in fresh)
-                if (!game && !first && !SameName(message.From, me) && !OwnCharacters.Has(message.From.Length > 0 ? message.From : thread.With) && SaysBot(message.Message))
-                    BotTalk = (message.From.Length > 0 ? message.From : thread.With, message.Message);
+                if (!game && !first && !SameName(message.From, me) && !OwnCharacters.Has(message.From.Length > 0 ? message.From : thread.With))
+                {
+                    var said = (message.From.Length > 0 ? message.From : thread.With, message.Message);
+                    if (SaysBot(message.Message))
+                        BotTalk = said;
+                    if (SaysVideo(message.Message))
+                        VideoTalk = said;
+                }
             foreach (var message in fresh)
                 if (IsGame(message.From.Length > 0 ? message.From : thread.With))
                     notices.Add(new($"🎮 Oyun mesajı: {message.Message}", true)); // the game's own (a level up…): no one to answer
@@ -208,8 +226,13 @@ internal sealed class SocialWatch
         // Someone in the chat around us calling us a bot (not a shout, Sender -5: anyone on the map, the user 2026-12-21).
         if (!first)
             foreach (var line in social.NewChat)
-                if (NearbyChat(line) && line.Name.Length > 0 && !SameName(line.Name, me) && !OwnCharacters.Has(line.Name) && SaysBot(line.Message))
-                    BotTalk = (line.Name, line.Message);
+                if (NearbyChat(line) && line.Name.Length > 0 && !SameName(line.Name, me) && !OwnCharacters.Has(line.Name))
+                {
+                    if (SaysBot(line.Message))
+                        BotTalk = (line.Name, line.Message);
+                    if (SaysVideo(line.Message))
+                        VideoTalk = (line.Name, line.Message);
+                }
 
         // The game's own lines the bot acts on.
         NotOurs = social.NewChat.Count(IsNotOurs);

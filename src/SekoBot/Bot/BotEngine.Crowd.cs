@@ -62,6 +62,8 @@ internal sealed partial class BotEngine
         if (World is not { } world || world.MapName.Length == 0 || IsLoginScreen(world.MapName))
             return null;
         var now = DateTime.Now;
+        if (p.Attack && BlackList.Seen(world.Players) is { } listed)
+            AskLeave($"kara listedeki {listed.Name} görüldü ({listed.Position.DistanceXY(world.Player) / 100:0} m)");
         if (_channelAsked && !state.Dead && state.Attackers.Count == 0 && !_selling && !_cleaner.Active)
         {
             _channelAsked = false;

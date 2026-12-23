@@ -33,6 +33,14 @@ internal sealed partial class BotEngine
     private readonly Dictionary<(string Map, int Channel), DateTime> _ownSeen = [];
     private DateTime _ownSince = DateTime.MinValue, _botTalkAt = DateTime.MinValue;
 
+    private volatile string? _leaveWhy;
+
+    /// <summary>Out of the game for a while, on the next quiet moment (the user, 2026-12-23); why, in words.</summary>
+    private void AskLeave(string why) => _leaveWhy ??= why;
+
+    /// <summary>Why the farm should leave the game for a while (told once), or null.</summary>
+    public string? TakeLeave() => Interlocked.Exchange(ref _leaveWhy, null);
+
     /// <summary>A channel change wanted on the next calm moment, with the line the log gets then.</summary>
     private void AskChannel(string why)
     {

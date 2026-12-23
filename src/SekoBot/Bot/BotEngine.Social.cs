@@ -83,7 +83,9 @@ internal sealed partial class BotEngine
             if (market)
                 goto Told;
             _brain.GameSaid(_social.NotOurs, _social.SkillWaits, _social.NoRooms);
-            if (_social.BotTalk is var (talker, said) && DateTime.Now - _botTalkAt >= BotTalkCooldown && profile.Attack)
+            if (_social.VideoTalk is var (filmer, words) && profile.Attack)
+                AskLeave($"{filmer} \"{words}\" yazdı");
+            else if (_social.BotTalk is var (talker, said) && DateTime.Now - _botTalkAt >= BotTalkCooldown && profile.Attack)
             {
                 _botTalkAt = DateTime.Now;
                 AskChannel($"💬 {talker} \"bot\" gibi bir şey yazdı (\"{said}\"); kanal değiştiriliyor.");
