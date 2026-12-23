@@ -70,34 +70,6 @@ internal sealed partial class Brain
         NoGo?.Walked(state.MapName, me, DateTime.Now);
     }
 
-    /// <summary>
-    /// The screen direction to walk bent around the known obstacles ahead (trees, rocks the bot ran
-    /// into before on this map): one within 1.3 m of the way ahead (up to 6 m) pushes it sideways.
-    /// </summary>
-    internal static (double X, double Y) AroundObstacles(IReadOnlyList<Vec3> obstacles, Vec3 me, CameraView camera, double dx, double dy)
-    {
-        double length = Math.Sqrt(dx * dx + dy * dy);
-        if (length < 1e-6 || obstacles.Count == 0)
-            return (dx, dy);
-        double ux = dx / length, uy = dy / length;
-        double sideX = 0, sideY = 0;
-        foreach (var o in obstacles)
-        {
-            var (right, up) = camera.ToScreenDirection(o.X - me.X, o.Y - me.Y);
-            double ox = right, oy = -up;                     // world units, screen directions
-            double ahead = ox * ux + oy * uy, across = ox * -uy + oy * ux;
-            if (ahead <= 0 || ahead > AvoidAhead - 100 || Math.Abs(across) >= ObstacleClearance)
-                continue;
-            double away = across > 0 ? -1 : 1;
-            double weight = (1 - Math.Abs(across) / ObstacleClearance) * (1 - ahead / AvoidAhead * 0.5) * 1.8;
-            sideX += -uy * away * weight;
-            sideY += ux * away * weight;
-        }
-        if (sideX == 0 && sideY == 0)
-            return (dx, dy);
-        return ((ux + sideX) * length, (uy + sideY) * length);
-    }
-
     private IReadOnlyList<Vec3> KnownObstacles(GameState state) =>
         Obstacles != null && state.Position is Vec3 me && state.MapName.Length > 0
             ? Obstacles.Near(state.MapName, me, ObstacleLook) : [];

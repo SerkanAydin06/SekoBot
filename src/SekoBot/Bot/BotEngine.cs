@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
@@ -293,6 +293,7 @@ internal sealed partial class BotEngine : IDisposable
                             Attackers = view?.Attackers ?? [],
                             // Players who attacked us, close by, are fought like a mob attacking us.
                             Targets = world != null ? [.. view?.Targets ?? [], .. EnemyTargets(world, profile, frame.Width, frame.Height)] : view?.Targets ?? [],
+                            Bodies = BodiesAround(world),
                             AttackPower = world?.AttackPower ?? 0,
                             Effects = world?.Effects,
                             Slot5Item = world?.Progress?.QuickSlotVnum(5),

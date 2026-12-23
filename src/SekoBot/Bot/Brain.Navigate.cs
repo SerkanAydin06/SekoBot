@@ -1,4 +1,4 @@
-﻿using SekoBot.Config;
+using SekoBot.Config;
 using SekoBot.Memory;
 using SekoBot.Vision;
 
@@ -465,7 +465,7 @@ internal sealed partial class Brain
                 return;
             }
             // Where the mobs were seen most (from memory): go there instead of zigzagging.
-            if (state.Hotspot is Vec3 spot && state.Position is Vec3 me && state.Camera is CameraView camera)
+            if (WaitingSpot(state) is Vec3 spot && state.Position is Vec3 me && state.Camera is CameraView camera)
             {
                 var (right, up) = camera.ToScreenDirection(spot.X - me.X, spot.Y - me.Y);
                 double length = Math.Sqrt(right * right + up * up);
@@ -547,6 +547,18 @@ internal sealed partial class Brain
             dy = crowd.Y - cy;
         }
 
+        // Mobs running at us: stood still for, as a player does (walked towards each in turn it went to and fro).
+        if (chosen != null && WaitForChasers(state, chosen, now))
+        {
+            SetAttack(false, p, actions, refresh);
+            SetMoves([], p, actions, refresh);
+            Did("Moblar geliyor; yerinde bekleniyor");
+            if (Phase != BotPhase.Moving)
+                Enter(BotPhase.Moving, now);
+            _movingSince = Never;
+            return;
+        }
+
         // Not getting any closer to it (behind a wall, a rock, on a ledge): leave it for a while.
         if (chosen != null && !chosen.AttacksMe && NotGettingCloser(chosen, now))
         {
@@ -597,6 +609,40 @@ internal sealed partial class Brain
         ResetPull();
     }
 
+    /// <summary>Mobs after us are waited for while one gets nearer (40 units) at least this often, for at most
+    /// <see cref="WaitChasersMostMs"/>; then walked to for <see cref="NoWaitMs"/> at least.</summary>
+    internal const int WaitChasersMs = 900, WaitChasersMostMs = 4000, NoWaitMs = 3000;
+    private TimeSpan _waitSince = Never, _waitNearerAt = Never, _waitLast = Never, _noWaitUntil = Never;
+    private double _waitNearest;
+
+    private bool WaitForChasers(GameState state, TargetInfo chosen, TimeSpan now)
+    {
+        // A player attacking us, an archer: gone to.
+        if (!chosen.AttacksMe || chosen.Ranged || chosen.Id < 0 || now < _noWaitUntil)
+            return false;
+        double nearest = state.Targets.Where(t => t.AttacksMe && !t.Ranged).Min(t => t.Distance);
+        if (_waitSince == Never || now - _waitLast > Ms(500))
+        {
+            _waitSince = _waitNearerAt = now;
+            _waitNearest = nearest;
+        }
+        _waitLast = now;
+        if (nearest < _waitNearest - 40)
+        {
+            _waitNearest = nearest;
+            _waitNearerAt = now;
+        }
+        if (now - _waitNearerAt < Ms(WaitChasersMs) && now - _waitSince < Ms(WaitChasersMostMs))
+            return true;
+        _waitSince = Never;
+        _noWaitUntil = now + Ms(NoWaitMs);
+        return false;
+    }
+
+    /// <summary>Walking to a mob to stick to at least this long (unless another can be hit right here).</summary>
+    internal const int StickToTargetMs = 1500;
+    private TimeSpan _targetSince = Never;
+
     /// <summary>Walking to a mob or stone without getting 1 m closer for this long: it can't be reached.</summary>
     internal const int ApproachGiveUpMs = 8000;
     /// <summary>One that couldn't be reached is left alone this long.</summary>
@@ -639,6 +685,34 @@ internal sealed partial class Brain
     private double _hotspotDistance;
     private TimeSpan _hotspotProgressAt, _hotspotRetryAt = Never;
 
+    /// <summary>The place gone to is reached this near (world units); then waited there this long before another is gone to.</summary>
+    internal const double SpotReached = 250;
+    internal const int SpotRestMs = 8000, SpotRestMoreMs = 6000;
+    private Vec3? _spotGoal;
+    private TimeSpan _spotGoalLast = Never, _spotRestUntil = Never;
+
+    /// <summary>
+    /// Where the mobs are seen most, stuck to until we are there, then waited there for them. (The best place known is
+    /// never the one we are near, so coming within 12 m of one made another the best: walked back and forth between two.)
+    /// </summary>
+    private Vec3? WaitingSpot(GameState state)
+    {
+        var now = state.Time;
+        if (state.Position is not Vec3 me)
+            return state.Hotspot;
+        if (now < _spotRestUntil)
+            return null;
+        if (_spotGoal is null || now - _spotGoalLast > Ms(3000))
+            _spotGoal = state.Hotspot;
+        _spotGoalLast = now;
+        if (_spotGoal is Vec3 goal && goal.DistanceXY(me) <= SpotReached)
+        {
+            _spotGoal = null;
+            _spotRestUntil = now + Ms(SpotRestMs + _random.Next(SpotRestMoreMs));
+        }
+        return _spotGoal;
+    }
+
     private bool CanApproachHotspot(Vec3 spot, Vec3 me, TimeSpan now, List<BotAction> actions)
     {
         if (now < _hotspotRetryAt) return false;
@@ -657,12 +731,15 @@ internal sealed partial class Brain
         }
         if (now - _hotspotProgressAt < Ms(ApproachGiveUpMs) && now - _searchMovedAt < Ms(ApproachGiveUpMs)) return true;
         _hotspotRetryAt = now + Ms(15000);
-        _idleGoal = null;
-        _idleNextMove = Never;
+        _spotGoal = null;
+        _idleLast = Never;
         actions.Add(new NoteAction("Mob bölgesine yaklaşılamadı; alanda yeniden aranıyor."));
         return false;
     }
 
+    /// <summary>Waiting for mobs: standing at least this long before the first few steps, and between two strolls (up to twice as long).</summary>
+    internal const int IdleFirstMs = 6000, IdleStandMs = 10_000;
+    private TimeSpan _idleLast = Never;
     private Vec3? _idleGoal;
     private TimeSpan _idleGoalUntil = Never, _idleNextMove = Never;
 
@@ -672,6 +749,14 @@ internal sealed partial class Brain
         var now = state.Time;
         var center = _home ?? me;
         double reach = Math.Max(600, p.LeashMeters * 100) * 0.6;
+        // Just nothing left to do (a fight over, the items taken): stood still first. An old stroll went on that very
+        // moment, a few steps this way and that between two mobs.
+        if (_idleLast == Never || now - _idleLast > Ms(1500))
+        {
+            _idleGoal = null;
+            _idleNextMove = now + Ms(IdleFirstMs + _random.Next(IdleFirstMs));
+        }
+        _idleLast = now;
         if (_idleGoal is Vec3 goal && me.DistanceXY(goal) > 150 && now < _idleGoalUntil)
         {
             var (right, up) = camera.ToScreenDirection(goal.X - me.X, goal.Y - me.Y);
@@ -685,12 +770,10 @@ internal sealed partial class Brain
         if (_idleGoal != null)
         {
             _idleGoal = null;
-            _idleNextMove = now + Ms(5000 + _random.Next(9000)); // arrived: a while standing
+            _idleNextMove = now + Ms(IdleStandMs + _random.Next(IdleStandMs)); // arrived: a while standing
         }
         SetMoves([], p, actions, refresh);
         Did("Mob bekleniyor");
-        if (_idleNextMove == Never)
-            _idleNextMove = now + Ms(3000 + _random.Next(5000));
         if (now < _idleNextMove)
             return;
         var map = TerrainHere(state);
@@ -807,12 +890,12 @@ internal sealed partial class Brain
         var current = pool.FirstOrDefault(t => t.Id == _targetId);
         // Finish what we started — but a hurt mob knocked back out of reach (area skills push
         // mobs away; seen in the game) isn't walked after while another one can be hit right here:
-        // it comes back by itself.
+        // it comes back by itself. Nor one a step out of reach behind the others: it was pushed towards through them.
         bool otherInReach = pool.Any(t => t.Id != _targetId && t.Distance <= t.Reach);
         if (current != null && current.Hp < current.MaxHp &&
-            (current.Distance <= current.Reach * 1.4 || current.Distance <= current.Reach * 2.5 && !otherInReach))
+            (current.Distance <= current.Reach || current.Distance <= current.Reach * 2.5 && !otherInReach))
             return current;
-        if (current != null && current.Distance > current.Reach * 1.4 && otherInReach)
+        if (current != null && current.Distance > current.Reach && otherInReach)
         {
             var near = pool.Where(t => t.Distance <= t.Reach).MaxBy(Score)!;
             _targetId = near.Id;
@@ -837,8 +920,10 @@ internal sealed partial class Brain
                 current = null;
         }
         var best = pool.MaxBy(Score)!;
-        if (current != null && Score(best) < Score(current) * 1.3)
+        if (current != null && (Score(best) < Score(current) * 1.3 || inReach.Count == 0 && state.Time - _targetSince < Ms(StickToTargetMs)))
             best = current;
+        if (best.Id != _targetId)
+            _targetSince = state.Time;
         _targetId = best.Id;
         return best;
     }
@@ -1196,13 +1281,29 @@ internal sealed partial class Brain
         return true;
     }
 
+    /// <summary>The nearest item of the best kind; the one gone for already is kept while it is as good (two about as near
+    /// were gone for by turns).</summary>
+    private GroundSpot NextDrop(GameState state)
+    {
+        var first = state.Drops.FirstOrDefault(d => !_ignoredDrops.ContainsKey(d.Id));
+        if (first.Id == _dropId || state.Time - _dropTriedAt > Ms(1500))
+            return first;
+        var now = state.Drops.FirstOrDefault(d => d.Id == _dropId && !_ignoredDrops.ContainsKey(d.Id));
+        return now.Id != 0 && now.Special == first.Special && now.Valuable == first.Valuable ? now : first;
+    }
+
+    /// <summary>A player standing this near an item (world units) may be in the way of it.</summary>
+    internal const double PlayerByDrop = 130;
+    /// <summary>Not getting nearer for this long with a player standing there: an ordinary item is left, a special one waited for.</summary>
+    internal const int PlayerInWayMs = 1200;
+
     private bool GoForDrop(GameState state, BotProfile p, List<BotAction> actions, bool refresh, double radius, GroundSpot? only = null)
     {
         var now = state.Time;
         foreach (var (id, until) in _ignoredDrops.ToList())
             if (now >= until)
                 _ignoredDrops.Remove(id);
-        var drop = only ?? state.Drops.FirstOrDefault(d => !_ignoredDrops.ContainsKey(d.Id));
+        var drop = only ?? NextDrop(state);
         if (!p.PickUpDrops || drop.Id == 0)
             return false;
         // Only the time actually spent going for it counts (a fight in between doesn't use it up);
@@ -1245,6 +1346,22 @@ internal sealed partial class Brain
             {
                 _dropBest = Math.Min(_dropBest, away);
                 _dropProgressAt = now;
+            }
+            else if (now - _dropProgressAt > Ms(PlayerInWayMs) && away <= 350 && state.Bodies.Any(b => b.Player && b.At.DistanceXY(there) <= PlayerByDrop)
+                     && now - _dropProgressAt <= Ms(SpecialNoProgressMs))
+            {
+                // Someone stands on or right by it: not walked against (the user: "inatla oyuncunun üzerine doğru yürüdü").
+                SetAttack(false, p, actions, refresh);
+                SetMoves([], p, actions, refresh);
+                if (!drop.Special && !drop.Valuable)
+                {
+                    _ignoredDrops[drop.Id] = now + Ms(DropRetryMs);
+                    _dropId = 0;
+                    actions.Add(new NoteAction($"{(drop.Name.Length > 0 ? drop.Name : "Eşya")}: yanında oyuncu duruyor, yol kapalı; zorlanmadı, biraz sonra bakılacak."));
+                    return false;
+                }
+                Did("Eşyanın yanındaki oyuncunun çekilmesi bekleniyor");
+                return true;
             }
             else if (now - _dropProgressAt > Ms(drop.Far || (drop.Special || drop.Valuable) && away > DropDetour ? FarNoProgressMs : drop.Special || drop.Valuable ? SpecialNoProgressMs : DropNoProgressMs))
             {
@@ -1323,10 +1440,7 @@ internal sealed partial class Brain
         {
             // To the spot where the key takes this one and not the junk beside it.
             var (right, up) = view.ToScreenDirection(stand.X - us.X, stand.Y - us.Y);
-            if (junkCloser)
-                SetMoves(Towards(right, -up, 12, p), p, actions, refresh);
-            else
-                SetMoves(Around(state, right, -up, 12, p, to: stand), p, actions, refresh);
+            SetMoves(Around(state, right, -up, 12, p, to: stand), p, actions, refresh);
         }
         else if (junkCloser && distance > radius * 0.08)
         {
@@ -1414,74 +1528,103 @@ internal sealed partial class Brain
         return chosen;
     }
 
-    /// <summary>W up, S down, A left, D right (two keys for diagonals); nothing inside the dead zone.</summary>
-    /// <summary>A mob this close to the way ahead (world units, 2.5 m) is walked around.</summary>
-    internal const double AvoidClearance = 250;
-    /// <summary>How far ahead mobs in the way are looked for (world units, 7 m).</summary>
-    internal const double AvoidAhead = 700;
+    /// <summary>A sleeping mob is passed this far off (world units, from its middle) where there is room, a player a little less.</summary>
+    internal const double MobRoom = 220, PlayerRoom = 170;
+    /// <summary>Our own body with a little to spare (world units): added to the other's radius it is where the two touch.</summary>
+    internal const double OwnBody = 50;
+    /// <summary>Walking without getting on for this long with somebody right there: another way is taken at once.</summary>
+    internal const int PushMostMs = 350;
+    /// <summary>The way that got us nowhere isn't taken again for this long.</summary>
+    internal const int BlockedWayMs = 1500;
+    /// <summary>This near (world units) there is nowhere left to walk to (nearer still for a spot to pick an item up from:
+    /// a hand's breadth short of it the key takes nothing).</summary>
+    internal const double ThereAlready = 25;
+    private TimeSpan _pushSince = Never, _blockedWayUntil = Never;
+    private int _blockedWay = -1;
 
     /// <summary>
-    /// The direction to walk (screen) bent around the mobs standing in the way, so they aren't
-    /// woken by walking into them (seen: the bot walked right into a mob on its way back to the
-    /// area). Every mob position is known from memory: one within 2.5 m of the straight line ahead
-    /// (up to 7 m) pushes the way sideways, away from it, the more the closer it is. Mobs already
-    /// after us and <paramref name="goingFor"/> (the mobs being walked to) don't count.
+    /// The keys to walk to a point round everybody in the way (mobs, players, trees run into before): see
+    /// <see cref="Steering"/>. Without the positions from memory simply towards it.
     /// </summary>
-    internal static (double X, double Y) AroundMobs(GameState state, double dx, double dy, Func<TargetInfo, bool>? goingFor = null,
-        Func<int, int, int>? side = null)
-    {
-        double length = Math.Sqrt(dx * dx + dy * dy);
-        if (length < 1e-6 || state.Targets.Count == 0)
-            return (dx, dy);
-        double ux = dx / length, uy = dy / length;
-        double cx = state.Width / 2.0, cy = state.Height / 2.0;
-        double sideX = 0, sideY = 0;
-        foreach (var mob in state.Targets)
-        {
-            if (mob.AttacksMe || goingFor?.Invoke(mob) == true || mob.Distance < 1)
-                continue;
-            double mx = mob.Spot.X - cx, my = mob.Spot.Y - cy;
-            double screen = Math.Sqrt(mx * mx + my * my);
-            if (screen < 1)
-                continue;
-            double perUnit = screen / mob.Distance; // screen pixels per world unit for this mob
-            double ahead = (mx * ux + my * uy) / perUnit, across = (mx * -uy + my * ux) / perUnit;
-            if (ahead <= 0 || ahead > AvoidAhead || Math.Abs(across) >= AvoidClearance)
-                continue;
-            // Away from the mob's side (straight ahead: to the right); stronger the closer it is.
-            double away = across > 0 ? -1 : 1;
-            // The side chosen for a mob is kept for a moment (else it flips left / right as we walk).
-            if (side != null)
-                away = side(mob.Id, (int)away);
-            double weight = (1 - Math.Abs(across) / AvoidClearance) * (1 - ahead / AvoidAhead * 0.5) * 1.6;
-            sideX += -uy * away * weight;
-            sideY += ux * away * weight;
-        }
-        if (sideX == 0 && sideY == 0)
-            return (dx, dy);
-        return ((ux + sideX) * length, (uy + sideY) * length);
-    }
-
     private HashSet<Keys> Around(GameState state, double dx, double dy, double dead, BotProfile p, Func<TargetInfo, bool>? goingFor = null, Vec3? to = null)
     {
-        var now = state.Time;
         // A wall, a house or a rock between us and where we go (the map's obstacles): head for the way round.
-        (dx, dy) = TowardsCorner(state, to, dx, dy);
-        var (x, y) = AroundMobs(state, dx, dy, goingFor, (id, wanted) =>
-        {
-            if (_avoidSide.TryGetValue(id, out var kept) && now < kept.Until)
-                return kept.Side;
-            _avoidSide[id] = (wanted, now + Ms(AvoidSideKeepMs));
-            return wanted;
-        });
-        if (state.Camera is CameraView camera && state.Position is Vec3 me && KnownObstacles(state) is { Count: > 0 } known)
-            (x, y) = AroundObstacles(known, me, camera, x, y);
-        return Steady(x, y, dead, p);
+        Vec3? corner = to is Vec3 end ? NextCorner(state, end) ?? end : null;
+        if (corner is not Vec3 goal || state.Camera is not CameraView camera || state.Position is not Vec3 me)
+            return Steady(dx, dy, dead, p);
+        if (goal.DistanceXY(me) < Math.Min(ThereAlready, dead / 4))
+            return [];
+        var bodies = InTheWay(state, me, camera, goingFor, to);
+        int held = HeldWay(p);
+        NotePush(state, bodies, held);
+        var (right, up) = camera.ToScreenDirection(goal.X - me.X, goal.Y - me.Y);
+        var map = TerrainHere(state);
+        double yaw = camera.Yaw * Math.PI / 180, fx = Math.Cos(yaw), fy = Math.Sin(yaw);
+        int way = Steering.Pick(right, -up, bodies, held, state.Time < _blockedWayUntil ? _blockedWay : -1,
+            map == null ? null : (x, y) => map.LineClear(me, new Vec3(me.X - x * fy - y * fx, me.Y + x * fx - y * fy, me.Z)));
+        return KeysOf(way, p);
     }
 
-    /// <summary>Which way a mob in the way is passed (kept this long so the bot doesn't zigzag).</summary>
-    internal const int AvoidSideKeepMs = 2000;
-    private readonly Dictionary<int, (int Side, TimeSpan Until)> _avoidSide = [];
+    /// <summary>Everybody near who isn't what we walk to, seen from the character.</summary>
+    private List<SteerBody> InTheWay(GameState state, Vec3 me, CameraView camera, Func<TargetInfo, bool>? goingFor, Vec3? to)
+    {
+        var ours = goingFor == null ? [] : state.Targets.Where(goingFor).Select(t => t.Id).ToHashSet();
+        var list = new List<SteerBody>();
+        foreach (var b in state.Bodies)
+        {
+            double away = b.At.DistanceXY(me);
+            // Those after us come along anyway: only the ones right here are in the way. The one we go to (an
+            // attacking player has another number there) isn't.
+            if (ours.Contains(b.Id) || away > Steering.Look || !b.Asleep && !b.Player && b.Radius < 100 && away > 300 ||
+                goingFor != null && to is Vec3 goal && b.At.DistanceXY(goal) < 5)
+                continue;
+            var (right, up) = camera.ToScreenDirection(b.At.X - me.X, b.At.Y - me.Y);
+            double touch = b.Radius + OwnBody;
+            list.Add(new SteerBody(right, -up, touch, b.Asleep ? Math.Max(MobRoom, touch + 60) : b.Player ? PlayerRoom : touch + 20, b.Asleep ? 130 : b.Player ? 90 : 20));
+        }
+        foreach (var o in KnownObstacles(state))
+        {
+            var (right, up) = camera.ToScreenDirection(o.X - me.X, o.Y - me.Y);
+            list.Add(new SteerBody(right, -up, 80, ObstacleClearance, 60));
+        }
+        return list;
+    }
+
+    /// <summary>Walking into somebody without getting on: that way is given up for a moment (it was pushed against for seconds).</summary>
+    private void NotePush(GameState state, List<SteerBody> bodies, int held)
+    {
+        var now = state.Time;
+        bool pushing = held >= 0 && state.Walking == false && now - _attackReleasedAt >= Ms(700);
+        if (pushing)
+        {
+            var (ux, uy) = Steering.Unit(held);
+            pushing = bodies.Any(b => Math.Sqrt(b.X * b.X + b.Y * b.Y) is var away && away <= b.Hard + 50 && b.X * ux + b.Y * uy > away * 0.3);
+        }
+        if (!pushing)
+            _pushSince = Never;
+        else if (_pushSince == Never)
+            _pushSince = now;
+        else if (now - _pushSince >= Ms(PushMostMs))
+        {
+            _blockedWay = held;
+            _blockedWayUntil = now + Ms(BlockedWayMs);
+            _pushSince = Never;
+        }
+    }
+
+    /// <summary>The direction walked now (as in <see cref="Steering.Unit"/>), -1 when standing.</summary>
+    private int HeldWay(BotProfile p)
+    {
+        int x = (_heldMoves.Contains(p.Keys.MoveRight) ? 1 : 0) - (_heldMoves.Contains(p.Keys.MoveLeft) ? 1 : 0);
+        int y = (_heldMoves.Contains(p.Keys.MoveBack) ? 1 : 0) - (_heldMoves.Contains(p.Keys.MoveForward) ? 1 : 0);
+        return x == 0 && y == 0 ? -1 : ((int)Math.Round(Math.Atan2(y, x) / (Math.PI / 4)) + 8) % 8;
+    }
+
+    private static HashSet<Keys> KeysOf(int way, BotProfile p)
+    {
+        var (x, y) = Steering.Unit(way);
+        return Towards(x, y, 0.3, p);
+    }
 
     /// <summary>
     /// Like <see cref="Towards"/>, but a direction key already held is kept until the way is clearly

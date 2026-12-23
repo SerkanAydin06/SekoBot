@@ -167,16 +167,6 @@ internal sealed partial class Brain
         return w.Way != null;
     }
 
-    /// <summary>The screen direction (dx, dy) turned towards the next corner on the way to <paramref name="goal"/>.</summary>
-    private (double X, double Y) TowardsCorner(GameState state, Vec3? goal, double dx, double dy)
-    {
-        if (goal is not Vec3 g || state.Camera is not CameraView camera || state.Position is not Vec3 me || NextCorner(state, g) is not Vec3 corner)
-            return (dx, dy);
-        var (right, up) = camera.ToScreenDirection(corner.X - me.X, corner.Y - me.Y);
-        double length = Math.Sqrt(right * right + up * up), wanted = Math.Sqrt(dx * dx + dy * dy);
-        return length < 1e-6 ? (dx, dy) : (right / length * wanted, -up / length * wanted);
-    }
-
     /// <summary>Whether an item on the ground can be walked to around the map's obstacles (unknown: yes).</summary>
     private bool DropReachable(GameState state, GroundSpot drop)
     {

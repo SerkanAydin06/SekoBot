@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using SekoBot.Config;
 using SekoBot.Memory;
 using SekoBot.Vision;
@@ -97,6 +97,22 @@ internal sealed partial class BotEngine
                 f.Mob.AttacksMe, groups.GetValueOrDefault(f.Mob.Id), f.Mob.Position, f.Mob.Ranged))
             .ToList();
         return (mobs, priority, drops, attackers, targets, junk);
+    }
+
+    /// <summary>A player's body (world units; about a mob's).</summary>
+    internal const double PlayerRadius = 40;
+
+    /// <summary>The mobs (also the ones not hunted) and players near enough to matter for the next steps.</summary>
+    internal static IReadOnlyList<WorldBody> BodiesAround(WorldSnapshot? world)
+    {
+        if (world == null)
+            return [];
+        double look = Steering.Look + 300;
+        int i = 0;
+        return [.. world.Mobs.Where(m => m.Position.DistanceXY(world.Player) <= look)
+                .Select(m => new WorldBody(m.Id, m.Position, Math.Clamp(m.Radius, 30, 200), Player: false, Asleep: !m.AttacksMe && !m.IsMetin)),
+            .. (world.Players ?? []).Where(p => p.Name.Length > 0 && p.Position.DistanceXY(world.Player) is > 5 and var away && away <= look)
+                .Select(p => new WorldBody(--i, p.Position, PlayerRadius, Player: true, Asleep: false))];
     }
 
     private readonly PreciousDrops _precious = new();
