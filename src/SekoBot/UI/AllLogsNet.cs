@@ -10,7 +10,7 @@ using System.Text.Json;
 namespace SekoBot.UI;
 
 /// <summary>What a bot sends at once: its new log lines, and now and then its state.</summary>
-internal sealed record BotNews(string Name, string[] Lines, BotCard? Card, string Before = "");
+internal sealed record BotNews(string Name, string[] Lines, BotCard? Card, string Before = "", VideoPiece? Video = null);
 
 /// <summary>
 /// The bots' logs over VMware's own network (the machines' shared folders needed VMware Tools, which didn't answer in the
@@ -160,7 +160,8 @@ internal static class AllLogsNet
                     if (!File.Exists(Path.Combine(folder, name + AllLogs.StatusEnd)) && Directory.GetFiles(folder, "*" + AllLogs.LogEnd).Length >= MostBots)
                         return;
                     AllLogs.Save(folder, news with { Name = name, Before = AllLogs.SafeName(news.Before ?? "") });
-                    await stream.WriteAsync(new byte[] { 1 }, quiet.Token);
+                    bool video = news.Video is { } piece && VideoPost.Save(Path.Combine(Path.GetDirectoryName(folder)!, "videolar"), piece);
+                    await stream.WriteAsync(new byte[] { (byte)(video ? 2 : 1) }, quiet.Token); // 2: the video's piece too (an older PARDUS never says it)
                 }
             }
             catch (Exception ex) when (ex is IOException or OperationCanceledException or SocketException or JsonException or UnauthorizedAccessException or ObjectDisposedException)
@@ -216,15 +217,20 @@ internal static class AllLogsNet
         }
 
         /// <summary>Back only when the computer has it written.</summary>
-        public void Send(BotNews news)
+        public void Send(BotNews news) => SendAll(news);
+
+        /// <summary>True: the video's piece was taken too.</summary>
+        public bool SendAll(BotNews news)
         {
             var json = JsonSerializer.SerializeToUtf8Bytes(news);
             var all = new byte[4 + json.Length];
             BinaryPrimitives.WriteInt32LittleEndian(all, json.Length);
             json.CopyTo(all, 4);
             _stream.Write(all);
-            if (_stream.ReadByte() != 1)
+            int said = _stream.ReadByte();
+            if (said is not (1 or 2))
                 throw new IOException("Bağlantı kapandı");
+            return said == 2;
         }
 
         public void Dispose() => _client.Dispose();

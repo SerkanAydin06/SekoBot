@@ -158,6 +158,7 @@ internal sealed partial class BotEngine : IDisposable
     }
 
     private bool _previewShown = true;
+    private PlayerVideos? _playerVideos;
 
     /// <summary>How often the bot looks: as set; playing from the picture as often as it can (30 a second).</summary>
     private static int LookFps(BotProfile p) => p.ScreenPlay ? 30 : Math.Clamp(p.PerceptionFps, 1, 30);
@@ -314,6 +315,9 @@ internal sealed partial class BotEngine : IDisposable
                             Volatile.Write(ref _state, state);
                         if (world != null && !vision)
                             KeepDeathScreens(frame, world);
+                        // Farming only: in the town and the market there is always someone.
+                        _playerVideos ??= new(_log);
+                        _playerVideos.Tick(frame, !vision && BotRunning && !ScanningMarket && !SellingNow ? world : null, CharacterName, now);
                         // Playing from the picture: memory does nothing for the bot (it is only compared with).
                         if (profile.ScreenPlay)
                             VisionTick(frame, now, profile);
@@ -984,6 +988,7 @@ internal sealed partial class BotEngine : IDisposable
         _disposed = true;
         StopBot("bağlantı kapandı");
         StopRecording();
+        _playerVideos?.End();
         lock (_marketGate)
             if (_market is { Changed: true } market)
                 SaveMarket(market);

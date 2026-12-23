@@ -244,7 +244,7 @@ internal sealed class AllLogsForm : Form
     {
         private static readonly Font Title = new("Segoe UI Semibold", 8.25f), Value = new("Segoe UI Semibold", 11f), Small = new("Segoe UI", 8f);
         private readonly List<(string Label, string Value, Color Color)> _chips = [];
-        private Rectangle _importantBox, _detailsBox;
+        private Rectangle _importantBox, _detailsBox, _videosBox;
         public bool Important { get; private set; }
         public bool Details { get; private set; }
         public event Action? Changed;
@@ -295,6 +295,7 @@ internal sealed class AllLogsForm : Form
             int right = Width - 12;
             _detailsBox = Switch(g, ref right, "Eşya alma ayrıntısı", Details);
             _importantBox = Switch(g, ref right, "Yalnız önemli", Important);
+            _videosBox = Push(g, ref right, "🎬 Videolar");
             foreach (var (label, value, color) in _chips)
             {
                 int w = Math.Max(TextRenderer.MeasureText(label, Title).Width, TextRenderer.MeasureText(value, Value).Width) + 22;
@@ -307,6 +308,29 @@ internal sealed class AllLogsForm : Form
                 TextRenderer.DrawText(g, value, Value, new Rectangle(x, 25, w, 20), color, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
                 x += w + 8;
             }
+        }
+
+        /// <summary>A small button, the switches' height.</summary>
+        private Rectangle Push(Graphics g, ref int right, string text)
+        {
+            int w = TextRenderer.MeasureText(text, Small).Width + 20, h = 26;
+            var box = new Rectangle(right - w, (Height - h) / 2, w, h);
+            right = box.X - 8;
+            using (var path = Theme.RoundRect(box, h / 2f))
+                Fx.Surface(g, path, box, Theme.Secondary);
+            TextRenderer.DrawText(g, text, Small, box, Theme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+            return box;
+        }
+
+        /// <summary>The folder with the videos of the players who stood by a bot, all the machines' together.</summary>
+        private static void OpenVideos()
+        {
+            try
+            {
+                Directory.CreateDirectory(Bot.PlayerVideos.Folder);
+                using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Bot.PlayerVideos.Folder) { UseShellExecute = true });
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { Background.Quiet("Video klasörü", ex); }
         }
 
         private Rectangle Switch(Graphics g, ref int right, string text, bool on)
@@ -328,12 +352,17 @@ internal sealed class AllLogsForm : Form
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            Cursor = _importantBox.Contains(e.Location) || _detailsBox.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+            Cursor = _importantBox.Contains(e.Location) || _detailsBox.Contains(e.Location) || _videosBox.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
             base.OnMouseMove(e);
         }
 
         protected override void OnMouseClick(MouseEventArgs e)
         {
+            if (_videosBox.Contains(e.Location))
+            {
+                OpenVideos();
+                return;
+            }
             if (_importantBox.Contains(e.Location))
                 Important = !Important;
             else if (_detailsBox.Contains(e.Location))
