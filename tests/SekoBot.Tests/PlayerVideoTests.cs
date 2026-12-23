@@ -115,5 +115,13 @@ public sealed class PlayerVideoTests : IDisposable
         }
         PlayerVideos.Trim(_folder, 200);
         Assert.Equal(["1.mp4", "2.mp4"], Directory.GetFiles(_folder).Select(Path.GetFileName).Order());
+        // A week old: gone too; one put away in a folder of its own stays.
+        string kept = Path.Combine(Directory.CreateDirectory(Path.Combine(_folder, "sakla")).FullName, "9.mp4");
+        File.WriteAllBytes(kept, new byte[100]);
+        foreach (string old in new[] { kept, Path.Combine(_folder, "1.mp4") })
+            File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-8));
+        PlayerVideos.Trim(_folder, 2000);
+        Assert.Equal(["2.mp4"], Directory.GetFiles(_folder).Select(Path.GetFileName));
+        Assert.True(File.Exists(kept));
     }
 }

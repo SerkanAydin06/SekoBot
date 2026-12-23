@@ -938,7 +938,7 @@ internal sealed partial class Brain
     private readonly Dictionary<long, TimeSpan> _ignoredDrops = [];
 
     /// <summary>Going for an item this long without getting it: left for DropRetryMs, then tried again.</summary>
-    internal const int DropGiveUpMs = 8000, DropRetryMs = 20000;
+    internal const int DropGiveUpMs = 8000, DropRetryMs = 20000, SpecialRetryMs = 5000;
     /// <summary>
     /// An item not reached twice is left for good (seen: an item inside a tree, the bot back at it every 20 s,
     /// stuck on the tree); where it lies is a place items aren't gone for (<see cref="BadDropSpotMs"/>, within
@@ -1017,7 +1017,8 @@ internal sealed partial class Brain
         }
         if (fails < tries)
         {
-            _ignoredDrops[drop.Id] = now + Ms(DropRetryMs);
+            // An important one is come back to soon: after 20 s it was gone or we had run on after the next group.
+            _ignoredDrops[drop.Id] = now + Ms(drop.Special || drop.Valuable ? SpecialRetryMs : DropRetryMs);
             actions.Add(new NoteAction($"Yerdeki eşyaya{what} ulaşılamadı; biraz sonra bir kez daha denenecek."));
             return;
         }
@@ -1297,6 +1298,52 @@ internal sealed partial class Brain
     /// <summary>Not getting nearer for this long with a player standing there: an ordinary item is left, a special one waited for.</summary>
     internal const int PlayerInWayMs = 1200;
 
+    /// <summary>The mob being cut on the way to an important item (0: none), and how long that went on for this item.</summary>
+    private int _cutMob;
+    private TimeSpan _cutFor;
+    /// <summary>Not getting nearer to an important item for this long with mobs round us: they are cut first; for one item
+    /// this long at most.</summary>
+    internal const int CutAfterMs = 900, CutMostMs = 20_000;
+
+    /// <summary>
+    /// The mobs' bodies close the way to an important item: the one in the way is killed, standing still, then on to the
+    /// item. Before, the attack was let go of for the item and the bot pushed against them until it gave up (2026-12-23:
+    /// Fasulyeli Hamur 2,2 m away with 12 mobs round us, never pressed for, gone a moment later).
+    /// </summary>
+    private bool CutWayTo(GameState state, BotProfile p, List<BotAction> actions, bool refresh, double radius, GroundSpot drop, Vec3 me, Vec3 there)
+    {
+        var now = state.Time;
+        var inReach = state.Targets.Where(t => t.Position != null && t.Distance <= t.Reach).ToList();
+        var mob = inReach.FirstOrDefault(t => t.Id == _cutMob);
+        double away = me.DistanceXY(there);
+        bool may = (drop.Special || drop.Valuable) && !drop.Far && away > PickSure && _cutFor < Ms(CutMostMs);
+        if (mob == null && may && now - _dropProgressAt > Ms(CutAfterMs))
+        {
+            // On the side of the item, the nearest to the straight way there.
+            double ux = (there.X - me.X) / away, uy = (there.Y - me.Y) / away;
+            mob = inReach.Select(t => (Mob: t, X: t.Position!.Value.X - me.X, Y: t.Position!.Value.Y - me.Y))
+                .Where(t => t.X * ux + t.Y * uy > 0 && t.X * ux + t.Y * uy < away + 100)
+                .OrderBy(t => Math.Abs(t.X * uy - t.Y * ux)).Select(t => t.Mob).FirstOrDefault();
+        }
+        if (mob == null || !may)
+        {
+            if (_cutMob != 0)
+            {
+                // The way is free: the clocks for getting there start again.
+                _cutMob = 0;
+                _dropBest = double.MaxValue;
+                _dropProgressAt = now;
+            }
+            return false;
+        }
+        _cutMob = mob.Id;
+        double dx = mob.Spot.X - state.Width / 2.0, dy = mob.Spot.Y - state.Height / 2.0;
+        SetMoves(SteerInReach(state, mob, now) ? Towards(dx, dy, radius * 0.35, p) : [], p, actions, refresh);
+        SetAttack(true, p, actions, refresh);
+        Did("Eşyanın önünü kapatan mob kesiliyor");
+        return true;
+    }
+
     private bool GoForDrop(GameState state, BotProfile p, List<BotAction> actions, bool refresh, double radius, GroundSpot? only = null)
     {
         var now = state.Time;
@@ -1325,11 +1372,19 @@ internal sealed partial class Brain
             _dropTrying = TimeSpan.Zero;
             _dropBest = double.MaxValue;
             _dropProgressAt = now;
+            _cutMob = 0;
+            _cutFor = TimeSpan.Zero;
             // A far one gets the time to walk there too (2 m a second, ways round included).
             _dropMostMs = !drop.Special && !drop.Valuable ? DropGiveUpMs : 20000 + (drop.Far && state.Position is Vec3 from && drop.At is Vec3 goal ? (int)(from.DistanceXY(goal) * 5) : 0);
         }
         else if (now - _dropTriedAt < Ms(1000))
-            _dropTrying += now - _dropTriedAt;
+        {
+            // Cutting the way free to it isn't time spent failing to get there.
+            if (_cutMob != 0)
+                _cutFor += now - _dropTriedAt;
+            else
+                _dropTrying += now - _dropTriedAt;
+        }
         else if (now - _dropTriedAt > Ms(DropResumeMs))
         {
             // Back to it after a fight: the progress clock starts again, and so does how near we are (it had been 1 m away
@@ -1342,6 +1397,8 @@ internal sealed partial class Brain
         if (state.Position is Vec3 me && drop.At is Vec3 there)
         {
             double away = me.DistanceXY(there);
+            if (CutWayTo(state, p, actions, refresh, radius, drop, me, there))
+                return true;
             if (away < _dropBest - DropProgress || away <= DropAtFeet)
             {
                 _dropBest = Math.Min(_dropBest, away);
