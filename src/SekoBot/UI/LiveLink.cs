@@ -8,19 +8,19 @@ using SekoBot.Config;
 namespace SekoBot.UI;
 
 /// <summary>
-/// The message server the bots tell their news over at once (the user 2026-12-23: "çok daha hızlı ve anlık takip"): its
-/// address and login, typed once and brought to the other computers by the private pool, and a key of our own: what goes
-/// over the server is encrypted, the server's owner reads nothing of it.
+/// The message server the bots tell their news over at once (the user 2026-12-23: "çok daha hızlı ve anlık takip"): the
+/// computer it runs on (<see cref="LiveHost"/>), the address the others reach it at now, a login made here and a key: what
+/// goes over the line is encrypted. The private pool brings it to the other computers.
 /// </summary>
-internal sealed record LiveLink(string Host, string User, string Password, string Key)
+internal sealed record LiveLink(string Host, string User, string Password, string Key, string Server)
 {
     /// <summary>In the data folder; shared through the pool.</summary>
     public const string FileName = "anlik.json";
 
-    public static readonly LiveLink None = new("", "", "", "");
+    public static readonly LiveLink None = new("", "", "", "", "");
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool Set => LooksRight(Host) && User.Length > 0 && Password.Length > 0 && KeyBytes(Key) != null;
+    public bool Set => Server.Length > 0 && User.Length > 0 && Password.Length > 0 && KeyBytes(Key) != null;
 
     private static byte[]? KeyBytes(string key)
     {
@@ -28,38 +28,50 @@ internal sealed record LiveLink(string Host, string User, string Password, strin
         return Convert.TryFromBase64String(key ?? "", bytes, out int n) && n == 32 ? bytes : null;
     }
 
-    /// <summary>"mqtts://abc.s1.eu.hivemq.cloud:8883/" → the name alone.</summary>
-    public static string Clean(string host)
-    {
-        host = host.Trim();
-        int at = host.IndexOf("://", StringComparison.Ordinal);
-        if (at >= 0)
-            host = host[(at + 3)..];
-        return host.Split('/', ':')[0].Trim().ToLowerInvariant();
-    }
+    /// <summary>The others can reach it: its computer has said where.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Ready => Set && LooksRight(Host);
+
+    public bool RunsOn(string machine) => Set && string.Equals(Server, machine, StringComparison.OrdinalIgnoreCase);
 
     public static bool LooksRight(string host) => Regex.IsMatch(host ?? "", @"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$");
 
     public static LiveLink Read(string root)
     {
-        try
-        {
-            string path = Path.Combine(root, FileName);
-            if (File.Exists(path) && JsonSerializer.Deserialize<LiveLink>(File.ReadAllText(path)) is { Host: not null, User: not null, Password: not null, Key: not null } link)
-                return link;
-        }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
+        for (int i = 0; i < 4; i++)
+            try
+            {
+                string path = Path.Combine(root, FileName);
+                if (File.Exists(path) && JsonSerializer.Deserialize<LiveLink>(File.ReadAllText(path)) is { Host: not null, User: not null, Password: not null, Key: not null, Server: not null } link)
+                    return link;
+                break;
+            }
+            // Being written just now (by the pool): "off" for a moment would close the server.
+            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { Thread.Sleep(50); }
         return None;
     }
 
-    /// <summary>Typed by the user; an empty password keeps the saved one, the key stays (the other computers have it).</summary>
-    public static LiveLink Save(string root, string host, string user, string password)
+    /// <summary>The server runs on that computer from now on; the login and the key stay (the other computers have them).</summary>
+    public static LiveLink TurnOn(string root, string machine)
     {
         var old = Read(root);
-        var link = new LiveLink(Clean(host), user.Trim(), password.Length > 0 ? password : old.Password,
-            KeyBytes(old.Key) != null ? old.Key : Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+        string Made(int size) => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(size));
+        var link = KeyBytes(old.Key) != null && old.User.Length > 0 && old.Password.Length > 0
+            ? old with { Server = machine, Host = "" }
+            : new LiveLink("", Made(6), Made(24), Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), machine);
         Write(root, link);
         return link;
+    }
+
+    /// <summary>The server's computer: reached at this address now. False: it isn't this link's any more.</summary>
+    public static bool Moved(string root, LiveLink link, string address)
+    {
+        var now = Read(root);
+        if (now with { Host = "" } != link with { Host = "" })
+            return false;
+        if (now.Host != address)
+            Write(root, now with { Host = address });
+        return true;
     }
 
     /// <summary>Off on every computer (the pool brings the empty address to them).</summary>
