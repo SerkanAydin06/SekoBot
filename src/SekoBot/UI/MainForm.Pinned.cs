@@ -18,6 +18,8 @@ internal sealed partial class MainForm
     private DateTime? _pinnedAgainAt;
     private PinnedStep _pinnedStep;
     private bool _pinnedLogRead;
+    /// <summary>What is started again: the farm, or the market watch that ended by itself.</summary>
+    private int _pinnedMode = FarmMode;
 
     /// <summary>Stops older than this don't count any more.</summary>
     internal static readonly TimeSpan PinnedCounts = TimeSpan.FromHours(2);
@@ -47,6 +49,7 @@ internal sealed partial class MainForm
             return;
         }
         _pinnedStep = step;
+        _pinnedMode = FarmMode;
         _pinnedAgainAt = now + after;
         string wait = after.TotalMinutes >= 1 ? $"{after.TotalMinutes:0} dakika" : $"{after.TotalSeconds:0} saniye";
         WriteLog($"🧱 Karakter sıkıştı; {wait} sonra " + (step == PinnedStep.RestartGame ? "oyun yeniden başlatılıp devam edilecek." : "kendiliğinden yeniden denenecek.") +
@@ -74,6 +77,13 @@ internal sealed partial class MainForm
                 _pinnedAgainAt = now + TimeSpan.FromSeconds(15);
                 WriteLog("🧱 Güncellemeden önce bot sıkıştığı için durmuştu; birazdan yeniden denenecek.");
             }
+            else if (!Vision && LeftMarket(LastLogLines(), now))
+            {
+                _pinnedMode = MarketMode;
+                _pinnedStep = PinnedStep.StartAgain;
+                _pinnedAgainAt = now + TimeSpan.FromSeconds(15);
+                WriteLog("🛒 Güncellemeden önce pazar takibi dükkân açılmadığı için bitmişti; birazdan yeniden denenecek.");
+            }
         }
         if (_pinnedAgainAt is not DateTime at)
             return;
@@ -93,7 +103,8 @@ internal sealed partial class MainForm
                 return;
             WriteLog("🧱 Oyun yeniden başlatılamadı; bot olduğu yerden yeniden deniyor.");
         }
-        StartWork(e, FarmMode, "Sıkışmadan sonra yeniden deneniyor");
+        StartWork(e, _pinnedMode, _pinnedMode == MarketMode ? "Pazar takibi yeniden deneniyor" : "Sıkışmadan sonra yeniden deneniyor");
+        _pinnedMode = FarmMode;
     }
 
     private static IReadOnlyList<string> LastLogLines()
@@ -112,17 +123,25 @@ internal sealed partial class MainForm
     /// The log says: stopped pinned (within the last 8 hours), not started since, and PARDUS closed after that only to
     /// update itself (a PARDUS the user opened starts nothing by itself).
     /// </summary>
-    internal static bool LeftPinned(IReadOnlyList<string> lines, DateTime now)
+    internal static bool LeftPinned(IReadOnlyList<string> lines, DateTime now) =>
+        LeftBy(lines, now, ["] Bot başladı"], ["] Bot durdu:"], BotEngine.PinnedReason);
+
+    /// <summary>The same for the continuous market watch that ended because no shop opened.</summary>
+    internal static bool LeftMarket(IReadOnlyList<string> lines, DateTime now) =>
+        LeftBy(lines, now, ["] Bot başladı", "Sürekli pazar takibi başladı", "Pazar taraması başladı", "Balık tutma başladı"],
+            ["] Bot durdu:", "Sürekli pazar takibi bitti"], "bitti (" + BotEngine.ShopClicksWithoutOpen + " " + BotEngine.NoShopOpened);
+
+    private static bool LeftBy(IReadOnlyList<string> lines, DateTime now, string[] started, string[] stopped, string reason)
     {
         int stop = -1;
         for (int i = lines.Count - 1; i >= 0 && stop < 0; i--)
         {
-            if (lines[i].Contains("] Bot başladı", StringComparison.Ordinal))
+            if (started.Any(x => lines[i].Contains(x, StringComparison.Ordinal)))
                 return false;
-            if (lines[i].Contains("] Bot durdu:", StringComparison.Ordinal))
+            if (stopped.Any(x => lines[i].Contains(x, StringComparison.Ordinal)))
                 stop = i;
         }
-        if (stop < 0 || !lines[stop].Contains(BotEngine.PinnedReason, StringComparison.Ordinal) || lines[stop].Length < 21
+        if (stop < 0 || !lines[stop].Contains(reason, StringComparison.Ordinal) || lines[stop].Length < 21
             || !DateTime.TryParseExact(lines[stop][..21], "yyyy-MM-dd '['HH:mm:ss']'", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
             || now - at > TimeSpan.FromHours(8))
             return false;
