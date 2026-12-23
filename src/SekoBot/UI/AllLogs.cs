@@ -151,6 +151,7 @@ internal static class AllLogs
                 {
                     Send(line.Send, card);
                     _reachedUtc = DateTime.UtcNow;
+                    SendVideo(line);
                 }
                 else if (Directory.Exists(HostFolder))
                     Send(news => Save(HostFolder, news), card);
@@ -161,10 +162,32 @@ internal static class AllLogs
             {
                 if (ex is not (IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException))
                     Background.Quiet("Ortak günlük", ex);
+                VideoPost.Again();
                 line?.Dispose(); // the computer off or its PARDUS closed: tried again in a while
                 line = null;
             }
         }
+    }
+
+    private static DateTime _videoAt;
+
+    /// <summary>A few pieces of the next video to the computer; one that doesn't take videos yet (an older PARDUS) is asked again in a while.</summary>
+    private static void SendVideo(AllLogsNet.Line line)
+    {
+        string name;
+        lock (Gate)
+            name = _name;
+        if (name.Length == 0 || DateTime.UtcNow < _videoAt)
+            return;
+        for (int i = 0; i < 3 && VideoPost.Next(Bot.PlayerVideos.Folder) is { } piece; i++)
+            if (line.SendAll(new BotNews(name, [], null, "", piece)))
+                VideoPost.Taken(piece);
+            else
+            {
+                VideoPost.Again();
+                _videoAt = DateTime.UtcNow.AddMinutes(5);
+                return;
+            }
     }
 
     /// <summary>The waiting lines (and the state) given to <paramref name="to"/>; what it couldn't take stays waiting.</summary>
