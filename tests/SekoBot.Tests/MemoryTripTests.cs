@@ -228,6 +228,27 @@ public class MemoryTripTests
     public void Someone_calling_us_a_bot_is_noticed(string message, bool bot) =>
         Assert.Equal(bot, SocialWatch.SaysBot(message));
 
+    [Theory]
+    [InlineData("video kaydi acik", true)]
+    [InlineData("VIDEO ALIYORUM", true)]
+    [InlineData("KAYIT alıyorum", true)]
+    [InlineData("kaydediyorum seni", true)]
+    [InlineData("sayfayı kaydır", false)]
+    [InlineData("40 tane alırım", false)]
+    public void Someone_recording_is_noticed(string message, bool video) =>
+        Assert.Equal(video, SocialWatch.SaysVideo(message));
+
+    [Fact]
+    public void A_black_listed_player_in_sight_is_found()
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Biri" };
+        SekoBot.Memory.OtherPlayer Player(string name) => new(name, false, default);
+        Assert.Equal("biri", BlackList.SeenOf([Player("Başkası"), Player("biri")], names)?.Name);
+        Assert.Null(BlackList.SeenOf([Player("Başkası"), Player("")], names));
+        Assert.Null(BlackList.SeenOf(null, names));
+        Assert.Equal(SekoBot.Pool.PoolKind.Json, SekoBot.Pool.PoolFiles.RuleOf(BlackList.FileName)?.Kind);
+    }
+
     [Fact]
     public void A_shout_is_not_the_chat_around_us()
     {

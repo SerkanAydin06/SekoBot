@@ -34,6 +34,17 @@ internal sealed partial class MainForm
         switch (_rest)
         {
             case RestStage.None:
+                // Asked for by what was seen or said (a black-listed player, someone recording): with the breaks off too.
+                if (e.TakeLeave() is { } why && e.BotRunning && _mode == FarmMode)
+                {
+                    _rest = RestStage.Quieting;
+                    _restStageAt = now;
+                    _quietLongTold = false;
+                    string leaving = $"🚪 {why}: {Math.Max(1, _profile.LogoutRestMin)} dakika oyundan çıkılıyor (önce saldıranlar bitirilecek).";
+                    WriteLog(leaving);
+                    e.Notify(leaving);
+                    return;
+                }
                 if (!_profile.LogoutBreaks)
                 {
                     _played = TimeSpan.Zero;
