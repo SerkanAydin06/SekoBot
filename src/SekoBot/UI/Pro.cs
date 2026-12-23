@@ -671,7 +671,8 @@ internal sealed class StatCard : Drawn
         int capH = TextRenderer.MeasureText("Ag", cap).Height;
         var capRect = new Rectangle((int)pad, (int)(pad * 0.8f), (int)(Width - 2 * pad), capH);
         TextRenderer.DrawText(g, Caption, cap, capRect, Theme.Muted, LeftMid);
-        if (Corner.Length > 0)
+        // The note at the right only beside the caption, not over it (a small window).
+        if (Corner.Length > 0 && TextRenderer.MeasureText(Caption, cap).Width + TextRenderer.MeasureText(Corner, cap).Width <= capRect.Width + capH / 2)
             TextRenderer.DrawText(g, Corner, cap, capRect, CornerColor, RightMid);
         if (Lines.Count > 0)
         {
@@ -690,6 +691,9 @@ internal sealed class StatCard : Drawn
         }
         int valueH = TextRenderer.MeasureText("0", Font).Height;
         int y = capRect.Bottom;
+        // Only a value: in the middle of what is left, not hanging over an empty half.
+        if (Sub.Length == 0 && Bar == null && Curve.Count < 2)
+            y += Math.Max(0, (int)((Height - pad * 0.8f - y - valueH) / 2));
         int valueW = TextRenderer.MeasureText(Value, Font, Size.Empty, TextFormatFlags.NoPrefix).Width;
         TextRenderer.DrawText(g, Value, Font, new Rectangle((int)pad - 2, y, (int)(Width - 2 * pad), valueH), ValueColor, LeftMid);
         if (Unit.Length > 0)

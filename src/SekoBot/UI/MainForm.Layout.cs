@@ -163,15 +163,13 @@ internal sealed partial class MainForm
     private static void StackHints(Panel page)
     {
         var hints = page.Controls.OfType<HintBox>().OrderBy(l => l.Top).ToList();
-        if (hints.Count == 0)
-            return;
         var others = page.Controls.Cast<Control>().Where(c => !hints.Contains(c)).ToList();
         // Room kept for a scroll bar: a long page's bar mustn't make the page scroll sideways too. Measured a little
         // narrower than drawn, and a little taller (a word wrapping differently left the last line cut at some sizes).
         int width = Math.Max(40, page.Width - SystemInformation.VerticalScrollBarWidth - 2);
         var heights = hints.Select(h => h.HeightFor(width)).ToList();
-        int line = hints[0].Font.Height;
-        int hintsH = heights.Sum() + (int)(line * 0.6f) * (hints.Count - 1);
+        int line = (hints.FirstOrDefault() ?? others.FirstOrDefault() ?? page).Font.Height;
+        int hintsH = heights.Sum() + (int)(line * 0.6f) * Math.Max(0, hints.Count - 1);
         // A page a little taller than its card (a low screen): its rows a little closer instead of a scroll bar for a few
         // pixels (the user: "çok az aşağı taştığı için scroll çubuğu çıkmış"). The rows' own places are kept as a share of
         // the page's height (the same at every zoom), at most 16% closer: the boxes don't touch.
@@ -184,6 +182,9 @@ internal sealed partial class MainForm
         int space = (int)(18 * line / 15f);
         while (close > 0.84f && BottomAt(close) + space + hintsH > page.Height - 6)
             close -= 0.02f;
+        // Room to spare: the rows a little further apart (half a page stood empty under cramped rows).
+        while (close is >= 1f and < 1.3f && BottomAt(close + 0.02f) + space + hintsH <= page.Height - 6)
+            close += 0.02f;
         if (BottomAt(close) + space + hintsH > page.Height - 6)
             space = (int)(8 * line / 15f);
         foreach (var c in others)

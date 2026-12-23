@@ -442,7 +442,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         tiles.Add(new("İKSİR YETER", lasts, hp is int || mp is int ? $"HP {hp?.ToString("N0") ?? "—"} · MP {mp?.ToString("N0") ?? "—"}" : "", lastsTone, Icon: "flask"));
         // The break out of the game.
         if (!_profile.LogoutBreaks)
-            tiles.Add(new("ÇIKIŞ MOLASI", "Kapalı", "Güvenlik · Mola'dan açılır", Icon: "pause"));
+            tiles.Add(new("ÇIKIŞ MOLASI", "Kapalı", "ayarlardan açılır", Icon: "pause"));
         else if (_rest == RestStage.Resting)
             tiles.Add(new("ÇIKIŞ MOLASI", "Molada", $"{Math.Max(1, (int)Math.Ceiling((_restUntil - DateTime.Now).TotalMinutes))} dk kaldı · {_restUntil:HH:mm}'de devam", Tone.Amber,
                 Math.Clamp(1 - (_restUntil - DateTime.Now).TotalMinutes / Math.Max(1, _profile.LogoutRestMin), 0, 1), "pause"));
@@ -456,7 +456,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         var area = inGame ? e!.AreaDistance : null;
         bool outside = area is { Leash: > 0 } a0 && a0.Metres > a0.Leash;
         string where = area is { } a
-            ? (a.Leash > 0 ? (outside ? "alan dışında" : "alan içinde") + " · " : "") + $"merkeze {a.Metres:0} m"
+            ? (a.Leash > 0 ? (outside ? "alan dışı" : "alanda") + " · " : "") + $"merkeze {a.Metres:0} m"
             : inGame ? string.Join(" · ", new[] { MapNames.Kingdom(world!.MapName), world.Server, world.Channel > 0 ? $"Kanal {world.Channel}" : "" }.Where(x => x.Length > 0)) : "";
         tiles.Add(new("KONUM", inGame ? MapNames.Name(world!.MapName) : "—", where, outside ? Tone.Amber : Tone.Neutral, Icon: "pin"));
         int players = inGame ? world!.OtherPlayers : 0;
@@ -489,8 +489,10 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         };
         string runTime = stats is { } st && (e!.BotRunning || WaitingToGoOn || st.BotUptime > TimeSpan.Zero) && session != null ? Duration(st.BotUptime) : "";
         string pace = session != null && hours >= 1 / 30.0
-            ? $"{Short((long)(session.Exp / hours))} EXP/sa · {session.Kills / hours:N0} mob/sa" + (session.LevelsGained > 0 ? $" · +{session.LevelsGained} seviye" : "")
-            : "";
+            && session.LevelsGained > 0 ? $"+{session.LevelsGained} seviye" : "";
+        // Each number per hour, under it.
+        List<string> rates = session != null && hours >= 1 / 30.0
+            ? [$"{session.Kills / hours:N0}/sa", $"{Short((long)(session.Exp / hours))}/sa", $"{Short((long)(session.Yang / hours))}/sa", ""] : [];
         // The chips under EXP: what the cards below don't show (the yang, what is to go, the last market visit).
         var bagView = inGame ? e!.BagView() : null;
         string lastShop = e?.LastShopVisit is DateTime visit ? $"son market {Ago(DateTime.Now - visit)}" : "markete gidilmedi";
@@ -520,6 +522,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         {
             InputMode = InputModeDisplay,
             Chips = chips,
+            Rates = rates,
             BagView = bagView is { } view && free is int ff ? new SidePanel.Bag(view.Slots, ff, view.Sell, view.Throw, lastShop) : null,
             Alerts = alerts,
             ExpHistory = ExpHistory(session?.Exp),
@@ -762,7 +765,8 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
             run = [("ATILAN", casts.ToString("N0"), Tone.Neutral), ("YAKALANAN", caught.ToString("N0"), caught > 0 ? Tone.Green : Tone.Neutral),
                    ("KAÇAN", missed.ToString("N0"), Tone.Neutral), ("BAŞARI", $"%{(casts > 0 ? 100.0 * caught / casts : 0):0}", Tone.Neutral)];
             runTime = e.Fishing || e.FishingPaused ? Duration(e.FishingTime) : "";
-            pace = e.LastPullMs > 0 ? $"son çekiş {e.LastPullMs / 1000.0:0.00} sn" : "";
+            // The numbers per hour and the last pull are in the chips on top.
+            pace = "";
             int? free = inGame ? world!.Progress?.FreeSlots() : null;
             tiles.Add(new("ÇANTA", free is int f ? $"{f} boş yer" : "—", "", free is <= 4 ? Tone.Amber : Tone.Neutral, Icon: "bag"));
         }

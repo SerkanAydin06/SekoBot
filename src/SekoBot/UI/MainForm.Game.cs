@@ -92,6 +92,9 @@ internal sealed partial class MainForm
         _ => _mode,
     };
 
+    /// <summary>The wait before the pull that caught the most so far (of those tried at least 5 times).</summary>
+    private static FishPulls.Bin? BestPull(List<FishPulls.Bin> bins) => bins.Where(b => b.Pulls >= 5).OrderByDescending(b => b.Rate).FirstOrDefault();
+
     private MiniInfo MiniInfoNow()
     {
         Rectangle? game = null;
@@ -104,6 +107,8 @@ internal sealed partial class MainForm
         int work = MiniMode();
         string? market = null;
         List<(string, string)>? chips = null;
+        // Fishing with no game tied yet: its own tabs too, empty.
+        var fish = work == FishingMode && !Vision ? new FishBoard(0, 0, 0, [], -1, []) : null;
         if (work == MarketMode)
         {
             if (_engine is not { } m)
@@ -111,7 +116,7 @@ internal sealed partial class MainForm
             else
             {
                 var c = m.MarketCounts;
-                chips = [("OKUNAN DÜKKAN", c.Read.ToString("N0")), ("KELEPİR", c.Deals.ToString("N0")), ("ARANAN", c.Wanted.ToString("N0"))];
+                chips = [("DÜKKAN", c.Read.ToString("N0")), ("KELEPİR", c.Deals.ToString("N0")), ("ARANAN", c.Wanted.ToString("N0"))];
                 var book = m.ScanningMarket ? m.CurrentMarket() : null;
                 market = (m.ScanningMarket && m.MarketWatching ? $"{c.Round}. tur · " : "") + $"{c.Read:N0} dükkan okundu · {c.Deals} kelepir · {c.Wanted} aranan" +
                          (book != null ? $" · listede {book.Items:N0} ürün" : "");
@@ -124,7 +129,13 @@ internal sealed partial class MainForm
             else
             {
                 var (casts, _, _, missed, caught) = f.FishCounts;
-                chips = [("YAKALANAN", $"{caught:N0} / {casts:N0}"), ("BAŞARI", $"%{(casts > 0 ? 100.0 * caught / casts : 0):0}"), ("KAÇAN", missed.ToString("N0"))];
+                var bins = f.PullBins();
+                var best = BestPull(bins);
+                double fished = f.FishingTime.TotalHours;
+                // What the cards below don't show: the last pull, the best wait so far, how many an hour.
+                chips = [("SON ÇEKİŞ", f.LastPullMs > 0 ? $"{f.LastPullMs / 1000.0:0.00} sn" : "—"), ("EN İYİ SÜRE", best?.Name ?? "—"),
+                         ("SAATTE", fished >= 1 / 30.0 ? $"{caught / fished:N0} balık" : "—")];
+                fish = new FishBoard(casts, caught, missed, [.. bins.Select(b => (b.Name, b.Rate, b.Caught, b.Pulls))], best == null ? -1 : bins.IndexOf(best), f.FishLog());
                 market = !f.Fishing ? "🎣 Balık tutma kapalı"
                     : $"🎣 {caught}/{casts} yakalandı · %{(casts > 0 ? 100.0 * caught / casts : 0):0} başarı · {missed} kaçtı" +
                       (f.LastPullMs > 0 ? $" · son çekiş {f.LastPullMs / 1000.0:0.00} sn" : "");
@@ -147,7 +158,7 @@ internal sealed partial class MainForm
                 : Vision ? null : _engine?.World is { Progress: { } p } && p.Exp + p.NeedExp > 0 && !BotEngine.IsLoginScreen(_engine.World.MapName) ? 100.0 * p.Exp / (p.Exp + p.NeedExp) : null,
             ToLevel: _engine?.Stats.Session?.ToLevel is TimeSpan toLevel ? "~" + Duration(toLevel) : "",
             ExpLeft: sheet is { Needed: > 0 } c2 ? Short(c2.Needed) : !Vision && _engine?.World is { Progress: { NeedExp: > 0 } left } ? Short(left.NeedExp) : "",
-            WorkChips: chips, Board: work == MarketMode ? MarketBoardNow() : null);
+            WorkChips: chips, Board: work == MarketMode ? MarketBoardNow() : null, Fish: fish);
     }
 
     protected override void WndProc(ref Message m)

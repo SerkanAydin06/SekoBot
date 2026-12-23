@@ -386,6 +386,22 @@ internal sealed class KeyPicker : Button
 
     public event Action<Keys>? KeyChanged;
 
+    /// <summary>Drawn like a key: the button's own text was cut in half in a small window (its inner margins).</summary>
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        Fx.Behind(g, this);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        bool over = !_waiting && ClientRectangle.Contains(PointToClient(MousePosition));
+        using var path = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Height * 0.22f);
+        using (var fill = new SolidBrush(over ? Theme.SecondaryHover : BackColor))
+            g.FillPath(fill, path);
+        using (var pen = new Pen(over ? Theme.Gold : Theme.BorderStrong))
+            g.DrawPath(pen, path);
+        TextRenderer.DrawText(g, Text, Font, ClientRectangle, ForeColor,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+    }
+
     public Keys Key
     {
         get => _key;
