@@ -557,12 +557,12 @@ internal sealed partial class MainForm : Form
         fishCard.Controls.Add(new Panel { Bounds = new Rectangle(18, 292, 724, 1), BackColor = Theme.Border });
         Theme.Label(fishCard, "ÇEKİŞ SÜRESİNE GÖRE BAŞARI", new Rectangle(18, 300, 330, 20), 7.5f, Theme.Faint, FontStyle.Bold);
         Theme.Label(fishCard, "balondan Space'e kadar geçen süre · tüm kayıtlar", new Rectangle(400, 300, 342, 20), 8f, Theme.Faint, FontStyle.Regular, ContentAlignment.MiddleRight);
-        _fChart = new PullChart { Bounds = new Rectangle(18, 324, 724, 110), Font = new Font("Segoe UI", 8.5f) };
+        _fChart = new PullChart { Bounds = new Rectangle(18, 324, 724, 66), Font = new Font("Segoe UI", 8.5f), Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left };
         fishCard.Controls.Add(_fChart);
-        Theme.Label(fishCard,
-            "Nasıl: oltayı kuşan, yemi Yem tuşuna koy, suya dönük dur ve BALIK TUT'a bas. Bot yemi takar, atar, balon çıkınca çeker, " +
-            "4 resimden düz olanı seçer. Altın sütun şimdiye kadar en çok balık getiren süre; her çekiş balik-cekis.csv dosyasına yazılır.",
-            new Rectangle(18, 440, 724, 52), 8.5f, Theme.Faint, FontStyle.Regular, ContentAlignment.TopLeft);
+        fishCard.Controls.Add(new HintBox(
+            "Başlamadan: oltayı kuşan, yemi Yem tuşuna koy, suya dönük dur, sonra BALIK TUT'a bas.\n" +
+            "Altın sütun: şimdiye kadar en çok balık getiren süre.")
+            { Bounds = new Rectangle(18, 396, 724, 94), Anchor = AnchorStyles.Bottom | AnchorStyles.Left });
 
         // The pages as tall as their card; the explanations under the settings.
         foreach (var page in _tabPages)
@@ -856,12 +856,13 @@ internal sealed partial class MainForm : Form
         _fState.ForeColor = !fishing ? Theme.Muted : _fState.Text.Contains("takıldı") ? Theme.Yellow : Theme.Green;
         var (casts, _, _, missed, caught) = engine?.FishCounts ?? default;
         _fTime.Show(engine is { } fe && (fe.Fishing || fe.FishingPaused || fe.FishingTime > TimeSpan.Zero) ? fe.FishingTime.ToString(@"hh\:mm\:ss") : "—");
-        _fCasts.Show($"{caught:N0}/{casts:N0}");
-        _fHooked.Show(casts > 0 ? $"%{100.0 * caught / casts:0}" : "—");
+        double fishHours = engine?.FishingTime.TotalHours ?? 0;
+        _fCasts.Show($"{caught:N0}/{casts:N0}", sub: fishHours >= 1 / 30.0 ? $"{caught / fishHours:N0} / saat" : "");
+        _fHooked.Show(casts > 0 ? $"%{100.0 * caught / casts:0}" : "—", bar: casts > 0 ? (double)caught / casts : null);
         _fMissed.Show(missed.ToString("N0"));
         _fPulled.Show(engine?.LastPullMs is int ms and > 0 ? $"{ms / 1000.0:0.00} sn" : "—");
         var binsNow = engine?.PullBins() ?? FishPulls.Bins([]);
-        var best = binsNow.Where(b => b.Pulls >= 5).OrderByDescending(b => b.Rate).FirstOrDefault();
+        var best = BestPull(binsNow);
         _fChart.Show([.. binsNow.Select(b => (b.Name, b.Rate, b.Caught, b.Pulls))], best == null ? -1 : binsNow.IndexOf(best));
         var pulls = engine?.FishLog() ?? [];
         if (pulls.Count == 0 && _fPulls.Items.Count == 0 || pulls.Count > 0 && (pulls.Count != _fPulls.Items.Count || !Equals(_fPulls.Items[0], pulls[0])))

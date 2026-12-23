@@ -23,7 +23,7 @@ public class WindowLayoutTests
         int panelWidth = (int)Math.Ceiling(WindowLayout.SidePanelWidth * preferred);
         float scale = SidePanel.FitScale(preferred, new Size(panelWidth, height), content);
         Assert.True(scale > 0 && scale <= preferred);
-        Assert.True(content * scale <= height - 374 * scale + 0.001f);
+        Assert.True(content * scale <= height - SidePanel.FrameHeight * scale + 0.001f);
         Assert.True(WindowLayout.SidePanelWidth * scale <= panelWidth + 0.001f);
     }
 

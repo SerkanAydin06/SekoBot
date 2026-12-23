@@ -21,6 +21,8 @@ internal sealed partial class SidePanel : Form
         IReadOnlyList<(string Caption, string Value, Tone Tone)>? Run = null, string Pace = "")
     {
         internal (string Text, Color Color) InputMode { get; init; } = ("", Theme.Muted);
+        /// <summary>Per hour, one for each of <see cref="Run"/>'s numbers (shown under it); empty: <see cref="Pace"/> instead.</summary>
+        internal IReadOnlyList<string> Rates { get; init; } = [];
         /// <summary>The farm's three chips under EXP (not the numbers the cards below already show).</summary>
         internal IReadOnlyList<(string Caption, string Value)>? Chips { get; init; }
         /// <summary>The bag slot by slot (the farm's bag card) and what is to be sold / thrown.</summary>
@@ -77,8 +79,53 @@ internal sealed partial class SidePanel : Form
     public Func<IReadOnlyList<Line>>? ImportantLog { get; set; }
 
     /// <summary>GÜNLÜK shows only the important lines.</summary>
-    private bool _importantOnly;
-    private RectangleF _filterAll, _filterImportant;
+    private int _logView;
+    /// <summary>GÜNLÜK's views: all, the important, the sales, the warnings and deaths.</summary>
+    private const int LogAll = 0, LogImportant = 1, LogSales = 2, LogWarnings = 3;
+    private static readonly string[] LogViews = ["Tümü", "Önemli", "Satış", "Uyarı"];
+    /// <summary>EŞYALAR's views: all, still in the bag, sold, thrown.</summary>
+    private static readonly string[] ItemViews = ["Hepsi", "Elde", "Satılan", "Atılan"];
+    private int _itemView;
+
+    private IReadOnlyList<Line> LogLines()
+    {
+        if (_logView == LogAll || ImportantLog is not { } important)
+            return _log();
+        return _logView switch
+        {
+            LogSales => [.. important().Where(l => l.Tag == "SATIŞ")],
+            LogWarnings => [.. important().Where(l => l.Tag is "UYARI" or "ÖLÜM")],
+            _ => important(),
+        };
+    }
+
+    /// <summary>A row of view buttons (one chosen); a click on one does <paramref name="choose"/>. Its height is returned.</summary>
+    private float DrawViews(Graphics g, RectangleF area, IReadOnlyList<(string Name, int Id)> views, int chosen, Font tiny, Action<int> choose)
+    {
+        float s = S, h = 26 * s;
+        var bar = new RectangleF(area.X, area.Y, area.Width, h);
+        using (var path = Theme.RoundRect(bar, 8 * s))
+        using (var fill = new SolidBrush(Theme.Inset))
+            g.FillPath(fill, path);
+        float w = (bar.Width - 6 * s) / views.Count;
+        for (int i = 0; i < views.Count; i++)
+        {
+            var (name, id) = views[i];
+            var r = new RectangleF(bar.X + 3 * s + i * w, bar.Y + 3 * s, w, h - 6 * s);
+            if (id == chosen)
+                using (var path = Theme.RoundRect(r, 6 * s))
+                {
+                    using var fill = new SolidBrush(Color.FromArgb(46, Theme.Gold));
+                    g.FillPath(fill, path);
+                    using var pen = new Pen(Color.FromArgb(150, Theme.Gold));
+                    g.DrawPath(pen, path);
+                }
+            TextRenderer.DrawText(g, name, tiny, Rectangle.Round(r), id == chosen ? Theme.GoldLight : Theme.Muted,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            _clicks.Add((r, () => choose(id)));
+        }
+        return h;
+    }
 
     /// <summary>What can be clicked on DURUM (drawn this time): a card or a warning and what it does.</summary>
     private readonly List<(RectangleF Area, Action Do)> _clicks = [];
@@ -170,8 +217,8 @@ internal sealed partial class SidePanel : Form
     private static readonly string[] AllPageIcons = ["grid", "bag", "list", "map"];
     /// <summary>The pages shown (by number): GÖRÜNTÜ has only Durum and Günlük.</summary>
     private int[] PageIds => [PageStatus, PageItems, PageLog, PageMap];
-    private string[] Pages => [.. PageIds.Select(i => MarketTabs ? MarketPages[i] : AllPages[i])];
-    private string[] PageIcons => [.. PageIds.Select(i => MarketTabs ? MarketPageIcons[i] : AllPageIcons[i])];
+    private string[] Pages => MarketTabs ? MarketPages : FishTabs ? FishPages : AllPages;
+    private string[] PageIcons => MarketTabs ? MarketPageIcons : FishTabs ? FishPageIcons : AllPageIcons;
     /// <summary>Hit areas: the page tabs 0–3, the buttons 10–13.</summary>
     private const int TabBase = 0, ButtonBase = 10;
     private const int StartStop = 0, Big = 1, Arrange = 2, CloseButton = 3, Market = 4;
@@ -331,8 +378,8 @@ internal sealed partial class SidePanel : Form
     }
 
     /// <summary>The fixed part (header, tabs, gaps, buttons), with the quick row when shown.</summary>
-    private float Chrome => 374 + (QuickRow ? QuickHeight + 8 : 0);
-    private const float QuickHeight = 30;
+    private float Chrome => FrameHeight + (QuickRow ? QuickHeight + 8 : 0);
+    private const float QuickHeight = 30, ButtonsHeight = 44;
 
     /// <summary>The market watch: a button for PARDUS's market window too (the user: nothing opened it from the panel).</summary>
     private bool MarketButtons => _info.Board != null;
@@ -490,7 +537,7 @@ internal sealed partial class SidePanel : Form
             _page = PageStatus;
             PlaceMap();
         }
-        _lines = _importantOnly && ImportantLog != null ? ImportantLog() : _log();
+        _lines = LogLines();
         Tie(_info.GameWindow);
         var work = (_info.Game is { IsEmpty: false } seen ? Screen.FromRectangle(seen) : Screen.FromControl(this)).WorkingArea;
         float scale = WindowLayout.SideScale(work.Size, _info.GameWindow == 0 ? DeviceDpi : WindowLayout.GameDpi(_info.GameWindow));
@@ -516,7 +563,7 @@ internal sealed partial class SidePanel : Form
         }
         // The header, tabs and buttons: the same size on every page (on a low screen DURUM made them all smaller than the
         // other pages, and smaller again whenever its cards grew: "paneller değişiyor", the user's laptop 2026-12-18).
-        float fitted = FitScale(scale, ClientSize, Chrome - 374);
+        float fitted = FitScale(scale, ClientSize, Chrome - FrameHeight);
         if (fitted != S) _logHeights.Clear();
         S = fitted;
         (_squeeze, _contentScale) = ContentFit(DateTime.UtcNow);
@@ -529,14 +576,16 @@ internal sealed partial class SidePanel : Form
     // ── Layout (pixels) ──
 
     private float Pad => 12 * S;
-    private float HeaderBottom => 236 * S;
+    private float HeaderBottom => 196 * S;
     private RectangleF TabsRect => new(Pad, HeaderBottom, Width - 2 * Pad, 30 * S);
     private RectangleF ButtonRect(int i)
     {
-        float gap = 8 * S, h = 34 * S;
-        int row = i < 2 ? 0 : 1, cols = row == 1 && MarketButtons ? 3 : 2, col = row == 0 ? i : i - 2;
-        float w = (Width - 2 * Pad - gap * (cols - 1)) / cols;
-        return new RectangleF(Pad + col * (w + gap), Height - Pad - (2 - row) * h - (1 - row) * gap, w, h);
+        // One row: the main action wide, the others small squares with their name under the icon.
+        float gap = 6 * S, h = ButtonsHeight * S, small = 54 * S;
+        int others = ButtonIds.Length - 1;
+        float first = Width - 2 * Pad - others * (small + gap);
+        return i == 0 ? new RectangleF(Pad, Height - Pad - h, first, h)
+            : new RectangleF(Pad + first + gap + (i - 1) * (small + gap), Height - Pad - h, small, h);
     }
     private RectangleF ContentRect
     {
@@ -573,10 +622,11 @@ internal sealed partial class SidePanel : Form
         return new RectangleF(t.X + 3 * S + i * w, t.Y + 3 * S, w, t.Height - 6 * S);
     }
 
-    // Header, tabs, gaps and pinned buttons together use 374 logical pixels.
+    // Header (196), tabs (30), gaps (10 + 10), the buttons (44) and the edge under them (12).
+    internal const float FrameHeight = 302;
     internal static float FitScale(float preferred, Size client, float statusHeight) =>
         Math.Min(preferred, Math.Min(Math.Max(1, client.Width) / (float)WindowLayout.SidePanelWidth,
-            Math.Max(1, client.Height) / (374f + statusHeight)));
+            Math.Max(1, client.Height) / (FrameHeight + statusHeight)));
 
     /// <summary>The live events shown in full: those the character's level allows (the others: one slim row).</summary>
     private static List<LiveEvent> FullEvents(EventCard events) => [.. events.Live.Where(e => e.LevelOk).Take(2)];
@@ -588,6 +638,13 @@ internal sealed partial class SidePanel : Form
     }
 
     private float StatusHeight() => StatusHeightAt(_squeeze);
+
+    /// <summary>The run card's height: with the last hour's chart; without; without the pace under the numbers too.</summary>
+    private float RunHeight(int squeeze) => squeeze < 2 && SparkData ? 122 : squeeze >= 4 || _now.Rates.Count == 0 && _now.Pace.Length == 0 ? 74 : 90;
+
+    /// <summary>The tiles stand two a row; exactly three share one row.</summary>
+    private static int TileColumns(int count) => count == 3 ? 3 : 2;
+    private static int TileRows(int count) => (count + TileColumns(count) - 1) / TileColumns(count);
 
     /// <summary>The events shown: those to come left out when DURUM is squeezed.</summary>
     private static EventCard EventsShown(EventCard events, int squeeze) => squeeze >= 1 && events.Next.Count > 0 ? events with { Next = [] } : events;
@@ -601,18 +658,17 @@ internal sealed partial class SidePanel : Form
             return 28 + 8 + 2 * (26 + 6 + 8) + 4 * 19;
         }
         var (tiles, slim) = StatusTiles();
-        int tileRows = (tiles.Count + 1) / 2;
-        bool spark = squeeze < 2 && SparkData;
-        return (_now.Run is { Count: > 0 } ? (spark ? 136 : squeeze >= 4 ? 84 : 108) : 0)
+        int tileRows = TileRows(tiles.Count);
+        return (_now.Run is { Count: > 0 } ? RunHeight(squeeze) + 8 : 0)
             + (_info.Market == null && _info.Events is { } events ? EventHeight(EventsShown(events, squeeze)) + 8 : 0)
-            + (_now.BagView is { } bagView ? BagHeightOf(bagView) + 8 : 0)
-            + tileRows * (squeeze >= 4 ? 34 : squeeze >= 3 ? 66 : 80) + Math.Max(0, tileRows - 1) * 8
+            + (_now.BagView is { } bagView ? BagHeightOf(bagView, squeeze) + 8 : 0)
+            + tileRows * (squeeze >= 4 ? 34 : squeeze >= 3 ? 48 : 56) + Math.Max(0, tileRows - 1) * 8
             + slim.Count * 38;
     }
 
     private void PlaceMap()
     {
-        bool show = _page == PageMap && !MarketTabs;
+        bool show = _page == PageMap && !MarketTabs && !FishTabs;
         if (show)
         {
             var c = Rectangle.Round(ContentRect);
@@ -655,8 +711,7 @@ internal sealed partial class SidePanel : Form
             _bagTip = tip;
         int hover = HitTest(e.Location);
         bool clickable = _bellArea.Contains(e.Location) || _notesOpen && _noteClicks.Any(c => c.Area.Contains(e.Location))
-                         || !_notesOpen && _page == PageStatus && _clicks.Any(c => c.Area.Contains(e.Location))
-                         || _page == PageLog && (_filterAll.Contains(e.Location) || _filterImportant.Contains(e.Location));
+                         || !_notesOpen && _clicks.Any(c => c.Area.Contains(e.Location));
         Cursor = hover >= 0 || clickable || _page == PageItems && _teachButton.Contains(e.Location) || OverPriceTab(e.Location) || _previousPage.Contains(e.Location) || _nextPage.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
         if (hover != _hover)
         {
@@ -676,9 +731,9 @@ internal sealed partial class SidePanel : Form
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
-        if (_page == PageItems || _page == PageMap && MarketTabs)
+        if (_page == PageItems || _page == PageMap && (MarketTabs || FishTabs))
         {
-            _scroll = Math.Max(0, _scroll - Math.Sign(e.Delta) * (MarketTabs ? 1 : 3));
+            _scroll = Math.Max(0, _scroll - Math.Sign(e.Delta) * (MarketTabs && _page == PageItems ? 1 : 3));
             Invalidate();
         }
         else if (_page == PageLog)
@@ -721,14 +776,7 @@ internal sealed partial class SidePanel : Form
             Invalidate();
             return;
         }
-        if (_page == PageLog && (_filterAll.Contains(e.Location) || _filterImportant.Contains(e.Location)))
-        {
-            _importantOnly = _filterImportant.Contains(e.Location);
-            _logBack = 0;
-            Pull();
-            return;
-        }
-        if (_page == PageStatus && _clicks.LastOrDefault(c => c.Area.Contains(e.Location)) is { Do: { } act })
+        if (_clicks.LastOrDefault(c => c.Area.Contains(e.Location)) is { Do: { } act })
         {
             act();
             if (!IsDisposed && !Disposing)
@@ -858,8 +906,22 @@ internal sealed partial class SidePanel : Form
         using (var path = Theme.RoundRect(avatar, 11 * s))
         using (var fill = new LinearGradientBrush(avatar, Theme.GoldLight, Theme.Gold, 45f))
             g.FillPath(fill, path);
+        if (_info.Level > 0)
+        {
+            // The level on the picture's lower edge.
+            string lv = _info.Level.ToString();
+            float lw = Math.Max(22 * s, TextRenderer.MeasureText(lv, tiny).Width + 6 * s);
+            var pill = new RectangleF(avatar.X + (av - lw) / 2, avatar.Bottom - 9 * s, lw, 14 * s);
+            using var path = Theme.RoundRect(pill, 7 * s);
+            using (var fill = new SolidBrush(Theme.Background))
+                g.FillPath(fill, path);
+            using (var pen = new Pen(Theme.Gold, Math.Max(1, s)))
+                g.DrawPath(pen, path);
+            TextRenderer.DrawText(g, lv, tiny, Rectangle.Round(pill), Theme.GoldLight,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+        }
         string initials = new(_info.Name.Where(char.IsLetterOrDigit).Take(2).ToArray());
-        TextRenderer.DrawText(g, initials.Length > 0 ? initials.ToUpperInvariant() : "?", big, Rectangle.Round(avatar), Theme.OnGold,
+        TextRenderer.DrawText(g, initials.Length > 0 ? initials.ToUpperInvariant() : "?", big, Rectangle.Round(_info.Level > 0 ? avatar with { Height = av - 7 * s } : avatar), Theme.OnGold,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         float tx = pad + av + 10 * s;
         string version = "v" + BuildInfo.Version;
@@ -870,17 +932,17 @@ internal sealed partial class SidePanel : Form
         var nameBounds = new RectangleF(tx, y, Math.Max(0, _bellArea.Left - tx - 8 * s), versionBounds.Height);
         TextRenderer.DrawText(g, _info.Name.Length > 0 ? _info.Name : _info.GameWindow != 0 ? "Karakter okunuyor…" : "Oyun bağlı değil", title, Rectangle.Round(nameBounds), Theme.Text, left);
         TextRenderer.DrawText(g, version, small, Rectangle.Round(versionBounds), Theme.Muted, right);
-        string sub = string.Join("  ·  ", new[] { _info.Level > 0 ? $"Sv {_info.Level}" : "", _info.Place, _info.Elapsed }.Where(t => t.Length > 0));
+        string sub = string.Join("  ·  ", new[] { _info.Place, _info.Elapsed }.Where(t => t.Length > 0));
         var inputMode = _now.InputMode;
         int modeWidth = TextRenderer.MeasureText(g, inputMode.Text, tiny, Size.Empty, right).Width;
         var modeBounds = new RectangleF(Width - pad - modeWidth, y + 24 * s, modeWidth, 18 * s);
         var detailBounds = new RectangleF(tx, modeBounds.Top, Math.Max(0, modeBounds.Left - tx - 4 * s), modeBounds.Height);
         TextRenderer.DrawText(g, sub, small, Rectangle.Round(detailBounds), Theme.Muted, left);
         TextRenderer.DrawText(g, inputMode.Text, tiny, Rectangle.Round(modeBounds), inputMode.Color, right);
-        y += av + 10 * s;
+        y += av + 12 * s;
 
         // ── What it does now ──
-        float nowH = 30 * s;
+        float nowH = 28 * s;
         var strip = new RectangleF(pad, y, Width - 2 * pad, nowH);
         var tone = _now.NowTone == Tone.Neutral ? Theme.Muted : Tones.Of(_now.NowTone);
         using (var path = Theme.RoundRect(strip, 8 * s))
@@ -902,87 +964,39 @@ internal sealed partial class SidePanel : Form
         string nowText = _now.Now.Length > 0 ? _now.Now : _info.Status;
         if (nowText.IndexOf(" (", StringComparison.Ordinal) is int cut and > 12)
             nowText = nowText[..cut].TrimEnd('.', ';', ',');
+        nowText = Plain(nowText);
         TextRenderer.DrawText(g, nowText, bold, Rectangle.Round(new RectangleF(strip.X + 30 * s, strip.Y, strip.Width - 36 * s, nowH)), Theme.Text, left);
-        y += nowH + 10 * s;
+        y += nowH + 7 * s;
 
-        // ── HP / MP side by side ──
-        float half = (Width - 2 * pad - 10 * s) / 2;
-        void Vital(float x, string name, double? share, Color color)
-        {
-            TextRenderer.DrawText(g, name, tiny, Rectangle.Round(new RectangleF(x, y, half, 14 * s)), Theme.Muted, left);
-            TextRenderer.DrawText(g, share is double v ? $"%{v * 100:0}" : "—", tiny, Rectangle.Round(new RectangleF(x, y, half, 14 * s)), Theme.Text, right);
-            var track = new RectangleF(x, y + 16 * s, half, 7 * s);
-            using (var path = Theme.RoundRect(track, 3.5f * s))
-            using (var back = new SolidBrush(Theme.Inset))
-                g.FillPath(back, path);
-            if (share is double f && f > 0.01)
-            {
-                var full = track with { Width = (float)(track.Width * Math.Clamp(f, 0, 1)) };
-                using var path = Theme.RoundRect(full, 3.5f * s);
-                using var fill = new LinearGradientBrush(full, ControlPaint.Light(color, 0.2f), color, 0f);
-                g.FillPath(fill, path);
-            }
-        }
-        Vital(pad, "HP", _info.Hp, Color.FromArgb(255, 79, 96));
-        Vital(pad + half + 10 * s, "MP", _info.Mp, Color.FromArgb(61, 139, 255));
-        y += 32 * s;
-
-        // The market watch and fishing: their line where the farm has its EXP, their numbers in the chips.
+        // ── HP / MP side by side, the EXP (or the market's round, the fishing's luck) under them: the words in the bars ──
+        float half = (Width - 2 * pad - 6 * s) / 2, barH = 19 * s;
+        static string Of(double? share) => share is double v ? $"%{v * 100:0}" : "—";
+        DrawBar(g, new RectangleF(pad, y, half, barH), _info.Hp, Color.FromArgb(214, 52, 70), Color.FromArgb(255, 96, 110), "HP " + Of(_info.Hp),
+            _info.HpPotions is int hpLeft && _info.Market == null ? $"{hpLeft:N0} iksir" : "", tiny);
+        DrawBar(g, new RectangleF(pad + half + 6 * s, y, half, barH), _info.Mp, Color.FromArgb(38, 100, 214), Color.FromArgb(84, 156, 255), "MP " + Of(_info.Mp),
+            _info.MpPotions is int mpLeft && _info.Market == null ? $"{mpLeft:N0} iksir" : "", tiny);
+        y += barH + 5 * s;
         bool work = _info.Market != null;
-        if (work)
-        {
-            float full = Width - 2 * pad;
-            bool fishing = _info.Market!.StartsWith("🎣", StringComparison.Ordinal);
-            if (_info.Board is { Running: true } board)
-                DrawRound(g, board, new RectangleF(pad, y, full, 46 * s), tiny, small);
-            else
-            {
-                TextRenderer.DrawText(g, fishing ? "BALIK" : "PAZAR TAKİBİ", tiny, Rectangle.Round(new RectangleF(pad, y, full, 14 * s)), Theme.Muted, left);
-                TextRenderer.DrawText(g, _info.Market, small, Rectangle.Round(new RectangleF(pad, y + 15 * s, full, 32 * s)), Theme.Text,
-                    TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-            }
-        }
-        // GÖRÜNTÜ: no EXP (memory's) — what the mode is in its place.
+        var line3 = new RectangleF(pad, y, Width - 2 * pad, barH);
+        if (_info.Board is { Running: true } round)
+            DrawRound(g, round, line3, tiny);
+        else if (_info.Fish is { Casts: > 0 } fish)
+            DrawBar(g, line3, fish.Caught / (double)fish.Casts, Color.FromArgb(28, 130, 92), Color.FromArgb(66, 190, 136),
+                $"BAŞARI %{100.0 * fish.Caught / fish.Casts:0}", $"{fish.Caught:N0} yakalandı / {fish.Casts:N0} atış", tiny);
+        else if (work)
+            DrawBar(g, line3, null, Theme.Muted, Theme.Muted, Plain(_info.Market!), "", tiny);
         else if (_now.Vision && _info.ExpPercent == null)
-        {
-            float full = Width - 2 * pad;
-            TextRenderer.DrawText(g, "GÖRÜNTÜ MODU", tiny, Rectangle.Round(new RectangleF(pad, y, full, 14 * s)), Theme.GoldLight, left);
-            TextRenderer.DrawText(g, "Sadece ekrana bakarak oynuyor: moba yürüyüp vurur, eşyayı Z ile alır, ölünce burada kalkar.", small,
-                Rectangle.Round(new RectangleF(pad, y + 15 * s, full, 32 * s)), Theme.Muted,
-                TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-        }
-        // ── EXP: how far into the level, how long to the next one (the user: "can ve mananın altına EXP çubuğu,
-        // altına seviye atlamak için kalan süre") ──
+            DrawBar(g, line3, null, Theme.Muted, Theme.Muted, "GÖRÜNTÜ MODU", "sadece ekrana bakarak oynuyor", tiny);
         else
         {
-            float full = Width - 2 * pad;
-            string caption = _info.Level > 0 ? $"EXP  ·  Sv {_info.Level} → {_info.Level + 1}" : "EXP";
-            TextRenderer.DrawText(g, caption, tiny, Rectangle.Round(new RectangleF(pad, y, full, 14 * s)), Theme.Muted, left);
-            TextRenderer.DrawText(g, _info.ExpPercent is double ep ? "%" + ep.ToString("0.00") : "—", tiny,
-                Rectangle.Round(new RectangleF(pad, y, full, 14 * s)), Theme.GoldLight, right);
-            var track = new RectangleF(pad, y + 16 * s, full, 9 * s);
-            using (var path = Theme.RoundRect(track, 4.5f * s))
-            using (var back = new SolidBrush(Theme.Inset))
-                g.FillPath(back, path);
-            if (_info.ExpPercent is double p && p > 0.2)
-            {
-                var done = track with { Width = (float)(track.Width * Math.Clamp(p / 100, 0, 1)) };
-                using var path = Theme.RoundRect(done, 4.5f * s);
-                using var fill = new LinearGradientBrush(done, Theme.Gold, Theme.GoldLight, 0f);
-                g.FillPath(fill, path);
-                using var shine = new SolidBrush(Color.FromArgb(46, 255, 255, 255));
-                g.FillRectangle(shine, done.X + 3 * s, done.Y + 1.5f * s, Math.Max(0, done.Width - 6 * s), 2 * s);
-            }
-            // A tick every tenth, as the game's own bar.
-            using (var tick = new Pen(Color.FromArgb(70, Theme.Background), Math.Max(1, s)))
-                for (int i = 1; i < 10; i++)
-                    g.DrawLine(tick, track.X + track.Width * i / 10, track.Y + 1, track.X + track.Width * i / 10, track.Bottom - 1);
-            string eta = _info.ToLevel.Length > 0 ? $"Sv {_info.Level + 1}'e {_info.ToLevel}" : _now.Vision ? "C penceresinden okundu" : _info.ExpPercent != null ? "Seviyeye kalan süre ölçülüyor…" : "";
-            TextRenderer.DrawText(g, eta, small, Rectangle.Round(new RectangleF(pad, y + 27 * s, full, 16 * s)), _info.ToLevel.Length > 0 ? Theme.Text : Theme.Faint, left);
+            // How far into the level, how long to the next one.
+            string when = _info.ToLevel.Length > 0 ? $"Sv {_info.Level + 1}: {_info.ToLevel}" : "";
             if (_info.ExpLeft.Length > 0)
-                TextRenderer.DrawText(g, $"kalan {_info.ExpLeft} EXP", small, Rectangle.Round(new RectangleF(pad, y + 27 * s, full, 16 * s)), Theme.Muted, right);
+                when += (when.Length > 0 ? "  ·  " : "") + $"{_info.ExpLeft} kaldı";
+            DrawBar(g, line3, _info.ExpPercent / 100, Color.FromArgb(178, 118, 22), Color.FromArgb(232, 178, 74),
+                _info.ExpPercent is double ep ? $"EXP %{ep:0.00}" : "EXP —", when, tiny);
         }
-        y += 50 * s;
+        y += barH + 8 * s;
 
         // ── The hour's numbers: three chips ──
         (string Caption, string Value)[] chips = work
@@ -994,14 +1008,14 @@ internal sealed partial class SidePanel : Form
                 ("MOB", _info.Mobs.Length > 0 ? _info.Mobs : "—"),
                 ("İKSİR HP · MP", _info.HpPotions is int hp && _info.MpPotions is int mp ? $"{hp:N0} · {mp:N0}" : "—"),
             ];
-        float cw = (Width - 2 * pad - 16 * s) / 3, ch = 40 * s;
+        float cw = (Width - 2 * pad - 12 * s) / 3, ch = 38 * s;
         for (int i = 0; i < chips.Length; i++)
         {
-            var r = new RectangleF(pad + i * (cw + 8 * s), y, cw, ch);
+            var r = new RectangleF(pad + i * (cw + 6 * s), y, cw, ch);
             using (var path = Theme.RoundRect(r, 8 * s))
                 Fx.Surface(g, path, r, Theme.Surface);
-            TextRenderer.DrawText(g, chips[i].Caption, tiny, Rectangle.Round(new RectangleF(r.X + 8 * s, r.Y + 4 * s, r.Width - 12 * s, 14 * s)), Theme.Faint, left);
-            TextRenderer.DrawText(g, chips[i].Value, bold, Rectangle.Round(new RectangleF(r.X + 8 * s, r.Y + 18 * s, r.Width - 12 * s, 18 * s)), Theme.Text, left);
+            TextRenderer.DrawText(g, chips[i].Caption, tiny, Rectangle.Round(new RectangleF(r.X + 8 * s, r.Y + 3 * s, r.Width - 12 * s, 14 * s)), Theme.Faint, left);
+            TextRenderer.DrawText(g, chips[i].Value, bold, Rectangle.Round(new RectangleF(r.X + 8 * s, r.Y + 17 * s, r.Width - 12 * s, 18 * s)), Theme.Text, left);
         }
 
         // ── The page tabs ──
@@ -1071,6 +1085,9 @@ internal sealed partial class SidePanel : Form
             case PageMap when _info.Board is { } prices:
                 DrawPrices(g, content, prices, bold, small, tiny);
                 break;
+            case PageMap when _info.Fish is { } pulls:
+                DrawPulls(g, content, pulls, bold, small, tiny);
+                break;
             case PageItems when _now.Vision && TeachItem != null && _info.Market == null:
                 DrawItems(g, new RectangleF(content.X, content.Y, content.Width, content.Height - 42 * S), bold, small, tiny);
                 DrawTeachButton(g, new RectangleF(content.X, content.Bottom - 34 * S, content.Width, 34 * S), bold);
@@ -1085,14 +1102,13 @@ internal sealed partial class SidePanel : Form
             DrawQuick(g, bold, tiny);
 
         // ── The buttons ──
-        bool three = MarketButtons;
         var buttons = ButtonIds.Select<int, (string Text, string Icon, bool Gold, bool Danger)>(id => id switch
         {
             // (Text, Icon, Gold, Danger): the names are on the Select's type above.
-            StartStop => (_info.Running ? "Durdur" : _info.Market is { } m ? (m.StartsWith("🎣", StringComparison.Ordinal) ? "Balık tut" : "Takibi başlat") : "Başlat",
+            StartStop => (_info.Running ? "Durdur" : _info.Market is { } m ? (m.StartsWith("🎣", StringComparison.Ordinal) ? "Balık tut" : "Takip et") : "Başlat",
                 _info.Running ? "stop" : "play", !_info.Running, _info.Running),
-            Market => ("Pazar penceresi", "cart", false, false),
-            Big => (three ? "Büyük" : "Büyük pencere", "expand", false, false),
+            Market => ("Pazar", "cart", false, false),
+            Big => ("Büyüt", "expand", false, false),
             Arrange => ("Yerleştir", "layers", false, false),
             _ => ("Kapat", "x", false, false),
         }).ToArray();
@@ -1126,6 +1142,13 @@ internal sealed partial class SidePanel : Form
                     Fx.Surface(g, path, r, back, over ? Theme.Gold : null, 0.05f);
             }
             float isz = 14 * s;
+            if (i > 0)
+            {
+                Icons.Draw(g, icon, new RectangleF(r.X + (r.Width - 15 * s) / 2, r.Y + 7 * s, 15 * s, 15 * s), fore, 1.7f);
+                TextRenderer.DrawText(g, text, tiny, Rectangle.Round(new RectangleF(r.X, r.Y + 25 * s, r.Width, 15 * s)), over ? fore : Theme.Muted,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                continue;
+            }
             var textSize = TextRenderer.MeasureText(text, bold);
             float total = isz + 6 * s + textSize.Width, x0 = r.X + (r.Width - total) / 2;
             Icons.Draw(g, icon, new RectangleF(x0, r.Y + (r.Height - isz) / 2, isz, isz), fore);
@@ -1133,40 +1156,61 @@ internal sealed partial class SidePanel : Form
         }
     }
 
-    /// <summary>
-    /// The round in the header: "TUR 4 · TAKİP" and the share done, a bar, under it shops read / left and the time left
-    /// at this pace (between rounds: when the next one starts).
-    /// </summary>
-    private void DrawRound(Graphics g, MarketBoard b, RectangleF r, Font tiny, Font small)
+    /// <summary>The market's round in the header: which round, the share done and the time left at this pace (between
+    /// rounds: when the next one starts).</summary>
+    private void DrawRound(Graphics g, MarketBoard b, RectangleF r, Font tiny)
     {
-        float s = S;
-        var left = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
-        var right = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
         bool between = b.NextRoundIn != null;
-        string caption = b.Watching ? $"TUR {b.Round}  ·  PAZAR TAKİBİ" : "PAZAR TARAMASI";
-        TextRenderer.DrawText(g, caption, tiny, Rectangle.Round(r with { Height = 14 * s }), Theme.Muted, left);
-        TextRenderer.DrawText(g, between ? "tur bitti" : b.Progress is double p ? $"%{p * 100:0}" : "—", tiny, Rectangle.Round(r with { Height = 14 * s }), Theme.GoldLight, right);
-        var track = new RectangleF(r.X, r.Y + 16 * s, r.Width, 9 * s);
-        using (var path = Theme.RoundRect(track, 4.5f * s))
+        string name = b.Watching ? $"TUR {b.Round}" : "TARAMA";
+        string said = between ? $"{name} bitti" : b.Progress is double p ? $"{name}  %{p * 100:0}" : name;
+        string when = b.NextRoundIn is TimeSpan next ? $"yeni tur {MarketBoard.Span(next)}" : b.RoundEta is TimeSpan eta ? $"~{MarketBoard.Span(eta)} kaldı" : "süre ölçülüyor";
+        if (b.NewWaiting > 0 && !between)
+            when = $"{b.NewWaiting} yeni  ·  {when}";
+        DrawBar(g, r, between ? 1 : b.Progress ?? 0, between ? Theme.Faint : Color.FromArgb(38, 100, 214), between ? Theme.Muted : Color.FromArgb(84, 156, 255), said, when, tiny);
+    }
+
+    /// <summary>A bar with its words in it: the name and share on the left, a note on the right.</summary>
+    private void DrawBar(Graphics g, RectangleF r, double? share, Color from, Color to, string text, string note, Font tiny)
+    {
+        float s = S, radius = 6 * s;
+        using var path = Theme.RoundRect(r, radius);
         using (var back = new SolidBrush(Theme.Inset))
             g.FillPath(back, path);
-        double share = between ? 1 : b.Progress ?? 0;
-        if (share > 0.01)
+        if (share is double f && f > 0.005)
         {
-            var done = track with { Width = (float)(track.Width * Math.Clamp(share, 0, 1)) };
-            using var path = Theme.RoundRect(done, 4.5f * s);
-            using var fill = new LinearGradientBrush(done, between ? Theme.Muted : Color.FromArgb(61, 139, 255), between ? Theme.Faint : Theme.GoldLight, 0f);
-            g.FillPath(fill, path);
-            using var shine = new SolidBrush(Color.FromArgb(46, 255, 255, 255));
-            g.FillRectangle(shine, done.X + 3 * s, done.Y + 1.5f * s, Math.Max(0, done.Width - 6 * s), 2 * s);
+            var clip = g.Save();
+            g.SetClip(path, CombineMode.Intersect);
+            var done = r with { Width = (float)(r.Width * Math.Clamp(f, 0, 1)) };
+            using (var fill = new LinearGradientBrush(new RectangleF(done.X - 1, done.Y, done.Width + 2, done.Height), from, to, 0f))
+                g.FillRectangle(fill, done);
+            using (var shine = new SolidBrush(Color.FromArgb(34, 255, 255, 255)))
+                g.FillRectangle(shine, done.X, done.Y, done.Width, done.Height * 0.42f);
+            g.Restore(clip);
         }
-        var line = new RectangleF(r.X, r.Y + 28 * s, r.Width, 16 * s);
-        string said = between ? $"{b.RoundRead:N0} dükkan okundu" + (b.RoundGone > 0 ? $" · {b.RoundGone} kapandı" : "")
-            : $"{b.RoundRead:N0} okundu · {b.RoundLeft:N0} kaldı" + (b.NewWaiting > 0 ? $" · {b.NewWaiting} yeni" : "") + (b.PerMinute > 0 ? $" · dk'da {b.PerMinute:0.#}" : "");
-        string when = between && b.NextRoundIn is TimeSpan next ? $"yeni tur {MarketBoard.Span(next)}" : b.RoundEta is TimeSpan eta ? $"~{MarketBoard.Span(eta)}" : "ölçülüyor";
-        var whenSize = TextRenderer.MeasureText(when, small);
-        TextRenderer.DrawText(g, said, small, Rectangle.Round(line with { Width = line.Width - whenSize.Width - 6 * s }), Theme.Text, left);
-        TextRenderer.DrawText(g, when, small, Rectangle.Round(line), between ? Theme.Muted : Theme.GoldLight, right);
+        using (var pen = new Pen(Color.FromArgb(90, share == null ? Theme.Border : to)))
+            g.DrawPath(pen, path);
+        var inside = new RectangleF(r.X + 5 * s, r.Y, r.Width - 10 * s, r.Height);
+        int noteW = note.Length > 0 ? TextRenderer.MeasureText(note, tiny).Width : 0;
+        // The words over a coloured bar: a dark shadow first, readable over the filled and the empty part.
+        void Word(string t, RectangleF at, Color color, TextFormatFlags flags)
+        {
+            var down = at;
+            down.Offset(0, Math.Max(1, s));
+            TextRenderer.DrawText(g, t, tiny, Rectangle.Round(down), Color.FromArgb(10, 12, 18), flags);
+            TextRenderer.DrawText(g, t, tiny, Rectangle.Round(at), color, flags);
+        }
+        Word(text, inside with { Width = Math.Max(0, inside.Width - noteW - 2 * s) }, Color.White, LeftText);
+        if (noteW > 0 && noteW < inside.Width * 0.75f)
+            Word(note, inside, Color.FromArgb(225, 230, 240), RightText);
+    }
+
+    /// <summary>A line without the picture it starts with (drawn in one colour they are blots).</summary>
+    internal static string Plain(string text)
+    {
+        int i = 0;
+        while (i < text.Length && !char.IsLetterOrDigit(text[i]) && text[i] is not ('"' or '(' or '%' or '+' or '~'))
+            i++;
+        return i < text.Length ? text[i..] : text;
     }
 
     /// <summary>
@@ -1243,7 +1287,9 @@ internal sealed partial class SidePanel : Form
                 rows[i] += more;
                 room -= more * rowH;
             }
-
+        // What is left over: the rows a little taller, so the cards reach the bottom.
+        if (room > 0 && rows.Sum() > 0)
+            rowH = Math.Min(24 * s, rowH + room / rows.Sum());
 
         float y = area.Y;
         for (int i = 0; i < cards.Count; i++)
@@ -1313,7 +1359,7 @@ internal sealed partial class SidePanel : Form
     /// </summary>
     /// <summary>The items picked up most this run, one row each (as many as fit): name, how many, what became of them.</summary>
     private void DrawPickedCard(Graphics g, RectangleF card, IReadOnlyList<(string Name, int Picked, int Thrown, int Sold)> picked,
-        Font bold, Font small, Font tiny)
+        Font bold, Font small, Font tiny, string title = "EN ÇOK TOPLANANLAR")
     {
         float s = S;
         var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
@@ -1321,7 +1367,7 @@ internal sealed partial class SidePanel : Form
         Card(g, card);
         float x = card.X + 12 * s, w = card.Width - 24 * s, y = card.Y + 8 * s;
         Icons.Draw(g, "bag", new RectangleF(x, y + 2 * s, 13 * s, 13 * s), Theme.GoldLight, 1.6f);
-        TextRenderer.DrawText(g, "EN ÇOK TOPLANANLAR", tiny, Rectangle.Round(new RectangleF(x + 18 * s, y, w - 18 * s, 17 * s)), Theme.GoldLight, flags);
+        TextRenderer.DrawText(g, title, tiny, Rectangle.Round(new RectangleF(x + 18 * s, y, w - 18 * s, 17 * s)), Theme.GoldLight, flags);
         TextRenderer.DrawText(g, $"{picked.Sum(p => p.Picked):N0} eşya · {picked.Count} çeşit", small, Rectangle.Round(new RectangleF(x, y, w, 17 * s)), Theme.Muted, right);
         y += 24 * s;
         float rowH = 21 * s;
@@ -1373,7 +1419,7 @@ internal sealed partial class SidePanel : Form
         // ── This run ──
         if (_now.Run is { Count: > 0 } run)
         {
-            float heroH = (Spark ? 128 : _squeeze >= 4 ? 76 : 100) * s;
+            float heroH = RunHeight(_squeeze) * s;
             var hero = new RectangleF(area.X, y, area.Width, heroH);
             using (var path = Theme.RoundRect(hero, 10 * s))
             {
@@ -1384,7 +1430,7 @@ internal sealed partial class SidePanel : Form
             }
             float hx = hero.X + 12 * s, hw = hero.Width - 24 * s;
             Icons.Draw(g, "spark", new RectangleF(hx, hero.Y + 9 * s, 13 * s, 13 * s), Theme.GoldLight, 1.7f);
-            TextRenderer.DrawText(g, "BU OTURUM", tiny, Rectangle.Round(new RectangleF(hx + 18 * s, hero.Y + 7 * s, hw, 17 * s)), Theme.GoldLight, flags);
+            TextRenderer.DrawText(g, _now.Rates.Count > 0 && _now.Pace.Length > 0 ? "BU OTURUM  ·  " + _now.Pace : "BU OTURUM", tiny, Rectangle.Round(new RectangleF(hx + 18 * s, hero.Y + 7 * s, hw, 17 * s)), Theme.GoldLight, flags);
             TextRenderer.DrawText(g, _now.RunTime.Length > 0 ? _now.RunTime : "—", bold, Rectangle.Round(new RectangleF(hx, hero.Y + 7 * s, hw, 17 * s)), Theme.Text, right);
             float colW = hw / run.Count, vy = hero.Y + 28 * s;
             for (int i = 0; i < run.Count; i++)
@@ -1401,14 +1447,16 @@ internal sealed partial class SidePanel : Form
                 }
                 TextRenderer.DrawText(g, text, font, Rectangle.Round(col), tone == Tone.Neutral ? Theme.Text : Tones.Of(tone), center);
                 TextRenderer.DrawText(g, caption, tiny, Rectangle.Round(col with { Y = vy + 24 * s, Height = 14 * s }), Theme.Faint, center);
+                if (_squeeze < 4 && i < _now.Rates.Count)
+                    TextRenderer.DrawText(g, _now.Rates[i], tiny, Rectangle.Round(col with { Y = vy + 38 * s, Height = 15 * s }), Theme.GoldLight, center);
                 if (i > 0)
                     using (var sep = new Pen(Theme.Border))
-                        g.DrawLine(sep, col.X, vy + 4 * s, col.X, vy + 36 * s);
+                        g.DrawLine(sep, col.X, vy + 4 * s, col.X, vy + (_squeeze < 4 && _now.Rates.Count > 0 ? 50 : 36) * s);
             }
             if (Spark)
-                DrawSpark(g, new RectangleF(hx, vy + 44 * s, hw, 26 * s), tiny);
-            if (_now.Pace.Length > 0 && heroH >= 86 * s)
-                TextRenderer.DrawText(g, _now.Pace, small, Rectangle.Round(new RectangleF(hx, hero.Bottom - 22 * s, hw, 16 * s)), Theme.Muted, center);
+                DrawSpark(g, new RectangleF(hx, vy + 58 * s, hw, 28 * s), tiny);
+            if (_now.Pace.Length > 0 && _now.Rates.Count == 0 && _squeeze < 4)
+                TextRenderer.DrawText(g, _now.Pace, small, Rectangle.Round(new RectangleF(hx, vy + 38 * s, hw, 16 * s)), Theme.Muted, center);
             y += heroH + gap;
         }
 
@@ -1419,8 +1467,8 @@ internal sealed partial class SidePanel : Form
         // ── The bag, slot by slot ──
         if (_now.BagView is { } bag)
         {
-            _clicks.Add((new RectangleF(area.X, y, area.Width, BagHeight * s), () => { _page = PageItems; _scroll = 0; PlaceMap(); }));
-            y = DrawBag(g, new RectangleF(area.X, y, area.Width, BagHeightOf(bag) * s), bag, bold, small, tiny) + gap;
+            _clicks.Add((new RectangleF(area.X, y, area.Width, BagHeightOf(bag, _squeeze) * s), () => { _page = PageItems; _scroll = 0; PlaceMap(); }));
+            y = DrawBag(g, new RectangleF(area.X, y, area.Width, BagHeightOf(bag, _squeeze) * s), bag, bold, small, tiny) + gap;
         }
 
         // ── GÖRÜNTÜ: off to the seller now ──
@@ -1459,23 +1507,23 @@ internal sealed partial class SidePanel : Form
         // ── The tiles ──
         if (tiles.Count == 0)
             return;
-        int rows = (tiles.Count + 1) / 2;
-        float cw = (area.Width - gap) / 2;
+        int cols = TileColumns(tiles.Count), rows = TileRows(tiles.Count);
+        float cw = (area.Width - gap * (cols - 1)) / cols;
         // A tall panel: the latest events under the tiles (the user 2026-12-18: no empty band, "ultra, kullanışlı");
         // not room enough for them: the tiles a little taller, their content kept in the middle.
         float free = slimTop - gap - y - gap * (rows - 1);
-        float ch = Math.Min(140 * s, free / rows);
-        bool slimTiles = _squeeze >= 4;
-        bool feed = !slimTiles && free - rows * 96 * s >= 118 * s;
+        float ch = Math.Min(84 * s, free / rows);
+        bool slimTiles = _squeeze >= 4 && free / rows < 48 * s;
+        bool feed = !slimTiles && free - rows * 56 * s >= 96 * s;
         if (feed)
-            ch = 96 * s;
+            ch = 56 * s;
         if (slimTiles)
             ch = Math.Min(ch, 34 * s);
         for (int i = 0; i < tiles.Count; i++)
         {
             var t = tiles[i];
-            var cell = new RectangleF(area.X + i % 2 * (cw + gap), y + i / 2 * (ch + gap), cw, ch);
-            if (i == tiles.Count - 1 && tiles.Count % 2 == 1)
+            var cell = new RectangleF(area.X + i % cols * (cw + gap), y + i / cols * (ch + gap), cw, ch);
+            if (i == tiles.Count - 1 && cols == 2 && tiles.Count % 2 == 1)
                 cell.Width = area.Width; // the last one alone: the whole row
             Clickable(cell, TabOf(t.Caption));
             Card(g, cell);
@@ -1493,31 +1541,30 @@ internal sealed partial class SidePanel : Form
                     Icons.Draw(g, t.Icon, dot, t.Tone == Tone.Neutral ? Theme.GoldLight : tone, 1.6f);
                 var line = new RectangleF(ix + 19 * s, cell.Y, iw - 19 * s, ch);
                 int valueW = Math.Min((int)(line.Width * 0.62f), TextRenderer.MeasureText(g, t.Value, bold, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + 2);
-                TextRenderer.DrawText(g, t.Caption, tiny, Rectangle.Round(line with { Width = line.Width - valueW - 4 * s }), Theme.Faint, flags);
+                TextRenderer.DrawText(g, t.Caption.Replace("DAKİKA", "DK"), tiny, Rectangle.Round(line with { Width = line.Width - valueW - 4 * s }), Theme.Faint, flags);
                 TextRenderer.DrawText(g, t.Value, bold, Rectangle.Round(line with { X = line.Right - valueW, Width = valueW }), t.Tone == Tone.Neutral ? Theme.Text : tone,
                     (flags & ~TextFormatFlags.Left) | TextFormatFlags.Right);
                 continue;
             }
-            // The bar only when it fits under the note (it was drawn over it on a short panel).
-            bool withBar = t.Bar != null;
-            float content = 18 * s + 22 * s + 16 * s + (withBar ? 9 * s : 0);
-            float iy = cell.Y + Math.Max(6 * s, (ch - content) / 2);
-            // The icon in a small round badge, the caption beside it.
-            var badge = new RectangleF(ix, iy, 18 * s, 18 * s);
-            using (var b = new SolidBrush(Color.FromArgb(34, t.Tone == Tone.Neutral ? Theme.Gold : tone)))
-                g.FillEllipse(b, badge);
+            bool withBar = t.Bar != null, narrow = cols == 3;
+            float iy = cell.Y + (ch - 46 * s) / 2 - (withBar ? 2 * s : 0);
+            // The icon in a round badge on the left (three a row: a small one beside the caption), the words beside it.
+            float bd = narrow ? 14 * s : 26 * s, tx = ix + (narrow ? 0 : bd + 8 * s), tw = cell.Right - 7 * s - tx;
+            var badge = new RectangleF(ix, narrow ? iy : cell.Y + (ch - bd) / 2, bd, bd);
+            if (!narrow)
+                using (var b = new SolidBrush(Color.FromArgb(34, t.Tone == Tone.Neutral ? Theme.Gold : tone)))
+                    g.FillEllipse(b, badge);
             if (t.Icon.Length > 0)
-                Icons.Draw(g, t.Icon, RectangleF.Inflate(badge, -4 * s, -4 * s), t.Tone == Tone.Neutral ? Theme.GoldLight : tone, 1.6f);
-            TextRenderer.DrawText(g, t.Caption, tiny, Rectangle.Round(new RectangleF(ix + 24 * s, iy, iw - 24 * s, 18 * s)), Theme.Faint, flags);
-            TextRenderer.DrawText(g, t.Value, value, Rectangle.Round(new RectangleF(ix, iy + 19 * s, iw, 22 * s)), t.Tone == Tone.Neutral ? Theme.Text : tone, flags);
-            float by = iy + 42 * s;
-            {
-                TextRenderer.DrawText(g, t.Note, small, Rectangle.Round(new RectangleF(ix, by, iw, 15 * s)), Theme.Muted, flags);
-                by += 19 * s;
-            }
+                Icons.Draw(g, t.Icon, narrow ? RectangleF.Inflate(badge, -1 * s, -1 * s) : RectangleF.Inflate(badge, -6 * s, -6 * s), t.Tone == Tone.Neutral ? Theme.GoldLight : tone, 1.6f);
+            float capX = narrow ? tx + bd + 3 * s : tx + 2 * s;
+            TextRenderer.DrawText(g, t.Caption, tiny, Rectangle.Round(new RectangleF(capX, iy, cell.Right - 5 * s - capX, 14 * s)), Theme.Faint, flags);
+            float by = iy + 46 * s;
+            var valueFont = TextRenderer.MeasureText(g, t.Value, value, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width > tw ? bold : value;
+            TextRenderer.DrawText(g, t.Value, valueFont, Rectangle.Round(new RectangleF(tx, iy + (t.Note.Length > 0 ? 13 : 18) * s, tw, 19 * s)), t.Tone == Tone.Neutral ? Theme.Text : tone, flags);
+            TextRenderer.DrawText(g, t.Note, small, Rectangle.Round(new RectangleF(tx, iy + 32 * s, tw, 14 * s)), Theme.Muted, flags);
             if (withBar && t.Bar is double share)
             {
-                var track = new RectangleF(ix, Math.Min(by, cell.Bottom - 7 * s), iw, 4 * s);
+                var track = new RectangleF(tx, Math.Min(by + 1 * s, cell.Bottom - 6 * s), tw - 4 * s, 3 * s);
                 using (var path = Theme.RoundRect(track, 2 * s))
                 using (var back = new SolidBrush(Theme.Inset))
                     g.FillPath(back, path);
@@ -1533,6 +1580,15 @@ internal sealed partial class SidePanel : Form
         if (feed)
         {
             float fy = y + rows * (ch + gap);
+            // Fishing: what was caught most, over the latest events.
+            if (_info.Fish != null && _info.Items is { Count: > 0 } caught && slimTop - gap - fy >= 200 * s)
+            {
+                float most = 42 * s + Math.Min(caught.Count, 12) * 21 * s;
+                var fishes = new RectangleF(area.X, fy, area.Width, Math.Min(most, (slimTop - gap - fy) * 0.55f));
+                _clicks.Add((fishes, () => { _page = PageItems; _scroll = 0; PlaceMap(); }));
+                DrawPickedCard(g, fishes, caught, bold, small, tiny, "EN ÇOK TUTULANLAR");
+                fy = fishes.Bottom + gap;
+            }
             var card = new RectangleF(area.X, fy, area.Width, slimTop - gap - fy);
             _clicks.Add((card, () => { _page = PageLog; _logBack = 0; PlaceMap(); }));
             DrawFeed(g, card, small, tiny);
@@ -1718,15 +1774,49 @@ internal sealed partial class SidePanel : Form
     private const float BagHeight = 132;
     /// <summary>With the slots' pictures: taller, the items big enough to tell apart.</summary>
     /// <summary>The picture bag's card: as high as its grid at the panel's width needs (no empty band under it).</summary>
-    private float BagHeightOf(Bag bag)
+    private float BagHeightOf(Bag bag, int squeeze)
     {
         if (bag.Pictures == null)
-            return BagHeight;
+            return squeeze >= 4 ? 34 : BagWide(bag) ? 28 + 8 * WideCell(bag) + 10 : BagHeight;
         const int cols = SekoBot.Vision.ScreenInventory.Columns, rows = SekoBot.Vision.ScreenInventory.Rows;
         int pages = Math.Max(1, (bag.Slots.Length + cols * rows - 1) / (cols * rows));
         float w = (Width - 2 * Pad) / S - 24;
         float cell = Math.Min(34, (w - 6 * (pages - 1)) / (pages * cols));
         return 8 + 21 + 20 + rows * cell + 12;
+    }
+
+    /// <summary>Three pages and more: the squares over the card's whole width, the numbers in its title line.</summary>
+    private static bool BagWide(Bag bag) => BagPages(bag) >= 3;
+    private static int BagPages(Bag bag) => Math.Max(1, (bag.Slots.Length + 47) / 48);
+    private float WideCell(Bag bag) => Math.Min(16, ((Width - 2 * Pad) / S - 24 - 8 * (BagPages(bag) - 1)) / (BagPages(bag) * SekoBot.Memory.CharacterProgress.Columns));
+
+    /// <summary>The bag card's title line: its free places on the left, what is to be sold and thrown on the right.</summary>
+    private void DrawBagHead(Graphics g, RectangleF line, Bag bag, Font bold, Font small, Font tiny)
+    {
+        float s = S, x = line.X;
+        Icons.Draw(g, "bag", new RectangleF(x, line.Y + (line.Height - 13 * s) / 2, 13 * s, 13 * s), Theme.GoldLight, 1.6f);
+        x += 18 * s;
+        var one = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        void Word(string text, Font font, Color color)
+        {
+            int w = TextRenderer.MeasureText(g, text, font, Size.Empty, one).Width;
+            TextRenderer.DrawText(g, text, font, Rectangle.Round(new RectangleF(x, line.Y, w + 2, line.Height)), color, LeftText);
+            x += w + 5 * s;
+        }
+        Word("ÇANTA", tiny, Theme.GoldLight);
+        Word($"{bag.Free} boş", bold, bag.Free <= 0 ? Theme.Red : bag.Free <= 2 ? Theme.Yellow : Theme.Text);
+        Word($"/ {bag.Slots.Length}", small, Theme.Muted);
+        float right = line.Right;
+        foreach (var (count, word, color) in new[] { (bag.Throw, "atılacak", Theme.Red), (bag.Sell, "satılacak", Theme.Yellow) })
+        {
+            string text = $"{count} {word}";
+            int w = TextRenderer.MeasureText(g, text, small, Size.Empty, one).Width;
+            TextRenderer.DrawText(g, text, small, Rectangle.Round(new RectangleF(right - w, line.Y, w + 2, line.Height)), count > 0 ? Theme.Text : Theme.Faint, LeftText);
+            right -= w + 9 * s;
+            using (var dot = new SolidBrush(color))
+                g.FillEllipse(dot, right, line.Y + (line.Height - 6 * s) / 2, 6 * s, 6 * s);
+            right -= 9 * s;
+        }
     }
 
     /// <summary>The last hour's EXP, 5 minutes a bar (the newest on the right, gold; the others dimmer).</summary>
@@ -1735,9 +1825,9 @@ internal sealed partial class SidePanel : Form
         float s = S;
         var h = _now.ExpHistory;
         long most = Math.Max(1, h.Max());
-        float labelW = 58 * s, bw = (r.Width - labelW) / Math.Max(1, h.Count), barW = Math.Max(2 * s, bw - 3 * s);
-        TextRenderer.DrawText(g, "SON 1 SA", tiny, Rectangle.Round(new RectangleF(r.X, r.Y, labelW, r.Height)), Theme.Faint,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+        float labelW = 82 * s, bw = (r.Width - labelW) / Math.Max(1, h.Count), barW = Math.Max(2 * s, bw - 3 * s);
+        TextRenderer.DrawText(g, "SON 1 SAAT", tiny, Rectangle.Round(new RectangleF(r.X, r.Y, labelW, r.Height / 2)), Theme.Faint, LeftText);
+        TextRenderer.DrawText(g, "toplam " + Shorten(h.Sum().ToString()), tiny, Rectangle.Round(new RectangleF(r.X, r.Y + r.Height / 2, labelW, r.Height / 2)), Theme.Muted, LeftText);
         for (int i = 0; i < h.Count; i++)
         {
             float share = (float)h[i] / most, bh = Math.Max(2 * s, r.Height * share);
@@ -1765,10 +1855,22 @@ internal sealed partial class SidePanel : Form
                 g.FillRectangle(mark, card.X + 1, card.Y + 10 * s, 3 * s, card.Height - 20 * s);
         const int cols = SekoBot.Memory.CharacterProgress.Columns, rows = 8;
         int pages = Math.Max(1, (bag.Slots.Length + cols * rows - 1) / (cols * rows));
+        bool wide = BagWide(bag) || _squeeze >= 4;
+        if (wide)
+            DrawBagHead(g, new RectangleF(card.X + 12 * s, card.Y, card.Width - 24 * s, _squeeze >= 4 ? card.Height : 28 * s), bag, bold, small, tiny);
+        if (_squeeze >= 4)
+            return card.Bottom;
         float inner = card.Height - 24 * s, pageGap = 6 * s;
         float gridRoom = card.Width * 0.58f - 12 * s;
         float cell = Math.Min(inner / rows, (gridRoom - pageGap * (pages - 1)) / (pages * cols));
         float gx = card.X + 12 * s, gy = card.Y + (card.Height - cell * rows) / 2;
+        if (wide)
+        {
+            pageGap = 8 * s;
+            cell = WideCell(bag) * s;
+            gx = card.X + (card.Width - pages * cols * cell - (pages - 1) * pageGap) / 2;
+            gy = card.Y + 28 * s;
+        }
         Color kept = Blend(Theme.Secondary, Theme.Gold, 0.30f), sell = Theme.Yellow, junk = Theme.Red;
         Color own = Blend(Theme.Inset, Theme.Muted, 0.45f), bot = Color.FromArgb(80, 170, 255);
         for (int i = 0; i < bag.Slots.Length; i++)
@@ -1791,6 +1893,8 @@ internal sealed partial class SidePanel : Form
             using var fill = new SolidBrush(c);
             g.FillPath(fill, path);
         }
+        if (wide)
+            return card.Bottom;
         // The numbers beside the grid.
         float tx = gx + pages * cols * cell + (pages - 1) * pageGap + 12 * s, tw = card.Right - 10 * s - tx, ty = card.Y + 10 * s;
         using var value = PanelFont(13f, FontStyle.Bold);
@@ -2077,10 +2181,10 @@ internal sealed partial class SidePanel : Form
     private void DrawItems(Graphics g, RectangleF area, Font bold, Font small, Font tiny)
     {
         float s = S;
-        Card(g, area);
         var items = _info.Items ?? [];
         if (_info.Market is { } m && !m.StartsWith("🎣", StringComparison.Ordinal))
         {
+            Card(g, area);
             TextRenderer.DrawText(g, "Pazar takibinde eşya toplanmaz.\nBulunan kelepir ve aranan ürünler Günlük'te.", small, Rectangle.Round(area), Theme.Faint,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
             return;
@@ -2089,23 +2193,60 @@ internal sealed partial class SidePanel : Form
         var flagsR = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
         if (items.Count == 0)
         {
+            Card(g, area);
             TextRenderer.DrawText(g, "Bot çalışınca bu turda alınan, atılan\nve satılan eşyalar burada listelenir.", small, Rectangle.Round(area), Theme.Faint,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
             return;
         }
-        float num = 46 * s, x = area.X + 10 * s, w = area.Width - 20 * s, nameW = w - 3 * num;
-        float rowH = 20 * s, top = area.Y + 8 * s;
+        var fate = items;
+        // Which items: only when something was sold or thrown (fishing keeps it all).
+        if (items.Any(i => i.Sold > 0 || i.Thrown > 0))
+        {
+            float bar = DrawViews(g, area, [.. ItemViews.Select((name, id) => (name, id))], _itemView, tiny, id => { _itemView = id; _scroll = 0; });
+            area = RectangleF.FromLTRB(area.Left, area.Top + bar + 6 * s, area.Right, area.Bottom);
+            items = _itemView switch
+            {
+                1 => [.. fate.Where(i => i.Picked - i.Sold - i.Thrown > 0)],
+                2 => [.. fate.Where(i => i.Sold > 0).OrderByDescending(i => i.Sold)],
+                3 => [.. fate.Where(i => i.Thrown > 0).OrderByDescending(i => i.Thrown)],
+                _ => fate,
+            };
+        }
+        // The totals on top: how many were picked up, sold, thrown.
+        var totals = new[] { ("ALINAN", fate.Sum(r => r.Picked), Theme.Green), ("SATILAN", fate.Sum(r => r.Sold), Theme.GoldLight), ("ATILAN", fate.Sum(r => r.Thrown), Theme.Red), ("ÇEŞİT", fate.Count, Theme.Text) };
+        using (var number = PanelFont(12f, FontStyle.Bold))
+        {
+            float gapT = 6 * s, tw = (area.Width - 3 * gapT) / 4;
+            for (int i = 0; i < 4; i++)
+            {
+                var box = new RectangleF(area.X + i * (tw + gapT), area.Y, tw, 42 * s);
+                Card(g, box);
+                var mid = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+                TextRenderer.DrawText(g, totals[i].Item2.ToString("N0"), number, Rectangle.Round(new RectangleF(box.X, box.Y + 4 * s, tw, 20 * s)), totals[i].Item2 > 0 ? totals[i].Item3 : Theme.Faint, mid);
+                TextRenderer.DrawText(g, totals[i].Item1, tiny, Rectangle.Round(new RectangleF(box.X, box.Y + 24 * s, tw, 14 * s)), Theme.Faint, mid);
+            }
+        }
+        area = RectangleF.FromLTRB(area.Left, area.Top + 48 * s, area.Right, area.Bottom);
+        Card(g, area);
+        if (items.Count == 0)
+        {
+            TextRenderer.DrawText(g, "Bu bölümde eşya yok.", small, Rectangle.Round(area), Theme.Faint,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+            return;
+        }
+        float num = 46 * s, x = area.X + 10 * s, w = area.Width - 22 * s, nameW = w - 3 * num;
+        float rowH = 23 * s, top = area.Y + 5 * s;
         void Row(float ry, string name, string a, string b, string c, Font font, Color color, Color ca, Color cb, Color cc)
         {
-            TextRenderer.DrawText(g, name, font, Rectangle.Round(new RectangleF(x, ry, nameW, rowH)), color, flagsL);
+            TextRenderer.DrawText(g, name, font, Rectangle.Round(new RectangleF(x + 12 * s, ry, nameW - 12 * s, rowH)), color, flagsL);
             TextRenderer.DrawText(g, a, font, Rectangle.Round(new RectangleF(x + nameW, ry, num, rowH)), ca, flagsR);
             TextRenderer.DrawText(g, b, font, Rectangle.Round(new RectangleF(x + nameW + num, ry, num, rowH)), cb, flagsR);
             TextRenderer.DrawText(g, c, font, Rectangle.Round(new RectangleF(x + nameW + 2 * num, ry, num, rowH)), cc, flagsR);
         }
-        Row(top, "EŞYA", "ALINAN", "ATILAN", "SATILAN", tiny, Theme.Faint, Theme.Faint, Theme.Faint, Theme.Faint);
+        Row(top, "EŞYA", "ALINAN", "SATILAN", "ATILAN", tiny, Theme.Faint, Theme.Faint, Theme.Faint, Theme.Faint);
         using (var line = new Pen(Theme.Border))
-            g.DrawLine(line, x, top + rowH + 2 * s, x + w, top + rowH + 2 * s);
-        float listTop = top + rowH + 6 * s, totalsH = rowH + 8 * s;
+            g.DrawLine(line, x, top + rowH, x + w, top + rowH);
+        float listTop = top + rowH + 3 * s, totalsH = 6 * s;
         int fit = Math.Max(1, (int)((area.Bottom - listTop - totalsH) / rowH));
         if (items.Count > fit)
         {
@@ -2124,8 +2265,12 @@ internal sealed partial class SidePanel : Form
             if (i % 2 == 1)
                 using (var band = new SolidBrush(Color.FromArgb(10, 255, 255, 255)))
                     g.FillRectangle(band, area.X + 4 * s, ry, area.Width - 8 * s, rowH);
-            Row(ry, it.Name, it.Picked > 0 ? it.Picked.ToString("N0") : "·", it.Thrown > 0 ? it.Thrown.ToString("N0") : "·", it.Sold > 0 ? it.Sold.ToString("N0") : "·",
-                small, Theme.Text, Theme.Green, Theme.Red, Theme.GoldLight);
+            // A dot: what became of it (red thrown, gold sold, green still in the bag).
+            var fateColor = it.Picked - it.Sold - it.Thrown > 0 ? Theme.Green : it.Sold >= it.Thrown ? Theme.Gold : Theme.Red;
+            using (var dot = new SolidBrush(fateColor))
+                g.FillEllipse(dot, x, ry + (rowH - 6 * s) / 2, 6 * s, 6 * s);
+            static string N(int n) => n > 0 ? n.ToString("N0") : "·";
+            Row(ry, it.Name, N(it.Picked), N(it.Sold), N(it.Thrown), small, Theme.Text, it.Picked > 0 ? Theme.Green : Theme.Faint, it.Sold > 0 ? Theme.GoldLight : Theme.Faint, it.Thrown > 0 ? Theme.Red : Theme.Faint);
         }
         if (items.Count > fit)
         {
@@ -2134,11 +2279,6 @@ internal sealed partial class SidePanel : Form
             using var bar = new SolidBrush(Theme.BorderStrong);
             g.FillRectangle(bar, area.Right - 5 * s, barY, 2.5f * s, barH);
         }
-        float ty = area.Bottom - totalsH + 2 * s;
-        using (var line = new Pen(Theme.Border))
-            g.DrawLine(line, x, ty - 2 * s, x + w, ty - 2 * s);
-        Row(ty, $"Toplam · {items.Count} çeşit", items.Sum(r => r.Picked).ToString("N0"), items.Sum(r => r.Thrown).ToString("N0"), items.Sum(r => r.Sold).ToString("N0"),
-            bold, Theme.Muted, Theme.Green, Theme.Red, Theme.GoldLight);
     }
 
     /// <summary>
@@ -2150,36 +2290,18 @@ internal sealed partial class SidePanel : Form
     private void DrawLog(Graphics g, RectangleF area, Font tiny)
     {
         float s = S;
-        // "Tümü | Önemliler" on top (the user: only deaths, sales, warnings and levels at a click).
+        // Which lines, at a click: all, the important, the sales (the farm's), the warnings and deaths.
         if (ImportantLog != null)
         {
-            var bar = new RectangleF(area.X, area.Y, area.Width, 26 * s);
-            using (var path = Theme.RoundRect(bar, 8 * s))
-            using (var fill = new SolidBrush(Theme.Inset))
-                g.FillPath(fill, path);
-            float half = (bar.Width - 6 * s) / 2;
-            _filterAll = new RectangleF(bar.X + 3 * s, bar.Y + 3 * s, half, bar.Height - 6 * s);
-            _filterImportant = _filterAll with { X = _filterAll.Right };
-            foreach (var (r, label, on) in new[] { (_filterAll, "Tümü", !_importantOnly), (_filterImportant, "Sadece önemliler", _importantOnly) })
-            {
-                if (on)
-                    using (var path = Theme.RoundRect(r, 6 * s))
-                    using (var fill = new SolidBrush(Theme.Secondary))
-                    {
-                        g.FillPath(fill, path);
-                        using var pen = new Pen(Theme.BorderStrong);
-                        g.DrawPath(pen, path);
-                    }
-                TextRenderer.DrawText(g, label, tiny, Rectangle.Round(r), on ? Theme.GoldLight : Theme.Muted,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
-            }
-            area = RectangleF.FromLTRB(area.Left, bar.Bottom + 6 * s, area.Right, area.Bottom);
+            var views = LogViews.Select((name, id) => (name, id)).Where(v => v.id != LogSales || _info.Market == null).ToList();
+            float bar = DrawViews(g, area, views, _logView, tiny, id => { _logView = id; _logBack = 0; });
+            area = RectangleF.FromLTRB(area.Left, area.Top + bar + 6 * s, area.Right, area.Bottom);
         }
         Card(g, area);
         using var text = PanelFont(8.75f);
         if (_lines.Count == 0)
         {
-            TextRenderer.DrawText(g, _importantOnly ? "Henüz önemli bir olay yok." : "Henüz günlükte bir şey yok.", text, Rectangle.Round(area), Theme.Faint, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, _logView != LogAll ? "Bu bölümde henüz bir olay yok." : "Henüz günlükte bir şey yok.", text, Rectangle.Round(area), Theme.Faint, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             return;
         }
         float x = area.X + 8 * s, w = area.Width - 16 * s;
@@ -2267,7 +2389,9 @@ internal sealed partial class SidePanel : Form
             while (newer < heights.Count && (used + heights[newer] <= bottom - top || newer == last + 1))
                 used += heights[newer++];
             DrawPager(g, new RectangleF(area.X, area.Bottom - 24 * s, area.Width, 24 * s), tiny,
-                Math.Max(0, heights.Count - first), Math.Max(0, heights.Count - newer), $"{first + 1}–{last + 1} / {heights.Count}");
+                Math.Max(0, heights.Count - first), Math.Max(0, heights.Count - newer), _logBack > 0 ? "en yeniye dön ↓" : $"{first + 1}–{last + 1} / {heights.Count}");
+            if (_logBack > 0)
+                _clicks.Add((new RectangleF(area.X + 60 * s, area.Bottom - 24 * s, area.Width - 120 * s, 24 * s), () => _logBack = 0));
         }
     }
 
