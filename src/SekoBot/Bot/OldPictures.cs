@@ -19,6 +19,8 @@ internal static class OldPictures
         while (true)
         {
             Clean(data, DateTime.UtcNow);
+            if (Directory.Exists(PlayerVideos.Folder))
+                PlayerVideos.Trim(PlayerVideos.Folder, PlayerVideos.MostBytes);
             await Task.Delay(Every);
         }
     });

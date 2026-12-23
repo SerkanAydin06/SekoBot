@@ -141,4 +141,25 @@ public class SteeringTests
             Assert.Equal(special, (brain.Doing ?? "").Contains("çekilmesi"));
         }
     }
+
+    [Fact]
+    public void A_mob_closing_the_way_to_a_special_item_is_killed_first()
+    {
+        var p = new BotProfile { SkillEverySec = new int[5], PickUpDrops = true, PullGroups = false };
+        var item = new GroundSpot(7, new Point(960, 360), true, Me with { X = Me.X + 220 }, Name: "Çorap");
+        TargetInfo wall = Chaser(1, 100), behind = new(2, new Point(960, 620), 100, 130, 100, 500, 500, 30, true, true, 0, Me with { X = Me.X - 100 });
+        GameState At(double t, params TargetInfo[] mobs) =>
+            State(t, mobs, [.. mobs.Select(m => new WorldBody(m.Id, m.Position!.Value, 40, false, false))]) with { Drops = [item], Walking = false };
+        var (brain, held) = Run(p, 2500, t => At(t, wall, behind));
+        Assert.Contains("önünü kapatan", brain.Doing ?? "");
+        Assert.Contains(p.Keys.Attack, held);
+        // Dead: on to the item, the attack let go of.
+        (brain, held) = Run(p, 3200, t => t < 2500 ? At(t, wall, behind) : At(t, behind));
+        Assert.DoesNotContain(p.Keys.Attack, held);
+        Assert.Contains(p.Keys.MoveForward, held);
+        // An ordinary item isn't fought for this way.
+        item = item with { Special = false };
+        (brain, _) = Run(p, 2500, t => At(t, wall, behind));
+        Assert.DoesNotContain("önünü kapatan", brain.Doing ?? "");
+    }
 }

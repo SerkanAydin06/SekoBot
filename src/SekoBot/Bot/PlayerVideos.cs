@@ -15,8 +15,10 @@ internal sealed class PlayerVideos(Action<string> log)
     internal const double Near = 1200;
     internal static readonly TimeSpan StaysFor = TimeSpan.FromSeconds(10), GoneFor = TimeSpan.FromSeconds(8),
         Longest = TimeSpan.FromMinutes(3), SameAgain = TimeSpan.FromMinutes(20);
-    /// <summary>The folder never holds more: the oldest go.</summary>
-    internal const long MostBytes = 2L * 1024 * 1024 * 1024;
+    /// <summary>The folder never holds more: the oldest go. Those moved into a folder inside it are never touched.</summary>
+    internal const long MostBytes = 1L * 1024 * 1024 * 1024;
+    /// <summary>A video older than this goes by itself (the user, 2026-12-23: the disks mustn't fill up).</summary>
+    internal static readonly TimeSpan KeepFor = TimeSpan.FromDays(7);
 
     public static string Folder => Path.Combine(ProfileStore.Directory, "videolar");
 
@@ -81,14 +83,14 @@ internal sealed class PlayerVideos(Action<string> log)
         }, TaskScheduler.Default);
     }
 
-    /// <summary>The oldest videos deleted until the folder holds no more than <paramref name="most"/>.</summary>
+    /// <summary>The videos too old deleted, and the oldest until the folder holds no more than <paramref name="most"/>.</summary>
     internal static void Trim(string folder, long most)
     {
         try
         {
             long total = 0;
             foreach (var file in new DirectoryInfo(folder).GetFiles("*.mp4").OrderByDescending(f => f.LastWriteTimeUtc))
-                if ((total += file.Length) > most)
+                if ((total += file.Length) > most || DateTime.UtcNow - file.LastWriteTimeUtc > KeepFor)
                     file.Delete();
             foreach (var half in new DirectoryInfo(folder).GetFiles("*" + VideoFile.PartEnd).Where(f => DateTime.UtcNow - f.LastWriteTimeUtc > TimeSpan.FromDays(1)))
                 half.Delete(); // left unfinished (PARDUS closed in the middle)
