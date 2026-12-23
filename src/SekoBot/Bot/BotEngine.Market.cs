@@ -511,6 +511,7 @@ internal sealed partial class BotEngine
         DateTime? otherMapSince = null;
         ResetShout();
         var quiet = new MarketQuiet();
+        var nearest = new Dictionary<int, double>();
         try
         {
             // A window open from before: written down and closed first.
@@ -633,6 +634,7 @@ internal sealed partial class BotEngine
                          $"{roundGone} kapanan dükkan listeden çıktı. Pazarda {onMap} dükkan, listede {book.Shops} dükkan / {book.Items} ürün" +
                          (neverRead > 0 ? $", {neverRead} dükkan açılamadı" : "") + ".");
                     tries.Clear();
+                    nearest.Clear();
                     var wait = (book.OldestRead() is DateTime oldest ? oldest + refresh - DateTime.Now : TimeSpan.Zero);
                     wait = wait < TimeSpan.FromSeconds(20) ? TimeSpan.FromSeconds(20) : wait > TimeSpan.FromMinutes(10) ? TimeSpan.FromMinutes(10) : wait;
                     for (var until = DateTime.Now + wait; DateTime.Now < until && !token.IsCancellationRequested;)
@@ -719,7 +721,9 @@ internal sealed partial class BotEngine
                 }
                 quiet.Did("uzaktaki dükkâna yüründü");
                 await WalkToAsync(input, where, TimeSpan.FromSeconds(8), token, () => { }, near: ShopClickFrom * 0.6);
-                if (World?.Player is Vec3 now && now.DistanceXY(where) > ShopClickFrom)
+                // Not a step nearer than ever before: a try used. (It was counted only from more than 8 m away: a shop 5–8 m
+                // off that can't be got to nor clicked was walked to for ever, 202 times in 9 minutes, 2026-12-23 07:30.)
+                if (!GotNearer(nearest, next.Id, away, World?.Player is Vec3 now ? now.DistanceXY(where) : away))
                     tries[next.Id] = tries.GetValueOrDefault(next.Id) + 1; // can't get there (a wall, the edge)
             }
         }
@@ -736,6 +740,21 @@ internal sealed partial class BotEngine
         return $"🛒 Pazar taraması {(why.Length > 0 ? $"bitti ({why})" : "bitti")}: {readNow} dükkan okundu" +
                (failed > 0 ? $", {failed} dükkan açılamadı" : "") + (left > 0 ? $", {left} dükkana sıra gelmedi (yeniden basınca sürer)" : "") +
                $". Listede {book.Shops} dükkan, {book.Items} ürün." + (report.Length > 0 ? " Pazar sekmesinde \"📊 Raporu aç\"." : "");
+    }
+
+    /// <summary>A walk towards a shop counts as getting on when it brought us this much nearer than any before (1.5 m).</summary>
+    internal const double ShopNearerBy = 150;
+
+    /// <summary>
+    /// Whether a walk to shop <paramref name="id"/> got us nearer than ever before (<paramref name="nearest"/>, kept up
+    /// here). Each such walk needs <see cref="ShopNearerBy"/> more, so a shop that can't be got to always runs out of tries.
+    /// </summary>
+    internal static bool GotNearer(Dictionary<int, double> nearest, int id, double before, double after)
+    {
+        double best = nearest.TryGetValue(id, out double b) ? b : before;
+        bool nearer = after <= best - ShopNearerBy;
+        nearest[id] = Math.Min(best, after);
+        return nearer;
     }
 
     /// <summary>What the scan did while no shop was read, told when that lasted (2026-12-23: 5 minutes without a word).</summary>
