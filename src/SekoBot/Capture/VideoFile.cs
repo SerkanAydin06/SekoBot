@@ -20,8 +20,6 @@ internal sealed class VideoFile
     public const int Fps = 8, MostWidth = 1280;
     private const uint Bitrate = 1_200_000;
     public const string PartEnd = ".part";
-    /// <summary>Media Foundation's MF_MT_DEFAULT_STRIDE.</summary>
-    private static readonly Guid DefaultStride = new("644b4e48-1e02-4516-b0eb-c01ca9d49ac6");
 
     private readonly Channel<(Frame Frame, TimeSpan At)> _frames = Channel.CreateBounded<(Frame, TimeSpan)>(
         new BoundedChannelOptions(4) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
@@ -67,10 +65,9 @@ internal sealed class VideoFile
         try
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-            var raw = VideoEncodingProperties.CreateUncompressed(MediaEncodingSubtypes.Bgra8, (uint)_width, (uint)_height);
+            var raw = VideoEncodingProperties.CreateUncompressed(MediaEncodingSubtypes.Nv12, (uint)_width, (uint)_height);
             raw.FrameRate.Numerator = Fps;
             raw.FrameRate.Denominator = 1;
-            raw.Properties[DefaultStride] = (uint)(_width * 4); // the rows from the top down: else the video stood on its head
             var source = new MediaStreamSource(new VideoStreamDescriptor(raw)) { BufferTime = TimeSpan.Zero, IsLive = false };
             source.SampleRequested += async (_, e) =>
             {
@@ -80,7 +77,7 @@ internal sealed class VideoFile
                     if (await _frames.Reader.WaitToReadAsync() && _frames.Reader.TryRead(out var next))
                         using (next.Frame)
                         {
-                            var sample = MediaStreamSample.CreateFromBuffer(Scaled(next.Frame, _width, _height).AsBuffer(), next.At);
+                            var sample = MediaStreamSample.CreateFromBuffer(Nv12(Scaled(next.Frame, _width, _height), _width, _height).AsBuffer(), next.At);
                             sample.Duration = TimeSpan.FromSeconds(1.0 / Fps);
                             e.Request.Sample = sample;
                         }
@@ -119,6 +116,29 @@ internal sealed class VideoFile
             while (_frames.Reader.TryRead(out var left))
                 left.Frame.Dispose();
         }
+    }
+
+    /// <summary>
+    /// The picture in the encoder's own colours (NV12, BT.709): turned here and not by Windows, which in the machines in VMware
+    /// made everything pink and green (2026-12-23), and wanted the rows upside down.
+    /// </summary>
+    internal static byte[] Nv12(byte[] bgra, int width, int height)
+    {
+        var to = new byte[width * height * 3 / 2];
+        for (int y = 0, i = 0; y < height; y++)
+            for (int x = 0; x < width; x++, i += 4)
+                to[y * width + x] = (byte)(16 + (47 * bgra[i + 2] + 157 * bgra[i + 1] + 16 * bgra[i] + 128 >> 8));
+        int row = width * 4, at = width * height;
+        for (int y = 0; y < height; y += 2)
+            for (int x = 0; x < width; x += 2)
+            {
+                int i = y * row + x * 4, j = i + row;
+                int b = bgra[i] + bgra[i + 4] + bgra[j] + bgra[j + 4], g = bgra[i + 1] + bgra[i + 5] + bgra[j + 1] + bgra[j + 5],
+                    r = bgra[i + 2] + bgra[i + 6] + bgra[j + 2] + bgra[j + 6];
+                to[at++] = (byte)(128 + (-26 * r - 86 * g + 112 * b + 512 >> 10));
+                to[at++] = (byte)(128 + (112 * r - 102 * g - 10 * b + 512 >> 10));
+            }
+        return to;
     }
 
     /// <summary>The picture in the video's size, BGRA rows one under another (a fresh array: the encoder keeps it a while).</summary>
