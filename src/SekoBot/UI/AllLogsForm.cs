@@ -90,7 +90,7 @@ internal sealed class AllLogsForm : Form
 
     /// <summary>A bot's game picture (null: all of them).</summary>
     internal void OpenScreens(string? only) => ScreenView.Open(this, _folder, Path.GetDirectoryName(_folder) ?? _folder,
-        () => IsDisposed ? [] : [.. _columns.Select(c => (c.Reader.Key, c.Reader.Card?.Via == "havuz", c.Reader.Card?.Now ?? ""))], only);
+        () => IsDisposed ? [] : [.. _columns.Select(c => (c.Reader.Key, c.Reader.Card?.Via is "havuz" or "anlık", c.Reader.Card?.Now ?? ""))], only);
 
     /// <summary>One bot fills the window (double-click its card); null: all of them again.</summary>
     private void FocusOn(string? key)
@@ -748,7 +748,7 @@ internal sealed class AllLogsForm : Form
             DrawGlobe(g, pad + 8, y + 5, 12, ipColor);
             Text(ipText, Mono, SameIp ? Theme.Red : Theme.Text, pad + 24, y, ipW - 26, 22);
             string where = (SameIp ? "⚠ AYNI IP  ·  " : "") + (card?.Machine is { Length: > 0 } m ? m : "") +
-                           (card == null ? "" : card.Via == "havuz" ? "  ·  havuzdan" : "  ·  yerel ağ");
+                           (card == null ? "" : card.Via == "havuz" ? "  ·  havuzdan" : card.Via == "anlık" ? "  ·  anlık" : "  ·  yerel ağ");
             Text(where.TrimStart(' ', '·'), Small, SameIp ? Theme.Red : Theme.Faint, pad + ipW + 8, y, w - 2 * pad - ipW - 16 - sw, 22);
 
             // ── Row 3: what it does now ──

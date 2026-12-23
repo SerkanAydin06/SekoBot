@@ -26,7 +26,7 @@ internal static class AllLogs
     public static string HostFolder => Path.Combine(ProfileStore.Directory, "tum-gunlukler");
 
     private static readonly object Gate = new(), Files = new();
-    private static readonly Queue<string> Waiting = new(), Pooled = new();
+    private static readonly Queue<string> Waiting = new(), Pooled = new(), Live = new();
     /// <summary>When a line to the computer last took something (the bot's log reached it).</summary>
     private static DateTime _reachedUtc = DateTime.UtcNow;
     internal static readonly TimeSpan CutAfter = TimeSpan.FromSeconds(90);
@@ -42,6 +42,9 @@ internal static class AllLogs
             Waiting.Enqueue(line);
             while (Waiting.Count > MostWaiting)
                 Waiting.Dequeue();
+            Live.Enqueue(line);
+            while (Live.Count > MostWaiting)
+                Live.Dequeue();
             // Through the pool only what tells something (the 🔬 pick-up lines are half the log).
             if (!line.Contains("🔬", StringComparison.Ordinal))
             {
@@ -71,6 +74,42 @@ internal static class AllLogs
     {
         lock (Gate)
             Waiting.Clear();
+    }
+
+    private static string _liveName = "";
+
+    /// <summary>What waits for the message server (<see cref="LiveLine"/>), with the state when asked; null: nothing.</summary>
+    internal static BotNews? LiveNews(bool withCard, int mostLetters)
+    {
+        lock (Gate)
+        {
+            if (_name.Length == 0)
+                return null;
+            var lines = new List<string>();
+            int letters = 0;
+            foreach (string line in Live)
+            {
+                if (lines.Count > 0 && (letters += line.Length) > mostLetters)
+                    break;
+                lines.Add(line);
+            }
+            var card = withCard ? _card : null;
+            return lines.Count == 0 && card == null ? null
+                : new BotNews(_name, [.. lines], card, _liveName.Length > 0 && _liveName != _name ? _liveName : "");
+        }
+    }
+
+    /// <summary>A computer has them. While the local network doesn't reach it, what waited for that one goes too (else twice later).</summary>
+    internal static void LiveTaken(BotNews news)
+    {
+        lock (Gate)
+        {
+            _liveName = news.Name;
+            for (int i = 0; i < news.Lines.Length && Live.Count > 0 && ReferenceEquals(Live.Peek(), news.Lines[i]); i++)
+                Live.Dequeue();
+            if (CutOff(DateTime.UtcNow))
+                Waiting.Clear();
+        }
     }
 
     /// <summary>The last lines kept for the pool (not the pick-up details). They stay: a note written over before the pool
@@ -115,6 +154,7 @@ internal static class AllLogs
         _started = true;
         if (Directory.Exists(HostFolder))
             Listen(); // its window was opened here before: the logs are kept also while it is closed
+        LiveLine.Start();
         new Thread(Loop) { IsBackground = true, Name = "Tüm günlükler", Priority = ThreadPriority.BelowNormal }.Start();
     }
 
@@ -266,6 +306,8 @@ internal static class AllLogs
         lock (Gate)
         {
             Waiting.Clear();
+            Live.Clear();
+            _liveName = "";
             (_name, _sentName, _card) = ("", "", null);
         }
     }

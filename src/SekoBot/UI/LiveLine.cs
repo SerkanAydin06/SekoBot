@@ -1,0 +1,279 @@
+using System.Buffers;
+using System.Collections.Concurrent;
+using MQTTnet;
+using SekoBot.Config;
+
+namespace SekoBot.UI;
+
+/// <summary>
+/// The bots' logs at once from wherever they play: every PARDUS keeps a line open to a message server (outwards, so a VPN
+/// or another house doesn't matter) and the computers whose "Tüm günlükler" is open there take the news. Beside the local
+/// network and the pool, not in their place: a computer the local network reaches takes nothing twice, and while the
+/// server doesn't answer the pool carries the logs as before.
+/// </summary>
+internal sealed class LiveLine(LiveLink link, string folder, string machine, Func<bool> listens, Func<bool> far, MqttClientOptions[] ways)
+{
+    /// <summary>A computer that takes the news, said now and then.</summary>
+    internal sealed record HostSays(string Machine, bool Far);
+    /// <summary>A bot's news; the numbers go up within one run of its PARDUS.</summary>
+    internal sealed record Told(string Run, long No, BotNews News);
+    internal sealed record Taken(string Run, long No, string Machine);
+
+    internal static readonly TimeSpan HelloEvery = TimeSpan.FromSeconds(20), HostGone = TimeSpan.FromSeconds(65),
+        CardEvery = TimeSpan.FromSeconds(5), AnswerMost = TimeSpan.FromSeconds(8);
+    private const int MostBots = 40, MostLetters = 100_000;
+
+    private readonly string _run = Guid.NewGuid().ToString("N")[..12];
+    private readonly ConcurrentDictionary<string, (bool Far, DateTime At)> _hosts = new();
+    private readonly ConcurrentDictionary<string, DateTime> _took = new();
+    private readonly ConcurrentDictionary<string, long> _last = new();
+    private readonly object _saving = new();
+    private volatile TaskCompletionSource? _answer;
+    private long _no;
+    private DateTime _helloAt, _cardAt;
+
+    private string HostTopic => link.Place + "/h";
+    private string NewsTopic => link.Place + "/n";
+    private string TakenTopic(string run) => link.Place + "/a/" + run;
+
+    /// <summary>The computers that take the news now (not this one).</summary>
+    internal List<(string Machine, bool Far)> HostsNow() =>
+        [.. _hosts.Where(h => DateTime.UtcNow - h.Value.At < HostGone).Select(h => (h.Key, h.Value.Far))];
+
+    /// <summary>That computer took something this way just now.</summary>
+    internal bool Took(string who) => _took.TryGetValue(who, out var at) && DateTime.UtcNow - at < TimeSpan.FromSeconds(90);
+
+    /// <summary>Connects (one way, then the other) and works until the line breaks. Throws what went wrong.</summary>
+    public async Task RunAsync(Action connected, CancellationToken stop)
+    {
+        using var client = new MqttClientFactory().CreateMqttClient();
+        client.ApplicationMessageReceivedAsync += e => TakeAsync(client, e.ApplicationMessage, stop);
+        Exception? wrong = null;
+        foreach (var way in ways)
+        {
+            try
+            {
+                using var most = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                most.CancelAfter(TimeSpan.FromSeconds(15));
+                var said = await client.ConnectAsync(way, most.Token);
+                if (said.ResultCode == MqttClientConnectResultCode.Success)
+                {
+                    wrong = null;
+                    break;
+                }
+                wrong = new LoginException(said.ResultCode);
+                break; // it answered: the other way says the same
+            }
+            catch (Exception ex) when (!stop.IsCancellationRequested) { wrong = ex; }
+        }
+        if (wrong != null)
+            throw wrong;
+        foreach (string topic in new[] { HostTopic, NewsTopic, TakenTopic(_run) })
+            await client.SubscribeAsync(topic, cancellationToken: stop);
+        connected();
+        while (client.IsConnected)
+        {
+            await Task.Delay(1000, stop);
+            if (listens() && DateTime.UtcNow - _helloAt >= HelloEvery)
+            {
+                await PublishAsync(client, HostTopic, new HostSays(machine, far()), stop);
+                _helloAt = DateTime.UtcNow;
+            }
+            await TellAsync(client, stop);
+        }
+        throw new IOException("Bağlantı koptu");
+    }
+
+    private Task PublishAsync<T>(IMqttClient client, string topic, T said, CancellationToken stop) =>
+        client.PublishBinaryAsync(topic, link.Close(said, topic), cancellationToken: stop);
+
+    /// <summary>This bot's news to the computers that take it; what none answered for stays and goes again.</summary>
+    private async Task TellAsync(IMqttClient client, CancellationToken stop)
+    {
+        // A computer on the local network has it all already; one far off hasn't.
+        bool near = AllLogs.CutOff(DateTime.UtcNow);
+        if (!HostsNow().Any(h => h.Far || near))
+            return;
+        bool withCard = DateTime.UtcNow - _cardAt >= CardEvery;
+        if (AllLogs.LiveNews(withCard, MostLetters) is not { } news)
+            return;
+        // Not answered: the same number goes again only with the same lines, so a new number each time; the computer
+        // finds lines it has by itself.
+        long no = Interlocked.Increment(ref _no);
+        var answer = _answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Interlocked.Exchange(ref _waitsFor, no);
+        await PublishAsync(client, NewsTopic, new Told(_run, no, news), stop);
+        await Task.WhenAny(answer.Task, Task.Delay(AnswerMost, stop));
+        if (withCard)
+            _cardAt = DateTime.UtcNow;
+        if (answer.Task.IsCompleted)
+            AllLogs.LiveTaken(news);
+    }
+
+    private long _waitsFor;
+
+    private async Task TakeAsync(IMqttClient client, MqttApplicationMessage message, CancellationToken stop)
+    {
+        try
+        {
+            string topic = message.Topic;
+            var bytes = message.Payload.ToArray();
+            if (topic == HostTopic)
+            {
+                if (link.Open<HostSays>(bytes, topic) is { Machine.Length: > 0 } host && host.Machine != machine)
+                    _hosts[host.Machine] = (host.Far, DateTime.UtcNow);
+            }
+            else if (topic == TakenTopic(_run))
+            {
+                if (link.Open<Taken>(bytes, topic) is { } taken && taken.Run == _run)
+                {
+                    _took[taken.Machine] = DateTime.UtcNow;
+                    if (taken.No == Interlocked.Read(ref _waitsFor))
+                        _answer?.TrySetResult();
+                }
+            }
+            else if (topic == NewsTopic && listens() && link.Open<Told>(bytes, topic) is { Run.Length: > 0, News: { Name.Length: > 0 and <= 40, Lines: not null } } told && told.Run != _run)
+            {
+                if (Keep(told))
+                    await PublishAsync(client, TakenTopic(told.Run), new Taken(told.Run, told.No, machine), stop);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException or MQTTnet.Exceptions.MqttCommunicationException or InvalidOperationException) { }
+    }
+
+    /// <summary>A bot's news into the folder the window reads. True: it is there (now or already).</summary>
+    internal bool Keep(Told told)
+    {
+        lock (_saving)
+        {
+            if (_last.TryGetValue(told.Run, out long last) && told.No <= last)
+                return true; // come twice
+            string name = AllLogs.SafeName(told.News.Name);
+            Directory.CreateDirectory(folder);
+            if (!File.Exists(Path.Combine(folder, name + AllLogs.StatusEnd)) && Directory.GetFiles(folder, "*" + AllLogs.LogEnd).Length >= MostBots)
+                return false;
+            // The local network brings the same bot here itself: this is for another computer.
+            if (!AllLogsNet.TookLately(name))
+                AllLogs.Save(folder, new BotNews(name, Fresh(told.News.Lines, AllLogs.LastSaved(folder, name)),
+                    told.News.Card is { } card ? card with { Via = "anlık" } : null, AllLogs.SafeName(told.News.Before ?? "")));
+            _last[told.Run] = told.No;
+            return true;
+        }
+    }
+
+    /// <summary>Without the lines the file has: another way (the pool, the local network) may have brought them.</summary>
+    internal static string[] Fresh(string[] lines, string? last)
+    {
+        if (lines.Length == 0 || last == null)
+            return lines;
+        string bare = last.TrimEnd('\r', '\n');
+        bool known = lines.Any(l => l.TrimEnd('\r', '\n') == bare),
+            older = MachineNotes.Dated(lines[0]) && MachineNotes.Dated(last) && string.CompareOrdinal(lines[0], 0, last, 0, 21) < 0;
+        return known || older ? MachineNotes.New(lines, last) : lines;
+    }
+
+    internal sealed class LoginException(MqttClientConnectResultCode code) : IOException(code is MqttClientConnectResultCode.BadUserNameOrPassword or MqttClientConnectResultCode.NotAuthorized
+        ? "Kullanıcı adı ya da şifre kabul edilmedi." : "Sunucu kabul etmedi (" + code + ").");
+
+    /// <summary>The straight way, and the one that looks like an ordinary web page's line (a VPN may close the first).</summary>
+    internal static MqttClientOptions[] Ways(LiveLink link)
+    {
+        MqttClientOptionsBuilder Common() => new MqttClientOptionsBuilder().WithClientId("p" + Guid.NewGuid().ToString("N")[..16])
+            .WithCredentials(link.User, link.Password).WithCleanSession().WithKeepAlivePeriod(TimeSpan.FromSeconds(30)).WithTimeout(TimeSpan.FromSeconds(10));
+        return
+        [
+            Common().WithTcpServer(link.Host, 8883).WithTlsOptions(o => o.UseTls()).Build(),
+            Common().WithWebSocketServer(o => o.WithUri($"wss://{link.Host}:8884/mqtt")).WithTlsOptions(o => o.UseTls()).Build(),
+        ];
+    }
+
+    // ── This PARDUS's one line ──
+
+    private static volatile LiveLine? _now;
+    private static CancellationTokenSource _again = new();
+    private static int _started;
+    private static FileStream? _held;
+
+    /// <summary>For the settings page.</summary>
+    public static volatile string Status = "Kapalı.";
+    public static event Action<string>? Said;
+
+    /// <summary>The news reaches that computer over the server: the pool needn't carry it there.</summary>
+    public static bool Reaches(string machine) => _now?.Took(machine) == true;
+
+    /// <summary>The user changed the settings: tried at once.</summary>
+    public static void Again() => Interlocked.Exchange(ref _again, new CancellationTokenSource()).Cancel();
+
+    public static void Start()
+    {
+        if (Interlocked.Exchange(ref _started, 1) == 0)
+            _ = Task.Run(KeepUpAsync);
+    }
+
+    /// <summary>One PARDUS on a computer takes the news (two windows would write every line twice).</summary>
+    private static bool Listens()
+    {
+        if (!AllLogs.Listening)
+            return false;
+        if (_held != null)
+            return true;
+        try
+        {
+            _held = new FileStream(Path.Combine(AllLogs.HostFolder, "anlik.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private static async Task KeepUpAsync()
+    {
+        int failed = 0;
+        bool told = false;
+        string toldWrong = "";
+        while (true)
+        {
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(_again.Token);
+            var link = LiveLink.Read(ProfileStore.Directory);
+            try
+            {
+                if (!link.Set)
+                {
+                    Status = "Kapalı.";
+                    failed = 0;
+                    await Task.Delay(TimeSpan.FromSeconds(10), stop.Token);
+                    continue;
+                }
+                Status = "Bağlanıyor…";
+                var line = new LiveLine(link, AllLogs.HostFolder, Environment.MachineName, Listens, () => AllLogsNet.HostAddress() == null, Ways(link));
+                var work = line.RunAsync(() =>
+                {
+                    _now = line;
+                    Status = $"Bağlı ✓ ({DateTime.Now:HH:mm})";
+                    failed = 0;
+                    toldWrong = "";
+                    if (!told)
+                        Said?.Invoke("⚡ Anlık takip sunucusuna bağlanıldı.");
+                    told = true;
+                }, stop.Token);
+                // Changed on another computer (the pool brought it): with the new settings from the start.
+                while (await Task.WhenAny(work, Task.Delay(5000, stop.Token)) != work && !stop.IsCancellationRequested)
+                    if (LiveLink.Read(ProfileStore.Directory) is var now && now != link && (now.Set || now.Host.Length == 0))
+                        stop.Cancel();
+                await work;
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { failed = 0; }
+            catch (Exception ex)
+            {
+                failed++;
+                Status = "Bağlanamadı: " + ex.Message;
+                // One short break says nothing: the pool carries the logs meanwhile.
+                if (failed == 3 && toldWrong != ex.Message)
+                    Said?.Invoke("⚠ Anlık takip sunucusuna bağlanılamadı; günlükler havuzdan gidiyor. " + (toldWrong = ex.Message));
+                _now = null;
+                try { await Task.Delay(TimeSpan.FromSeconds(Math.Min(300, 5 * Math.Pow(2, Math.Min(6, failed)))), stop.Token); }
+                catch (OperationCanceledException) { }
+            }
+            finally { _now = null; }
+        }
+    }
+}

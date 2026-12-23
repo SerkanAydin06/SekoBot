@@ -6,6 +6,7 @@ using Xunit;
 
 namespace SekoBot.Tests;
 
+[Collection("AllLogs")]
 public class AllLogsTests
 {
     private static BotCard Card(string name) => new(name, 20, "Saldırıyor", Tone.Green, true, 0.8, 0.5, 14, 300, 200, 12, 34_000, 500, 1, "10 dk");
