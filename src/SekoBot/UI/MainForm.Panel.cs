@@ -329,46 +329,12 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
     private readonly List<LogLine> _logLines = [];
     /// <summary>What failed lately (the side panel's red card), kept in a file over restarts.</summary>
     private readonly FailureList _failures = new(Path.Combine(SekoBot.Config.ProfileStore.Directory, "hatalar.json"));
-    private string _logFilter = "";
-    private Font? _logBold;
 
-    private void AppendLog(LogLine line)
+    private void FilterLog(string name)
     {
-        _logBold ??= new Font(_log.Font, FontStyle.Bold);
-        void Put(string text, Color color, Font font)
-        {
-            _log.Select(_log.TextLength, 0);
-            _log.SelectionColor = color;
-            _log.SelectionFont = font;
-            _log.SelectedText = text;
-        }
-        _log.Select(_log.TextLength, 0);
-        // A wrapped line goes on under the text, not under the time.
-        _log.SelectionHangingIndent = TextRenderer.MeasureText("00:00:00  " + "UYARI".PadRight(7) + " ", _logBold, Size.Empty,
-            TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
-        Put(line.At.ToString("HH:mm:ss") + "  ", Theme.Faint, _log.Font);
-        Put(line.Tag.PadRight(7) + " ", line.Tone == Tone.Neutral ? Theme.Faint : Tones.Of(line.Tone), _logBold);
-        Put(line.Text + "\n", line.Tone == Tone.Red ? Theme.Red : line.Tone == Tone.Amber ? Theme.Yellow : Theme.Muted, _log.Font);
-    }
-
-    /// <summary>The log again from its lines (another filter chosen, or the oldest lines dropped).</summary>
-    private void ShowLog()
-    {
-        _log.SuspendLayout();
-        _log.Clear();
-        foreach (var line in _logLines.Where(l => _logFilter.Length == 0 || l.Kind == _logFilter).TakeLast(300))
-            AppendLog(line);
-        _log.SelectionStart = _log.TextLength;
-        _log.ScrollToCaret();
-        _log.ResumeLayout();
-    }
-
-    private void FilterLog(string kind)
-    {
-        _logFilter = kind;
         foreach (var button in _logFilters)
-            button.Selected = (string?)button.Tag == kind;
-        ShowLog();
+            button.Selected = (string?)button.Tag == name;
+        _log.Show(LogFilter.All.First(f => f.Name == name), details: false, "");
     }
 
     // ── "DURUM": what the bot does now and six tiles ──

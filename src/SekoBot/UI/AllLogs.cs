@@ -151,10 +151,18 @@ internal static class AllLogs
                 {
                     Send(line.Send, card);
                     _reachedUtc = DateTime.UtcNow;
-                    SendVideo(line);
+                    if (line.ScreenWanted)
+                        SendScreen(line.Send);
+                    else
+                        SendVideo(line);
                 }
                 else if (Directory.Exists(HostFolder))
+                {
                     Send(news => Save(HostFolder, news), card);
+                    // The bot plays on the computer itself: its picture straight into the folder.
+                    if (CardNow() is { Name.Length: > 0 } mine && ScreenAsk.Wanted(HostFolder, mine.Name))
+                        SendScreen(news => ScreenAsk.Save(ScreenAsk.LocalShot(HostFolder, mine.Name), news.Screen));
+                }
                 if (card)
                     cardAt = DateTime.UtcNow;
             }
@@ -167,6 +175,16 @@ internal static class AllLogs
                 line = null;
             }
         }
+    }
+
+    /// <summary>Somebody looks at this bot's screen: a picture of the game now.</summary>
+    private static void SendScreen(Action<BotNews> to)
+    {
+        string name;
+        lock (Gate)
+            name = _name;
+        if (name.Length > 0 && ScreenAsk.Camera?.Invoke(ScreenAsk.LocalSide) is { } picture)
+            to(new BotNews(name, [], null, Shows: true, Screen: picture));
     }
 
     private static DateTime _videoAt;
@@ -211,7 +229,7 @@ internal static class AllLogs
         }
         if (lines.Count == 0 && card == null)
             return;
-        to(new BotNews(name, [.. lines], card, _sentName.Length > 0 && _sentName != name ? _sentName : ""));
+        to(new BotNews(name, [.. lines], card, _sentName.Length > 0 && _sentName != name ? _sentName : "", Shows: true));
         _sentName = name;
         lock (Gate)
             for (int i = 0; i < lines.Count && Waiting.Count > 0 && ReferenceEquals(Waiting.Peek(), lines[i]); i++)

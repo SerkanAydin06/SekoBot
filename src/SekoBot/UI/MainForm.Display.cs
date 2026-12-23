@@ -226,8 +226,6 @@ internal sealed partial class MainForm
         _zoom = zoom;
         ResumeLayout(true);
         RestackHints();
-        _logBold = null;
-        ShowLog(); // a new font clears the log's colours: written again
         Invalidate(true);
     }
 
