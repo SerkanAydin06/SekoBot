@@ -1,7 +1,5 @@
 using System.Net;
-using System.Net.Sockets;
 using MQTTnet;
-using MQTTnet.Server;
 using SekoBot.UI;
 using Xunit;
 
@@ -10,7 +8,7 @@ namespace SekoBot.Tests;
 [Collection("AllLogs")]
 public class LiveLineTests
 {
-    private static LiveLink Link(string root) => LiveLink.Save(root, "mqtts://Abc.s1.eu.hivemq.cloud:8883/", "bot", "gizli");
+    private static LiveLink Link(string root) => LiveLink.TurnOn(root, "EV");
 
     [Fact]
     public void TheSettingsStayAndTheKeyToo()
@@ -21,10 +19,14 @@ public class LiveLineTests
             Assert.False(LiveLink.Read(root).Set);
             var link = Link(root);
             Assert.True(link.Set);
-            Assert.Equal("abc.s1.eu.hivemq.cloud", link.Host);
+            Assert.True(link.RunsOn("ev"));
+            Assert.False(link.Ready);
             Assert.Equal(link, LiveLink.Read(root));
-            var again = LiveLink.Save(root, "abc.s1.eu.hivemq.cloud", "bot2", "");
-            Assert.Equal(("bot2", "gizli", link.Key), (again.User, again.Password, again.Key));
+            Assert.True(LiveLink.Moved(root, link, "bir-iki.trycloudflare.com"));
+            Assert.True(LiveLink.Read(root).Ready);
+            var moved = LiveLink.TurnOn(root, "LAPTOP");
+            Assert.Equal((link.User, link.Password, link.Key, "LAPTOP", ""), (moved.User, moved.Password, moved.Key, moved.Server, moved.Host));
+            Assert.False(LiveLink.Moved(root, link, "bir-iki.trycloudflare.com")); // the server went elsewhere
             LiveLink.Off(root);
             Assert.False(LiveLink.Read(root).Set);
             Assert.False(LiveLink.LooksRight("bir şey"));
@@ -64,36 +66,36 @@ public class LiveLineTests
     }
 
     [Fact]
+    public void TheTunnelSaysItsAddress()
+    {
+        Assert.Equal("one-two-three.trycloudflare.com", LiveTunnel.AddressIn("2026-12-23T18:00:00Z INF |  https://one-two-three.trycloudflare.com   |"));
+        Assert.Null(LiveTunnel.AddressIn("Thank you for trying Cloudflare Tunnel. https://developers.cloudflare.com"));
+        Assert.Null(LiveTunnel.AddressIn("Post \"https://api.trycloudflare.com/tunnel\": timeout"));
+    }
+
+    [Fact]
     public async Task NewsReachesTheComputerOverAServer()
     {
         string root = Directory.CreateTempSubdirectory("anlik").FullName, folder = Path.Combine(root, "gunluk");
-        var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        int port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
-        using var server = new MqttServerFactory().CreateMqttServer(new MqttServerOptionsBuilder().WithDefaultEndpoint()
-            .WithDefaultEndpointBoundIPAddress(IPAddress.Loopback).WithDefaultEndpointPort(port).Build());
-        server.ValidatingConnectionAsync += e =>
-        {
-            if (e.UserName != "bot" || e.Password != "gizli")
-                e.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.BadUserNameOrPassword;
-            return Task.CompletedTask;
-        };
-        await server.StartAsync();
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(40));
-        MqttClientOptions[] Way(string password) => [new MqttClientOptionsBuilder().WithTcpServer("127.0.0.1", port).WithCredentials("bot", password).Build()];
         var link = Link(root);
+        await using var server = await LiveHost.StartAsync(link);
+        // The computer straight, the machine through the door the tunnel comes to.
+        MqttClientOptions[] Door(LiveLink l) => [new MqttClientOptionsBuilder().WithWebSocketServer(o => o.WithUri($"ws://127.0.0.1:{server.DoorPort}/{l.Place}/m")).WithCredentials(l.User, l.Password).Build()];
+        using var web = new HttpClient();
+        Assert.Equal("ok", await web.GetStringAsync($"http://127.0.0.1:{server.DoorPort}/{link.Place}/ok"));
+        Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync($"http://127.0.0.1:{server.DoorPort}/")).StatusCode);
         AllLogs.Forget();
         var work = new List<Task>();
         try
         {
-            var refused = new LiveLine(link, folder, "X", () => true, () => true, Way("yanlış"));
+            var refused = new LiveLine(link, folder, "X", () => true, () => true, Door(link with { Password = "yanlış" }));
             var ex = await Assert.ThrowsAnyAsync<Exception>(() => refused.RunAsync(() => { }, stop.Token));
             Assert.Contains("şifre", ex.Message);
 
             var up = new CountdownEvent(2);
-            var machine = new LiveLine(link, folder, "MAKINE", () => false, () => false, Way("gizli"));
-            var computer = new LiveLine(link, folder, "EV", () => true, () => true, Way("gizli"));
+            var machine = new LiveLine(link, folder, "MAKINE", () => false, () => false, Door(link));
+            var computer = new LiveLine(link, folder, "EV", () => true, () => true, LiveLine.Ways(link, server.Port));
             work.Add(machine.RunAsync(() => up.Signal(), stop.Token));
             work.Add(computer.RunAsync(() => up.Signal(), stop.Token));
             Assert.True(await Task.Run(() => up.Wait(15_000)));
@@ -122,7 +124,6 @@ public class LiveLineTests
             stop.Cancel();
             foreach (var w in work)
                 await Record.ExceptionAsync(() => w);
-            await server.StopAsync();
             AllLogs.Forget();
             Directory.Delete(root, true);
         }

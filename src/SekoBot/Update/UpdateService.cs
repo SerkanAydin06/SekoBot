@@ -263,5 +263,6 @@ exit /B 0
 
         using var updater = Process.Start(launch)
             ?? throw new InvalidOperationException("Windows güncelleme işlemi başlatılamadı.");
+        UI.LiveTunnel.Stay = true; // the new PARDUS goes on with it
     }
 }

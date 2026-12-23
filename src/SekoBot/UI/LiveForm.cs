@@ -2,7 +2,7 @@ using SekoBot.Config;
 
 namespace SekoBot.UI;
 
-/// <summary>"Anlık takip": the message server's address and login (<see cref="LiveLink"/>), typed on one computer only.</summary>
+/// <summary>"Anlık takip": which computer the message server (<see cref="LiveHost"/>) runs on; one button on one computer.</summary>
 internal sealed class LiveForm : Form
 {
     private readonly Label _state;
@@ -15,53 +15,30 @@ internal sealed class LiveForm : Form
         (MaximizeBox, MinimizeBox, ShowInTaskbar) = (false, false, false);
         StartPosition = FormStartPosition.CenterParent;
         AutoScaleMode = AutoScaleMode.None;
-        ClientSize = new Size(560, 330);
+        ClientSize = new Size(560, 270);
         (BackColor, ForeColor) = (Theme.Surface, Theme.Text);
         Font = new Font("Segoe UI", 9f);
-        var link = LiveLink.Read(root);
-        TextBox Box(string name, string text, int y, bool hidden = false)
-        {
-            Theme.Label(this, name, new Rectangle(24, y, 130, 28), 9f, Theme.Muted);
-            var box = new TextBox { Text = text, BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 9f), UseSystemPasswordChar = hidden };
-            Controls.Add(new Field(box) { Bounds = new Rectangle(160, y, 376, 28) });
-            return box;
-        }
-        Theme.Label(this, "ANLIK TAKİP (HIVEMQ)", new Rectangle(24, 16, 400, 22), 9.5f, Theme.GoldLight);
-        var host = Box("Sunucu adresi", link.Host, 50);
-        host.PlaceholderText = "….hivemq.cloud";
-        var user = Box("Kullanıcı adı", link.User, 86);
-        var password = Box("Şifre", "", 122, hidden: true); // a saved one isn't shown again (empty: it stays)
-        if (link.Password.Length > 0)
-            password.PlaceholderText = "kayıtlı ✓";
-        _state = Theme.Label(this, "", new Rectangle(24, 162, 512, 40), 9f, Theme.Text);
-        var connect = Theme.Button(this, "⚡  Bağlan", new Rectangle(160, 208, 184, 32), Theme.Secondary, Theme.SecondaryHover);
-        var off = Theme.Button(this, "⏻  Kapat", new Rectangle(352, 208, 184, 32), Theme.Secondary, Theme.SecondaryHover);
-        Theme.Label(this, "Yalnız bir bilgisayarda yaz: ortak havuz öbür makinelere birkaç dakikada götürür. Bilgiler gizli havuz deposunda durur. " +
-            "Botların günlükleri sunucudan şifreli geçer. Bağlantı kesilirse günlükler havuzdan gelmeye devam eder.", new Rectangle(24, 252, 512, 64), 8.5f, Theme.Muted);
+        Theme.Label(this, "ANLIK TAKİP", new Rectangle(24, 16, 400, 22), 9.5f, Theme.GoldLight);
+        _state = Theme.Label(this, "", new Rectangle(24, 46, 512, 62), 9f, Theme.Text);
+        var connect = Theme.Button(this, "⚡  Bu bilgisayarda aç", new Rectangle(24, 116, 252, 32), Theme.Secondary, Theme.SecondaryHover);
+        var off = Theme.Button(this, "⏻  Kapat", new Rectangle(284, 116, 252, 32), Theme.Secondary, Theme.SecondaryHover);
+        Theme.Label(this, "Yalnız günlükleri izlediğin ana bilgisayarda aç; öbür makineler adresi ortak havuzdan birkaç dakikada alır. " +
+            "Bağlantı Cloudflare'in ücretsiz tünelinden, şifreli geçer; yalnız bu bilgisayarda PARDUS açıkken çalışır. " +
+            "Koparsa günlükler havuzdan gelmeye devam eder.", new Rectangle(24, 164, 512, 90), 8.5f, Theme.Muted);
         connect.Click += (_, _) =>
         {
-            string name = LiveLink.Clean(host.Text);
-            if (!LiveLink.LooksRight(name))
-            {
-                Say("Sunucu adresi eksik ya da yanlış yazılmış.");
+            var now = LiveLink.Read(root);
+            if (now.RunsOn(Environment.MachineName))
                 return;
-            }
-            if (user.Text.Trim().Length == 0 || password.Text.Length == 0 && LiveLink.Read(root).Password.Length == 0)
-            {
-                Say("Kullanıcı adı ve şifre gerekli.");
+            if (now.Set && !AskBox.Ask(this, "Anlık takip", "Sunucu bu bilgisayara taşınsın mı?", $"Şimdi {now.Server} adlı bilgisayarda çalışıyor.", "Taşı", "Vazgeç"))
                 return;
-            }
-            try { LiveLink.Save(root, name, user.Text, password.Text); }
+            try { LiveLink.TurnOn(root, Environment.MachineName); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Say("Kaydedilemedi: " + ex.Message);
+                _state.Text = "Kaydedilemedi: " + ex.Message;
                 return;
             }
-            host.Text = name;
-            password.Text = "";
-            password.PlaceholderText = "kayıtlı ✓";
-            _saidUntil = DateTime.MinValue;
-            LiveLine.Status = "Bağlanıyor…";
+            LiveLine.Status = "Açılıyor…";
             LiveLine.Again();
         };
         off.Click += (_, _) =>
@@ -69,7 +46,6 @@ internal sealed class LiveForm : Form
             if (!AskBox.Ask(this, "Anlık takip", "Anlık takip kapatılsın mı?", "Bütün bilgisayarlarda kapanır; günlükler yine havuzdan gelir.", "Kapat", "Vazgeç"))
                 return;
             LiveLink.Off(root);
-            (host.Text, user.Text, password.Text, password.PlaceholderText) = ("", "", "", "");
             LiveLine.Again();
         };
         _look.Tick += (_, _) => Look();
@@ -77,19 +53,16 @@ internal sealed class LiveForm : Form
         Load += (_, _) => Fx.Polish(this);
         Look();
 
-        void Say(string text)
-        {
-            _state.Text = text;
-            _saidUntil = DateTime.UtcNow.AddSeconds(5);
-        }
         void Look()
         {
-            if (DateTime.UtcNow >= _saidUntil && _state.Text != LiveLine.Status)
-                _state.Text = LiveLine.Status;
+            var link = LiveLink.Read(root);
+            bool mine = link.RunsOn(Environment.MachineName);
+            string text = "Bağlantı: " + LiveLine.Status + (mine ? "\nSunucu: bu bilgisayar. " + LiveLine.ServerStatus : link.Set ? "\nSunucu: " + link.Server : "");
+            if (_state.Text != text)
+                _state.Text = text;
+            (connect.Enabled, off.Enabled) = (!mine, link.Set);
         }
     }
-
-    private DateTime _saidUntil;
 
     protected override void Dispose(bool disposing)
     {

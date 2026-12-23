@@ -175,15 +175,15 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
     internal sealed class LoginException(MqttClientConnectResultCode code) : IOException(code is MqttClientConnectResultCode.BadUserNameOrPassword or MqttClientConnectResultCode.NotAuthorized
         ? "Kullanıcı adı ya da şifre kabul edilmedi." : "Sunucu kabul etmedi (" + code + ").");
 
-    /// <summary>The straight way, and the one that looks like an ordinary web page's line (a VPN may close the first).</summary>
-    internal static MqttClientOptions[] Ways(LiveLink link)
+    /// <summary>On the server's own computer straight to it; from everywhere else through the tunnel, like a web page.</summary>
+    internal static MqttClientOptions[] Ways(LiveLink link, int here)
     {
-        MqttClientOptionsBuilder Common() => new MqttClientOptionsBuilder().WithClientId("p" + Guid.NewGuid().ToString("N")[..16])
+        var way = new MqttClientOptionsBuilder().WithClientId("p" + Guid.NewGuid().ToString("N")[..16])
             .WithCredentials(link.User, link.Password).WithCleanSession().WithKeepAlivePeriod(TimeSpan.FromSeconds(30)).WithTimeout(TimeSpan.FromSeconds(10));
         return
         [
-            Common().WithTcpServer(link.Host, 8883).WithTlsOptions(o => o.UseTls()).Build(),
-            Common().WithWebSocketServer(o => o.WithUri($"wss://{link.Host}:8884/mqtt")).WithTlsOptions(o => o.UseTls()).Build(),
+            here > 0 ? way.WithTcpServer("127.0.0.1", here).Build()
+                : way.WithWebSocketServer(o => o.WithUri($"wss://{link.Host}/{link.Place}/m")).WithTlsOptions(o => o.UseTls()).Build(),
         ];
     }
 
@@ -207,7 +207,10 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
     public static void Start()
     {
         if (Interlocked.Exchange(ref _started, 1) == 0)
+        {
             _ = Task.Run(KeepUpAsync);
+            _ = Task.Run(ServeAsync);
+        }
     }
 
     /// <summary>One PARDUS on a computer takes the news (two windows would write every line twice).</summary>
@@ -225,6 +228,144 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
+    /// <summary>The server's port here; 0: it isn't in this PARDUS.</summary>
+    private static volatile int _here;
+    /// <summary>For the settings page, on the server's computer: is it reached from outside.</summary>
+    public static volatile string ServerStatus = "";
+
+    /// <summary>On the computer the user chose: the server and its tunnel, kept up; a new address is written for the pool.</summary>
+    private static async Task ServeAsync()
+    {
+        string root = ProfileStore.Directory;
+        FileStream? held = null;
+        int failed = 0;
+        string toldWrong = "";
+        while (true)
+        {
+            var link = LiveLink.Read(root);
+            if (!link.RunsOn(Environment.MachineName))
+            {
+                ServerStatus = "";
+                held?.Dispose();
+                held = null;
+                await Task.Delay(3000);
+                continue;
+            }
+            try { held ??= new FileStream(Path.Combine(root, "anlik-sunucu.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                ServerStatus = "Sunucu bu bilgisayardaki öbür PARDUS'ta.";
+                await Task.Delay(5000);
+                continue;
+            }
+            LiveHost? host = null;
+            var left = LiveTunnel.Left(root, out int port);
+            try
+            {
+                try { host = await LiveHost.StartAsync(link, port); }
+                catch (System.Net.Sockets.SocketException) when (port > 0)
+                {
+                    left?.Dispose();
+                    left = null;
+                    host = await LiveHost.StartAsync(link);
+                }
+                _here = host.Port;
+                Again();
+                while (Still())
+                {
+                    var kept = left;
+                    left = null;
+                    try
+                    {
+                        await TunnelAsync(root, link, host, kept, Still, () =>
+                        {
+                            failed = 0;
+                            toldWrong = "";
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        failed++;
+                        ServerStatus = "Dışarıdan ulaşılamıyor: " + ex.Message;
+                        if (failed == 3 && toldWrong != ex.Message)
+                            Said?.Invoke("⚠ Anlık takip tüneli açılamadı; uzaktaki günlükler havuzdan geliyor. " + (toldWrong = ex.Message));
+                        // Not too often: Cloudflare gives only so many addresses.
+                        var until = DateTime.UtcNow.AddSeconds(Math.Min(600, 15 * Math.Pow(2, Math.Min(6, failed))));
+                        while (DateTime.UtcNow < until && Still())
+                            await Task.Delay(2000);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                ServerStatus = "Sunucu açılamadı: " + ex.Message;
+                await Task.Delay(15_000);
+            }
+            finally
+            {
+                _here = 0;
+                left?.Dispose();
+                if (host != null)
+                    await host.DisposeAsync();
+            }
+
+            bool Still() => LiveLink.Read(root) with { Host = "" } == link with { Host = "" };
+        }
+    }
+
+    /// <summary>One tunnel, from its opening until it no longer brings anyone (then it throws) or isn't wanted.</summary>
+    private static async Task TunnelAsync(string root, LiveLink link, LiveHost host, LiveTunnel? kept, Func<bool> still, Action reached)
+    {
+        if (!File.Exists(LiveTunnel.ProgramPath(root)))
+            ServerStatus = "Cloudflare programı iniyor (56 MB)…";
+        using var most = new CancellationTokenSource(TimeSpan.FromMinutes(15));
+        string program = await LiveTunnel.ProgramAsync(root, most.Token);
+        ServerStatus = "Tünel açılıyor…";
+        using var tunnel = kept ?? LiveTunnel.Open(root, program, host.DoorPort);
+        if (kept == null)
+        {
+            await tunnel.ConnectAsync(most.Token);
+            ServerStatus = "Cloudflare adresi hazırlıyor (20 dakikayı bulabilir)…";
+            // Asked for too early, "no such name" would be remembered for a while.
+            await Task.Delay(8000);
+        }
+        // Cloudflare opens a new address minutes late (December 2026: 4 to 17), so one is given up only after long.
+        var since = DateTime.UtcNow;
+        bool open = false, known = tunnel.Address == link.Host;
+        while (still())
+        {
+            if (!tunnel.Alive)
+                throw new IOException("Tünel kapandı.");
+            if (await ReachedAsync(tunnel.Address, link))
+            {
+                since = DateTime.UtcNow;
+                if (!open)
+                {
+                    if (!LiveLink.Moved(root, link, tunnel.Address))
+                        return;
+                    open = true;
+                    reached();
+                    ServerStatus = $"Öbür bilgisayarlara açık ✓ ({DateTime.Now:HH:mm})";
+                    Said?.Invoke("⚡ Anlık takip: bu bilgisayar sunucu, tünel açıldı.");
+                }
+            }
+            else if (DateTime.UtcNow - since > TimeSpan.FromMinutes(open || known ? 6 : 40))
+                throw new IOException("Tünelin adresi cevap vermiyor.");
+            for (int i = 0; i < (open && DateTime.UtcNow - since < TimeSpan.FromSeconds(5) ? 30 : 8) && still() && tunnel.Alive; i++)
+                await Task.Delay(2000);
+        }
+    }
+
+    private static async Task<bool> ReachedAsync(string address, LiveLink link)
+    {
+        try
+        {
+            using var web = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+            return await web.GetStringAsync($"https://{address}/{link.Place}/ok") == "ok";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { return false; }
+    }
+
     private static async Task KeepUpAsync()
     {
         int failed = 0;
@@ -233,18 +374,19 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
         while (true)
         {
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(_again.Token);
-            var link = LiveLink.Read(ProfileStore.Directory);
+            var link = Link();
             try
             {
-                if (!link.Set)
+                int here = _here;
+                if (!link.Set || here == 0 && !link.Ready)
                 {
-                    Status = "Kapalı.";
+                    Status = link.Set ? $"Sunucunun ({link.Server}) adresi bekleniyor…" : "Kapalı.";
                     failed = 0;
-                    await Task.Delay(TimeSpan.FromSeconds(10), stop.Token);
+                    await Task.Delay(TimeSpan.FromSeconds(5), stop.Token);
                     continue;
                 }
                 Status = "Bağlanıyor…";
-                var line = new LiveLine(link, AllLogs.HostFolder, Environment.MachineName, Listens, () => AllLogsNet.HostAddress() == null, Ways(link));
+                var line = new LiveLine(link, AllLogs.HostFolder, Environment.MachineName, Listens, () => AllLogsNet.HostAddress() == null, Ways(link, here));
                 var work = line.RunAsync(() =>
                 {
                     _now = line;
@@ -257,7 +399,7 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
                 }, stop.Token);
                 // Changed on another computer (the pool brought it): with the new settings from the start.
                 while (await Task.WhenAny(work, Task.Delay(5000, stop.Token)) != work && !stop.IsCancellationRequested)
-                    if (LiveLink.Read(ProfileStore.Directory) is var now && now != link && (now.Set || now.Host.Length == 0))
+                    if (Link() != link)
                         stop.Cancel();
                 await work;
             }
@@ -270,10 +412,19 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
                 if (failed == 3 && toldWrong != ex.Message)
                     Said?.Invoke("⚠ Anlık takip sunucusuna bağlanılamadı; günlükler havuzdan gidiyor. " + (toldWrong = ex.Message));
                 _now = null;
-                try { await Task.Delay(TimeSpan.FromSeconds(Math.Min(300, 5 * Math.Pow(2, Math.Min(6, failed)))), stop.Token); }
+                var until = DateTime.UtcNow.AddSeconds(Math.Min(300, 5 * Math.Pow(2, Math.Min(6, failed))));
+                try
+                {
+                    // A new address (the pool brought it) is tried at once.
+                    while (DateTime.UtcNow < until && Link() == link)
+                        await Task.Delay(3000, stop.Token);
+                }
                 catch (OperationCanceledException) { }
             }
             finally { _now = null; }
         }
+
+        // The server's own computer goes straight to it: the address outside doesn't matter there.
+        static LiveLink Link() => LiveLink.Read(ProfileStore.Directory) is var now && _here > 0 ? now with { Host = "" } : now;
     }
 }
