@@ -634,6 +634,7 @@ internal sealed partial class MainForm : Form
             _updateTimer.Start();
             StartPool();
             ScreenAsk.Camera = side => ScreenAsk.Take(_engine, side);
+            LiveLine.Said += PostLog;
             AllLogs.Start();
             AllLogsForm.OpenAgain();
             await ReportTelegramRestartAsync();

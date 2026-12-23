@@ -196,6 +196,13 @@ internal sealed partial class MainForm
             try { await PoolRoundAsync(byUser: true); }
             finally { connect.Enabled = true; }
         };
+        // The logs at once from everywhere (LiveLine): its settings travel through the pool.
+        var live = Theme.Button(page, "⚡  Anlık takip", new Rectangle(R + 226, y + 25, 214, 28), Theme.Secondary, Theme.SecondaryHover);
+        live.Click += (_, _) =>
+        {
+            using var form = new LiveForm(ProfileStore.Directory);
+            form.ShowDialog(this);
+        };
         var off = Theme.Button(page, "⏻  Kapat", new Rectangle(R, y + 59, 214, 28), Theme.Secondary, Theme.SecondaryHover);
         off.Click += (_, _) =>
         {

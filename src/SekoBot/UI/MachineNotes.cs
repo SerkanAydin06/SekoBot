@@ -52,7 +52,9 @@ internal static class MachineNotes
         var hosts = Hosts(root);
         ScreenAsk.AnswerPool(hosts.SelectMany(h => h.Wants ?? []), AllLogs.CardNow()?.Name ?? "", root);
         // The log goes through the pool when it doesn't reach the computer, or a computer far off (no VMware) takes the logs.
-        bool cut = AllLogs.CutOff(DateTime.UtcNow) && hosts.Count > 0, lines = cut || hosts.Any(h => h.Far);
+        // One the message server reaches has it at once (LiveLine): the pool only for the others.
+        var missing = hosts.Where(h => !LiveLine.Reaches(h.Said.Machine)).ToList();
+        bool cut = AllLogs.CutOff(DateTime.UtcNow) && missing.Count > 0, lines = cut || missing.Any(h => h.Far);
         // Out of the game: told at once (else the address would look taken for minutes).
         if (now - _wroteAt < (lines ? WhileCut : Heartbeat) && mine.InGame == _toldIn)
             return;

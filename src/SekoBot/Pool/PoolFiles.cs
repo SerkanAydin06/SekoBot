@@ -81,6 +81,7 @@ internal static class PoolFiles
         new("efsun-denemeleri.json", PoolKind.Counters, TimeSpan.FromMinutes(15)),
         new("gorunum-rotalar.json", PoolKind.Json, TimeSpan.Zero),
         // Each machine's note (IP check, and its log when the local network doesn't carry it): only its own writes it.
+        new(UI.LiveLink.FileName, PoolKind.Whole, TimeSpan.Zero),
         new(UI.MachineNotes.Folder + "/*.json", PoolKind.Whole, TimeSpan.FromMinutes(1)),
         // A machine's screen, written only when it was asked for.
         new(UI.ScreenAsk.PoolFolder + "/*.jpg", PoolKind.Whole, TimeSpan.Zero),

@@ -32,6 +32,10 @@ internal static class AllLogsNet
     /// <summary>How the listening goes, for the window while no bot is heard of.</summary>
     public static volatile string State = "";
     private static volatile bool _ruleAsked;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> TookAt = new();
+
+    /// <summary>This bot's news came here over the local network just now.</summary>
+    internal static bool TookLately(string name) => TookAt.TryGetValue(name, out var at) && DateTime.UtcNow - at < TimeSpan.FromSeconds(30);
 
     // ── The computer ──
 
@@ -163,6 +167,7 @@ internal static class AllLogsNet
                     if (!File.Exists(Path.Combine(folder, name + AllLogs.StatusEnd)) && Directory.GetFiles(folder, "*" + AllLogs.LogEnd).Length >= MostBots)
                         return;
                     AllLogs.Save(folder, news with { Name = name, Before = AllLogs.SafeName(news.Before ?? "") });
+                    TookAt[name] = DateTime.UtcNow;
                     bool video = news.Video is { } piece && VideoPost.Save(Path.Combine(Path.GetDirectoryName(folder)!, "videolar"), piece);
                     if (news.Screen != null)
                         ScreenAsk.Save(ScreenAsk.LocalShot(folder, name), news.Screen);
