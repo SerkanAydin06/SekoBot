@@ -11,7 +11,8 @@ internal sealed partial class BotEngine
     private static readonly ItemPictures Pictures = new(Path.Combine(ProfileStore.Directory, ItemPictures.FolderName));
     /// <summary>At most this many slots of a shop looked at, and this long waited for a fresh picture of the game.</summary>
     private const int PictureSlotsMost = 40, PictureWaitMs = 500;
-    private int _picturesNew, _picturesBusy;
+    private int _picturesNew, _picturesBusy, _picturesTried;
+    private bool _picturesCut;
     private DateTime _picturesToldAt = DateTime.MinValue;
 
     /// <summary>Cuts the pictures still missing out of the open shop. Returns when the game's picture is taken (the shop
@@ -55,7 +56,7 @@ internal sealed partial class BotEngine
         }
     }
 
-    private readonly record struct PictureSlot(string Name, bool Stack, Rectangle At, int Cells);
+    private readonly record struct PictureSlot(string Name, bool Stack, Rectangle At, int Cells, bool Numbered);
 
     private List<PictureSlot> PictureSlots(OpenShop shop)
     {
@@ -78,7 +79,7 @@ internal sealed partial class BotEngine
             size = r.Width;
             if (!Pictures.Wants(name, item.Count > 1, r.Width))
                 continue;
-            slots.Add(new PictureSlot(name, item.Count > 1, r, FreeBelow(item.Slot, taken)));
+            slots.Add(new PictureSlot(name, item.Count > 1, r, FreeBelow(item.Slot, taken), item.Count > 1 || BonusBook.BaseName(name) != name));
         }
         return slots;
     }
@@ -99,8 +100,20 @@ internal sealed partial class BotEngine
         {
             using (frame)
                 foreach (var s in slots)
-                    if (ItemPicture.Cut(frame, s.At, s.Cells) is { } picture && Pictures.Take(s.Name, s.Stack, picture))
+                {
+                    _picturesTried++;
+                    if (ItemPicture.Cut(frame, s.At, s.Cells, s.Numbered) is not { } picture)
+                        continue;
+                    _picturesCut = true;
+                    if (Pictures.Take(s.Name, s.Stack, picture))
                         _picturesNew++;
+                }
+            // Never one: told once, not silently nothing (a small window's slots weren't known, 2026-12-23).
+            if (!_picturesCut && _picturesTried is >= 300 and < 1_000_000)
+            {
+                _log($"🖼 {_picturesTried} yuvaya bakıldı, hiçbirinden eşya resmi alınamadı (yuva {slots[0].At.Width} px).");
+                _picturesTried = 1_000_000;
+            }
             if (_picturesNew > 0 && DateTime.Now - _picturesToldAt > TimeSpan.FromMinutes(10))
             {
                 _log($"🖼 {_picturesNew} yeni eşya resmi alındı.");

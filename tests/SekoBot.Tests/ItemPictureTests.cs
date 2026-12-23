@@ -1,4 +1,5 @@
 using SekoBot.Bot;
+using SekoBot.Capture;
 using SekoBot.Vision;
 using Xunit;
 
@@ -79,6 +80,46 @@ public class ItemPictureTests
             if (Directory.Exists(folder))
                 Directory.Delete(folder, true);
         }
+    }
+
+    /// <summary>The laptop's 1076×688 window: 27 px slots; dimmed as under an item's box when asked.</summary>
+    private static ItemPicture? CutSmall(int slot, bool numbered, double light = 1)
+    {
+        const int w = 1076, h = 688, left = 270, top = 250;
+        using var piece = new Bitmap(Path.Combine(AppContext.BaseDirectory, "Ekran", "pazar-dukkan-kucuk.png"));
+        var bytes = new byte[w * h * 4];
+        for (int y = 0; y < piece.Height; y++)
+            for (int x = 0; x < piece.Width; x++)
+            {
+                var c = piece.GetPixel(x, y);
+                int i = ((y + top) * w + x + left) * 4;
+                (bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]) = ((byte)(c.B * light), (byte)(c.G * light), (byte)(c.R * light), 255);
+            }
+        using var frame = Frame.FromArray(w, h, bytes);
+        return ItemPicture.Cut(frame, ScreenStall.Slot(w, h, slot), 1, numbered);
+    }
+
+    [Theory]
+    [InlineData(2, false)] // single pieces
+    [InlineData(8, false)]
+    [InlineData(47, false)]
+    [InlineData(28, true)] // stacks
+    [InlineData(31, true)]
+    public void A_small_windows_slots_give_pictures_too(int slot, bool numbered)
+    {
+        Assert.NotNull(CutSmall(slot, numbered));
+        Assert.Null(CutSmall(slot, numbered, light: 0.42));
+    }
+
+    [Fact]
+    public void A_small_windows_empty_slot_gives_none() => Assert.Null(CutSmall(0, false));
+
+    [Fact]
+    public void A_small_windows_faint_number_is_taken_out()
+    {
+        static int Pale(ItemPicture p) => Coloured(p, (b, g, r) => g > 90 && b > 90 && g - r > 10);
+        Assert.True(Pale(CutSmall(28, false)!) >= 6);
+        Assert.True(Pale(CutSmall(28, true)!) <= 1);
     }
 
     [Fact]
