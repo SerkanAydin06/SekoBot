@@ -24,7 +24,8 @@ internal sealed partial class MainForm
     internal static readonly TimeSpan RestartCloseWait = TimeSpan.FromSeconds(10);
 
     /// <summary>The Telegram command: the reply (why it can't be done, or what will happen).</summary>
-    private string RestartGameCommand()
+    /// <param name="work">The farm goes on afterwards though the bot stands now (it was pinned).</param>
+    private string RestartGameCommand(bool work = false)
     {
         if (_engine is not { } e)
             return "Oyun bağlı değil; yeniden başlatılacak oyun yok.";
@@ -49,7 +50,7 @@ internal sealed partial class MainForm
         if (character.Length == 0)
             return "Hangi karakterle girileceği bilinmiyor; oyun yeniden başlatılmıyor.";
         // Work waiting to go back to (left on the character select after a restart) is still gone back to.
-        _restartWork = e.BotRunning || e.Fishing || e.ScanningMarket || _resume is { Work: true };
+        _restartWork = work || e.BotRunning || e.Fishing || e.ScanningMarket || _resume is { Work: true };
         _restartPid = e.Window.ProcessId;
         _restart = e.BotRunning && e.SellingNow ? RestartStage.Selling : e.BotRunning ? RestartStage.Quieting : RestartStage.Closing;
         _restartStageAt = DateTime.Now;

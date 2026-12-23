@@ -146,6 +146,7 @@ internal sealed partial class MainForm
         if (_restart != RestartStage.None)
             return;
         ResumeAfterUpdateTick(e);
+        PinnedTick(e, now);
         var world = e.World;
         // Back after closing the game for an update: its file the same (the launcher had nothing to bring) — played on.
         if (_updateExe != null && e.Window.ProcessId != _updatePid)

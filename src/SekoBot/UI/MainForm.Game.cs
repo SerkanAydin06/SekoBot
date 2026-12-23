@@ -284,6 +284,7 @@ internal sealed partial class MainForm
             engine.BotStopped += reason => PostUi(() =>
             {
                 _stopReason = reason;
+                PinnedStopped(reason);
                 UpdateControls();
                 UpdateStats();
                 // The user's stop that waited for the fight: a pending update may install now, as on any user stop.
