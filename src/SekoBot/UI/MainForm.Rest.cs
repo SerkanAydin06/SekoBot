@@ -147,6 +147,7 @@ internal sealed partial class MainForm
     /// <summary>The user stopped while the farm waits to go on: the break / the way back given up, the run ended. False: nothing waited.</summary>
     private bool CancelGoingOn(string reason)
     {
+        PinnedCancel();
         if (!WaitingToGoOn || _engine is not { } e)
             return false;
         _rest = RestStage.None;

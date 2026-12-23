@@ -1,0 +1,139 @@
+using System.Globalization;
+using SekoBot.Bot;
+using SekoBot.Config;
+
+namespace SekoBot.UI;
+
+/// <summary>
+/// The bot stopped because the character couldn't get away from a place (<see cref="BotEngine.PinnedReason"/>): it used
+/// to stand there until someone came (2026-12-23 04:54: hours at night). Now it goes on by itself: started again after a
+/// minute (the mobs around move on, the way is looked for anew), the next time the game is started again, after that
+/// tried now and then. The user's stop ends it.
+/// </summary>
+internal sealed partial class MainForm
+{
+    internal enum PinnedStep { StartAgain, RestartGame, GiveUp }
+
+    private readonly List<DateTime> _pinnedStops = [];
+    private DateTime? _pinnedAgainAt;
+    private PinnedStep _pinnedStep;
+    private bool _pinnedLogRead;
+
+    /// <summary>Stops older than this don't count any more.</summary>
+    internal static readonly TimeSpan PinnedCounts = TimeSpan.FromHours(2);
+
+    /// <summary>What is done after this many such stops lately, and how long after the stop.</summary>
+    internal static (PinnedStep Step, TimeSpan After) PinnedNext(int stops) => stops switch
+    {
+        <= 1 => (PinnedStep.StartAgain, TimeSpan.FromMinutes(1)),
+        2 => (PinnedStep.RestartGame, TimeSpan.FromSeconds(20)),
+        <= 6 => (PinnedStep.StartAgain, TimeSpan.FromMinutes(15)),
+        _ => (PinnedStep.GiveUp, TimeSpan.Zero),
+    };
+
+    /// <summary>The bot stopped by itself (see BotStopped).</summary>
+    private void PinnedStopped(string reason)
+    {
+        _pinnedAgainAt = null;
+        if (!reason.StartsWith(BotEngine.PinnedReason, StringComparison.Ordinal))
+            return;
+        var now = DateTime.Now;
+        _pinnedStops.RemoveAll(t => now - t > PinnedCounts);
+        _pinnedStops.Add(now);
+        var (step, after) = PinnedNext(_pinnedStops.Count);
+        if (step == PinnedStep.GiveUp)
+        {
+            WriteLog($"🧱 {_pinnedStops.Count}. kez sıkışıldı; kendiliğinden yeniden denenmeyecek, elle kurtarılmalı.");
+            return;
+        }
+        _pinnedStep = step;
+        _pinnedAgainAt = now + after;
+        string wait = after.TotalMinutes >= 1 ? $"{after.TotalMinutes:0} dakika" : $"{after.TotalSeconds:0} saniye";
+        WriteLog($"🧱 Karakter sıkıştı; {wait} sonra " + (step == PinnedStep.RestartGame ? "oyun yeniden başlatılıp devam edilecek." : "kendiliğinden yeniden denenecek.") +
+                 " (Durdur / F11 bunu iptal eder.)");
+    }
+
+    /// <summary>The user's stop: nothing tried again.</summary>
+    private void PinnedCancel()
+    {
+        if (_pinnedAgainAt == null)
+            return;
+        _pinnedAgainAt = null;
+        WriteLog("🧱 Yeniden deneme iptal edildi; bot durdu.");
+    }
+
+    private void PinnedTick(BotEngine e, DateTime now)
+    {
+        if (!_pinnedLogRead)
+        {
+            _pinnedLogRead = true;
+            if (!Vision && LeftPinned(LastLogLines(), now))
+            {
+                _pinnedStops.Add(now);
+                _pinnedStep = PinnedStep.StartAgain;
+                _pinnedAgainAt = now + TimeSpan.FromSeconds(15);
+                WriteLog("🧱 Güncellemeden önce bot sıkıştığı için durmuştu; birazdan yeniden denenecek.");
+            }
+        }
+        if (_pinnedAgainAt is not DateTime at)
+            return;
+        if (e.BotRunning || e.Fishing || e.ScanningMarket || e.ScanningArea || Vision)
+        {
+            _pinnedAgainAt = null; // something else started meanwhile
+            return;
+        }
+        if (now < at || _updating || _updatingAll || _pendingUpdate != null || WaitingToGoOn || e.World is not { Dead: false } world
+            || world.MapName.Length == 0 || BotEngine.IsLoginScreen(world.MapName))
+            return;
+        _pinnedAgainAt = null;
+        if (_pinnedStep == PinnedStep.RestartGame)
+        {
+            RestartGameCommand(work: true);
+            if (_restart != RestartStage.None || _resume != null)
+                return;
+            WriteLog("🧱 Oyun yeniden başlatılamadı; bot olduğu yerden yeniden deniyor.");
+        }
+        StartWork(e, FarmMode, "Sıkışmadan sonra yeniden deneniyor");
+    }
+
+    private static IReadOnlyList<string> LastLogLines()
+    {
+        try
+        {
+            using var file = new FileStream(LogFile.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            file.Seek(Math.Max(0, file.Length - 64 * 1024), SeekOrigin.Begin);
+            using var reader = new StreamReader(file);
+            return reader.ReadToEnd().Split('\n');
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    /// <summary>
+    /// The log says: stopped pinned (within the last 8 hours), not started since, and PARDUS closed after that only to
+    /// update itself (a PARDUS the user opened starts nothing by itself).
+    /// </summary>
+    internal static bool LeftPinned(IReadOnlyList<string> lines, DateTime now)
+    {
+        int stop = -1;
+        for (int i = lines.Count - 1; i >= 0 && stop < 0; i--)
+        {
+            if (lines[i].Contains("] Bot başladı", StringComparison.Ordinal))
+                return false;
+            if (lines[i].Contains("] Bot durdu:", StringComparison.Ordinal))
+                stop = i;
+        }
+        if (stop < 0 || !lines[stop].Contains(BotEngine.PinnedReason, StringComparison.Ordinal) || lines[stop].Length < 21
+            || !DateTime.TryParseExact(lines[stop][..21], "yyyy-MM-dd '['HH:mm:ss']'", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
+            || now - at > TimeSpan.FromHours(8))
+            return false;
+        int opened = 0, updated = 0;
+        for (int i = stop + 1; i < lines.Count; i++)
+        {
+            if (lines[i].Contains("PARDUS yeniden başlatılıyor…", StringComparison.Ordinal))
+                updated++;
+            else if (lines[i].Contains("] PARDUS ", StringComparison.Ordinal) && lines[i].TrimEnd().EndsWith("başlatıldı.", StringComparison.Ordinal))
+                opened++;
+        }
+        return updated > 0 && opened <= updated;
+    }
+}
