@@ -19,10 +19,15 @@ internal sealed class ItemPicture
 
     private ItemPicture(int width, int height, byte[] data) => (Width, Height, Data) = (width, height, data);
 
+    /// <summary>Slots smaller than this (27 px on the laptop's 1076×688 window): lines and numbers thinner than a pixel, so
+    /// drawn far dimmer than above. No picture was ever taken there (2026-12-23).</summary>
+    private const int SmallSlot = 33;
+
     /// <summary>The picture in a slot; null: nothing there, or something lies over it (an item's box, darker behind).</summary>
     /// <param name="slot">The slot (one cell) on the screen.</param>
     /// <param name="cellsMost">Cells it may reach down (free below it: a sword or an armour is two or three high).</param>
-    public static ItemPicture? Cut(Frame frame, Rectangle slot, int cellsMost = 1)
+    /// <param name="numbered">A number is known to stand in the corner (a stack, a "+4"): looked for harder in a small slot.</param>
+    public static ItemPicture? Cut(Frame frame, Rectangle slot, int cellsMost = 1, bool numbered = false)
     {
         int size = slot.Width;
         if (size is < 20 or > 160 || slot.X < 0 || slot.Y < 0 || slot.Right > frame.Width)
@@ -38,7 +43,7 @@ internal sealed class ItemPicture
         var data = new byte[w * h * 4];
         for (int y = 0; y < h; y++)
             Buffer.BlockCopy(frame.Data, (slot.Y + y) * frame.Stride + slot.X * 4, data, y * w * 4, w * 4);
-        TakeNumberOut(data, w, h, size);
+        TakeNumberOut(data, w, h, size, numbered && size < SmallSlot);
         TakeSlotOut(data, w, h, size);
         return Trim(data, w, h);
     }
@@ -67,10 +72,11 @@ internal sealed class ItemPicture
     }
 
     /// <summary>The slot's four lines are there and as light as ever (42–80, seen); under an item's box they are dimmed
-    /// (17–34), and a place that isn't a slot has none.</summary>
+    /// (17–34), and a place that isn't a slot has none. In a small slot they fade to 28–35 on the slot's own 23–28: an item's
+    /// box would dim both under 16.</summary>
     private static bool Uncovered(Frame f, Rectangle r, int size)
     {
-        const int lineLeast = 37;
+        int lineLeast = size < SmallSlot ? 22 : 37;
         bool Line(Func<int, int, (int X, int Y)> at, int length)
         {
             int inset = Math.Max(3, size / 10), lit = 0, n = 0;
@@ -95,10 +101,13 @@ internal sealed class ItemPicture
 
     private static bool Blue(int b, int g, int r) => g > 125 && b > 125 && g - r is > 18 and < 90 && Math.Abs(g - b) < 16;
     private static bool Red(int b, int g, int r) => r > 135 && r - g > 65 && r - b > 85 && g < 95;
+    /// <summary>The same two in a small slot, thinned (seen 6e8484, 72838a, cfe0e7).</summary>
+    private static bool FaintBlue(int b, int g, int r) => g > 70 && b > 70 && g - r is > 7 and < 90 && Math.Abs(g - b) < 20;
+    private static bool FaintRed(int b, int g, int r) => r > 80 && r - g > 40 && r - b > 40 && g < 95;
 
     /// <summary>The number in the lower right corner: its writing found by its two colours, taken out with its black edge
     /// and the hole filled from around it.</summary>
-    private static void TakeNumberOut(byte[] d, int w, int h, int size)
+    private static void TakeNumberOut(byte[] d, int w, int h, int size, bool faint)
     {
         int top = h - size, x0 = (int)(size * 0.30), x1 = (int)(size * 0.97), y0 = top + (int)(size * 0.55), y1 = Math.Min(h, top + (int)(size * 0.95));
         List<Point> blue = [], red = [];
@@ -106,13 +115,13 @@ internal sealed class ItemPicture
             for (int x = x0; x < x1; x++)
             {
                 var (b, g, r) = At(d, (y * w + x) * 4);
-                if (Blue(b, g, r))
+                if (faint ? FaintBlue(b, g, r) : Blue(b, g, r))
                     blue.Add(new Point(x, y));
-                else if (Red(b, g, r))
+                else if (faint ? FaintRed(b, g, r) : Red(b, g, r))
                     red.Add(new Point(x, y));
             }
         // One colour writes the number: the one reaching the right end; a few lone pixels are the item's.
-        bool Writes(List<Point> dots) => dots.Count >= size / 4 && dots.Max(p => p.X) >= size * 0.78 && dots.Count(p => EdgeBy(d, w, h, p, size)) * 2 >= dots.Count;
+        bool Writes(List<Point> dots) => dots.Count >= size / 4 && dots.Max(p => p.X) >= size * 0.78 && (faint || dots.Count(p => EdgeBy(d, w, h, p, size)) * 2 >= dots.Count);
         var number = Writes(blue) ? blue : Writes(red) ? red : null;
         if (number == null)
             return;
