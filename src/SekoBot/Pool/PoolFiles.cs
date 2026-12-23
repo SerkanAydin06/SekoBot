@@ -60,6 +60,7 @@ internal static class PoolFiles
         // Items: their pictures, what the shop pays, the event items.
         new("gorunum-esya-resimleri-2.json", PoolKind.Json, TimeSpan.FromMinutes(5)),
         new("gorunum-esya-gorselleri/*.png", PoolKind.Whole, TimeSpan.Zero),
+        new(Bot.ItemPictures.FolderName + "/*.png", PoolKind.Whole, TimeSpan.FromMinutes(5)),
         new("gorunum-satis-fiyatlari.json", PoolKind.Json, TimeSpan.FromMinutes(5)),
         new("etkinlik-esyalari.json", PoolKind.Json, TimeSpan.FromMinutes(5)),
         // The user's own characters (their shops aren't the competition's).
