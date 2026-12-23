@@ -19,6 +19,10 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
     internal sealed record Told(string Run, long No, BotNews News);
     internal sealed record Taken(string Run, long No, string Machine);
 
+    /// <summary>These bots' screens are looked at now, the longest side wanted.</summary>
+    internal sealed record Look(string[] Names, int Side);
+    internal sealed record Shot(string Name, byte[] Jpeg);
+
     internal static readonly TimeSpan HelloEvery = TimeSpan.FromSeconds(20), HostGone = TimeSpan.FromSeconds(65),
         CardEvery = TimeSpan.FromSeconds(5), AnswerMost = TimeSpan.FromSeconds(8);
     private const int MostBots = 40, MostLetters = 100_000;
@@ -34,6 +38,8 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
 
     private string HostTopic => link.Place + "/h";
     private string NewsTopic => link.Place + "/n";
+    private string LookTopic => link.Place + "/w";
+    private string ShotTopic => link.Place + "/s";
     private string TakenTopic(string run) => link.Place + "/a/" + run;
 
     /// <summary>The computers that take the news now (not this one).</summary>
@@ -68,9 +74,22 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
         }
         if (wrong != null)
             throw wrong;
-        foreach (string topic in new[] { HostTopic, NewsTopic, TakenTopic(_run) })
+        foreach (string topic in new[] { HostTopic, NewsTopic, LookTopic, TakenTopic(_run) })
             await client.SubscribeAsync(topic, cancellationToken: stop);
         connected();
+        using var end = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        var screens = Task.WhenAll(LookAsync(client, end.Token), ShowAsync(client, end.Token));
+        try { await NewsAsync(client, stop); }
+        finally
+        {
+            end.Cancel();
+            await screens.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+        throw new IOException("Bağlantı koptu");
+    }
+
+    private async Task NewsAsync(IMqttClient client, CancellationToken stop)
+    {
         while (client.IsConnected)
         {
             await Task.Delay(1000, stop);
@@ -81,8 +100,56 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
             }
             await TellAsync(client, stop);
         }
-        throw new IOException("Bağlantı koptu");
     }
+
+    // ── The screens (the user 2026-12-23: "canlı ekranları da yap") ──
+
+    private DateTime _lookedAt;
+    private volatile int _side;
+
+    /// <summary>The computer: whose screen a window here shows is told, and their pictures come only while it does.</summary>
+    private async Task LookAsync(IMqttClient client, CancellationToken stop)
+    {
+        bool takes = false;
+        for (; client.IsConnected; await Task.Delay(1000, stop))
+            try
+            {
+                // One the local network brings is answered there.
+                string[] names = listens() ? [.. ScreenAsk.Looked(folder).Where(n => !AllLogsNet.TookLately(n))] : [];
+                if (names.Length > 0 != takes)
+                {
+                    if (takes)
+                        await client.UnsubscribeAsync(ShotTopic, stop);
+                    else
+                        await client.SubscribeAsync(ShotTopic, cancellationToken: stop);
+                    takes = !takes;
+                }
+                if (names.Length > 0)
+                    await PublishAsync(client, LookTopic, new Look(names, names.Length > 1 ? ScreenAsk.ManySide : ScreenAsk.PoolSide), stop);
+            }
+            catch (Exception ex) when (Broken(ex) && !stop.IsCancellationRequested) { }
+    }
+
+    /// <summary>The machine: a picture about every second while somebody looks; the next one only when the server has the last
+    /// (a slow line brings fewer pictures, not old ones).</summary>
+    private async Task ShowAsync(IMqttClient client, CancellationToken stop)
+    {
+        for (; client.IsConnected; await Task.Delay(300, stop))
+            try
+            {
+                if (DateTime.UtcNow - _lookedAt > ScreenAsk.Looking || Me() is not { Length: > 0 } name || ScreenAsk.Camera is not { } camera)
+                    continue;
+                var next = Task.Delay(700, stop);
+                if (await Task.Run(() => camera(_side), stop) is { } picture)
+                    await client.PublishBinaryAsync(ShotTopic, link.Close(new Shot(name, picture), ShotTopic), MQTTnet.Protocol.MqttQualityOfServiceLevel.AtLeastOnce, cancellationToken: stop);
+                await next;
+            }
+            catch (Exception ex) when (Broken(ex) && !stop.IsCancellationRequested) { }
+    }
+
+    private static string Me() => AllLogs.CardNow()?.Name is { Length: > 0 } name ? AllLogs.SafeName(name) : "";
+
+    private static bool Broken(Exception ex) => ex is IOException or UnauthorizedAccessException or OperationCanceledException or MQTTnet.Exceptions.MqttCommunicationException or InvalidOperationException;
 
     private Task PublishAsync<T>(IMqttClient client, string topic, T said, CancellationToken stop) =>
         client.PublishBinaryAsync(topic, link.Close(said, topic), cancellationToken: stop);
@@ -123,6 +190,16 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
                 if (link.Open<HostSays>(bytes, topic) is { Machine.Length: > 0 } host && host.Machine != machine)
                     _hosts[host.Machine] = (host.Far, DateTime.UtcNow);
             }
+            else if (topic == LookTopic)
+            {
+                if (Me() is { Length: > 0 } me && link.Open<Look>(bytes, topic) is { Names: not null } look && look.Names.Contains(me))
+                    (_side, _lookedAt) = (Math.Clamp(look.Side, 320, ScreenAsk.LocalSide), DateTime.UtcNow);
+            }
+            else if (topic == ShotTopic)
+            {
+                if (listens() && link.Open<Shot>(bytes, topic) is { Name: not null } shot && ScreenAsk.Wanted(folder, shot.Name))
+                    ScreenAsk.Save(ScreenAsk.LocalShot(folder, shot.Name), shot.Jpeg);
+            }
             else if (topic == TakenTopic(_run))
             {
                 if (link.Open<Taken>(bytes, topic) is { } taken && taken.Run == _run)
@@ -138,7 +215,7 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
                     await PublishAsync(client, TakenTopic(told.Run), new Taken(told.Run, told.No, machine), stop);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException or MQTTnet.Exceptions.MqttCommunicationException or InvalidOperationException) { }
+        catch (Exception ex) when (Broken(ex)) { }
     }
 
     /// <summary>A bot's news into the folder the window reads. True: it is there (now or already).</summary>

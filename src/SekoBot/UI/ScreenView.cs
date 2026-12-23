@@ -3,7 +3,7 @@ using System.Drawing.Drawing2D;
 namespace SekoBot.UI;
 
 /// <summary>
-/// The bots' game pictures (<see cref="ScreenAsk"/>): one of them, or all side by side. Over the local network the picture
+/// The bots' game pictures (<see cref="ScreenAsk"/>): one of them, or all side by side. Over the local network or the message server the picture
 /// comes about once a second as long as this window is open; through the pool one at each asking. A tile clicked fills the
 /// window, clicked again: all of them.
 /// </summary>

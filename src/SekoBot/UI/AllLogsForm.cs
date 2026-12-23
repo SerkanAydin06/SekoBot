@@ -90,7 +90,7 @@ internal sealed class AllLogsForm : Form
 
     /// <summary>A bot's game picture (null: all of them).</summary>
     internal void OpenScreens(string? only) => ScreenView.Open(this, _folder, Path.GetDirectoryName(_folder) ?? _folder,
-        () => IsDisposed ? [] : [.. _columns.Select(c => (c.Reader.Key, c.Reader.Card?.Via is "havuz" or "anlık", c.Reader.Card?.Now ?? ""))], only);
+        () => IsDisposed ? [] : [.. _columns.Select(c => (c.Reader.Key, c.Reader.Card?.Via == "havuz", c.Reader.Card?.Now ?? ""))], only);
 
     /// <summary>One bot fills the window (double-click its card); null: all of them again.</summary>
     private void FocusOn(string? key)

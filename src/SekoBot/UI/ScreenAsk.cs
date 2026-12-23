@@ -21,6 +21,8 @@ internal static class ScreenAsk
     internal const int MostBytes = 2 * 1024 * 1024;
     /// <summary>The longest side over the local network, and through the pool.</summary>
     internal const int LocalSide = 1600, PoolSide = 1280;
+    /// <summary>Over the message server when several are shown side by side.</summary>
+    internal const int ManySide = 960;
 
     /// <summary>The machine's own camera (set by the window): the longest side, the picture as JPEG.</summary>
     public static volatile Func<int, byte[]?>? Camera;
@@ -53,6 +55,17 @@ internal static class ScreenAsk
     {
         var file = new FileInfo(AskFile(folder, name));
         return file.Exists && DateTime.UtcNow - file.LastWriteTimeUtc < Looking;
+    }
+
+    /// <summary>The bots whose screen a window shows now (not the ones asked through the pool).</summary>
+    public static List<string> Looked(string folder)
+    {
+        try
+        {
+            return !Directory.Exists(folder) ? [] : [.. new DirectoryInfo(folder).GetFiles("*" + AskEnd)
+                .Where(f => f.Length == 0 && DateTime.UtcNow - f.LastWriteTimeUtc < Looking).Select(f => f.Name[..^AskEnd.Length])];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
     }
 
     /// <summary>What to ask through the pool: not answered yet and not too old.</summary>

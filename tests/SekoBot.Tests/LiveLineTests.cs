@@ -77,7 +77,7 @@ public class LiveLineTests
     public async Task NewsReachesTheComputerOverAServer()
     {
         string root = Directory.CreateTempSubdirectory("anlik").FullName, folder = Path.Combine(root, "gunluk");
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var link = Link(root);
         await using var server = await LiveHost.StartAsync(link);
         // The computer straight, the machine through the door the tunnel comes to.
@@ -118,9 +118,29 @@ public class LiveLineTests
             reader.Read();
             Assert.Equal("anlık", reader.Card?.Via);
             Assert.Equal(["EV"], machine.HostsNow().Select(h => h.Machine));
+
+            // The screen: only while a window looks.
+            int taken = 0, side = 0;
+            using var picture = new System.Drawing.Bitmap(400, 300);
+            ScreenAsk.Camera = s => { (side, taken) = (s, taken + 1); return ScreenAsk.Jpeg(picture, s); };
+            await Task.Delay(1500, stop.Token);
+            Assert.Equal(0, taken);
+            ScreenAsk.Ask(folder, "Anlikci");
+            string shot = ScreenAsk.LocalShot(folder, "Anlikci");
+            await Until(() => File.Exists(shot));
+            var first = File.GetLastWriteTimeUtc(shot);
+            await Until(() => File.GetLastWriteTimeUtc(shot) > first);
+            Assert.Equal(ScreenAsk.PoolSide, side);
+            ScreenAsk.Stop(folder, "Anlikci");
+            await Until(() => ScreenAsk.Looked(folder).Count == 0);
+            await Task.Delay(ScreenAsk.Looking + TimeSpan.FromSeconds(2), stop.Token);
+            int then = taken;
+            await Task.Delay(1500, stop.Token);
+            Assert.Equal(then, taken);
         }
         finally
         {
+            ScreenAsk.Camera = null;
             stop.Cancel();
             foreach (var w in work)
                 await Record.ExceptionAsync(() => w);
