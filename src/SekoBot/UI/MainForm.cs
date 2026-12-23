@@ -71,10 +71,11 @@ internal sealed partial class MainForm : Form
     private readonly Card _logCard, _itemsCard;
     private Rectangle _dashBottomFarm, _logCardFarm, _logFarm;
     private readonly Label _mState, _fState;
-    private readonly StatCard _mRound, _mRead, _mDeals, _mWanted, _mShops, _mItems, _mOldest, _mNever;
+    private readonly MarketStrip _mWatch, _mList;
     private readonly StatCard _fTime, _fCasts, _fPulled, _fHooked, _fMissed;
     private readonly ListBox _fPulls;
-    private readonly ListBox _mFinds;
+    private readonly ProTable _mFinds;
+    private readonly Card _mFindsCard;
     private DateTime _marketDashAt;
 
     /// <summary>Only F10 (start) and F11 (stop at once): the user: "sadece F10 ve F11 olacak".</summary>
@@ -447,21 +448,18 @@ internal sealed partial class MainForm : Form
         var watchCard = _mCard = new Card { Bounds = new Rectangle(0, 0, 760, 480), Caption = "PAZAR TAKİBİ" };
         _marketDash.Controls.Add(watchCard);
         _mState = Theme.Label(watchCard, "", new Rectangle(18, 40, 724, 34), 10.5f, Theme.Text, FontStyle.Bold);
-        StatCard Number(Card card, string caption, int x, int y, int width)
+        static StatCard Number(Card card, string caption, int x, int y, int width)
         {
             var stat = new StatCard { Caption = caption, Bounds = new Rectangle(x, y, width, 80), Font = new Font("Segoe UI", 14f, FontStyle.Bold) };
             card.Controls.Add(stat);
             return stat;
         }
-        const int mw = 172;
-        _mRound = Number(watchCard, "TUR", 18, 82, mw);
-        _mRead = Number(watchCard, "OKUNAN DÜKKAN", 18 + (mw + 12), 82, mw);
-        _mDeals = Number(watchCard, "KELEPİR", 18 + 2 * (mw + 12), 82, mw);
-        _mWanted = Number(watchCard, "ARANAN", 18 + 3 * (mw + 12), 82, mw);
-        _mShops = Number(watchCard, "DÜKKAN", 18, 172, mw);
-        _mItems = Number(watchCard, "ÜRÜN", 18 + (mw + 12), 172, mw);
-        _mOldest = Number(watchCard, "EN ESKİ OKUMA", 18 + 2 * (mw + 12), 172, mw);
-        _mNever = Number(watchCard, "OKUNMAMIŞ", 18 + 3 * (mw + 12), 172, mw);
+        // First what this watch did, under it what the list holds (each tile opens the market window).
+        _mWatch = new MarketStrip { Units = 78, Bounds = new Rectangle(18, 82, 724, 80) };
+        _mList = new MarketStrip { Units = 78, Bounds = new Rectangle(18, 172, 724, 80) };
+        watchCard.Controls.AddRange([_mWatch, _mList]);
+        _mWatch.Clicked += i => OpenMarketWindow(i == 2 ? MarketForm.Tab.Deals : i == 3 ? MarketForm.Tab.Wanted : null);
+        _mList.Clicked += i => OpenMarketWindow(i == 1 ? MarketForm.Tab.Prices : i == 2 ? MarketForm.Tab.Deals : null);
         var mReport = Theme.Button(watchCard, "📊  Rapor", new Rectangle(18, 264, 172, 34), Theme.Secondary, Theme.SecondaryHover);
         mReport.Click += (_, _) => { if (BotEngine.LatestReport is { } r) OpenFile(r); else WriteLog("Henüz pazar listesi yok."); };
         var mExcel = Theme.Button(watchCard, "📄  Excel", new Rectangle(202, 264, 172, 34), Theme.Secondary, Theme.SecondaryHover);
@@ -509,17 +507,19 @@ internal sealed partial class MainForm : Form
         shoutEvery.ValueChanged += (_, _) => { if (_reloading) return; _profile.MarketShoutSeconds = (int)shoutEvery.Value; SaveProfile(); };
         _reloads.Add(() => shoutEvery.Value = Math.Clamp(_profile.MarketShoutSeconds, BotEngine.ShoutSecondsLeast, 3600));
 
-        var findsCard = new Card { Bounds = new Rectangle(770, 0, 386, 480), Caption = "SON BULUNANLAR", CaptionRight = "aranan · kelepir", Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left };
+        var findsCard = _mFindsCard = new Card { Bounds = new Rectangle(770, 0, 386, 480), Caption = "SON BULUNANLAR", CaptionRight = "aranan · kelepir", Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left };
         _marketDash.Controls.Add(findsCard);
-        _mFinds = new ListBox
+        _mFinds = new ProTable
         {
-            Bounds = new Rectangle(14, 42, 358, 424), BackColor = Theme.Surface, ForeColor = Theme.Text, BorderStyle = BorderStyle.None,
-            Font = new Font("Segoe UI", 9f), IntegralHeight = false,
+            Bounds = new Rectangle(8, 36, 372, 436), Header = false, RowUnits = 48, FollowFont = true,
+            EmptyIcon = "tag", EmptyTitle = "Henüz bir şey bulunmadı", EmptyText = "Takip sürerken aranan ürünler ve kelepirler burada görünür.",
             Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
         };
-        Rows.Style(_mFinds);
+        _mFinds.SetColumns(new("", 170, Flex: true), new("", 122, Right: true));
+        _mFinds.Cell = DrawMarketFind;
+        _mFinds.Tip = (row, _) => row < _mFindRows.Count ? _mFindRows[row].Tip : null;
+        _mFinds.Opened += row => { if (row < _mFindRows.Count && _mFindRows[row].Name is { Length: > 0 } name) { OpenMarketWindow(); _marketWindow?.ShowItem(name); } };
         findsCard.Controls.Add(_mFinds);
-        Theme.DarkScrollBars(_mFinds);
 
         // ── BALIKÇILIK mode: cast, wait for the bite, pull; the picture question is the player's ──
         _fishingDash = new Panel { Bounds = new Rectangle(12, B + 108, 1156, 400), BackColor = Theme.Background, Visible = false };
@@ -800,44 +800,6 @@ internal sealed partial class MainForm : Form
         _marketDashAt = DateTime.MinValue;
         UpdateControls();
         UpdateStats();
-    }
-
-    /// <summary>The PAZAR page's numbers (every 2 s at most).</summary>
-    private void UpdateMarketDash()
-    {
-        if (DateTime.Now - _marketDashAt < TimeSpan.FromSeconds(2))
-            return;
-        _marketDashAt = DateTime.Now;
-        var engine = _engine;
-        bool scanning = engine?.ScanningMarket == true;
-        bool watching = scanning && engine!.MarketWatching;
-        _mState.Text = engine == null ? "Oyun bağlı değil."
-            : scanning ? engine.MarketStatus
-            : $"Takip kapalı. Karakter pazar haritasındayken \"🔁 SÜREKLİ TAKİP\"e bas ({StartKey}).";
-        _mState.ForeColor = watching ? Theme.Green : scanning ? Theme.Yellow : Theme.Muted;
-        _mCard.CaptionRight = MarketServers.Current + " sunucusu";
-        var counts = engine?.MarketCounts ?? default;
-        _mRound.Show(scanning && watching ? counts.Round.ToString() : "—");
-        _mRead.Show(counts.Read.ToString("N0"));
-        _mDeals.Show(counts.Deals.ToString("N0"));
-        _mWanted.Show(counts.Wanted.ToString("N0"));
-        var book = engine?.CurrentMarket();
-        var (onMap, never) = book?.Coverage() ?? (0, 0);
-        _mShops.Show(onMap > 0 ? onMap.ToString("N0") : book != null ? book.Shops.ToString("N0") : "—");
-        _mItems.Show(book != null ? book.Items.ToString("N0") : "—");
-        _mNever.Show(onMap > 0 ? never.ToString("N0") : "—");
-        _mOldest.Show(book?.OldestRead() is DateTime oldest ? Ago(oldest) : "—");
-        var finds = engine?.MarketFinds() ?? [];
-        if (finds.Count == 0 && _mFinds.Items.Count == 0 || finds.Count > 0 && (finds.Count != _mFinds.Items.Count || !Equals(_mFinds.Items[0], finds[0])))
-        {
-            _mFinds.BeginUpdate();
-            _mFinds.Items.Clear();
-            if (finds.Count == 0)
-                _mFinds.Items.Add("Henüz aranan ürün ya da kelepir yok.");
-            else
-                _mFinds.Items.AddRange([.. finds]);
-            _mFinds.EndUpdate();
-        }
     }
 
     private DateTime _fishDashAt = DateTime.MinValue;

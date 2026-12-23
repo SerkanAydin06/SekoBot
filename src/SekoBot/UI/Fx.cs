@@ -224,11 +224,12 @@ internal static class Fx
             int w = _box.Width, h = _box.Height;
             int arrowW = Math.Min(w / 3, SystemInformation.VerticalScrollBarWidth + 2);
             var arrow = new Rectangle(w - arrowW - 2, 2, arrowW, h - 4);
-            // The ring round the edit part, outside it: the parent's colour, then the rounded edge.
+            // The arrow's part first, one row more at the top (Windows leaves a light line there); then the ring round
+            // the edit part, outside it: the parent's colour, then the rounded edge.
+            using (var fill = new SolidBrush(Theme.Inset))
+                g.FillRectangle(fill, arrow.X, 0, arrow.Width + 1, h);
             using (var behind = new Pen(_box.Parent?.BackColor ?? Theme.Background, 3f))
                 g.DrawRectangle(behind, 0, 0, w - 1, h - 1);
-            using (var fill = new SolidBrush(Theme.Inset))
-                g.FillRectangle(fill, arrow);
             var edge = new RectangleF(0.5f, 0.5f, w - 1.5f, h - 1.5f);
             using (var path = Theme.RoundRect(edge, Math.Min(6f, h * 0.22f)))
             using (var pen = new Pen(_over || _box.DroppedDown ? Color.FromArgb(170, Theme.Gold) : Theme.BorderStrong))

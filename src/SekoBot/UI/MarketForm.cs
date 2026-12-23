@@ -5,21 +5,19 @@ using SekoBot.Config;
 namespace SekoBot.UI;
 
 /// <summary>
-/// The market window ("Pazar"): everything the market bot read, to find an item fast with all its
-/// details. Three views:
+/// The market window ("Pazar"): everything the market bot read, to find an item fast with all its details. A header (the
+/// server, the views, the continuous watch), the list's numbers in a strip, then one of four views:
 /// <list type="bullet">
-/// <item>İlanlar: every sale, searched while typing (all words, in the name or the bonuses), filtered by
-/// item group, a bonus of at least a value, price range, seller, only with bonuses; sorted by any column.
-/// The "Piyasa" column says how the price stands against the item's usual price (green: under).
-/// On the right the sale picked: all bonuses with how good each is, the market's cheapest and average,
-/// the price over the last weeks, what else the seller sells, and "Dükkana götür".</item>
-/// <item>Fiyat listesi: every item with how many sell it, cheapest, average, dearest and the change in a week.</item>
-/// <item>Aranan ve kelepir: items to be told about (at a price), and when a deal is told.</item>
+/// <item>İlanlar: every sale, searched while typing, filtered by kind, a bonus of at least a value, price, seller.</item>
+/// <item>Kelepirler: the same list with only the sales far enough under the market price, the furthest first.</item>
+/// <item>Fiyatlar: every item with its market price, usual range, the last month and the change in a week.</item>
+/// <item>Arananlar: items to be told about or bought at a price, and how the watch tells (<c>MarketForm.Wanted.cs</c>).</item>
 /// </list>
-/// At the bottom the watch: how fresh the list is, how many shops; the continuous watch is started and stopped here.
-/// Nothing is ever bought.
+/// On the right of the sales the one picked (<see cref="MarketDetail"/>), what else its seller sells, and the walk to the shop.
+/// The list is read and ordered on a worker: typing never waits for tens of thousands of sales. Placed by hand for every
+/// size and screen scale (<see cref="Arrange"/>).
 /// </summary>
-internal sealed class MarketForm : Form
+internal sealed partial class MarketForm : Form
 {
     private readonly Func<BotEngine?> _engine;
     private readonly BotProfile _profile;
@@ -28,31 +26,62 @@ internal sealed class MarketForm : Form
     private readonly Action<bool> _startScan;
     private readonly Action _stopScan;
 
-    private readonly TextBox _find, _seller;
-    private readonly ComboBox _group, _bonus, _sort;
-    private readonly NumericUpDown _minValue, _minPrice, _maxPrice;
-    private readonly CheckBox _onlyBonused;
-    private readonly Label _count, _status;
-    private readonly ListView _list, _prices, _sellerItems;
-    private readonly Panel _salesView, _pricesView, _wantedView, _detail;
-    private readonly Label _dName, _dPrice, _dSeller, _dSeen, _dBonuses, _dMarket;
-    private readonly Panel _chart;
-    private readonly Button _watch, _once, _go, _refresh;
-    private readonly CheckBox _autoRefresh;
-    private DateTime _searchedAt;
-    private readonly Button[] _views;
-    private readonly TextBox _priceFind;
-
-    private List<MarketListing> _rows = [];
-    private List<ItemStats> _priceRows = [];
-    private List<string?> _groupKeys = [];
-    private int _sortColumn = 3;
-    private bool _sortDown;
-    private MarketListing? _picked;
-    private DateTime _shownUpdate;
-    private readonly System.Windows.Forms.Timer _typing = new() { Interval = 250 }, _tick = new() { Interval = 2000 };
+    internal enum Tab { Sales, Deals, Prices, Wanted }
+    private enum Order { Suggested, Cheapest, Dearest, Gain, Profit, BonusValue, Score, NewShop, Name, Seller, Nearest, Count, Read }
+    private static readonly string[] OrderNames =
+        ["Önerilen sıra", "En ucuz", "En pahalı", "En kârlı", "En indirimli", "Efsun değeri", "Efsun puanı", "En yeni dükkân", "Ada göre", "Satıcıya göre", "En yakın", "Adedi çok", "Son okunan"];
+    private static readonly string[] PriceOrderNames = ["Çok satılan", "En pahalı", "En ucuz", "En çok düşen", "En çok yükselen", "Ada göre"];
 
     private const int Max = 5000;
+
+    // ── Parts ──
+    private readonly Panel _head, _foot;
+    private readonly NavButton[] _tabs;
+    private readonly ProButton _watch, _once;
+    private readonly IconButton _report, _excel;
+    private readonly MarketStrip _strip;
+    private readonly Card _filters, _listCard, _detailCard;
+    private readonly TextBox _find, _min, _max, _seller, _least;
+    private readonly Field _findBox, _minBox, _maxBox, _sellerBox, _leastBox;
+    private readonly ComboBox _group, _bonus, _sort;
+    private readonly Toggle _onlyBonused, _autoRefresh;
+    private readonly ProButton _clear, _refresh;
+    private readonly Label _count;
+    private readonly ProTable _list, _sellerItems;
+    private readonly MarketDetail _detail;
+    private readonly Label _sellerTitle;
+    private readonly ProButton _go, _want, _all, _copy;
+    private readonly ToolTip _tips = new() { InitialDelay = 400 };
+
+    private readonly Card _priceFilters, _priceCard;
+    private readonly TextBox _priceFind;
+    private readonly Field _priceFindBox;
+    private readonly ComboBox _priceSort;
+    private readonly Toggle _priceBonused;
+    private readonly Label _priceCount;
+    private readonly ProTable _prices;
+
+    private readonly Font _name = new("Segoe UI", 9.5f, FontStyle.Bold), _body = new("Segoe UI", 9.5f), _small = new("Segoe UI", 8.25f),
+        _pill = new("Segoe UI", 8.25f, FontStyle.Bold);
+
+    // ── State ──
+    private Tab _tab = Tab.Sales;
+    private List<SaleRow> _rows = [];
+    private List<PriceLine> _priceRows = [];
+    private List<MarketListing> _sellerRows = [];
+    private List<string?> _groupKeys = [];
+    private MarketListing? _picked;
+    private DateTime _searchedAt, _shownUpdate, _toastUntil;
+    private string _toast = "";
+    private int _turn;
+    private bool _filling, _started;
+    private readonly System.Windows.Forms.Timer _typing = new() { Interval = 250 }, _tick = new() { Interval = 1000 };
+
+    /// <summary>A sale of the list with how its price stands (see <see cref="Versus"/>), worked out once.</summary>
+    internal sealed record SaleRow(MarketListing Sale, double? Off, bool Guess, double Market, double? Away);
+
+    /// <summary>An item of the price list.</summary>
+    internal sealed record PriceLine(ItemStats Stats, string Name, string Bonuses, double? Trend, int Vnum, float[] Curve);
 
     public MarketForm(Func<BotEngine?> engine, BotProfile profile, Action save, Action<string> log, Action<bool> startScan, Action stopScan)
     {
@@ -65,650 +94,889 @@ internal sealed class MarketForm : Form
         Text = "PARDUS — Pazar";
         AppIcon.Use(this);
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(1320, 780);
-        MinimumSize = new Size(1080, 620);
+        AutoScaleMode = AutoScaleMode.None;
         BackColor = Theme.Background;
-        Load += (_, _) =>
-        {
-            Fx.Polish(this);
-            // Never bigger than the screen (a laptop: the bottom and the buttons were off the screen).
-            var work = Screen.FromPoint(Cursor.Position).WorkingArea;
-            MinimumSize = new Size(Math.Min(MinimumSize.Width, work.Width), Math.Min(MinimumSize.Height, work.Height));
-            if (Width > work.Width || Height > work.Height)
-            {
-                Size = new Size(Math.Min(Width, work.Width), Math.Min(Height, work.Height));
-                Location = new Point(work.Left + (work.Width - Width) / 2, work.Top + (work.Height - Height) / 2);
-            }
-        };
         ForeColor = Theme.Text;
         Font = new Font("Segoe UI", 9f);
         KeyPreview = true;
+        DoubleBuffered = true;
 
-        // ── Bottom: the watch ──
-        var bottom = new Panel { Dock = DockStyle.Bottom, Height = 46, BackColor = Theme.Surface, Padding = new Padding(10, 8, 10, 8) };
-        Controls.Add(bottom);
-        _watch = Theme.Button(bottom, "🔁  Sürekli takibi başlat", new Rectangle(10, 8, 210, 30), Theme.Primary, Theme.PrimaryHover);
-        _once = Theme.Button(bottom, "🛒  Bir kez tara", new Rectangle(228, 8, 130, 30), Theme.Secondary, Theme.SecondaryHover);
-        var report = Theme.Button(bottom, "📊  Rapor", new Rectangle(366, 8, 96, 30), Theme.Secondary, Theme.SecondaryHover);
-        var excel = Theme.Button(bottom, "📄  Excel", new Rectangle(470, 8, 90, 30), Theme.Secondary, Theme.SecondaryHover);
-        _status = Theme.Label(bottom, "", new Rectangle(572, 8, 740, 30), 9f, Theme.Muted);
-        _status.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
-        _watch.Click += (_, _) =>
+        // ── Header: the views and the watch ──
+        _head = new HeadPanel { BackColor = Theme.Rail };
+        Controls.Add(_head);
+        (string Name, string Icon)[] tabs = [("İlanlar", "list"), ("Kelepirler", "tag"), ("Fiyatlar", "trend"), ("Arananlar", "target")];
+        _tabs = [.. tabs.Select((t, i) =>
         {
-            if (_engine()?.ScanningMarket == true)
-                _stopScan();
-            else
-                _startScan(true);
-            UpdateStatus();
-        };
-        _once.Click += (_, _) =>
-        {
-            if (_engine()?.ScanningMarket == true)
-                _stopScan();
-            else
-                _startScan(false);
-            UpdateStatus();
-        };
-        report.Click += (_, _) => Open(BotEngine.LatestReport);
-        excel.Click += (_, _) => Open(BotEngine.LatestReport is string r ? Path.ChangeExtension(r, ".csv") : null);
+            var button = new NavButton { Text = t.Name, Icon = t.Icon, Segment = true, Selected = i == 0, Font = new Font("Segoe UI", 9.5f) };
+            button.Click += (_, _) => Show((Tab)i);
+            _head.Controls.Add(button);
+            return button;
+        })];
+        _watch = Button(_head, "Sürekli takip", "refresh", ButtonKind.Gold);
+        _watch.Click += (_, _) => { if (_engine()?.ScanningMarket == true) _stopScan(); else _startScan(true); UpdateStatus(); };
 
-        // ── Top: the views ──
-        var top = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = Theme.Background, Padding = new Padding(10, 8, 10, 0) };
-        Controls.Add(top);
-        _views =
-        [
-            Theme.Button(top, "🔎  İlanlar", new Rectangle(10, 8, 140, 30), Theme.Primary, Theme.PrimaryHover),
-            Theme.Button(top, "📈  Fiyat listesi", new Rectangle(156, 8, 150, 30), Theme.Secondary, Theme.SecondaryHover),
-            Theme.Button(top, "🎯  Aranan ve kelepir", new Rectangle(312, 8, 180, 30), Theme.Secondary, Theme.SecondaryHover),
-        ];
-        Theme.Label(top, "Yalnız \"otomatik al\" yazılan aranan ürünler alınır.", new Rectangle(506, 8, 420, 30), 8.5f, Theme.Muted);
+        // ── Footer: what the watch does now ──
+        _foot = new FootPanel(this) { BackColor = Theme.Rail };
+        Controls.Add(_foot);
+        _once = Button(_foot, "Bir kez tara", "cart", ButtonKind.Ghost);
+        _once.Click += (_, _) => { if (_engine()?.ScanningMarket == true) _stopScan(); else _startScan(false); UpdateStatus(); };
+        _report = new IconButton { Icon = "map", Boxed = true };
+        _excel = new IconButton { Icon = "table", Boxed = true };
+        _report.Icon = "book";
+        _foot.Controls.AddRange([_report, _excel]);
+        _tips.SetToolTip(_report, "Pazar raporunu aç (sayfa olarak)");
+        _tips.SetToolTip(_excel, "Bütün listeyi Excel'de aç");
+        _report.Click += (_, _) => Open(BotEngine.LatestReport);
+        _excel.Click += (_, _) => Open(BotEngine.LatestReport is string r ? Path.ChangeExtension(r, ".csv") : null);
 
-        var body = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Background, Padding = new Padding(10, 6, 10, 6) };
-        Controls.Add(body);
-        body.BringToFront();
+        _strip = new MarketStrip();
+        _strip.Clicked += i => { if (i == 2) Show(Tab.Deals); else if (i == 3) Show(Tab.Wanted); else if (i == 1) Show(Tab.Prices); else Show(Tab.Sales); };
+        Controls.Add(_strip);
 
-        // ── View 1: sales ──
-        _salesView = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Background };
-        body.Controls.Add(_salesView);
-
-        _detail = new Panel { Dock = DockStyle.Right, Width = 420, BackColor = Theme.Surface, Padding = new Padding(12) };
-        _salesView.Controls.Add(_detail);
-        var filters = new Panel { Dock = DockStyle.Top, Height = 74, BackColor = Theme.Background };
-        _salesView.Controls.Add(filters);
-
-        _find = Box(filters, new Rectangle(0, 0, 330, 28), "Ara: eşya ya da efsun, birkaç kelime (ör. kılıç +9, kavrama)", 10.5f);
-        _group = Pick(filters, new Rectangle(338, 1, 130, 26));
-        _bonus = Pick(filters, new Rectangle(474, 1, 190, 26));
-        Theme.Label(filters, "en az", new Rectangle(668, 1, 36, 26), 8.5f, Theme.Muted);
-        _minValue = Theme.Number(filters, new Rectangle(704, 2, 56, 24), -100, 100_000, 0);
-        _sort = Pick(filters, new Rectangle(766, 1, 112, 26));
-        _sort.Items.AddRange(["En ucuz", "Efsun değeri", "Efsun puanı", "En yeni", "En pahalı"]);
+        // ── Sales: the filters ──
+        _filters = new Card();
+        Controls.Add(_filters);
+        (_find, _findBox) = Box(_filters, "Eşya ya da efsun ara… (ör. kılıç +9, kavrama)", 10.5f);
+        _group = Choice(_filters);
+        _bonus = Choice(_filters);
+        _bonus.DropDownWidth = 280;
+        (_least, _leastBox) = Box(_filters, "en az");
+        _sort = Choice(_filters);
+        _sort.Items.AddRange([.. OrderNames]);
         _sort.SelectedIndex = 0;
-
-        Theme.Label(filters, "Tanesi", new Rectangle(0, 38, 44, 26), 8.5f, Theme.Muted);
-        _minPrice = Theme.Number(filters, new Rectangle(46, 40, 120, 24), 0, 10_000_000_000, 0, 0, 100_000);
-        _minPrice.ThousandsSeparator = true;
-        Theme.Label(filters, "–", new Rectangle(168, 38, 12, 26), 9f, Theme.Muted);
-        _maxPrice = Theme.Number(filters, new Rectangle(182, 40, 120, 24), 0, 10_000_000_000, 0, 0, 100_000);
-        _maxPrice.ThousandsSeparator = true;
-        Theme.Label(filters, "yang (0 = sınırsız)", new Rectangle(306, 38, 110, 26), 8f, Theme.Muted);
-        _seller = Box(filters, new Rectangle(420, 38, 150, 26), "Satıcı adı", 9f);
-        _onlyBonused = new CheckBox { Text = "Sadece efsunlu", Bounds = new Rectangle(580, 40, 120, 24), ForeColor = Theme.Text, BackColor = Theme.Background };
-        filters.Controls.Add(_onlyBonused);
-        var clear = Theme.Button(filters, "Temizle", new Rectangle(704, 38, 74, 26), Theme.Secondary, Theme.SecondaryHover);
+        (_min, _minBox) = PriceBox(_filters, "En düşük fiyat");
+        (_max, _maxBox) = PriceBox(_filters, "En yüksek (4,5m)");
+        (_seller, _sellerBox) = Box(_filters, "Satıcı adı");
+        _onlyBonused = Switch(_filters, "Yalnız efsunlu", false);
+        _clear = Button(_filters, "Temizle", "x", ButtonKind.Quiet);
+        _count = Note(_filters);
         // The list changes only when asked (or once a minute when ticked): the market bot reads shops all the
         // time, a list changing under the eyes jumps and loses rows (user, 2026-11-19).
-        _refresh = Theme.Button(filters, "🔄  Yenile", new Rectangle(784, 38, 110, 26), Theme.Secondary, Theme.SecondaryHover);
-        _refresh.Click += (_, _) => Search();
-        _autoRefresh = new CheckBox
-        {
-            Text = "Dakikada bir yenile", Bounds = new Rectangle(902, 40, 150, 24), ForeColor = Theme.Text, BackColor = Theme.Background,
-            Checked = profile.MarketAutoRefresh,
-        };
-        filters.Controls.Add(_autoRefresh);
+        _autoRefresh = Switch(_filters, "Dakikada bir", profile.MarketAutoRefresh);
+        _tips.SetToolTip(_autoRefresh, "Liste dakikada bir kendisi yenilensin");
         _autoRefresh.CheckedChanged += (_, _) => { _profile.MarketAutoRefresh = _autoRefresh.Checked; _save(); };
-        _count = Theme.Label(filters, "", new Rectangle(886, 1, 316, 26), 8.5f, Theme.Muted);
-        _count.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
+        _refresh = Button(_filters, "Yenile", "refresh", ButtonKind.Ghost);
+        _refresh.Click += (_, _) => Search(keepPlace: true);
 
-        _list = Grid(["Eşya", "Efsunlar", "Adet", "Tanesi", "Piyasa", "Satıcı", "Uzaklık", "Okundu"],
-            [210, 210, 52, 96, 74, 120, 60, 76], [false, false, true, true, true, false, true, false]);
-        _list.VirtualMode = true;
-        _list.RetrieveVirtualItem += (_, e) => e.Item = Row(e.ItemIndex);
-        _list.ColumnClick += (_, e) =>
+        // ── Sales: the list ──
+        _listCard = new Card();
+        Controls.Add(_listCard);
+        _list = new ProTable { EmptyIcon = "search" };
+        _listCard.Controls.Add(_list);
+        _list.SetColumns(
+            new("EŞYA", 210, Flex: true), new("ADET", 58, Right: true, Drop: 1), new("TANESİ", 118, Right: true),
+            new("PİYASAYA GÖRE", 118), new("SATICI", 122, Drop: 2), new("OKUNDU", 78, Right: true, Drop: 3));
+        _list.Cell = DrawSale;
+        _list.Tip = (row, column) => row >= _rows.Count ? null
+            : column == 0 && _rows[row].Sale.Bonuses.Length > 0 ? _rows[row].Sale.Name + "\n" + _rows[row].Sale.Bonuses.Replace(", ", "\n")
+            : column == 3 && _rows[row].Market > 0 ? $"Piyasa: {BotEngine.MarketYang(_rows[row].Market)}{(_rows[row].Guess ? " (tahmin)" : "")}" : null;
+        _list.Picked += row => Pick(row < _rows.Count ? _rows[row] : null);
+        _list.Opened += _ => GoToShop();
+        _list.HeaderClicked += column => _sort.SelectedIndex = (int)(column switch
         {
-            _sortDown = _sortColumn == e.Column ? !_sortDown : e.Column is 3 or 6 or 7 ? false : e.Column is 2 ? true : false;
-            _sortColumn = e.Column;
-            SortRows();
+            0 => Order.Name, 1 => Order.Count, 2 => (Order)_sort.SelectedIndex == Order.Cheapest ? Order.Dearest : Order.Cheapest,
+            3 => Order.Profit, 4 => Order.Seller, _ => Order.Read,
+        });
+
+        // ── Sales: the one picked ──
+        _detailCard = new Card();
+        Controls.Add(_detailCard);
+        _detail = new MarketDetail();
+        _detailCard.Controls.Add(_detail);
+        _sellerTitle = Note(_detailCard);
+        _sellerTitle.Font = new Font("Segoe UI", 7.75f, FontStyle.Bold);
+        _sellerItems = new ProTable { Header = false, RowUnits = 27, Font = new Font("Segoe UI", 9f) };
+        _sellerItems.SetColumns(new("", 150, Flex: true), new("", 90, Right: true));
+        _sellerItems.Cell = (g, row, column, r) =>
+        {
+            if (row >= _sellerRows.Count)
+                return;
+            var l = _sellerRows[row];
+            if (column == 0)
+                Cells.Line(g, (l.Count > 1 ? $"{l.Count:N0} × " : "") + l.Name + (l.Bonuses.Length > 0 ? "  ✦" : ""), _small, r, l.Bonuses.Length > 0 ? Color.FromArgb(196, 178, 255) : Theme.Text);
+            else
+                Cells.Line(g, MarketBoard.Short(l.UnitPrice), _pill, r, Theme.GoldLight, right: true);
         };
-        _list.SelectedIndexChanged += (_, _) => Pick(_list.SelectedIndices.Count > 0 && _list.SelectedIndices[0] < _rows.Count ? _rows[_list.SelectedIndices[0]] : null);
-        _list.DoubleClick += (_, _) => GoToShop();
-        _list.DrawSubItem += DrawSaleCell;
-        var listHolder = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 0, 10, 0), BackColor = Theme.Background };
-        listHolder.Controls.Add(_list);
-        _salesView.Controls.Add(listHolder);
-        listHolder.BringToFront();
-
-        // The sale picked: a fixed part on top, the seller's items filling the rest, the buttons at the bottom.
-        var head = new Panel { Dock = DockStyle.Top, Height = 448, BackColor = Theme.Surface };
-        _dName = Theme.Label(head, "Soldan bir ilan seç", new Rectangle(0, 10, 396, 30), 12.5f, Theme.Text, FontStyle.Bold);
-        _dPrice = Theme.Label(head, "", new Rectangle(0, 42, 396, 24), 11f, Theme.Green, FontStyle.Bold);
-        _dSeller = Theme.Label(head, "", new Rectangle(0, 68, 396, 20), 9f, Theme.Text);
-        _dSeen = Theme.Label(head, "", new Rectangle(0, 88, 396, 18), 8.5f, Theme.Muted);
-        Theme.Label(head, "EFSUNLAR", new Rectangle(0, 112, 396, 16), 8f, Theme.Accent, FontStyle.Bold);
-        _dBonuses = Theme.Label(head, "", new Rectangle(0, 130, 396, 96), 9f, Theme.Text, FontStyle.Regular, ContentAlignment.TopLeft);
-        Theme.Label(head, "PAZARDA", new Rectangle(0, 230, 396, 16), 8f, Theme.Accent, FontStyle.Bold);
-        _dMarket = Theme.Label(head, "", new Rectangle(0, 248, 396, 58), 9f, Theme.Text, FontStyle.Regular, ContentAlignment.TopLeft);
-        var chartCaption = Theme.Label(head, "FİYAT GEÇMİŞİ (ortalama — en ucuz)", new Rectangle(0, 308, 396, 16), 8f, Theme.Accent, FontStyle.Bold);
-        _chart = new Panel { Bounds = new Rectangle(0, 326, 396, 96), BackColor = Theme.Inset };
-        _chart.Paint += DrawChart;
-        head.Controls.Add(_chart);
-        // Several lines each: no ellipsis (it swallows the line breaks).
-        _dBonuses.AutoEllipsis = false;
-        _dMarket.AutoEllipsis = false;
-        var sellerCaption = Theme.Label(head, "SATICININ DİĞER ÜRÜNLERİ", new Rectangle(0, 428, 396, 16), 8f, Theme.Accent, FontStyle.Bold);
-        // Below the fixed part: the seller's items fill what is left, the buttons stay at the bottom.
-        var buttons = new Panel { Dock = DockStyle.Bottom, Height = 76, BackColor = Theme.Surface };
-        _go = Theme.Button(buttons, "🚶  Dükkana götür", new Rectangle(0, 6, 194, 32), Theme.Primary, Theme.PrimaryHover);
-        var want = Theme.Button(buttons, "🎯  Bu fiyattan haber ver", new Rectangle(202, 6, 194, 32), Theme.Secondary, Theme.SecondaryHover);
-        var all = Theme.Button(buttons, "🔎  Tüm satışları", new Rectangle(0, 44, 194, 28), Theme.Secondary, Theme.SecondaryHover);
-        var copy = Theme.Button(buttons, "📋  Satıcı adını kopyala", new Rectangle(202, 44, 194, 28), Theme.Secondary, Theme.SecondaryHover);
-        var sellerHolder = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface };
-        _sellerItems = Grid(["Eşya", "Adet", "Tanesi"], [230, 50, 96], [false, true, true]);
-        sellerHolder.Controls.Add(_sellerItems);
-        _detail.Controls.Add(head);
-        _detail.Controls.Add(buttons);
-        _detail.Controls.Add(sellerHolder);
-        sellerHolder.BringToFront();
-        // A low window: the price chart, then the seller's other items left out (they ran over the buttons).
-        void FitDetail()
+        _sellerItems.Tip = (row, _) => row < _sellerRows.Count && _sellerRows[row].Bonuses.Length > 0 ? _sellerRows[row].Bonuses.Replace(", ", "\n") : null;
+        _sellerItems.Picked += row =>
         {
-            float k = _chart.Top / 326f; // the window's own scale (the layout is drawn at 96 dpi)
-            int room = _detail.ClientSize.Height - _detail.Padding.Vertical - buttons.Height;
-            bool chart = room >= (448 + 90) * k;
-            chartCaption.Visible = _chart.Visible = chart;
-            int headH = (int)((chart ? 448 : 328) * k);
-            sellerCaption.Top = headH - (int)(20 * k);
-            bool seller = room >= headH + 70 * k;
-            sellerCaption.Visible = sellerHolder.Visible = seller;
-            head.Height = seller ? headH : (int)((chart ? 428 : 308) * k);
-        }
-        _detail.Resize += (_, _) => FitDetail();
+            if (row < _sellerRows.Count)
+                Pick(RowOf(_sellerRows[row]), sellerToo: false);
+        };
+        _detailCard.Controls.Add(_sellerItems);
+        _go = Button(_detailCard, "Dükkâna götür", "walk", ButtonKind.Gold);
+        _want = Button(_detailCard, "Bu fiyatı takip et", "target", ButtonKind.Ghost);
+        _all = Button(_detailCard, "Bütün satışları", "list", ButtonKind.Ghost);
+        _copy = Button(_detailCard, "Satıcıyı kopyala", "copy", ButtonKind.Ghost);
         _go.Click += (_, _) => GoToShop();
-        want.Click += (_, _) => WantPicked();
-        all.Click += (_, _) =>
+        _want.Click += (_, _) => WantPicked();
+        _all.Click += (_, _) => { if (_picked != null) ShowSalesOf(_picked.Name); };
+        _copy.Click += (_, _) =>
         {
             if (_picked == null)
                 return;
-            ClearFilters(keepText: false);
-            _find.Text = _picked.Name;
-            Search();
-        };
-        copy.Click += (_, _) =>
-        {
-            if (_picked != null)
-            {
-                Clipboard.SetText(_picked.Owner);
-                _log($"📋 Satıcı adı kopyalandı: {_picked.Owner}");
-            }
+            try { Clipboard.SetText(_picked.Owner); }
+            catch (System.Runtime.InteropServices.ExternalException) { return; }
+            Tell($"Satıcı adı kopyalandı: {_picked.Owner}");
         };
 
-        // ── View 2: prices ──
-        _pricesView = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Background, Visible = false };
-        body.Controls.Add(_pricesView);
-        var priceTop = new Panel { Dock = DockStyle.Top, Height = 38, BackColor = Theme.Background };
-        _pricesView.Controls.Add(priceTop);
-        _priceFind = Box(priceTop, new Rectangle(0, 0, 360, 28), "Eşya ara (boş: hepsi)", 10.5f);
-        Theme.Label(priceTop, "Bir satıra çift tıkla: o eşyanın bütün satışları açılır.", new Rectangle(372, 0, 500, 28), 8.5f, Theme.Muted);
-        _prices = Grid(["Eşya", "İlan", "Satıcı", "Adet", "En ucuz", "Piyasa", "Normal aralık", "7 gün", "En ucuz satıcı"],
-            [260, 50, 56, 70, 100, 100, 100, 64, 150], [false, true, true, true, true, true, true, true, false]);
-        _prices.VirtualMode = true;
-        _prices.RetrieveVirtualItem += (_, e) => e.Item = PriceRow(e.ItemIndex);
-        _prices.DrawSubItem += DrawPriceCell;
-        _prices.DoubleClick += (_, _) =>
-        {
-            if (_prices.SelectedIndices.Count == 0 || _prices.SelectedIndices[0] >= _priceRows.Count)
-                return;
-            string name = _priceRows[_prices.SelectedIndices[0]].Name;
-            Show(0);
-            ClearFilters(keepText: false);
-            _find.Text = name;
-            Search();
-        };
-        var pricesHolder = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Background };
-        pricesHolder.Controls.Add(_prices);
-        _pricesView.Controls.Add(pricesHolder);
-        pricesHolder.BringToFront();
-        var priceTyping = new System.Windows.Forms.Timer { Interval = 250 };
-        priceTyping.Tick += (_, _) => { priceTyping.Stop(); FillPrices(); };
-        _priceFind.TextChanged += (_, _) => { priceTyping.Stop(); priceTyping.Start(); };
+        // ── Prices ──
+        _priceFilters = new Card();
+        Controls.Add(_priceFilters);
+        (_priceFind, _priceFindBox) = Box(_priceFilters, "Eşya ara…", 10.5f);
+        _priceSort = Choice(_priceFilters);
+        _priceSort.Items.AddRange([.. PriceOrderNames]);
+        _priceSort.SelectedIndex = 0;
+        _priceBonused = Switch(_priceFilters, "Efsunluları da göster", false);
+        _priceCount = Note(_priceFilters);
+        _priceCard = new Card();
+        Controls.Add(_priceCard);
+        _prices = new ProTable { EmptyIcon = "trend" };
+        _prices.SetColumns(new("EŞYA", 220, Flex: true), new("PİYASA", 118, Right: true), new("NORMAL ARALIK", 130, Right: true, Drop: 2, Sorts: false),
+            new("EN UCUZ", 150, Right: true, Sorts: true), new("SATICI", 92, Right: true, Drop: 1), new("SON 30 GÜN", 130, Drop: 3, Sorts: false), new("7 GÜNDE", 92, Right: true));
+        _prices.Cell = DrawPrice;
+        _prices.Opened += row => { if (row < _priceRows.Count) ShowSalesOf(_priceRows[row].Name); };
+        _prices.HeaderClicked += column => _priceSort.SelectedIndex = column switch { 0 => 5, 1 => _priceSort.SelectedIndex == 1 ? 2 : 1, 3 => 2, 4 => 0, _ => _priceSort.SelectedIndex == 3 ? 4 : 3 };
+        _priceCard.Controls.Add(_prices);
 
-        // ── View 3: wanted items and deals ──
-        _wantedView = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Background, Visible = false };
-        body.Controls.Add(_wantedView);
-        BuildWanted(_wantedView);
-
-        for (int i = 0; i < _views.Length; i++)
-        {
-            int view = i;
-            _views[i].Click += (_, _) => Show(view);
-        }
+        BuildWanted();
 
         // Filters search while typing / picking.
         FillGroups();
         FillBonuses();
-        _typing.Tick += (_, _) => { _typing.Stop(); Search(); };
-        void Later() { _typing.Stop(); _typing.Start(); }
-        _find.TextChanged += (_, _) => Later();
-        _seller.TextChanged += (_, _) => Later();
-        _minValue.ValueChanged += (_, _) => Later();
-        _minPrice.ValueChanged += (_, _) => Later();
-        _maxPrice.ValueChanged += (_, _) => Later();
+        _typing.Tick += (_, _) => { _typing.Stop(); if (_tab == Tab.Prices) FillPrices(); else Search(); };
+        void Later() { if (_filling) return; _typing.Stop(); _typing.Start(); }
+        foreach (var box in new[] { _find, _seller, _least, _min, _max, _priceFind })
+            box.TextChanged += (_, _) => Later();
         _onlyBonused.CheckedChanged += (_, _) => Search();
-        _group.SelectedIndexChanged += (_, _) => { FillBonuses(); Search(); };
-        _bonus.SelectedIndexChanged += (_, _) =>
-        {
-            if (_bonus.SelectedIndex > 0 && _sort.SelectedIndex == 0)
-                _sort.SelectedIndex = 1;
-            Search();
-        };
+        _group.SelectedIndexChanged += (_, _) => { if (_filling) return; FillBonuses(); Search(); };
+        _bonus.SelectedIndexChanged += (_, _) => { if (_filling) return; _leastBox.Visible = _bonus.SelectedIndex > 0; Arrange(); Search(); };
         _sort.SelectedIndexChanged += (_, _) => Search();
+        _priceSort.SelectedIndexChanged += (_, _) => FillPrices();
+        _priceBonused.CheckedChanged += (_, _) => FillPrices();
         _group.DropDown += (_, _) => { if (BonusBook.Shared.Groups().Count + 1 != _group.Items.Count) FillGroups(); };
         _bonus.DropDown += (_, _) => FillBonuses();
-        clear.Click += (_, _) => { ClearFilters(keepText: false); Search(); };
+        _clear.Click += (_, _) => { ClearFilters(); Search(); _find.Focus(); };
         KeyDown += (_, e) =>
         {
             if (e.Control && e.KeyCode == Keys.F)
             {
-                Show(0);
-                _find.Focus();
-                _find.SelectAll();
+                if (_tab is Tab.Prices)
+                    _priceFind.Focus();
+                else
+                {
+                    if (_tab == Tab.Wanted)
+                        Show(Tab.Sales);
+                    _find.Focus();
+                    _find.SelectAll();
+                }
+                e.SuppressKeyPress = true;
+            }
+            else if (e.KeyCode == Keys.F5)
+            {
+                Search(keepPlace: true);
                 e.SuppressKeyPress = true;
             }
         };
 
-        _tick.Tick += (_, _) => Background.Step("Pazar penceresi", Refresh2s);
+        _tick.Tick += (_, _) => Background.Step("Pazar penceresi", Tick);
+        Load += (_, _) =>
+        {
+            Fx.Polish(this);
+            // Drawn for 96 dpi, as large as the screen's scale; never bigger than the screen (a laptop: the buttons were off it).
+            var work = Screen.FromPoint(Cursor.Position).WorkingArea;
+            MinimumSize = new Size(Math.Min(P(1000), work.Width), Math.Min(P(600), work.Height));
+            var frame = Size - ClientSize;
+            Size = new Size(Math.Min(P(1360) + frame.Width, work.Width), Math.Min(P(840) + frame.Height, work.Height));
+            Location = new Point(work.Left + (work.Width - Width) / 2, work.Top + (work.Height - Height) / 2);
+            Arrange();
+        };
         Shown += (_, _) =>
         {
+            _started = true;
             Search();
             UpdateStatus();
             _tick.Start();
             _find.Focus();
         };
+        Resize += (_, _) => Arrange();
+        DpiChanged += (_, _) => BeginInvoke(Arrange);
         FormClosed += (_, _) =>
         {
             _tick.Stop();
             _typing.Stop();
+            _turn++;
+            _tips.Dispose();
         };
         Pick(null);
+        Show(Tab.Sales);
     }
-
-    // ── The data: the engine's, else the market read last (the window works without a game too) ──
-
-    private MarketBook? _offline;
-    private MarketHistory? _offlineHistory;
-    private IReadOnlyDictionary<string, ItemStats>? _offlineStats;
-
-    private MarketBook? Book()
-    {
-        if (_engine() is { } engine)
-            return engine.CurrentMarket();
-        if (_offline == null && BotEngine.LatestMarketMap() is string map)
-        {
-            _offline = MarketBook.Load(BotEngine.MarketFolder, map);
-            _offlineHistory = MarketHistory.Load(BotEngine.MarketFolder, map);
-            _offlineStats = _offline.Stats().DistinctBy(x => x.Name, MarketBook.NameComparer).ToDictionary(x => x.Name, MarketBook.NameComparer);
-        }
-        return _offline;
-    }
-
-    private IReadOnlyDictionary<string, ItemStats>? Stats() => _engine() is { } engine ? engine.MarketStats() : Book() == null ? null : _offlineStats;
-
-    private MarketHistory? History() => _engine() is { } engine ? engine.CurrentHistory() : Book() == null ? null : _offlineHistory;
-
-    private List<MarketListing> Find(MarketQuery query) => Book()?.Find(query, BonusBook.Shared, Max, allowEmpty: true) ?? [];
 
     // ── Building blocks ──
 
-    private static TextBox Box(Control parent, Rectangle at, string hint, float size)
+    private int P(float units) => (int)MathF.Round(units * DeviceDpi / 96f);
+
+    private static (TextBox, Field) Box(Control parent, string hint, float size = 9.5f)
     {
-        var box = new TextBox
-        {
-            Bounds = at, BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
-            Font = new Font("Segoe UI", size), PlaceholderText = hint,
-        };
+        var box = new TextBox { BorderStyle = BorderStyle.None, BackColor = Theme.Inset, ForeColor = Theme.Text, Font = new Font("Segoe UI", size), PlaceholderText = hint };
+        var field = new Field(box);
+        parent.Controls.Add(field);
+        return (box, field);
+    }
+
+    /// <summary>A price typed as people write it ("4,5m"): red while it can't be read, written out when left.</summary>
+    private static (TextBox, Field) PriceBox(Control parent, string hint)
+    {
+        var (box, field) = Box(parent, hint);
+        box.TextChanged += (_, _) => box.ForeColor = YangText.Parse(box.Text) == null ? Theme.Red : Theme.Text;
+        box.Leave += (_, _) => { if (YangText.Parse(box.Text) is long v) { string shown = YangText.Show(v); if (box.Text != shown) box.Text = shown; } };
+        return (box, field);
+    }
+
+    private static ComboBox Choice(Control parent)
+    {
+        var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 9.5f), MaxDropDownItems = 22 };
+        parent.Controls.Add(box);
+        Fx.DarkList(box);
+        return box;
+    }
+
+    private static ProButton Button(Control parent, string text, string icon, ButtonKind kind)
+    {
+        var button = new ProButton { Text = text, Icon = icon, Kind = kind, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+        parent.Controls.Add(button);
+        return button;
+    }
+
+    private static Toggle Switch(Control parent, string text, bool on)
+    {
+        var box = new Toggle { Text = text, Checked = on, ForeColor = Theme.Text, Font = new Font("Segoe UI", 9f) };
         parent.Controls.Add(box);
         return box;
     }
 
-    private static ComboBox Pick(Control parent, Rectangle at)
+    private static Label Note(Control parent)
     {
-        var box = new ComboBox
-        {
-            Bounds = at, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Theme.Inset, ForeColor = Theme.Text,
-            FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9f), MaxDropDownItems = 24,
-        };
-        parent.Controls.Add(box);
-        return box;
+        var label = new Label { AutoSize = false, AutoEllipsis = true, BackColor = Color.Transparent, ForeColor = Theme.Muted, Font = new Font("Segoe UI", 8.5f), TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
+        parent.Controls.Add(label);
+        return label;
     }
 
-    private static ListView Grid(string[] columns, int[] widths, bool[] right)
+    private static void Place(Control c, int x, int y, int w, int h)
     {
-        var list = new ListView
+        if (c is ComboBox box)
         {
-            Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = false, HideSelection = false,
-            BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 9.5f),
-            OwnerDraw = true, GridLines = false,
-        };
-        for (int i = 0; i < columns.Length; i++)
-            list.Columns.Add(columns[i], widths[i], right[i] ? HorizontalAlignment.Right : HorizontalAlignment.Left);
-        list.DrawColumnHeader += (_, e) =>
-        {
-            using var back = new SolidBrush(Theme.Secondary);
-            e.Graphics.FillRectangle(back, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, e.Header?.Text, list.Font, Rectangle.Inflate(e.Bounds, -6, 0), Theme.Muted,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
-                (e.Header?.TextAlign == HorizontalAlignment.Right ? TextFormatFlags.Right : TextFormatFlags.Left));
-        };
-        list.DrawItem += (_, _) => { };
-        list.DrawSubItem += (_, e) =>
-        {
-            if (list.Tag is "custom")
-                return;
-            DrawCell(list, e, Theme.Text);
-        };
-        // Fixed columns, each its share of the list's width (no blank header beyond them, none dragged by hand).
-        FixedColumns.Lock(list);
-        // Stops the flicker of a long list.
-        typeof(ListView).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.SetValue(list, true);
-        return list;
-    }
-
-    private static void DrawCell(ListView list, DrawListViewSubItemEventArgs e, Color color)
-    {
-        bool selected = e.Item?.Selected == true;
-        using var back = new SolidBrush(selected ? Theme.Primary : (e.ItemIndex % 2 == 0 ? Theme.Inset : Color.FromArgb(13, 20, 36)));
-        e.Graphics.FillRectangle(back, e.Bounds);
-        var align = list.Columns[e.ColumnIndex].TextAlign == HorizontalAlignment.Right ? TextFormatFlags.Right : TextFormatFlags.Left;
-        TextRenderer.DrawText(e.Graphics, e.SubItem?.Text, list.Font, Rectangle.Inflate(e.Bounds, -6, 0), selected ? Theme.Text : color,
-            TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | align);
-    }
-
-    private void Show(int view)
-    {
-        _salesView.Visible = view == 0;
-        _pricesView.Visible = view == 1;
-        _wantedView.Visible = view == 2;
-        for (int i = 0; i < _views.Length; i++)
-        {
-            _views[i].BackColor = i == view ? Theme.Primary : Theme.Secondary;
-            _views[i].FlatAppearance.MouseOverBackColor = i == view ? Theme.PrimaryHover : Theme.SecondaryHover;
+            // A list's height follows its line height only.
+            int line = Math.Max(12, h - 6);
+            if (box.ItemHeight != line)
+                box.ItemHeight = line;
+            c.SetBounds(x, y + Math.Max(0, (h - box.Height) / 2), w, box.Height);
+            return;
         }
-        if (view == 1)
+        c.SetBounds(x, y, w, h);
+    }
+
+    // ── Places ──
+
+    /// <summary>Everything put in its place for the window's size: narrower, the filters take a third line and the texts of the
+    /// tabs get closer; lower, the strip of numbers, then parts of the sale picked are left out.</summary>
+    private void Arrange()
+    {
+        int w = ClientSize.Width, h = ClientSize.Height;
+        if (w < 100 || h < 100 || _wantedList == null)
+            return;
+        SuspendLayout();
+        int gap = P(10), headH = P(60), footH = P(44);
+        _head.SetBounds(0, 0, w, headH);
+        _foot.SetBounds(0, h - footH, w, footH);
+        int watchW = P(164);
+        Place(_watch, w - gap - P(4) - watchW, P(11), watchW, P(38));
+        int tabsLeft = P(212), tabW = Math.Min(P(134), (w - watchW - tabsLeft - 4 * gap) / 4);
+        for (int i = 0; i < _tabs.Length; i++)
+            Place(_tabs[i], tabsLeft + i * (tabW + P(4)), P(12), tabW, P(36));
+        Place(_once, w - gap - P(4) - P(132), P(7), P(132), P(30));
+        Place(_excel, _once.Left - P(8) - P(32), P(7), P(32), P(30));
+        Place(_report, _excel.Left - P(6) - P(32), P(7), P(32), P(30));
+
+        int y = headH + gap, inner = w - 2 * gap;
+        bool strip = h >= P(690);
+        _strip.Visible = strip;
+        if (strip)
+        {
+            _strip.SetBounds(gap, y, inner, P(62));
+            y += P(62) + gap;
+        }
+        int bottom = h - footH - gap;
+        bool sales = _tab is Tab.Sales or Tab.Deals;
+        _filters.Visible = _listCard.Visible = _detailCard.Visible = sales;
+        _priceFilters.Visible = _priceCard.Visible = _tab == Tab.Prices;
+        if (sales)
+            ArrangeSales(gap, y, inner, bottom);
+        else if (_tab == Tab.Prices)
+        {
+            _priceFilters.SetBounds(gap, y, inner, P(54));
+            Place(_priceFindBox, P(12), P(10), P(320), P(34));
+            Place(_priceSort, P(342), P(10), P(160), P(34));
+            Place(_priceBonused, P(516), P(10), P(186), P(34));
+            Place(_priceCount, P(712), P(10), inner - P(724), P(34));
+            _priceCard.SetBounds(gap, y + P(54) + gap, inner, bottom - y - P(54) - gap);
+            _prices.SetBounds(P(8), P(4), _priceCard.Width - P(14), _priceCard.Height - P(12));
+        }
+        ArrangeWanted(gap, y, inner, bottom);
+        ResumeLayout(true);
+        _head.Invalidate();
+        _foot.Invalidate();
+    }
+
+    private void ArrangeSales(int gap, int y, int inner, int bottom)
+    {
+        // The filters: one line of what is looked for, one of the limits.
+        int pad = P(12), rowH = P(34), g = P(8), filtersH = 2 * rowH + g + 2 * P(10);
+        _filters.SetBounds(gap, y, inner, filtersH);
+        int right = inner - pad, row = P(10);
+        int refreshW = P(126);
+        Place(_refresh, right - refreshW, row, refreshW, rowH);
+        Place(_autoRefresh, right - P(126), row + rowH + g, P(126), rowH);
+        int edge = right - refreshW - g;
+        int sortW = P(140), groupW = P(120), bonusW = P(180), leastW = _bonus.SelectedIndex > 0 ? P(66) : 0;
+        int findW = Math.Max(P(200), edge - pad - sortW - groupW - bonusW - leastW - (leastW > 0 ? 4 : 3) * g);
+        int x = pad;
+        Place(_findBox, x, row, findW, rowH);
+        x += findW + g;
+        Place(_group, x, row, groupW, rowH);
+        x += groupW + g;
+        Place(_bonus, x, row, bonusW, rowH);
+        x += bonusW + g;
+        _leastBox.Visible = leastW > 0;
+        if (leastW > 0)
+        {
+            Place(_leastBox, x, row, leastW, rowH);
+            x += leastW + g;
+        }
+        Place(_sort, x, row, sortW, rowH);
+        row += rowH + g;
+        x = pad;
+        Place(_minBox, x, row, P(136), rowH);
+        x += P(136) + g;
+        Place(_maxBox, x, row, P(136), rowH);
+        x += P(136) + g;
+        Place(_sellerBox, x, row, P(140), rowH);
+        x += P(140) + P(12);
+        Place(_onlyBonused, x, row, P(136), rowH);
+        x += P(136) + g;
+        Place(_clear, x, row, P(98), rowH);
+        x += P(98) + P(10);
+        Place(_count, x, row, Math.Max(0, edge - x), rowH);
+
+        y += filtersH + gap;
+        int detailW = Math.Clamp((int)(inner * 0.31f), P(340), P(460));
+        _listCard.SetBounds(gap, y, inner - detailW - gap, bottom - y);
+        _list.SetBounds(P(8), P(4), _listCard.Width - P(14), _listCard.Height - P(12));
+        _detailCard.SetBounds(gap + inner - detailW, y, detailW, bottom - y);
+        ArrangeDetail();
+    }
+
+    private void ArrangeDetail()
+    {
+        int pad = P(16), w = _detailCard.Width - 2 * pad, h = _detailCard.Height, g = P(8);
+        bool any = _picked != null;
+        foreach (var button in new Control[] { _go, _want, _all, _copy })
+            button.Visible = any;
+        if (!any)
+        {
+            _sellerTitle.Visible = _sellerItems.Visible = false;
+            _detail.SetBounds(pad, pad, w, h - 2 * pad);
+            return;
+        }
+        int half = (w - g) / 2, by = h - pad - P(32);
+        Place(_all, pad, by, half, P(32));
+        Place(_copy, pad + half + g, by, w - half - g, P(32));
+        by -= g + P(38);
+        Place(_go, pad, by, half, P(38));
+        Place(_want, pad + half + g, by, w - half - g, P(38));
+        int room = by - P(12) - pad;
+        // The seller's other items get what is left; too little of it: left out (then the price history).
+        int most = _detail.Needed(history: true), least = _detail.Needed(history: false);
+        int listNeeds = P(24) + P(27) * Math.Min(3, Math.Max(1, _sellerRows.Count)) + 4;
+        int detail = room >= most + listNeeds ? most : room >= least + listNeeds && room < most ? least : room >= most ? most : Math.Min(room, least);
+        int rest = room - detail;
+        bool seller = _sellerRows.Count > 1 && rest >= listNeeds;
+        _detail.SetBounds(pad, pad, w, seller ? detail : room);
+        _sellerTitle.Visible = _sellerItems.Visible = seller;
+        if (seller)
+        {
+            Place(_sellerTitle, pad - 2, pad + detail + P(6), w, P(20));
+            _sellerItems.SetBounds(pad - P(8), pad + detail + P(24), w + P(12), rest - P(24));
+        }
+    }
+
+    /// <summary>The window's top: the mark, the title and the server.</summary>
+    private sealed class HeadPanel : Panel
+    {
+        public HeadPanel() { DoubleBuffered = true; SetStyle(ControlStyles.ResizeRedraw, true); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float k = DeviceDpi / 96f;
+            var tile = new RectangleF(14 * k, 11 * k, 38 * k, 38 * k);
+            using (var path = Theme.RoundRect(tile, 9 * k))
+            {
+                using (var fill = new LinearGradientBrush(new RectangleF(tile.X, tile.Y - 1, tile.Width, tile.Height + 2), Color.FromArgb(245, 205, 110), Color.FromArgb(212, 152, 46), 90f))
+                    g.FillPath(fill, path);
+                Fx.Shine(g, path, tile, 70);
+            }
+            Icons.Draw(g, "store", RectangleF.Inflate(tile, -9 * k, -9 * k), Theme.OnGold, 2.1f);
+            using var title = new Font("Segoe UI", 13f, FontStyle.Bold);
+            using var sub = new Font("Segoe UI", 8.25f);
+            int x = (int)(62 * k);
+            Cells.Line(g, "Pazar", title, new Rectangle(x, (int)(9 * k), (int)(140 * k), title.Height), Theme.Text);
+            Cells.Line(g, MarketServers.Current + " sunucusu", sub, new Rectangle(x + 1, (int)(33 * k), (int)(140 * k), sub.Height + 2), Theme.Muted);
+            using var line = new Pen(Theme.Border);
+            g.DrawLine(line, 0, Height - 1, Width, Height - 1);
+        }
+    }
+
+    /// <summary>The window's bottom: a dot and what the watch does (or what was just done).</summary>
+    private sealed class FootPanel : Panel
+    {
+        private readonly MarketForm _form;
+        public FootPanel(MarketForm form) { _form = form; DoubleBuffered = true; SetStyle(ControlStyles.ResizeRedraw, true); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float k = DeviceDpi / 96f;
+            using (var line = new Pen(Theme.Border))
+                g.DrawLine(line, 0, 0, Width, 0);
+            bool toast = DateTime.Now < _form._toastUntil;
+            var color = toast ? Theme.GoldLight : _form._statusColor;
+            float d = 8 * k, x = 18 * k;
+            using (var halo = new SolidBrush(Color.FromArgb(50, color)))
+                g.FillEllipse(halo, x - 3 * k, (Height - d) / 2 - 3 * k, d + 6 * k, d + 6 * k);
+            using (var dot = new SolidBrush(color))
+                g.FillEllipse(dot, x, (Height - d) / 2, d, d);
+            int left = (int)(36 * k), right = _form._report.Left - (int)(12 * k);
+            Cells.Line(g, toast ? _form._toast : _form._status, _form._body, new Rectangle(left, 0, Math.Max(10, right - left), Height), toast ? Theme.GoldLight : Theme.Muted);
+        }
+    }
+
+    // ── The views ──
+
+    internal void Show(Tab tab)
+    {
+        bool list = _tab is Tab.Sales or Tab.Deals;
+        bool changed = _tab != tab;
+        _tab = tab;
+        for (int i = 0; i < _tabs.Length; i++)
+            _tabs[i].Selected = i == (int)tab;
+        Arrange();
+        if (!_started)
+            return;
+        if (tab == Tab.Prices)
             FillPrices();
+        else if (tab == Tab.Wanted)
+            ShowWanted();
+        else if (changed || !list)
+        {
+            if (changed)
+                _picked = null;
+            Search();
+        }
+    }
+
+    private void ShowSalesOf(string name)
+    {
+        ClearFilters();
+        _filling = true;
+        _find.Text = name;
+        _filling = false;
+        if (_tab == Tab.Sales)
+            Search();
+        else
+            Show(Tab.Sales);
     }
 
     private void Open(string? path)
     {
         if (path == null || !File.Exists(path))
         {
-            _log("Henüz pazar listesi yok: önce pazar haritasında tarat.");
+            Tell("Henüz pazar listesi yok: önce pazar haritasında tarat.");
             return;
         }
         try { Native.Processes.Open(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { _log("Açılamadı: " + path); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { Tell("Açılamadı: " + path); }
+    }
+
+    /// <summary>Something done or refused: in the log, and for a while at the bottom of this window.</summary>
+    private void Tell(string text, bool log = false)
+    {
+        if (log)
+            _log(text);
+        _toast = text;
+        _toastUntil = DateTime.Now.AddSeconds(6);
+        _foot.Invalidate();
     }
 
     // ── Filters ──
 
     private void FillGroups()
     {
-        var book = BonusBook.Shared;
-        string? was = _group.SelectedIndex > 0 ? _groupKeys[_group.SelectedIndex] : null;
-        _groupKeys = [null, .. book.Groups()];
+        bool was = _filling;
+        _filling = true;
+        string? keep = _group.SelectedIndex > 0 ? _groupKeys[_group.SelectedIndex] : null;
+        _groupKeys = [null, .. BonusBook.Shared.Groups()];
         _group.Items.Clear();
-        _group.Items.AddRange([.. _groupKeys.Select(g => g == null ? "Her eşya" : BonusBook.GroupName(g))]);
-        _group.SelectedIndex = was != null && _groupKeys.IndexOf(was) is > 0 and var i ? i : 0;
+        _group.Items.AddRange([.. _groupKeys.Select(g => g == null ? "Her tür" : BonusBook.GroupName(g))]);
+        _group.SelectedIndex = keep != null && _groupKeys.IndexOf(keep) is > 0 and var i ? i : 0;
+        _filling = was;
     }
 
     private void FillBonuses()
     {
+        bool was = _filling;
+        _filling = true;
         string? group = _group.SelectedIndex > 0 ? _groupKeys[_group.SelectedIndex] : null;
         string? keep = _bonus.SelectedIndex > 0 ? _bonus.SelectedItem as string : null;
         _bonus.Items.Clear();
         _bonus.Items.Add("Her efsun");
         _bonus.Items.AddRange([.. BonusBook.Shared.Names(group)]);
         _bonus.SelectedIndex = keep != null && _bonus.Items.IndexOf(keep) is > 0 and var i ? i : 0;
+        _filling = was;
     }
 
-    private void ClearFilters(bool keepText)
+    private void ClearFilters()
     {
-        if (!keepText)
-            _find.Text = "";
-        _seller.Text = "";
+        _filling = true;
+        _find.Text = _seller.Text = _least.Text = _min.Text = _max.Text = "";
         _group.SelectedIndex = 0;
         _bonus.SelectedIndex = 0;
-        _minValue.Value = 0;
-        _minPrice.Value = 0;
-        _maxPrice.Value = 0;
         _onlyBonused.Checked = false;
         _sort.SelectedIndex = 0;
+        _filling = false;
+        Arrange();
     }
 
     private MarketQuery Query() => new(_find.Text,
         _group.SelectedIndex > 0 ? _groupKeys[_group.SelectedIndex] : null,
         _bonus.SelectedIndex > 0 ? _bonus.SelectedItem as string : null,
-        (int)_minValue.Value,
-        (MarketSort)Math.Max(0, _sort.SelectedIndex),
-        (long)_minPrice.Value, (long)_maxPrice.Value, _onlyBonused.Checked, _seller.Text);
+        int.TryParse(_least.Text.Trim(), out int least) ? least : 0,
+        MarketSort.Cheapest, YangText.Parse(_min.Text) ?? 0, YangText.Parse(_max.Text) ?? 0, _onlyBonused.Checked, _seller.Text);
 
-    // ── Sales ──
+    // ── The list, read on a worker ──
 
-    private void Search()
+    private static readonly object OfflineGate = new();
+    private MarketData? _data;
+    private MarketBook? _offline;
+    private MarketHistory? _offlineHistory;
+
+    /// <summary>The market as read at one time: its numbers, the prices, the deals counted.</summary>
+    private sealed record MarketData(MarketBook Book, DateTime Updated, IReadOnlyDictionary<string, ItemStats> Stats, MarketHistory? History,
+        IReadOnlyDictionary<string, int> Vnums, int Deals, int DealPercent, IReadOnlyList<WantRow> Wanted, string Engine);
+
+    /// <summary>The engine's market, else the one read last (the window works without a game too); worked out again only when it changed.</summary>
+    private MarketData? Read(BotEngine? engine, bool again)
     {
+        lock (OfflineGate)
+        {
+            MarketBook? book;
+            MarketHistory? history;
+            if (engine != null)
+                (book, history) = (engine.CurrentMarket(), engine.CurrentHistory());
+            else
+            {
+                if (_offline == null && BotEngine.LatestMarketMap() is string map)
+                {
+                    _offline = MarketBook.Load(BotEngine.MarketFolder, map);
+                    _offlineHistory = MarketHistory.Load(BotEngine.MarketFolder, map);
+                }
+                (book, history) = (_offline, _offlineHistory);
+            }
+            if (book == null)
+                return null;
+            var old = _data;
+            string from = engine == null ? "" : "oyun";
+            int percent = Math.Clamp(_profile.MarketDealPercent, 10, 90);
+            if (old != null && ReferenceEquals(old.Book, book) && old.Engine == from && old.DealPercent == percent && (!again || old.Updated == book.Updated))
+                return old;
+            var updated = book.Updated;
+            var stats = engine?.MarketStats() ?? (old != null && ReferenceEquals(old.Book, book) ? old.Stats
+                : book.Stats().DistinctBy(x => x.Name, MarketBook.NameComparer).ToDictionary(x => x.Name, MarketBook.NameComparer));
+            var all = book.Find(new MarketQuery(""), BonusBook.Shared, int.MaxValue, allowEmpty: true);
+            var vnums = new Dictionary<string, int>(MarketBook.NameComparer);
+            foreach (var l in all)
+                vnums.TryAdd(l.Name, l.Vnum);
+            var junk = Junk();
+            var usual = new Dictionary<string, double>();
+            int deals = all.Where(l => IsDeal(l, stats, history, junk, percent, usual)).DistinctBy(Key).Count();
+            return new MarketData(book, updated, stats, history, vnums, deals, percent, WantedNow(all), from);
+        }
+    }
+
+    /// <summary>The items the user throws away: junk in the market too (see <see cref="BotEngine.MarketJunk"/>; here without a game).</summary>
+    private HashSet<string> Junk() => _profile.LootThrow.ToArray().Select(Memory.ItemBook.NameOf).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+
+    /// <summary>The rule the watch tells deals by: so much under the usual price (today's with the week before), no junk, no own shop.</summary>
+    private static bool IsDeal(MarketListing l, IReadOnlyDictionary<string, ItemStats> stats, MarketHistory? history, HashSet<string> junk, int percent, Dictionary<string, double> usual)
+    {
+        if (!BotEngine.PricedByName(l.Name))
+            return false;
+        string key = MarketPrice.Key(l.Name, l.Bonuses);
+        if (!stats.TryGetValue(key, out var group) || group.Comparable is not { } s || junk.Contains(l.Name) || OwnCharacters.Has(l.Owner))
+            return false;
+        if (!usual.TryGetValue(key, out double price))
+            usual[key] = price = MarketPrice.Usual(s.Average, history?.WeekBefore(key, DateTime.Now) ?? []);
+        return BotEngine.IsDeal(l.UnitPrice, s with { Average = price }, percent);
+    }
+
+    /// <summary>Searches again with the filters set.</summary>
+    /// <param name="keepPlace">The same list refreshed: the place in it and the sale picked stay.</param>
+    private void Search(bool keepPlace = false)
+    {
+        if (!_started || _filling)
+            return;
         var engine = _engine();
         var query = Query();
-        string? keep = _picked is { } p ? Key(p) : null;
-        _rows = Find(query);
-        // The order picked in the box is the search's; a column clicked afterwards re-sorts.
-        _sortColumn = query.Sort switch { MarketSort.Cheapest or MarketSort.Dearest => 3, MarketSort.Newest => 7, _ => -1 };
-        _sortDown = query.Sort == MarketSort.Dearest;
-        _shownUpdate = Book()?.Updated ?? default;
+        var order = (Order)Math.Max(0, _sort.SelectedIndex);
+        if (order == Order.Suggested)
+            order = _tab == Tab.Deals ? Order.Gain : query.Bonus != null ? Order.BonusValue : query.Text.Trim().Length > 0 ? Order.Cheapest : Order.NewShop;
+        bool deals = _tab == Tab.Deals;
+        int turn = ++_turn;
+        var me = engine?.World?.Player;
+        double? mx = me?.X, my = me?.Y;
         _searchedAt = DateTime.Now;
-        _refresh.Text = "🔄  Yenile";
-        _refresh.BackColor = Theme.Secondary;
-        _refresh.FlatAppearance.MouseOverBackColor = Theme.SecondaryHover;
-        _list.VirtualListSize = 0;
-        _list.VirtualListSize = _rows.Count;
-        _list.Invalidate();
-        var book = Book();
-        _count.Text = book == null ? "Henüz pazar listesi yok."
-            : $"{_rows.Count:N0}{(_rows.Count >= Max ? "+" : "")} ilan · listede {book.Shops:N0} dükkan, {book.Items:N0} ürün ({book.Map})";
-        Reselect(keep);
+        if (_data == null)
+            (_list.EmptyTitle, _list.EmptyText) = ("Pazar listesi okunuyor…", "");
+        Task.Run(() =>
+        {
+            var data = Read(engine, again: true);
+            if (data == null)
+                return (Data: (MarketData?)null, Rows: new List<SaleRow>());
+            var junk = Junk();
+            var usual = new Dictionary<string, double>();
+            var found = data.Book.Find(query, BonusBook.Shared, int.MaxValue, allowEmpty: true);
+            IEnumerable<SaleRow> rows = found.Where(l => !deals || IsDeal(l, data.Stats, data.History, junk, data.DealPercent, usual)).Select(l => RowOf(l, data, mx, my));
+            // The same item at the same price many times in one shop: one row of the deals.
+            if (deals)
+                rows = rows.DistinctBy(r => Key(r.Sale));
+            rows = order switch
+            {
+                Order.Dearest => rows.OrderByDescending(r => r.Sale.UnitPrice),
+                Order.Gain => rows.OrderByDescending(Gain).ThenBy(r => r.Sale.UnitPrice),
+                Order.Profit => rows.OrderBy(r => r.Off is double off && !r.Guess ? off : r.Off is double g && g < 0 ? g / 100 : double.MaxValue).ThenBy(r => r.Sale.UnitPrice),
+                Order.BonusValue when query.Bonus != null => rows.OrderByDescending(r => r.Sale.BonusValue).ThenBy(r => r.Sale.UnitPrice),
+                Order.BonusValue or Order.Score => rows.OrderByDescending(r => r.Sale.Score).ThenBy(r => r.Sale.UnitPrice),
+                Order.NewShop => rows.OrderByDescending(r => r.Sale.First).ThenBy(r => r.Sale.Owner).ThenByDescending(r => r.Sale.UnitPrice),
+                Order.Name => rows.OrderBy(r => r.Sale.Name, StringComparer.CurrentCulture).ThenBy(r => r.Sale.UnitPrice),
+                Order.Seller => rows.OrderBy(r => r.Sale.Owner, StringComparer.CurrentCulture).ThenBy(r => r.Sale.UnitPrice),
+                Order.Nearest => rows.OrderBy(r => r.Away ?? double.MaxValue).ThenBy(r => r.Sale.UnitPrice),
+                Order.Count => rows.OrderByDescending(r => r.Sale.Count).ThenBy(r => r.Sale.UnitPrice),
+                Order.Read => rows.OrderByDescending(r => r.Sale.Seen).ThenBy(r => r.Sale.UnitPrice),
+                _ => rows.OrderBy(r => r.Sale.UnitPrice),
+            };
+            return (Data: data, Rows: rows.ToList());
+        }).ContinueWith(task =>
+        {
+            if (IsDisposed || turn != _turn)
+                return;
+            if (task.IsFaulted)
+            {
+                (_list.EmptyTitle, _list.EmptyText) = ("Liste okunamadı", "Birazdan \"Yenile\"ye bas.");
+                _log("Pazar listesi okunamadı: " + task.Exception?.InnerException?.Message);
+                return;
+            }
+            Take(task.Result.Data, task.Result.Rows, order, keepPlace);
+        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.FromCurrentSynchronizationContext());
     }
+
+    private void Take(MarketData? data, List<SaleRow> rows, Order order, bool keepPlace)
+    {
+        _data = data;
+        _shownUpdate = data?.Updated ?? default;
+        int found = rows.Count;
+        _rows = found > Max ? rows[..Max] : rows;
+        _list.Sort = order switch
+        {
+            Order.Name => (0, false), Order.Count => (1, true), Order.Cheapest => (2, false), Order.Dearest => (2, true),
+            Order.Profit => (3, false), Order.Seller => (4, false), Order.Read => (5, true), _ => (-1, false),
+        };
+        bool filtered = !Query().Empty;
+        (_list.EmptyIcon, _list.EmptyTitle, _list.EmptyText) = data == null
+            ? ("cart", "Henüz pazar listesi yok", "Karakteri pazar haritasına götürüp yukarıdaki \"Sürekli takip\"e bas; okunan her dükkân burada görünür.")
+            : filtered ? ("search", "Bu aramaya uyan ilan yok", "Süzgeçleri gevşet ya da \"Temizle\"ye bas.")
+            : _tab == Tab.Deals ? ("tag", "Şu an kelepir yok", $"Piyasasından en az %{data.DealPercent} ucuz ilan bulunmadı. Oranı Arananlar sayfasında değiştirebilirsin.")
+            : ("cart", "Liste boş", "Takip sürdükçe dükkânlar buraya eklenir.");
+        _count.Text = data == null ? "" : found > Max ? $"{found:N0} ilandan ilk {Max:N0}" : $"{found:N0} ilan";
+        _refresh.Kind = ButtonKind.Ghost;
+        _refresh.Text = "Yenile";
+        string? key = _picked is { } p ? Key(p) : null;
+        int at = key == null ? -1 : _rows.FindIndex(r => Key(r.Sale) == key);
+        _list.SetCount(_rows.Count, at, toTop: !keepPlace);
+        if (at >= 0)
+        {
+            Pick(_rows[at]);
+            if (!keepPlace)
+                _list.Choose(at);
+        }
+        else if (!keepPlace && _rows.Count > 0 && (filtered || _tab == Tab.Deals))
+            _list.Choose(0);
+        else if (!keepPlace)
+            Pick(null);
+        ShowNumbers();
+        UpdateStatus();
+    }
+
+    /// <summary>What buying the whole sale saves against the market price (0: not cheaper, or only a guess).</summary>
+    internal static double Gain(SaleRow r) => r.Off < 0 && !r.Guess ? (r.Market - r.Sale.UnitPrice) * r.Sale.Count : 0;
+
+    /// <summary>A piece's price; a stack for a yang or two: less than one each.</summary>
+    internal static string Each(double price) => price is > 0 and < 1 ? "1'den az" : BotEngine.MarketYang(price);
 
     private static string Key(MarketListing l) => $"{l.ShopId}|{l.Name}|{l.Price}|{l.Bonuses}";
 
-    private void Reselect(string? key)
+    /// <summary>The deals that save the most now, one an item (the main window's market page while nothing new was found).</summary>
+    internal static List<SaleRow> BestDeals(MarketBook book, IReadOnlyDictionary<string, ItemStats> stats, MarketHistory? history, BotProfile profile, int count)
     {
-        int i = key == null ? -1 : _rows.FindIndex(r => Key(r) == key);
-        _list.SelectedIndices.Clear();
-        if (i >= 0)
-        {
-            _list.SelectedIndices.Add(i);
-            _list.EnsureVisible(i);
-            Pick(_rows[i]);
-        }
-        else
-            Pick(null);
+        var junk = profile.LootThrow.ToArray().Select(Memory.ItemBook.NameOf).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+        var usual = new Dictionary<string, double>();
+        int percent = Math.Clamp(profile.MarketDealPercent, 10, 90);
+        return [.. book.Find(new MarketQuery(""), BonusBook.Shared, int.MaxValue, allowEmpty: true)
+            .Where(l => IsDeal(l, stats, history, junk, percent, usual))
+            .Select(l => Versus(l, stats) is var (off, guess, market) ? new SaleRow(l, off, guess, market, null) : new SaleRow(l, null, false, 0, null))
+            .OrderByDescending(Gain).DistinctBy(r => r.Sale.Name, StringComparer.CurrentCultureIgnoreCase).Take(count)];
     }
 
-    private void SortRows()
-    {
-        var stats = Stats();
-        Func<MarketListing, IComparable> by = _sortColumn switch
-        {
-            0 => l => l.Name,
-            1 => l => l.Score,
-            2 => l => l.Count,
-            4 => l => Versus(l, stats)?.Off ?? double.MaxValue,
-            5 => l => l.Owner,
-            6 => l => Away(l) ?? double.MaxValue,
-            7 => l => l.Seen,
-            _ => l => l.UnitPrice,
-        };
-        _rows = _sortDown ? [.. _rows.OrderByDescending(by)] : [.. _rows.OrderBy(by)];
-        string? keep = _picked is { } p ? Key(p) : null;
-        _list.Invalidate();
-        Reselect(keep);
-    }
-
-    private double? Away(MarketListing l) =>
-        _engine()?.World?.Player is { } me && (l.X != 0 || l.Y != 0) ? Math.Sqrt((l.X - me.X) * (l.X - me.X) + (l.Y - me.Y) * (l.Y - me.Y)) / 100 : null;
+    /// <summary>Every sale of an item (from the main window).</summary>
+    internal void ShowItem(string name) => ShowSalesOf(name);
 
     /// <summary>The price against its group's market price (-0.3 = 30 % under; a bonused item against those with the same
     /// bonuses; too few of them: the nearest poorer ones, only when it is cheaper than even those); an item with many bonuses against what
     /// they are worth, about (<see cref="MarketEstimate"/>: Guess); null: can't say.</summary>
-    private static (double Off, bool Guess)? Versus(MarketListing l, IReadOnlyDictionary<string, ItemStats>? stats) =>
+    internal static (double Off, bool Guess, double Market)? Versus(MarketListing l, IReadOnlyDictionary<string, ItemStats>? stats) =>
         stats != null && stats.TryGetValue(MarketPrice.Key(l.Name, l.Bonuses), out var s)
-            ? !s.Sure && s.Estimate > 0 ? (l.UnitPrice / s.Estimate - 1, true)
-            : s.Comparable is { Average: > 0 } c && (s.Sure || l.UnitPrice < c.Average) ? (l.UnitPrice / c.Average - 1, false)
+            ? !s.Sure && s.Estimate > 0 ? (l.UnitPrice / s.Estimate - 1, true, s.Estimate)
+            : s.Comparable is { Average: > 0 } c && (s.Sure || l.UnitPrice < c.Average) ? (l.UnitPrice / c.Average - 1, false, c.Average)
             : null
             : null;
 
-    private static string Ago(DateTime at)
+    private static SaleRow RowOf(MarketListing l, MarketData data, double? x, double? y)
+    {
+        var versus = Versus(l, data.Stats);
+        double? away = x is double px && y is double py && (l.X != 0 || l.Y != 0) ? Math.Sqrt((l.X - px) * (l.X - px) + (l.Y - py) * (l.Y - py)) / 100 : null;
+        return new SaleRow(l, versus?.Off, versus?.Guess ?? false, versus?.Market ?? 0, away);
+    }
+
+    private SaleRow? RowOf(MarketListing l)
+    {
+        var me = _engine()?.World?.Player;
+        return _data == null ? null : RowOf(l, _data, me?.X, me?.Y);
+    }
+
+    /// <summary>How a price stands in two words and its colour.</summary>
+    internal static (string Text, Color Color) Verdict(double off, bool guess)
+    {
+        string about = guess ? "≈ " : "";
+        if (Math.Abs(off) < 0.05)
+            return (about + "piyasada", Theme.Muted);
+        if (off < 0)
+            return ($"{about}%{-off * 100:0} ucuz", Theme.Green);
+        return (off >= 9 ? about + "çok pahalı" : off >= 1 ? $"{about}{off + 1:0.#} kat" : $"{about}%{off * 100:0} pahalı", off >= 0.2 ? Theme.Red : Theme.Yellow);
+    }
+
+    internal static string Ago(DateTime at)
     {
         if (at == default)
-            return "";
+            return "—";
         int minutes = (int)(DateTime.Now - at).TotalMinutes;
-        return minutes < 1 ? "şimdi" : minutes < 60 ? $"{minutes} dk" : minutes < 1440 ? $"{minutes / 60} sa" : $"{minutes / 1440} gün";
+        return minutes < 1 ? "şimdi" : minutes < 60 ? $"{minutes} dk önce" : minutes < 1440 ? $"{minutes / 60} sa önce" : $"{minutes / 1440} gün önce";
     }
 
-    private static string Short(string bonuses) =>
-        bonuses.Replace("Ortalama zarar", "Ort.", StringComparison.Ordinal).Replace("Beceri hasarı", "Bec.", StringComparison.Ordinal);
+    /// <summary>"2026-12-05" → "5 Ara".</summary>
+    internal static string DayName(string day) => DateTime.TryParse(day, out var d) ? d.ToString("d MMM", System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) : day;
 
-    private ListViewItem Row(int i)
+    private void DrawSale(Graphics g, int row, int column, Rectangle r)
     {
-        if (i < 0 || i >= _rows.Count)
-            return new ListViewItem(["", "", "", "", "", "", "", ""]);
-        var l = _rows[i];
-        var stats = Stats();
-        string versus = Versus(l, stats) is var (v, guess) ? (Math.Abs(v) < 0.005 ? "ortalama" : $"{(v < 0 ? "−" : "+")}%{Math.Abs(v) * 100:0}") + (guess ? " ≈" : "") : "";
-        string bonus = l.BonusValue is int value && Query().Bonus is string b
-            ? $"{b} {(value < 0 ? "-" : "+")}{Math.Abs(value)} · {Short(l.Bonuses)}"
-            : Short(l.Bonuses);
-        return new ListViewItem([l.Name, bonus, l.Count.ToString("N0"), BotEngine.MarketYang(l.UnitPrice), versus, l.Owner,
-            Away(l) is double m ? $"{m:0} m" : "—", Ago(l.Seen)]);
-    }
-
-    private void DrawSaleCell(object? sender, DrawListViewSubItemEventArgs e)
-    {
-        _list.Tag = "custom";
-        var color = Theme.Text;
-        if (e.ColumnIndex == 4 && e.SubItem?.Text is { Length: > 0 } t)
-            color = t.StartsWith('−') ? Theme.Green : t.StartsWith('+') ? Theme.Red : Theme.Muted;
-        else if (e.ColumnIndex == 3)
-            color = Theme.Yellow;
-        else if (e.ColumnIndex is 1 or 6 or 7)
-            color = Theme.Muted;
-        DrawCell(_list, e, color);
-    }
-
-    private void Pick(MarketListing? l)
-    {
-        _picked = l;
-        _go.Enabled = l != null;
-        _sellerItems.Items.Clear();
-        if (l == null)
+        if (row >= _rows.Count)
+            return;
+        var (l, off, guess, market, away) = _rows[row];
+        switch (column)
         {
-            _dName.Text = _rows.Count == 0 ? "İlan yok" : "Soldan bir ilan seç";
-            _dPrice.Text = _dSeller.Text = _dSeen.Text = _dBonuses.Text = _dMarket.Text = "";
-            _chart.Invalidate();
+            case 0:
+                int icon = r.Height - P(12);
+                Cells.Item(g, new RectangleF(r.X + 0.5f, r.Y + P(6) + 0.5f, icon, icon), l.Name, l.Vnum, l.Bonuses.Length > 0);
+                r = new Rectangle(r.X + icon + P(10), r.Y, r.Width - icon - P(10), r.Height);
+                string bonuses = l.BonusValue is int value && _bonus.SelectedItem is string b && _bonus.SelectedIndex > 0
+                    ? $"{b} {(value < 0 ? "" : "+")}{value} · {l.Bonuses}" : l.Bonuses;
+                Cells.Two(g, r, l.Name, _name, Theme.Text, bonuses, _small, Color.FromArgb(184, 166, 240));
+                break;
+            case 1:
+                Cells.Line(g, l.Count.ToString("N0"), _body, r, l.Count > 1 ? Theme.Text : Theme.Faint, right: true);
+                break;
+            case 2:
+                Cells.Two(g, r, Each(l.UnitPrice), _name, Theme.GoldLight, l.Count > 1 ? "hepsi " + MarketBoard.Short(l.Price) : "", _small, Theme.Faint, right: true);
+                break;
+            case 3:
+                if (off is double o)
+                {
+                    var (text, color) = Verdict(o, guess);
+                    int h = _pill.Height * 14 / 10, top = r.Y + (r.Height - h - _small.Height) / 2;
+                    Cells.Pill(g, text, _pill, new Rectangle(r.X, top, r.Width, h), color);
+                    Cells.Line(g, _tab == Tab.Deals && Gain(_rows[row]) is > 0 and var gain ? "kâr " + MarketBoard.Short(gain) : "piyasa " + MarketBoard.Short(market), _small, new Rectangle(r.X + P(5), top + h, r.Width - P(5), _small.Height), Theme.Faint);
+                }
+                else
+                    Cells.Line(g, "satan az", _small, new Rectangle(r.X + P(5), r.Y, r.Width - P(5), r.Height), Theme.Faint);
+                break;
+            case 4:
+                string under = string.Join(" · ", new[] { l.Level > 0 ? $"Sv {l.Level}" : "", away is double m ? $"{m:0} m" : "" }.Where(t => t.Length > 0));
+                Cells.Two(g, r, l.Owner, _body, Theme.Text, under, _small, Theme.Faint);
+                break;
+            case 5:
+                Cells.Line(g, Ago(l.Seen).Replace(" önce", ""), _small, r, DateTime.Now - l.Seen > TimeSpan.FromHours(3) ? Theme.Faint : Theme.Muted, right: true);
+                break;
+        }
+    }
+
+    // ── The sale picked ──
+
+    private void Pick(SaleRow? row, bool sellerToo = true)
+    {
+        _picked = row?.Sale;
+        if (row == null || _data is not { } data)
+        {
+            _picked = null;
+            _sellerRows = [];
+            _detail.Show(null);
+            ArrangeDetail();
             return;
         }
-        var engine = _engine();
-        _dName.Text = l.Name;
-        _dPrice.Text = l.Count > 1
-            ? $"Tanesi {BotEngine.MarketYang(l.UnitPrice)} yang · {l.Count:N0} adet = {BotEngine.MarketYang(l.Price)}"
-            : $"{BotEngine.MarketYang(l.Price)} yang";
-        _dSeller.Text = $"👤 {l.Owner}{(l.Level > 0 ? $" (Sv {l.Level})" : "")}{(l.Title.Length > 0 ? $" · \"{l.Title}\"" : "")}";
-        _dSeen.Text = $"Okundu: {Ago(l.Seen)} önce" + (l.First != default ? $" · dükkan ilk görülme: {l.First:dd.MM HH:mm}" : "") +
-                      (Away(l) is double m ? $" · {m:0} m uzakta" : "");
-        _dBonuses.Text = l.Bonuses.Length == 0 ? "Efsunsuz." : BonusBook.Shared.Describe(l.Vnum, l.Bonuses);
-        var book = Book();
-        var same = book?.Listings(l.Name) ?? [];
-        if (Stats() is { } stats && stats.TryGetValue(MarketPrice.Key(l.Name, l.Bonuses), out var s))
+        var l = row.Sale;
+        string key = MarketPrice.Key(l.Name, l.Bonuses);
+        var days = (data.History?.Of(key) ?? []).Where(d => d.Way == MarketHistory.MarketWay).TakeLast(30).ToList();
+        _detail.Show(new MarketPick(l, data.Stats.GetValueOrDefault(key), row.Off, row.Guess, Gain(row), days, row.Away is double m ? $"{m:0} m" : ""));
+        if (sellerToo)
         {
-            string where = !s.Sure && s.Estimate > 0
-                ? $"≈ Tahmini değeri {BotEngine.MarketYang(s.Estimate)}\n(genelde {BotEngine.MarketYang(s.Estimate / s.EstimateSpread)} – {BotEngine.MarketYang(s.Estimate * s.EstimateSpread)} arası; efsunlarından hesaplandı)." +
-                  (Versus(l, stats) is var (off, _) ? $"\nBu fiyat tahminin %{Math.Abs(off) * 100:0} {(off < 0 ? "altında" : "üstünde")}." : "")
-                : !s.Sure && s.Floor > 0
-                ? $"Daha zayıf efsunluları {BotEngine.MarketYang(s.Floor)} ({s.FloorSellers} satıcı); en az o kadar eder." +
-                  (Versus(l, stats) is var (under, _) ? $" Bu fiyat onun da %{-under * 100:0} altında." : "")
-                : Versus(l, stats) is var (v, _)
-                ? (v < -0.005 ? $"Bu fiyat piyasanın %{-v * 100:0} altında." : v > 0.005 ? $"Bu fiyat piyasanın %{v * 100:0} üstünde." : "Bu fiyat piyasada.")
-                : "Satıcı az; piyasa fiyatı için en az 3 farklı satıcı gerekiyor.";
-            string group = l.Bonuses.Length > 0 ? $"Aynı efsun ve değerle kıyaslandı ({s.Name[(s.Name.IndexOf(MarketPrice.BonusMark, StringComparison.Ordinal) + MarketPrice.BonusMark.Length)..]}).\n" : "";
-            // Few sell the very same: the guess is what tells something, the numbers of one or two sellers don't.
-            _dMarket.Text = !s.Sure && (s.Estimate > 0 || s.Floor > 0) ? where : group + $"{s.Listings} ilan, {(s.Sellers > 0 ? s.Sellers : s.Shops)} satıcı, toplam {s.Pieces:N0} adet" +
-                            (s.Parked > 0 ? $"; {s.Parked} uçuk ilan (yer tutma) sayılmadı" : "") + ".\n" +
-                            $"Piyasa {BotEngine.MarketYang(s.Average)} · normal aralık {BotEngine.MarketYang(s.Low)} – {BotEngine.MarketYang(s.High)} · en ucuz {BotEngine.MarketYang(s.Min)} ({s.MinSeller}).\n" + where;
+            _sellerRows = data.Book.ShopListings(l.ShopId);
+            _sellerItems.SetCount(_sellerRows.Count, _sellerRows.FindIndex(o => Key(o) == Key(l)), toTop: true);
+            _sellerTitle.Text = $"BU DÜKKÂNDAKİ ÜRÜNLER ({_sellerRows.Count})";
         }
-        else
-            _dMarket.Text = same.Count > 0 ? $"{same.Count} ilan." : "";
-        foreach (var other in book?.ShopListings(l.ShopId) ?? [])
-            _sellerItems.Items.Add(new ListViewItem([other.Name + (other.Bonuses.Length > 0 ? " ✦" : ""), other.Count.ToString("N0"), BotEngine.MarketYang(other.UnitPrice)])
-                { ToolTipText = other.Bonuses });
-        _sellerItems.ShowItemToolTips = true;
-        _chart.Invalidate();
-    }
-
-    private void DrawChart(object? sender, PaintEventArgs e)
-    {
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        var area = Rectangle.Inflate(_chart.ClientRectangle, -8, -10);
-        var days = _picked == null ? [] : History()?.Of(MarketPrice.Key(_picked.Name, _picked.Bonuses)) ?? [];
-        days = [.. days.TakeLast(30)];
-        if (days.Count == 0)
-        {
-            TextRenderer.DrawText(g, _picked == null ? "" : "Geçmiş birikiyor: takip sürdükçe günlük fiyatlar burada çizilir.",
-                _chart.Font, _chart.ClientRectangle, Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
-            return;
-        }
-        double top = days.Max(d => d.Average), low = days.Min(d => d.Min);
-        if (top <= low)
-            (top, low) = (top * 1.1 + 1, low * 0.9);
-        PointF At(int i, double v) => new(area.Left + (days.Count == 1 ? area.Width / 2f : i * area.Width / (float)(days.Count - 1)),
-            (float)(area.Bottom - (v - low) / (top - low) * area.Height));
-        using var avgPen = new Pen(Theme.Accent, 2f);
-        using var minPen = new Pen(Theme.Green, 1.5f) { DashStyle = DashStyle.Dash };
-        if (days.Count > 1)
-        {
-            g.DrawLines(avgPen, [.. days.Select((d, i) => At(i, d.Average))]);
-            g.DrawLines(minPen, [.. days.Select((d, i) => At(i, d.Min))]);
-        }
-        foreach (var (d, i) in days.Select((d, i) => (d, i)))
-        {
-            var p = At(i, d.Average);
-            g.FillEllipse(Brushes.White, p.X - 2, p.Y - 2, 4, 4);
-        }
-        using var small = new Font("Segoe UI", 7.5f);
-        TextRenderer.DrawText(g, $"{days[0].Day[5..]} … {days[^1].Day[5..]}  ·  bugün ort. {BotEngine.MarketYang(days[^1].Average)}, en ucuz {BotEngine.MarketYang(days[^1].Min)}",
-            small, new Point(6, 2), Theme.Muted);
+        ArrangeDetail();
     }
 
     private void GoToShop()
     {
-        var engine = _engine();
         if (_picked == null)
             return;
-        if (engine == null)
+        if (_engine() is not { } engine)
         {
-            _log("Önce oyun bağlı olmalı.");
+            Tell("Dükkâna gitmek için önce oyun bağlı olmalı.");
             return;
         }
-        if (!engine.StartGoToShop(_picked.ShopId, _picked.Name, out string error))
-            _log(error);
+        if (engine.StartGoToShop(_picked.ShopId, _picked.Name, out string error))
+            Tell($"{_picked.Owner} dükkânına gidiliyor.");
+        else
+            Tell(error, log: true);
     }
 
     private void WantPicked()
@@ -726,210 +994,161 @@ internal sealed class MarketForm : Form
         _profile.MarketWanted.Add(want);
         _save();
         ShowWanted();
-        _log($"🎯 Aranana eklendi: {want.Label()}, tanesi {BotEngine.MarketYang(max)} yang ya da daha ucuza çıkınca haber verilecek.");
+        Tell($"Arananlara eklendi: {want.Label()} · tanesi {BotEngine.MarketYang(max)} yang ya da daha ucuza çıkınca haber verilecek.");
     }
 
     // ── Prices ──
 
+    private int _priceTurn;
+
     private void FillPrices()
     {
-        var engine = _engine();
+        if (!_started || _filling)
+            return;
         string text = _priceFind.Text.Trim();
-        var stats = Stats()?.Values ?? [];
-        _priceRows = [.. stats.Where(s => text.Length == 0 || text.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => s.Name.Contains(w, StringComparison.CurrentCultureIgnoreCase)))
-            .OrderByDescending(s => s.Listings)];
-        _prices.VirtualListSize = 0;
-        _prices.VirtualListSize = _priceRows.Count;
-        _prices.Invalidate();
-    }
-
-    private ListViewItem PriceRow(int i)
-    {
-        if (i < 0 || i >= _priceRows.Count)
-            return new ListViewItem(["", "", "", "", "", "", "", "", ""]);
-        var s = _priceRows[i];
-        string trend = s.Agreed && _engine()?.MarketJunk(s.Name) != true && History()?.Trend(s.Name) is double t ? $"{(t < 0 ? "−" : "+")}%{Math.Abs(t) * 100:0}" : "";
-        return new ListViewItem([s.Name, s.Listings + (s.Parked > 0 ? $" ({s.Parked} uçuk)" : ""), (s.Sellers > 0 ? s.Sellers : s.Shops).ToString(),
-            s.Pieces.ToString("N0"), BotEngine.MarketYang(s.Min), BotEngine.MarketYang(s.Average) + (s.Sure ? "" : " ?"),
-            s.High > 0 ? $"{MarketBoard.Short(s.Low)} – {MarketBoard.Short(s.High)}" : "", trend, s.MinSeller]);
-    }
-
-    private void DrawPriceCell(object? sender, DrawListViewSubItemEventArgs e)
-    {
-        _prices.Tag = "custom";
-        var color = e.ColumnIndex switch
+        int order = _priceSort.SelectedIndex, turn = ++_priceTurn;
+        bool bonused = _priceBonused.Checked;
+        var engine = _engine();
+        if (_data == null)
+            (_prices.EmptyTitle, _prices.EmptyText) = ("Fiyatlar okunuyor…", "");
+        Task.Run(() =>
         {
-            4 => Theme.Green,
-            5 => Theme.Yellow,
-            7 when e.SubItem?.Text is { Length: > 0 } t => t.StartsWith('−') ? Theme.Green : Theme.Red,
-            1 or 2 or 3 or 8 => Theme.Muted,
-            _ => Theme.Text,
-        };
-        DrawCell(_prices, e, color);
-    }
-
-    // ── Wanted items and deals ──
-
-    private ListBox _wantList = null!;
-
-    private void BuildWanted(Panel view)
-    {
-        Theme.Label(view, "ARANAN ÜRÜNLER — pazarda bu fiyata ya da daha ucuza çıkınca haber verilir (Telegram'a da)", new Rectangle(0, 0, 900, 20), 8.5f, Theme.Accent, FontStyle.Bold);
-        var name = Box(view, new Rectangle(0, 26, 380, 28), "Eşya adı (ör. Kavrama Taşı+4)", 10f);
-        name.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
-        name.AutoCompleteSource = AutoCompleteSource.CustomSource;
-        name.Enter += (_, _) =>
-        {
-            if (name.AutoCompleteCustomSource.Count == 0 && Memory.ItemBook.Count > 0)
-                name.AutoCompleteCustomSource.AddRange([.. Memory.ItemBook.All().Select(i => i.Name).Where(n => n.Length > 0).Distinct()]);
-        };
-        Theme.Label(view, "tanesi en fazla", new Rectangle(390, 26, 96, 28), 9f, Theme.Muted);
-        var max = Theme.Number(view, new Rectangle(488, 28, 160, 24), 0, 10_000_000_000, 0, 0, 100_000);
-        max.ThousandsSeparator = true;
-        var add = Theme.Button(view, "➕  Ekle", new Rectangle(656, 26, 100, 28), Theme.Primary, Theme.PrimaryHover);
-        // The bonuses it must have (up to two), each at least this high.
-        Theme.Label(view, "Efsun şartı", new Rectangle(0, 60, 76, 28), 9f, Theme.Muted);
-        (ComboBox Kind, NumericUpDown Min) Condition(int x)
-        {
-            var kind = Pick(view, new Rectangle(x, 61, 220, 26));
-            kind.Items.Add("Yok (hepsi)");
-            kind.SelectedIndex = 0;
-            kind.DropDown += (_, _) =>
-            {
-                if (kind.Items.Count == 1)
-                    kind.Items.AddRange([.. BonusBook.Shared.Names().Order(StringComparer.CurrentCulture)]);
-            };
-            Theme.Label(view, "en az", new Rectangle(x + 226, 60, 40, 28), 8.5f, Theme.Muted);
-            return (kind, Theme.Number(view, new Rectangle(x + 266, 62, 66, 24), -100, 100_000, 0));
-        }
-        (ComboBox Kind, NumericUpDown Min)[] conditions = [Condition(78), Condition(424)];
-        Theme.Label(view, "Otomatik al, en çok", new Rectangle(0, 94, 120, 28), 9f, Theme.Muted);
-        var buyMost = Theme.Number(view, new Rectangle(122, 96, 80, 24), 0, 1_000_000, 0, 0, 1);
-        Theme.Label(view, "tane (0 = sadece haber ver). Bu fiyata ya da altına bulununca dükkândan kendisi satın alır.", new Rectangle(210, 94, 546, 28), 8.5f, Theme.Muted);
-        _wantList = new ListBox
-        {
-            Bounds = new Rectangle(0, 128, 756, 154), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
-            Font = new Font("Segoe UI", 10f), IntegralHeight = false,
-        };
-        view.Controls.Add(_wantList);
-        var remove = Theme.Button(view, "Seçileni çıkar", new Rectangle(0, 288, 130, 28), Theme.Secondary, Theme.SecondaryHover);
-        var findIt = Theme.Button(view, "🔎  Seçileni pazarda göster", new Rectangle(138, 288, 200, 28), Theme.Secondary, Theme.SecondaryHover);
-        void Add()
-        {
-            string n = name.Text.Trim();
-            if (n.Length == 0)
-                return;
-            var want = new MarketWant
-            {
-                Name = n, MaxPrice = (long)max.Value, BuyMost = (int)buyMost.Value,
-                Bonuses = [.. conditions.Where(c => c.Kind.SelectedIndex > 0).DistinctBy(c => c.Kind.SelectedItem)
-                    .Select(c => new MarketBonus { Name = (string)c.Kind.SelectedItem!, Min = (int)c.Min.Value })],
-            };
-            if (want.BuyMost > 0 && want.MaxPrice <= 0)
-            {
-                _log("Otomatik almak için \"tanesi en fazla\" fiyatını yaz.");
-                return;
-            }
-            _profile.MarketWanted.RemoveAll(want.SameAs);
-            _profile.MarketWanted.Add(want);
-            foreach (var (kind, min) in conditions)
-                (kind.SelectedIndex, min.Value) = (0, 0);
-            _save();
-            name.Text = "";
-            max.Value = 0;
-            buyMost.Value = 0;
-            ShowWanted();
-        }
-        add.Click += (_, _) => Add();
-        name.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Add(); } };
-        remove.Click += (_, _) =>
-        {
-            int i = _wantList.SelectedIndex;
-            if (i < 0 || i >= _profile.MarketWanted.Count)
-                return;
-            _profile.MarketWanted.RemoveAt(i);
-            _save();
-            ShowWanted();
-        };
-        findIt.Click += (_, _) =>
-        {
-            int i = _wantList.SelectedIndex;
-            if (i < 0 || i >= _profile.MarketWanted.Count)
-                return;
-            var w = _profile.MarketWanted[i];
-            Show(0);
-            ClearFilters(keepText: false);
-            _find.Text = w.Name;
-            // The search takes one bonus: the first asked for.
-            if (w.Bonuses.FirstOrDefault() is { } bonus)
-            {
-                FillBonuses();
-                if (_bonus.Items.IndexOf(bonus.Name) is > 0 and var at)
+            var data = Read(engine, again: false);
+            if (data == null)
+                return (Data: (MarketData?)null, Rows: new List<PriceLine>());
+            var junk = Junk();
+            string[] words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var lines = data.Stats.Values
+                .Where(s => bonused || !s.Name.Contains(MarketPrice.BonusMark, StringComparison.Ordinal))
+                .Where(s => words.All(w => s.Name.Contains(w, StringComparison.CurrentCultureIgnoreCase)))
+                .Select(s =>
                 {
-                    _bonus.SelectedIndex = at;
-                    _minValue.Value = Math.Clamp(bonus.Min, _minValue.Minimum, _minValue.Maximum);
-                }
-            }
-            if (w.MaxPrice > 0)
-                _maxPrice.Value = Math.Min(_maxPrice.Maximum, w.MaxPrice);
-            Search();
-        };
-
-        Theme.Label(view, "KELEPİR", new Rectangle(0, 332, 900, 20), 8.5f, Theme.Accent, FontStyle.Bold);
-        var deals = new CheckBox
+                    string name = MarketPrice.NameOf(s.Name);
+                    string bonuses = s.Name.Length > name.Length ? s.Name[(name.Length + MarketPrice.BonusMark.Length)..] : "";
+                    double? trend = s.Agreed && !junk.Contains(name) ? data.History?.Trend(s.Name) : null;
+                    return new PriceLine(s, name, bonuses, trend, data.Vnums.GetValueOrDefault(name), []);
+                });
+            int Sellers(PriceLine p) => p.Stats.Sellers > 0 ? p.Stats.Sellers : p.Stats.Shops;
+            lines = order switch
+            {
+                1 => lines.OrderByDescending(p => p.Stats.Average),
+                2 => lines.OrderBy(p => p.Stats.Average),
+                3 => lines.OrderBy(p => p.Trend ?? double.MaxValue).ThenByDescending(Sellers),
+                4 => lines.OrderByDescending(p => p.Trend ?? double.MinValue).ThenByDescending(Sellers),
+                5 => lines.OrderBy(p => p.Name, StringComparer.CurrentCulture),
+                _ => lines.OrderByDescending(Sellers).ThenBy(p => p.Name, StringComparer.CurrentCulture),
+            };
+            return (Data: data, Rows: lines.ToList());
+        }).ContinueWith(task =>
         {
-            Text = "Bir eşya (taş, kitap, malzeme, efsunlu…) pazar ortalamasının şu kadar altında satışa çıkınca haber ver:",
-            Bounds = new Rectangle(0, 356, 640, 24), ForeColor = Theme.Text, BackColor = Theme.Background, Checked = _profile.MarketDeals,
-        };
-        view.Controls.Add(deals);
-        var percent = Theme.Number(view, new Rectangle(646, 357, 60, 22), 10, 90, _profile.MarketDealPercent);
-        Theme.Label(view, "%", new Rectangle(708, 356, 30, 24), 9f, Theme.Muted);
-        deals.CheckedChanged += (_, _) => { _profile.MarketDeals = deals.Checked; _save(); };
-        percent.ValueChanged += (_, _) => { _profile.MarketDealPercent = (int)percent.Value; _save(); };
-        Theme.Label(view, $"Piyasa fiyatına göre: en az {MarketPrice.SureSellers} farklı satıcı, uçuk (yer tutma) fiyatlar sayılmaz; efsunlular aynı (azsa daha zayıf) efsunlularla kıyaslanır. Her ilan bir kez.",
-            new Rectangle(0, 382, 900, 20), 8.5f, Theme.Muted);
-
-        Theme.Label(view, "SÜREKLİ TAKİP", new Rectangle(0, 420, 900, 20), 8.5f, Theme.Accent, FontStyle.Bold);
-        Theme.Label(view, "Bir dükkan şu kadar dakikada bir yeniden okunsun:", new Rectangle(0, 444, 330, 24), 9f, Theme.Text);
-        var refresh = Theme.Number(view, new Rectangle(334, 445, 70, 22), 5, 1440, _profile.MarketRefreshMinutes);
-        Theme.Label(view, "dk (yeni açılan dükkanlar her zaman hemen okunur; kapananlar yarım dakikada listeden çıkar)", new Rectangle(410, 444, 600, 24), 8.5f, Theme.Muted);
-        refresh.ValueChanged += (_, _) => { _profile.MarketRefreshMinutes = (int)refresh.Value; _save(); };
-        var notify = new CheckBox { Text = "Bulunanları Telegram'a da yaz", Bounds = new Rectangle(0, 476, 300, 24), ForeColor = Theme.Text, BackColor = Theme.Background, Checked = _profile.MarketNotify };
-        view.Controls.Add(notify);
-        notify.CheckedChanged += (_, _) => { _profile.MarketNotify = notify.Checked; _save(); };
-        ShowWanted();
+            if (IsDisposed || turn != _priceTurn || task.IsFaulted)
+                return;
+            _data ??= task.Result.Data;
+            _priceRows = task.Result.Rows;
+            _curves.Clear();
+            (_prices.EmptyTitle, _prices.EmptyText) = task.Result.Data == null ? ("Henüz fiyat yok", "Pazar taranınca her eşyanın piyasa fiyatı burada görünür.") : ("Bu ada uyan eşya yok", "Başka bir ad dene.");
+            _prices.Sort = order switch { 1 => (1, true), 2 => (1, false), 3 => (6, false), 4 => (6, true), 5 => (0, false), _ => (4, true) };
+            _prices.SetCount(_priceRows.Count, toTop: true);
+            _priceCount.Text = $"{_priceRows.Count:N0} eşya · çift tıkla: bütün satışları";
+            ShowNumbers();
+        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
-    private void ShowWanted()
+    private readonly Dictionary<int, double[]> _curves = [];
+
+    private void DrawPrice(Graphics g, int row, int column, Rectangle r)
     {
-        _wantList.Items.Clear();
-        foreach (var w in _profile.MarketWanted)
-            _wantList.Items.Add(w.MaxPrice > 0 ? $"{w.Label()}  —  tanesi ≤ {BotEngine.MarketYang(w.MaxPrice)} yang{w.BuyLabel()}" : $"{w.Label()}  —  her fiyat");
-        if (_profile.MarketWanted.Count == 0)
-            _wantList.Items.Add("(boş — İlanlar'da bir satış seçip \"🎯 Bu fiyattan haber ver\"e de basabilirsin)");
+        if (row >= _priceRows.Count)
+            return;
+        var p = _priceRows[row];
+        var s = p.Stats;
+        switch (column)
+        {
+            case 0:
+                int icon = r.Height - P(12);
+                Cells.Item(g, new RectangleF(r.X + 0.5f, r.Y + P(6) + 0.5f, icon, icon), p.Name, p.Vnum, p.Bonuses.Length > 0);
+                Cells.Two(g, new Rectangle(r.X + icon + P(10), r.Y, r.Width - icon - P(10), r.Height), p.Name, _name, Theme.Text, p.Bonuses, _small, Color.FromArgb(184, 166, 240));
+                break;
+            case 1:
+                Cells.Two(g, r, BotEngine.MarketYang(s.Average), _name, s.Sure ? Theme.GoldLight : Theme.Muted, s.Sure ? "" : "satan az", _small, Theme.Faint, right: true);
+                break;
+            case 2:
+                Cells.Line(g, s.High > 0 ? $"{MarketBoard.Short(s.Low)} – {MarketBoard.Short(s.High)}" : "—", _body, r, Theme.Muted, right: true);
+                break;
+            case 3:
+                Cells.Two(g, r, BotEngine.MarketYang(s.Min), _body, Theme.Green, s.MinSeller, _small, Theme.Faint, right: true);
+                break;
+            case 4:
+                Cells.Two(g, r, (s.Sellers > 0 ? s.Sellers : s.Shops).ToString("N0"), _body, Theme.Text, $"{s.Pieces:N0} adet", _small, Theme.Faint, right: true);
+                break;
+            case 5:
+                if (!_curves.TryGetValue(row, out var curve))
+                    _curves[row] = curve = [.. (_data?.History?.Of(s.Name) ?? []).Where(d => d.Way == MarketHistory.MarketWay).TakeLast(30).Select(d => d.Average)];
+                if (curve.Length < 2)
+                    break;
+                double low = curve.Min(), high = curve.Max();
+                if (high - low < high * 0.02)
+                    (low, high) = (low * 0.9, high * 1.1 + 1);
+                float w = Math.Min(r.Width, P(150)), h = r.Height * 0.44f, y = r.Y + (r.Height - h) / 2;
+                var points = curve.Select((v, i) => new PointF(r.X + i * w / (curve.Length - 1), (float)(y + h - (v - low) / (high - low) * h))).ToArray();
+                var tone = p.Trend is double way ? way < -0.02 ? Theme.Green : way > 0.02 ? Theme.Red : Theme.Muted : Theme.Muted;
+                using (var pen = new Pen(Color.FromArgb(210, tone), P(2) * 0.8f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    g.DrawLines(pen, points);
+                using (var dot = new SolidBrush(tone))
+                    g.FillEllipse(dot, points[^1].X - P(2), points[^1].Y - P(2), P(5), P(5));
+                break;
+            case 6:
+                if (p.Trend is not double t)
+                    Cells.Line(g, "—", _body, r, Theme.Faint, right: true);
+                else if (Math.Abs(t) < 0.02)
+                    Cells.Line(g, "aynı", _small, r, Theme.Muted, right: true);
+                else
+                    Cells.Pill(g, $"{(t < 0 ? "▼" : "▲")} %{Math.Abs(t) * 100:0}", _pill, r, t < 0 ? Theme.Green : Theme.Red, right: true);
+                break;
+        }
     }
 
-    // ── Every 2 s: the watch's state; the list again when it changed (the selection stays) ──
+    // ── Every second: the watch's state; the list again when it changed (the selection stays) ──
 
-    private void Refresh2s()
+    private string _status = "";
+    private Color _statusColor = Theme.Faint;
+
+    private void Tick()
     {
         UpdateStatus();
-        var updated = Book()?.Updated ?? default;
-        if (updated == _shownUpdate)
+        var engine = _engine();
+        if ((_data?.Engine.Length > 0) != (engine != null) && _data != null)
+        {
+            // The game came or went: its market instead of the one kept, or the other way round.
+            Search(keepPlace: true);
+            return;
+        }
+        var updated = engine != null ? engine.CurrentMarket()?.Updated ?? default : _shownUpdate;
+        if (updated == _shownUpdate || _tab is not (Tab.Sales or Tab.Deals))
             return;
         // New readings: the button says so; the list itself changes only when asked, or once a minute when ticked.
-        int minutes = (int)(DateTime.Now - _searchedAt).TotalMinutes;
-        _refresh.Text = minutes < 1 ? "🔄  Yenile • yeni bilgi" : $"🔄  Yenile • {minutes} dk";
-        _refresh.BackColor = Theme.Primary;
-        _refresh.FlatAppearance.MouseOverBackColor = Theme.PrimaryHover;
-        if (_autoRefresh.Checked && DateTime.Now - _searchedAt >= TimeSpan.FromMinutes(1) && _salesView.Visible &&
+        _refresh.Text = "Yeni bilgi var";
+        _refresh.Kind = ButtonKind.Amber;
+        if ((_autoRefresh.Checked || _rows.Count == 0) && DateTime.Now - _searchedAt >= TimeSpan.FromMinutes(_rows.Count == 0 ? 0.25 : 1) &&
             !_find.Focused && !_seller.Focused && MouseButtons == MouseButtons.None && !_list.ClientRectangle.Contains(_list.PointToClient(MousePosition)))
-        {
-            int top = _list.TopItem?.Index ?? 0;
-            Search();
-            if (top > 0 && top < _rows.Count && _list.SelectedIndices.Count == 0)
-                _list.EnsureVisible(Math.Min(_rows.Count - 1, top + _list.ClientSize.Height / 22));
-        }
+            Search(keepPlace: true);
+    }
+
+    private void ShowNumbers()
+    {
+        var book = _data?.Book;
+        var (onMap, never) = book?.Coverage() ?? (0, 0);
+        var oldest = book?.OldestRead();
+        int hits = _data?.Wanted.Count(w => w.Hits > 0) ?? 0, wanted = _profile.MarketWanted.Count;
+        _strip.Show(
+            new("store", "DÜKKÂN", book == null ? "—" : book.Shops.ToString("N0"), never > 0 ? $"{never:N0} okunmadı" : onMap > 0 ? "hepsi okundu" : "", Theme.Blue),
+            new("bag", "ÜRÜN", book == null ? "—" : book.Items.ToString("N0"), _data == null ? "" : $"{_data.Vnums.Count:N0} çeşit", Theme.Text),
+            new("tag", "KELEPİR", _data == null ? "—" : _data.Deals.ToString("N0"), $"en az %{Math.Clamp(_profile.MarketDealPercent, 10, 90)} ucuz", Theme.Green),
+            new("target", "ARANAN", wanted == 0 ? "—" : $"{hits} / {wanted}", wanted == 0 ? "henüz yok" : "fiyatı uygun", Theme.Gold),
+            new("clock", "EN ESKİ BİLGİ", oldest is DateTime o ? Ago(o).Replace(" önce", "") : "—", oldest != null ? "önce okundu" : "",
+                oldest is DateTime old && DateTime.Now - old > TimeSpan.FromHours(6) ? Theme.Yellow : Theme.Violet));
+        _tabs[1].Badge = "";
+        _wantedList.Invalidate();
     }
 
     private void UpdateStatus()
@@ -937,19 +1156,114 @@ internal sealed class MarketForm : Form
         var engine = _engine();
         bool scanning = engine?.ScanningMarket == true;
         bool watching = scanning && engine!.MarketWatching;
-        _watch.Text = watching ? "■  Takibi durdur" : "🔁  Sürekli takibi başlat";
-        _watch.BackColor = watching ? Theme.Danger : Theme.Primary;
-        _watch.FlatAppearance.MouseOverBackColor = watching ? Theme.DangerHover : Theme.PrimaryHover;
+        _watch.Text = watching ? "Takibi durdur" : "Sürekli takip";
+        _watch.Icon = watching ? "stop" : "refresh";
+        _watch.Kind = watching ? ButtonKind.Danger : ButtonKind.Gold;
         _watch.Enabled = engine != null && (!scanning || watching);
-        _once.Text = scanning && !watching ? "■  Durdur" : "🛒  Bir kez tara";
-        _once.Enabled = engine != null && (!scanning || !watching);
-        var book = Book();
-        string fresh = book?.OldestRead() is DateTime oldest ? $" · en eski okuma {Ago(oldest)} önce" : "";
-        string cover = book?.Coverage() is (int onMap and > 0, int never) ? $" · pazarda {onMap:N0} dükkan{(never > 0 ? $", {never:N0} hiç okunmadı" : "")}" : "";
-        _status.Text = engine == null ? (book == null ? "Oyun bağlı değil; henüz pazar listesi yok." : $"Oyun bağlı değil: son okunan liste gösteriliyor ({book.Shops:N0} dükkan, {book.Items:N0} ürün, {book.Map}){fresh}.")
-            : scanning ? engine.MarketStatus + cover
-            : book == null ? "Henüz pazar listesi yok. Karakteri pazar haritasına götürüp \"Sürekli takibi başlat\"a bas."
-            : $"Takip kapalı. Liste: {book.Shops:N0} dükkan, {book.Items:N0} ürün ({book.Map}){fresh}{cover}.";
-        _status.ForeColor = watching ? Theme.Green : Theme.Muted;
+        _once.Text = scanning && !watching ? "Durdur" : "Bir kez tara";
+        _once.Icon = scanning && !watching ? "stop" : "cart";
+        _once.Enabled = engine != null && !watching;
+        string status = engine == null ? _data == null ? "Oyun bağlı değil." : "Oyun bağlı değil · son okunan liste gösteriliyor"
+            : scanning ? engine.MarketStatus
+            : _data == null ? "Karakteri pazar haritasına götürüp \"Sürekli takip\"e bas."
+            : "Takip kapalı · son okunan liste gösteriliyor";
+        var color = watching ? Theme.Green : scanning ? Theme.Yellow : Theme.Faint;
+        if (status == _status && color == _statusColor && DateTime.Now > _toastUntil.AddSeconds(2))
+            return;
+        (_status, _statusColor) = (status, color);
+        _foot.Invalidate();
+    }
+}
+
+/// <summary>The market list's numbers in one strip of tiles (each opens its view).</summary>
+internal sealed class MarketStrip : Drawn
+{
+    public sealed record Tile(string Icon, string Caption, string Value, string Note, Color Color);
+
+    private Tile[] _tiles = [];
+    private int _over = -1;
+    public event Action<int>? Clicked;
+
+    /// <summary>The height its parts are drawn for; from 70 on the note stands under the number.</summary>
+    public float Units { get; init; } = 62;
+
+    public MarketStrip()
+    {
+        Cursor = Cursors.Hand;
+        Show([new("store", "DÜKKÂN", "—", "", Theme.Blue), new("bag", "ÜRÜN", "—", "", Theme.Text), new("tag", "KELEPİR", "—", "", Theme.Green),
+              new("target", "ARANAN", "—", "", Theme.Gold), new("clock", "EN ESKİ BİLGİ", "—", "", Theme.Violet)]);
+    }
+
+    public void Show(params Tile[] tiles)
+    {
+        if (_tiles.SequenceEqual(tiles))
+            return;
+        _tiles = tiles;
+        Invalidate();
+    }
+
+    private RectangleF Of(int i)
+    {
+        float gap = 10 * Height / Units, w = (Width - gap * (_tiles.Length - 1)) / _tiles.Length;
+        return new RectangleF(i * (w + gap) + 0.5f, 0.5f, w - 1, Height - 1);
+    }
+
+    private int At(Point p) => Enumerable.Range(0, _tiles.Length).Where(i => Of(i).Contains(p)).DefaultIfEmpty(-1).First();
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (At(e.Location) is var i && i != _over)
+        {
+            _over = i;
+            Invalidate();
+        }
+    }
+
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _over = -1; Invalidate(); }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (At(e.Location) is >= 0 and var i)
+            Clicked?.Invoke(i);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        Clear(g);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        // By its own height: the main window's zoom changes only that.
+        float k = Math.Max(0.3f, Height / Units);
+        bool tall = Units >= 70;
+        using var caption = new Font("Segoe UI", 10 * k, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var value = new Font("Segoe UI", 18 * k, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var note = new Font("Segoe UI", 11 * k, GraphicsUnit.Pixel);
+        for (int i = 0; i < _tiles.Length; i++)
+        {
+            var t = _tiles[i];
+            var r = Of(i);
+            using (var path = Theme.RoundRect(r, 10 * k))
+                Fx.Surface(g, path, r, _over == i ? Theme.Secondary : Theme.Surface, _over == i ? Theme.Gold : null);
+            float s = (tall ? 32 : 36) * k;
+            var box = new RectangleF(r.X + 12 * k, r.Y + (r.Height - s) / 2, s, s);
+            using (var path = Theme.RoundRect(box, 9 * k))
+            using (var fill = new SolidBrush(Color.FromArgb(28, t.Color)))
+                g.FillPath(fill, path);
+            Icons.Draw(g, t.Icon, RectangleF.Inflate(box, -9 * k, -9 * k), t.Color, 2f);
+            int x = (int)(box.Right + 11 * k), w = (int)(r.Right - x - 10 * k);
+            Cells.Line(g, t.Caption, caption, new Rectangle(x, (int)(r.Y + 10 * k), w, caption.Height), Theme.Muted);
+            int y = (int)(r.Y + 10 * k) + caption.Height, vw = TextRenderer.MeasureText(g, t.Value, value, Size.Empty, TextFormatFlags.NoPadding).Width;
+            Cells.Line(g, t.Value, value, new Rectangle(x, y, w, value.Height), Theme.Text);
+            if (tall)
+            {
+                Cells.Line(g, t.Note, note, new Rectangle(x, y + value.Height - 1, w, note.Height + 1), Theme.Muted);
+                continue;
+            }
+            // The note beside the number when it fits whole; never cut.
+            if (t.Note.Length > 0 && TextRenderer.MeasureText(g, t.Note, note, Size.Empty, TextFormatFlags.NoPadding).Width + vw + 9 * k <= w)
+                Cells.Line(g, t.Note, note, new Rectangle(x + vw + (int)(8 * k), y + (int)(3 * k), w - vw - (int)(8 * k), value.Height), Theme.Muted);
+        }
     }
 }

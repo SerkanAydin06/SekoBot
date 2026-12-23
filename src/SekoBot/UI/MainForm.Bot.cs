@@ -207,16 +207,22 @@ internal sealed partial class MainForm
     private MarketForm? _marketWindow;
 
     /// <summary>The market window (one at a time): search the market, the continuous watch, wanted items.</summary>
-    private void OpenMarketWindow()
+    private void OpenMarketWindow() => OpenMarketWindow(null);
+
+    private void OpenMarketWindow(MarketForm.Tab? tab)
     {
         if (_marketWindow is { IsDisposed: false })
         {
             if (_marketWindow.WindowState == FormWindowState.Minimized)
                 _marketWindow.WindowState = FormWindowState.Normal;
             _marketWindow.Activate();
+            if (tab is { } there)
+                _marketWindow.Show(there);
             return;
         }
         _marketWindow = new MarketForm(() => _engine, _profile, SaveProfile, text => PostUi(() => WriteLog(text)), StartMarket, () => _engine?.StopMarketScan());
+        if (tab is { } first)
+            _marketWindow.Show(first);
         _marketWindow.FormClosed += (_, _) => ReloadSettings();
         if (Visible)
             _marketWindow.Show(this);
