@@ -427,23 +427,29 @@ internal static class Cells
     }
 }
 
-/// <summary>The pictures of items kept on the disk (cut out of the inventory once), and a sign for the others.</summary>
+/// <summary>The pictures of items kept on the disk (out of the shops, or cut out of the inventory), and a sign for the others.</summary>
 internal static class ItemArt
 {
-    private static readonly Dictionary<string, Bitmap?> Cache = [];
+    private static readonly Dictionary<string, (Bitmap? Picture, DateTime Look)> Cache = [];
 
+    /// <summary>The picture collected from the shops (<see cref="Bot.ItemPictures"/>), else the one cut out of the bag;
+    /// looked for again now and then: they are still being collected.</summary>
     public static Bitmap? Picture(string name)
     {
-        string plain = Bot.VisionItems.Plain(Bot.BonusBook.BaseName(name));
-        if (plain.Length == 0 || plain.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        string plain = Bot.ItemPictures.FileOf(name);
+        if (plain.Length == 0)
             return null;
-        if (Cache.TryGetValue(plain, out var kept))
-            return kept;
-        Bitmap? picture = null;
-        string file = Path.Combine(ProfileStoreFolder, plain + ".png");
+        var now = DateTime.Now;
+        if (Cache.TryGetValue(plain, out var kept) && now < kept.Look)
+            return kept.Picture;
+        Bitmap? picture = kept.Picture;
+        string root = Config.ProfileStore.Directory;
+        string? file = Bot.ItemPictures.Find(Path.Combine(root, Bot.ItemPictures.FolderName), name);
+        if (file == null && File.Exists(Path.Combine(root, "gorunum-esya-gorselleri", plain + ".png")))
+            file = Path.Combine(root, "gorunum-esya-gorselleri", plain + ".png");
         try
         {
-            if (File.Exists(file))
+            if (file != null)
             {
                 using var stream = new MemoryStream(File.ReadAllBytes(file));
                 using var read = new Bitmap(stream);
@@ -451,10 +457,9 @@ internal static class ItemArt
             }
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { }
-        return Cache[plain] = picture;
+        Cache[plain] = (picture, now + (picture == null ? TimeSpan.FromMinutes(1) : TimeSpan.FromMinutes(15)));
+        return picture;
     }
-
-    private static string ProfileStoreFolder => Path.Combine(Config.ProfileStore.Directory, "gorunum-esya-gorselleri");
 
     /// <summary>The icon standing for the item's kind.</summary>
     public static string Sign(string name, int vnum)

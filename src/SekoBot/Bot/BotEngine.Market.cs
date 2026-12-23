@@ -402,6 +402,7 @@ internal sealed partial class BotEngine
             bool wasKnown = book.Has(open.Id);
             book.Add(open, DateTime.Now);
             _log($"🛒 Açılan dükkan listeye {(wasKnown ? "işlendi (güncellendi)" : "eklendi")}: {open.Owner}, {open.Items.Count} ürün.");
+            _ = TakePicturesAsync(open, CancellationToken.None);
         }
         lock (_marketGate)
             if (_market is { Changed: true } changed && now - _marketSavedAt >= TimeSpan.FromMinutes(1))
@@ -1032,6 +1033,7 @@ internal sealed partial class BotEngine
                     _shopsRead.RemoveAt(_shopsRead.Count - 1);
             }
         }
+        await TakePicturesAsync(shop, token);
         await BuyWantedAsync(input, book, shop, token);
         // Closed with Esc, tried again and again (3 presses and one failed memory read ended the whole watch:
         // "Pazar taraması hatası: … dükkanı kapanmadı", 2026-11-30); only a window that stays open ~45 s stops it.
