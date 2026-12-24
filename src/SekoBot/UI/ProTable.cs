@@ -99,7 +99,7 @@ internal sealed class ProTable : Drawn
     private void Reveal(int row)
     {
         float top = row * RowH;
-        if (top < _offset)
+        if (top < _offset || View < RowH)
             _offset = top;
         else if (top + RowH > _offset + View)
             _offset = Math.Min(Most, top + RowH - View);
@@ -368,7 +368,7 @@ internal sealed class ProTable : Drawn
 /// <summary>The cells' parts: two lines of text, coloured pills, item pictures.</summary>
 internal static class Cells
 {
-    private const TextFormatFlags Base = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
+    private const TextFormatFlags Base = TextFormatFlags.PreserveGraphicsClipping | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
 
     public static void Line(Graphics g, string text, Font font, Rectangle r, Color color, bool right = false) =>
         TextRenderer.DrawText(g, text, font, r, color, Base | (right ? TextFormatFlags.Right : TextFormatFlags.Left));
@@ -399,7 +399,7 @@ internal static class Cells
             using var pen = new Pen(Color.FromArgb(80, color));
             g.DrawPath(pen, path);
         }
-        TextRenderer.DrawText(g, text, font, box, color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, text, font, box, color, Base | TextFormatFlags.HorizontalCenter);
         return w;
     }
 

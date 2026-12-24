@@ -23,19 +23,6 @@ internal sealed partial class BotEngine
     /// <summary>The kinds of mobs on the current map, as the game describes them.</summary>
     public IReadOnlyList<MobInfo> MapMobs => _world?.MapMobs ?? [];
 
-    /// <summary>What a kind of mob was seen to drop on a map (a copy, for the UI).</summary>
-    public MobDrops? Drops(string map, int mob)
-    {
-        lock (_journal)
-            return _journal.For(map, mob) is { } d ? new MobDrops { Kills = d.Kills, Yang = d.Yang, Items = new(d.Items) } : null;
-    }
-
-    /// <summary>Every map and mob something was recorded for (map, mob number).</summary>
-    public List<(string Map, int Mob)> JournalEntries()
-    {
-        lock (_journal)
-            return [.. _journal.Maps.SelectMany(m => m.Value.Keys.Select(k => (m.Key, k)))];
-    }
     private readonly Dictionary<int, (WorldMob Mob, TimeSpan Seen)> _seenMobs = [];
     private TimeSpan _respawnSavedAt, _itemsSavedAt;
 
@@ -102,6 +89,7 @@ internal sealed partial class BotEngine
             }
         }
 
+        MobBook.Learn(MapMobs);
         lock (_journal)
         {
             _journal.Update(world, now);
