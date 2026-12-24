@@ -30,6 +30,19 @@ public class PinnedTests
     }
 
     [Fact]
+    public void A_market_watch_lost_with_its_game_is_known_after_an_update()
+    {
+        const string Fault = "2026-12-23 [05:01:14] Pazar taraması hatası: Ali dükkanı 45 sn içinde kapanmadı; oyunda elle kapatıp yeniden başlat.\r";
+        const string Closed = "2026-12-23 [05:01:49] Seçilen pencere kapandı. Yeniden tarayın.\r";
+        Assert.True(MainForm.LeftMarket([Fault, Update, Open], Now));
+        Assert.True(MainForm.LeftWithTheGame([Fault, Closed, Update, Open], Now));
+        Assert.False(MainForm.LeftWithTheGame([Fault, Update, Open], Now)); // the game closed later: by the user
+        Assert.False(MainForm.LeftWithTheGame([Fault, Closed.Replace("05:01", "05:15"), Update, Open], Now));
+        Assert.False(MainForm.LeftWithTheGame([Fault, Closed, Open], Now)); // the user opened PARDUS
+        Assert.False(MainForm.LeftWithTheGame([Closed, Update, Open], Now));
+    }
+
+    [Fact]
     public void Pinned_again_the_game_is_started_again_and_it_ends_some_time()
     {
         Assert.Equal(MainForm.PinnedStep.StartAgain, MainForm.PinnedNext(1).Step);
