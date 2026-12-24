@@ -69,6 +69,32 @@ public class DangerTests
     }
 
     [Fact]
+    public void In_danger_again_it_waits_for_more_hp()
+    {
+        var (brain, _) = Ready();
+        List<string> Run(double from, double to, double hp, int mobs)
+        {
+            var notes = new List<string>();
+            for (double t = from; t < to; t += 100)
+                notes.AddRange(brain.Tick(State(t, hp, Many(mobs))).OfType<NoteAction>().Select(n => n.Text));
+            return notes;
+        }
+        Assert.Contains(Run(0, 1000, 0.25, 4), n => n.Contains("Tehlike"));
+        var first = Run(1000, 2000, 0.65, 4);
+        Assert.Contains(first, n => n.Contains("toparlandı"));
+        Assert.DoesNotContain(first, n => n.Contains("2. tehlike"));
+        Assert.Contains(Run(30_000, 31_000, 0.25, 4), n => n.Contains("Tehlike"));
+        Assert.DoesNotContain(Run(31_000, 32_000, 0.65, 4), n => n.Contains("toparlandı"));
+        Assert.Contains(Run(32_000, 33_000, 0.85, 4), n => n.Contains("2. tehlike"));
+        // Careful for a while: away with more HP left.
+        Assert.Contains(Run(40_000, 41_000, 0.45, 6), n => n.Contains("Tehlike"));
+        // Much later one alone is an ordinary one again.
+        Run(41_000, 42_000, 0.9, 6);
+        Run(300_000, 301_000, 0.25, 4);
+        Assert.DoesNotContain(Run(301_000, 302_000, 0.65, 4), n => n.Contains(". tehlike"));
+    }
+
+    [Fact]
     public void Revived_among_mobs_it_gets_away_and_the_running_before_death_does_not_count()
     {
         var (brain, _) = Ready();

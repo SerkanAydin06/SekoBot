@@ -16,7 +16,7 @@ internal static class TelegramHub
     internal static readonly TimeSpan Gone = TimeSpan.FromMinutes(20), Late = TimeSpan.FromMinutes(3);
 
     /// <summary>The commands a bot takes from another computer. Nothing else is ever passed on.</summary>
-    internal static readonly string[] Passed = ["durum", "ekran", "dur", "basla", "restart", "kapat", "guncelle", "yaz"];
+    internal static readonly string[] Passed = ["durum", "ekran", "dur", "basla", "restart", "kapat", "guncelle", "yaz", "sat", "kanal"];
 
     /// <summary>A command said to a bot (or all): "/dur ali" → dur, [Ali]; null: no bot is named (or none is called so).</summary>
     internal static (string What, string[] Names)? Parse(string text, IReadOnlyList<string> bots)
@@ -98,6 +98,7 @@ internal static class TelegramHub
     internal static TelegramButton[][] BotButtons(string name, bool running) =>
     [
         [new("🔄 Yenile", "durum " + name), new("📸 Ekran", "ekran " + name), running ? new("⏹ Durdur", "dur " + name) : new("▶ Başlat", "basla " + name)],
+        .. running ? new TelegramButton[][] { [new("💰 Satışa git", "sat " + name), new("🔀 Kanal değiştir", "sor kanal " + name)] } : [],
         [new("♻ Oyunu yeniden aç", "sor restart " + name), new("⬅ Botlar", "botlar")],
     ];
 
@@ -110,7 +111,7 @@ internal static class TelegramHub
         string who = words[2] == "hepsi" ? "Bütün botlar" : words[2];
         string? ask = words[1] switch
         {
-            "dur" => who + " durdurulsun mu?", "basla" => who + " başlatılsın mı?", "kapat" => who + ": oyun kapatılsın mı?",
+            "dur" => who + " durdurulsun mu?", "basla" => who + " başlatılsın mı?", "kapat" => who + ": oyun kapatılsın mı?", "kanal" => who + " başka kanala geçsin mi?",
             "restart" => who + ": oyun kapatılıp yeniden açılsın mı? Bot kaldığı yerden sürer.", _ => null,
         };
         return ask == null ? null : ("❓ " + ask, [[new("✅ Evet", words[1] + " " + words[2]), new("✖ Vazgeç", words[2] == "hepsi" ? "botlar" : "durum " + words[2])]]);
@@ -121,5 +122,7 @@ internal static class TelegramHub
         bots.OrderByDescending(b => b.Length).FirstOrDefault(b => text.Contains(" " + b + " ", StringComparison.Ordinal)) is not { } name ? null
             : [[new("📸 Ekran", "ekran " + name), new("ℹ Durum", "durum " + name), new("▶ Başlat", "basla " + name)]];
 
-    private static string Short(long value) => MainForm.Short(value);
+    private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    internal static string Short(long value) => value >= 1_000_000_000 ? (value / 1e9).ToString("0.##", Tr) + " milyar" : value >= 1_000_000 ? (value / 1e6).ToString("0.##", Tr) + " milyon"
+        : value >= 10_000 ? (value / 1000).ToString("0", Tr) + " bin" : value.ToString("N0", Tr);
 }

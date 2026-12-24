@@ -28,7 +28,9 @@ internal sealed partial class BotEngine
     /// <summary>This death: "Şehirde yeniden başla".</summary>
     private volatile bool _townRevive;
     /// <summary>Up in the town: once on another channel, to the market NPC and back to the farm.</summary>
-    private bool _townErrand;
+    private volatile bool _townErrand;
+    /// <summary>The trip to the market NPC was asked for by the user (Telegram), not after a channel change.</summary>
+    private volatile bool _errandAsked;
     private string? _channelWhy;
     private readonly Dictionary<(string Map, int Channel), DateTime> _ownSeen = [];
     private DateTime _ownSince = DateTime.MinValue, _botTalkAt = DateTime.MinValue;
@@ -46,6 +48,30 @@ internal sealed partial class BotEngine
     {
         _channelWhy = why;
         _channelAsked = true;
+    }
+
+    private const string FarmFirst = "Bellek modunda farm çalışmıyor; önce botu başlat.";
+
+    /// <summary>The user wants it to the market NPC now (Telegram): on the next calm moment.</summary>
+    public string SellSoon()
+    {
+        if (!BotRunning || Profile.ScreenPlay)
+            return "💰 " + FarmFirst;
+        if (_selling)
+            return "💰 Zaten satıcıya gidiliyor.";
+        (_errandAsked, _townErrand) = (true, true);
+        return "💰 Dövüş bitince satıcıya gidilecek: satılacaklar satılacak, iksirler tamamlanacak, sonra farma dönülecek.";
+    }
+
+    /// <summary>The user wants another channel (Telegram): on the next calm moment.</summary>
+    public string ChannelSoon()
+    {
+        if (!BotRunning || Profile.ScreenPlay)
+            return "🔀 " + FarmFirst;
+        if (_channelSince != null || _channelAsked)
+            return "🔀 Kanal zaten değiştiriliyor.";
+        AskChannel("🔀 Telegram'dan istendi; kanal değiştiriliyor.");
+        return $"🔀 Dövüş bitince başka kanala geçilecek (şu an kanal {(_myChannel > 0 ? _myChannel : "bilinmiyor")}).";
     }
 
     /// <summary>A player kill now: true when it is the second within <see cref="TwoKillsWithin"/> (the kills then forgotten).</summary>
@@ -78,14 +104,17 @@ internal sealed partial class BotEngine
         {
             if (!TakeTurn())
                 return null;
-            _townErrand = false;
+            bool asked = _errandAsked;
+            _townErrand = _errandAsked = false;
             if (TryStartSellTrip(p, townVisit: true) is { } trip)
             {
-                _log("🏙 Kanal değişti; satıcıya gidilip satılacaklar satılacak, iksirler alınacak, sonra farm alanına dönülecek.");
+                _log(asked ? "💰 İstendiği için satıcıya gidiliyor; sonra farm alanına dönülecek." : "🏙 Kanal değişti; satıcıya gidilip satılacaklar satılacak, iksirler alınacak, sonra farm alanına dönülecek.");
                 return trip;
             }
             LetGoTurn();
             _log("🏙 Satılacak eşya ya da alınacak iksir yok; farm alanına dönülüyor.");
+            if (asked)
+                Notify("💰 Satıcıya gidilmedi: satılacak eşya ve alınacak iksir yok ya da yakında bilinen satıcı yok.");
         }
         string me = CharacterName;
         if (OwnNearby(world, me) is not { } mate || _myChannel == 0)

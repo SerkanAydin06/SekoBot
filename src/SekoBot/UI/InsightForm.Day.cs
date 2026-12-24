@@ -7,7 +7,9 @@ namespace SekoBot.UI;
 internal sealed partial class InsightForm
 {
     private MarketStrip _dayStrip = null!;
-    private Card _dayBotCard = null!, _dayEventCard = null!, _dayItemCard = null!;
+    private Card _dayBotCard = null!, _dayEventCard = null!, _dayItemCard = null!, _dayTipCard = null!;
+    private ProTable _dayTips = null!;
+    private List<Advice.Tip> _advice = [];
     private ProTable _dayBots = null!, _dayEvents = null!, _dayItems = null!;
     private Dictionary<string, Dictionary<string, Dictionary<int, int>>> _got = [];
     private List<(string Name, DeathNote Of)> _deathsAll = [];
@@ -55,6 +57,13 @@ internal sealed partial class InsightForm
         _dayEvents.Cell = DrawDayEvent;
         _dayEvents.Opened += row => { if (row < _dayEventRows.Count && _dayEventRows[row].Death) Show(Tab.Deaths); };
         _dayEventCard.Controls.Add(_dayEvents);
+        _dayTipCard = new Card { Caption = "ÖNERİLER", CaptionRight = "kayıtlardan" };
+        Controls.Add(_dayTipCard);
+        _dayTips = new ProTable { Header = false, RowUnits = 46, EmptyIcon = "spark", EmptyTitle = "Öneri yok" };
+        _dayTips.SetColumns(new ProTable.Column("", 200, Flex: true));
+        _dayTips.Cell = (g, row, _, r) => { if (row < _advice.Count) Cells.Two(g, r, _advice[row].Title, _name, Theme.Text, _advice[row].Why, _small, Theme.Muted); };
+        _dayTips.Tip = (row, _) => row < _advice.Count ? _advice[row].Title + "\n" + _advice[row].Why : null;
+        _dayTipCard.Controls.Add(_dayTips);
         _dayItemCard = new Card { Caption = "EN DEĞERLİ EŞYALAR" };
         Controls.Add(_dayItemCard);
         _dayItems = new ProTable
@@ -76,6 +85,7 @@ internal sealed partial class InsightForm
     {
         bool day = _tab == Tab.Day;
         _dayStrip.Visible = _dayBotCard.Visible = _dayEventCard.Visible = _dayItemCard.Visible = day;
+        _dayTipCard.Visible = day && _advice.Count > 0;
         if (!day)
             return;
         // The boxes' notes are shorter in a narrow window.
@@ -90,6 +100,13 @@ internal sealed partial class InsightForm
         Place(_dayBots, P(6), P(32), left - P(12), bots - P(38));
         _dayEventCard.SetBounds(gap, y + bots + gap, left, room - bots);
         Place(_dayEvents, P(6), P(32), left - P(12), _dayEventCard.Height - P(38));
+        if (_advice.Count > 0)
+        {
+            int tips = P(38) + Math.Min(_advice.Count, bottom - y > P(520) ? 4 : 2) * P(46);
+            _dayTipCard.SetBounds(w - gap - right, y, right, tips);
+            Place(_dayTips, P(6), P(32), right - P(12), tips - P(38));
+            y += tips + gap;
+        }
         _dayItemCard.SetBounds(w - gap - right, y, right, bottom - y);
         Place(_dayItems, P(6), P(32), right - P(12), _dayItemCard.Height - P(38));
     }
@@ -153,6 +170,7 @@ internal sealed partial class InsightForm
         _dayBots.SetCount(_dayRows.Count, _dayBots.Selected);
         _dayEvents.SetCount(_dayEventRows.Count);
         _dayItems.SetCount(_dayItemRows.Count, _dayItems.Selected);
+        _dayTips.SetCount(_advice.Count);
         _dayBotCard.Invalidate();
         _dayItemCard.Invalidate();
         if (_tab == Tab.Day)

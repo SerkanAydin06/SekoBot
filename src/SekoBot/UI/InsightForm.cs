@@ -409,6 +409,7 @@ internal sealed partial class InsightForm : Form
         {
             (_all, _book, var deaths, _got, _eventBook, _links, _pingNow) = await Task.Run(() => (Growth.All(_folder), PlayerBook.Read(_folder), DeathBook.All(_folder), DayItems.All(_folder), EventBook.Read(_folder), LinkBook.All(_folder), CardsNow(_folder)));
             _deathsAll = deaths;
+            _advice = await Task.Run(() => Advice.Read(_folder, _marketRead ? _sellBag : null, DateTime.Now));
             if (IsDisposed)
                 return;
             ShowGrowth();
@@ -432,6 +433,7 @@ internal sealed partial class InsightForm : Form
             if (_mobAll.Count == 0)
                 _mobCount.Text = _saleCount.Text = "okunuyor…";
             (_mobAll, _saleAll) = await Task.Run(ReadMarket);
+            _advice = await Task.Run(() => Advice.Read(_folder, _sellBag, DateTime.Now));
             if (IsDisposed)
                 return;
             _marketRead = true;
@@ -447,6 +449,22 @@ internal sealed partial class InsightForm : Form
             _mobCount.Text = _saleCount.Text = "okunamadı: " + ex.Message;
         }
         finally { _reading = false; }
+    }
+
+    /// <summary>What is in the bags of all the bots to sell, by the market list on this computer.</summary>
+    internal static List<SellList.Row> SellNow(string folder, Func<string, bool> junk)
+    {
+        if (BotEngine.LatestMarketMap() is not string map)
+            return [];
+        var now = DateTime.Now;
+        var stats = MarketBook.Load(BotEngine.MarketFolder, map).Stats().DistinctBy(s => s.Name, MarketBook.NameComparer).ToDictionary(s => s.Name, MarketBook.NameComparer);
+        var sales = MarketSales.Load(BotEngine.MarketFolder, map);
+        var sold = new Dictionary<string, MarketSales.SoldItem>(MarketBook.NameComparer);
+        foreach (var s in sales.SoldSince(now))
+            sold.TryAdd(s.Key, s);
+        double days = (now - sales.All().Select(s => s.At).DefaultIfEmpty(now).Min()).TotalDays;
+        var pace = SaleGuide.Of(sold.Values.Where(s => !junk(s.Key)), stats, days).ToDictionary(r => r.Key, MarketBook.NameComparer);
+        return SellList.Of(Wealth.Of(folder, stats, sold, junk, now), pace, stats, SoldToNpc ?? (_ => false));
     }
 
     private (List<MobWorth.Mob>, List<SaleGuide.Row>) ReadMarket()

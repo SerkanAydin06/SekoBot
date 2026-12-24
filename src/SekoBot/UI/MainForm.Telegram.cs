@@ -149,6 +149,12 @@ internal sealed partial class MainForm
             return true;
         }
         string command = TelegramNotifier.Command(text);
+        if (TelegramAnswers.Commands.Contains(command switch { "firsatlar" or "alsat" => "firsat", "olumler" => "olum", "hedefler" => "hedef", "oneriler" => "oneri", var w => w }))
+        {
+            string about = command.StartsWith("firsat", StringComparison.Ordinal) || command == "alsat" ? "firsat" : command.StartsWith("olum", StringComparison.Ordinal) ? "olum" : command.StartsWith("hedef", StringComparison.Ordinal) ? "hedef" : command.StartsWith("oneri", StringComparison.Ordinal) ? "oneri" : command;
+            await Say(await TelegramAnswerAsync(about, cancel), [[new("🔄 Yenile", about), new("🤖 Botlar", "botlar")]], true);
+            return true;
+        }
         bool alone = !text.Trim().Contains(' ');
         if (command is not ("botlar" or "bot" or "hepsi") && !TelegramHub.Passed.Contains(command) && command is not ("d" or "status" or "stop" or "start" or "yenidenbaslat"))
             return false;
@@ -167,9 +173,9 @@ internal sealed partial class MainForm
         if (mine.Length > 0 && !names.Contains(mine, StringComparer.OrdinalIgnoreCase))
             names.Add(mine);
         // No game here: which of them is asked.
-        if (alone && _engine == null && names.Count > 0 && command is "ekran" or "dur" or "basla" or "restart" or "kapat")
+        if (alone && _engine == null && names.Count > 0 && command is "ekran" or "dur" or "basla" or "restart" or "kapat" or "sat" or "kanal")
         {
-            await Say(command switch { "ekran" => "📸 Hangi botun ekranı?", "dur" => "⏹ Hangisi durdurulsun?", "basla" => "▶ Hangisi başlatılsın?", "restart" => "♻ Hangisinin oyunu yeniden açılsın?", _ => "Hangisinin oyunu kapatılsın?" },
+            await Say(command switch { "ekran" => "📸 Hangi botun ekranı?", "dur" => "⏹ Hangisi durdurulsun?", "basla" => "▶ Hangisi başlatılsın?", "restart" => "♻ Hangisinin oyunu yeniden açılsın?", "sat" => "💰 Hangisi satıcıya gitsin?", "kanal" => "🔀 Hangisi kanal değiştirsin?", _ => "Hangisinin oyunu kapatılsın?" },
                 [.. names.Select(n => new TelegramButton(n, command + " " + n)).Append(new TelegramButton("Hepsi", command + " hepsi")).Chunk(2)], false);
             return true;
         }
@@ -362,6 +368,10 @@ internal sealed partial class MainForm
                 return OpenGameCommand(false, "Telegram'dan oyun açıldı") ?? RestartGameCommand();
             case "kapat" or "oyunukapat" or "close":
                 return CloseGameCommand();
+            case "sat":
+                return _engine?.SellSoon() ?? "⚠ Oyun bağlı değil.";
+            case "kanal":
+                return _engine?.ChannelSoon() ?? "⚠ Oyun bağlı değil.";
             case "basla" or "start":
                 if (ActiveWork is string active) return $"▶ Bot zaten çalışıyor ({active}).\nDurumu görmek için: /durum";
                 if (_updating || _updatingAll) return "⬆ PARDUS şu an güncelleniyor; bitince bot kendisi devam eder.";
