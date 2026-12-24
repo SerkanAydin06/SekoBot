@@ -93,6 +93,9 @@ internal sealed record GameState(
     /// <summary>The saved farm spot to walk to before starting, when it is used.</summary>
     public Vec3? FarmSpot { get; init; }
 
+    /// <summary>The middle of the place farmed at (world); null when unknown.</summary>
+    public Vec3? Home { get; init; }
+
     /// <summary>Attack off: the character followed (it kills, we pick up) and where it is.</summary>
     public (string Name, Vec3 Position)? Follow { get; init; }
 

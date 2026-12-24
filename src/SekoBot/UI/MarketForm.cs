@@ -26,7 +26,7 @@ internal sealed partial class MarketForm : Form
     private readonly Action<bool> _startScan;
     private readonly Action _stopScan;
 
-    internal enum Tab { Sales, Deals, Prices, Wanted }
+    internal enum Tab { Sales, Deals, Prices, Wanted, Own }
     private enum Order { Suggested, Cheapest, Dearest, Gain, Profit, BonusValue, Score, NewShop, Name, Seller, Nearest, Count, Read }
     private static readonly string[] OrderNames =
         ["Önerilen sıra", "En ucuz", "En pahalı", "En kârlı", "En indirimli", "Efsun değeri", "Efsun puanı", "En yeni dükkân", "Ada göre", "Satıcıya göre", "En yakın", "Adedi çok", "Son okunan"];
@@ -104,7 +104,7 @@ internal sealed partial class MarketForm : Form
         // ── Header: the views and the watch ──
         _head = new HeadPanel { BackColor = Theme.Rail };
         Controls.Add(_head);
-        (string Name, string Icon)[] tabs = [("İlanlar", "list"), ("Kelepirler", "tag"), ("Fiyatlar", "trend"), ("Arananlar", "target")];
+        (string Name, string Icon)[] tabs = [("İlanlar", "list"), ("Kelepirler", "tag"), ("Fiyatlar", "trend"), ("Arananlar", "target"), ("Dükkânım", "store")];
         _tabs = [.. tabs.Select((t, i) =>
         {
             var button = new NavButton { Text = t.Name, Icon = t.Icon, Segment = true, Selected = i == 0, Font = new Font("Segoe UI", 9.5f) };
@@ -240,6 +240,7 @@ internal sealed partial class MarketForm : Form
         _priceCard.Controls.Add(_prices);
 
         BuildWanted();
+        BuildOwn();
 
         // Filters search while typing / picking.
         FillGroups();
@@ -265,7 +266,7 @@ internal sealed partial class MarketForm : Form
                     _priceFind.Focus();
                 else
                 {
-                    if (_tab == Tab.Wanted)
+                    if (_tab is Tab.Wanted or Tab.Own)
                         Show(Tab.Sales);
                     _find.Focus();
                     _find.SelectAll();
@@ -391,7 +392,7 @@ internal sealed partial class MarketForm : Form
         _foot.SetBounds(0, h - footH, w, footH);
         int watchW = P(164);
         Place(_watch, w - gap - P(4) - watchW, P(11), watchW, P(38));
-        int tabsLeft = P(212), tabW = Math.Min(P(134), (w - watchW - tabsLeft - 4 * gap) / 4);
+        int tabsLeft = P(212), tabW = Math.Min(P(134), (w - watchW - tabsLeft - 4 * gap) / _tabs.Length - P(4));
         for (int i = 0; i < _tabs.Length; i++)
             Place(_tabs[i], tabsLeft + i * (tabW + P(4)), P(12), tabW, P(36));
         Place(_once, w - gap - P(4) - P(132), P(7), P(132), P(30));
@@ -423,6 +424,7 @@ internal sealed partial class MarketForm : Form
             _prices.SetBounds(P(8), P(4), _priceCard.Width - P(14), _priceCard.Height - P(12));
         }
         ArrangeWanted(gap, y, inner, bottom);
+        ArrangeOwn(gap, y, inner, bottom);
         ResumeLayout(true);
         _head.Invalidate();
         _foot.Invalidate();
@@ -579,6 +581,8 @@ internal sealed partial class MarketForm : Form
             FillPrices();
         else if (tab == Tab.Wanted)
             ShowWanted();
+        else if (tab == Tab.Own)
+            ShowOwn();
         else if (changed || !list)
         {
             if (changed)
@@ -690,6 +694,7 @@ internal sealed partial class MarketForm : Form
                 if (_offline == null && BotEngine.LatestMarketMap() is string map)
                 {
                     _offline = MarketBook.Load(BotEngine.MarketFolder, map);
+                    _offline.Sales = MarketSales.Load(BotEngine.MarketFolder, map);
                     _offlineHistory = MarketHistory.Load(BotEngine.MarketFolder, map);
                 }
                 (book, history) = (_offline, _offlineHistory);

@@ -112,6 +112,8 @@ internal sealed class BotProfile
     public Dictionary<string, int> PotionVnums { get; set; } = [];
 
     public Dictionary<string, int> PullLearned { get; set; } = [];
+    /// <summary>The same for each place farmed at (its mobs are what makes the number), with the number that went wrong there.</summary>
+    public List<PullPlace> PullPlaces { get; set; } = [];
     /// <summary>Learned: how the fights with each kind of mob went for this character (see <see cref="Bot.MobFit"/>).</summary>
     public Dictionary<string, MobFights> MobFights { get; set; } = [];
     /// <summary>Hunt only mobs that suit the character, and walk to a better place on the map
@@ -315,6 +317,8 @@ internal sealed class BotProfile
     public bool MarketBirdsEye { get; set; } = true;
     /// <summary>Send a Telegram message when a wanted item is found at its price or cheaper.</summary>
     public bool MarketNotify { get; set; } = true;
+    /// <summary>Send a Telegram message when something sold from a shop of the user's own characters.</summary>
+    public bool MarketOwnTell { get; set; } = true;
     /// <summary>A scan stopped half way on the same map within a few hours goes on where it was.</summary>
     public bool MarketResume { get; set; } = true;
 
@@ -682,7 +686,7 @@ internal static class CharacterSettings
         nameof(BotProfile.PotionHpBelow), nameof(BotProfile.PotionMpBelow), nameof(BotProfile.ReviveOnDeath),
         nameof(BotProfile.BuyHpPotionSize), nameof(BotProfile.BuyMpPotionSize), nameof(BotProfile.StopAtLevel),
         nameof(BotProfile.PullGroups), nameof(BotProfile.PullMaxMobs), nameof(BotProfile.PullAreaMetres),
-        nameof(BotProfile.PullMinHp), nameof(BotProfile.PullLearned), nameof(BotProfile.PreferCrowds), nameof(BotProfile.CrowdMinMobs),
+        nameof(BotProfile.PullMinHp), nameof(BotProfile.PullLearned), nameof(BotProfile.PullPlaces), nameof(BotProfile.PreferCrowds), nameof(BotProfile.CrowdMinMobs),
         nameof(BotProfile.FarmSpot), nameof(BotProfile.MySpot), nameof(BotProfile.UseFarmSpot), nameof(BotProfile.LeashMeters),
         nameof(BotProfile.AttackersFirst), nameof(BotProfile.MaxMobLevel), nameof(BotProfile.OnlyMobs),
         nameof(BotProfile.SkipMobs), nameof(BotProfile.Metins), nameof(BotProfile.PickUpDrops),
@@ -749,7 +753,7 @@ internal static class CharacterSettings
     internal static readonly string[] Fresh_ =
     [
         nameof(BotProfile.FarmSpot), nameof(BotProfile.MySpot), nameof(BotProfile.UseFarmSpot),
-        nameof(BotProfile.PullLearned), nameof(BotProfile.MobFights), nameof(BotProfile.SkillGapLearnedMs),
+        nameof(BotProfile.PullLearned), nameof(BotProfile.PullPlaces), nameof(BotProfile.MobFights), nameof(BotProfile.SkillGapLearnedMs),
         nameof(BotProfile.Empire), nameof(BotProfile.FollowName),
     ];
 
@@ -835,7 +839,7 @@ internal static class CharacterSettings
     /// </summary>
     internal static readonly string[] Learned =
     [
-        nameof(BotProfile.PullLearned), nameof(BotProfile.MobFights), nameof(BotProfile.SkillGapLearnedMs),
+        nameof(BotProfile.PullLearned), nameof(BotProfile.PullPlaces), nameof(BotProfile.MobFights), nameof(BotProfile.SkillGapLearnedMs),
         nameof(BotProfile.FarmSpot), nameof(BotProfile.MySpot), nameof(BotProfile.PotionVnums),
     ];
 

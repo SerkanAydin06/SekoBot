@@ -1,4 +1,12 @@
-namespace SekoBot.Bot;
+namespace SekoBot.Config
+{
+    /// <summary>How many mobs a character gathers at one place (metres on its map), learned there.</summary>
+    /// <param name="Hard">The number it went wrong with (0: none yet): come back to slowly.</param>
+    internal sealed record PullPlace(string Map, int X, int Y, int Cap, int Hard);
+}
+
+namespace SekoBot.Bot
+{
 
 /// <summary>Where a bot farms (metres on its map) and the mobs there.</summary>
 internal sealed record PlaceNote(string Map, int X, int Y, string Mobs = "");
@@ -93,4 +101,5 @@ internal static class FarmPlaces
     /// <summary>The two kinds of mobs there are most of ("Kaplan, Aç Ayı").</summary>
     internal static string Most(IEnumerable<string> names) =>
         string.Join(", ", names.Where(n => n.Length > 0).GroupBy(n => n).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Take(2).Select(g => g.Key));
+}
 }

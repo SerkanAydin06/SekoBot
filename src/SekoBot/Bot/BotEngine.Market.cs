@@ -1081,6 +1081,7 @@ internal sealed partial class BotEngine
         bool fresh = !book.Fresh(shop.Id, TimeSpan.FromMinutes(10), DateTime.Now);
         book.Add(shop, DateTime.Now);
         _lastOpenShop = (shop.Id, shop.Items.Count);
+        TellOwn(book);
         if (fresh)
         {
             _log($"🛒 {shop.Owner} ({(OwnCharacters.Has(shop.Owner) ? "kendi dükkânın, " : "")}Sv {shop.Level}): {shop.Items.Count} ürün" +
@@ -1136,6 +1137,18 @@ internal sealed partial class BotEngine
 
     /// <summary>A shop gone to for an item to buy isn't gone to again for it sooner than this.</summary>
     internal static readonly TimeSpan BuyRevisit = TimeSpan.FromMinutes(10);
+
+    /// <summary>What sold from the user's own shops, and their shops gone from the market: in the log and on Telegram.</summary>
+    private void TellOwn(MarketBook book)
+    {
+        var (sold, gone) = book.TakeOwnNews(DateTime.Now, TimeSpan.FromMinutes(2));
+        foreach (string text in sold.Select(s => OwnShops.Tell(s.Owner, s.Sold, s.Left)).Concat(gone.Select(OwnShops.Tell)))
+        {
+            _log(text.Replace("\n", " "));
+            if (Profile.MarketOwnTell)
+                Notify(text);
+        }
+    }
 
     /// <summary>An item to buy seen there before is gone from the shop now: sold (or taken back); told, also on Telegram.</summary>
     private void TellSold(OpenShop read, List<MarketBook.Item> expected)

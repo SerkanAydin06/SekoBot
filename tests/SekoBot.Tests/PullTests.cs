@@ -304,6 +304,42 @@ public class PullSizeTests
     }
 
     [Fact]
+    public void A_number_that_went_wrong_at_a_place_is_come_back_to_slowly_and_kept_for_it()
+    {
+        var p = new BotProfile { LeashMeters = 0, SkillEverySec = new int[5], AutoSkills = false, PullGroups = true, PullMaxMobs = 20 };
+        p.PullLearned["c2"] = 9;
+        var brain = new Brain(() => p);
+        brain.Start(TimeSpan.Zero);
+        double t = 0;
+        void One(int attackers, double hp, double x = 10_000)
+        {
+            foreach (int now in new[] { attackers, 0 })
+                for (double end = t + 1000; t < end; t += 100)
+                    brain.Tick(Fight(t, now, hp) with { MapName = "c2", Home = new Vec3(x, 5000, 0) });
+        }
+        One(9, 0.3);
+        Assert.Equal(7, brain.PullCap(p));
+        t += 200_000;
+        One(7, 0.8); One(7, 0.8);
+        Assert.Equal(8, brain.PullCap(p));
+        One(8, 0.8); One(8, 0.8); One(8, 0.8);
+        Assert.Equal(8, brain.PullCap(p));                 // nine went wrong here: two easy ones aren't enough
+        One(8, 0.8);
+        Assert.Equal(9, brain.PullCap(p));
+        Assert.Equal(new PullPlace("c2", 100, 50, 9, 10), Assert.Single(p.PullPlaces));
+
+        // Three mobs going wrong say nothing about nine.
+        One(3, 0.3);
+        Assert.Equal(7, brain.PullCap(p));
+        // Another place starts from the map's number and learns its own; back here the old one is known.
+        t += 200_000;
+        One(7, 0.8, x: 40_000); One(7, 0.8, x: 40_000);
+        Assert.Equal(8, brain.PullCap(p));
+        One(1, 1, x: 11_000);
+        Assert.Equal(7, brain.PullCap(p));
+    }
+
+    [Fact]
     public void Running_away_from_a_bad_fight_does_not_make_it_count_as_easy()
     {
         var p = new BotProfile { LeashMeters = 0, SkillEverySec = new int[5], AutoSkills = false, PullGroups = true, PullMaxMobs = 9 };

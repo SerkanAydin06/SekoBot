@@ -254,6 +254,7 @@ internal sealed partial class BotEngine : IDisposable
                             Position = world?.Player,
                             Camera = world?.Camera,
                             MapName = world?.MapName ?? "",
+                            Home = vision ? null : _botHome,
                             Walking = Walking(world, now),
                             Dead = world?.Dead == true,
                             Stunned = world?.Stunned == true,
