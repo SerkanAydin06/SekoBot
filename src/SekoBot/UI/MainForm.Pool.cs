@@ -72,17 +72,18 @@ internal sealed partial class MainForm
     private ComboBox? _profileBox;
 
     /// <summary>The profile part of the Sistem page: which one, a new one, taking one away.</summary>
-    private void BuildProfileSettings(Panel page, int y)
+    private void BuildProfileSettings(Panel page)
     {
-        Section(page, "PROFİL", y);
-        Theme.Label(page, "Kullanılan profil", new Rectangle(0, y + 26, 130, 26), 9f, Theme.Muted);
-        var box = _profileBox = new ComboBox
-        {
-            Bounds = new Rectangle(134, y + 26, 302, 26), DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = Theme.Inset, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9f),
-        };
-        page.Controls.Add(box);
-        var note = Theme.Label(page, "", new Rectangle(0, y + 93, 918, 24), 9f, Theme.Text);
+        var card = Group(page, "Profil", "user", 0);
+        var box = _profileBox = NewList();
+        var delete = Theme.Button(card, "🗑  Sil", Rectangle.Empty, Theme.Secondary, Theme.SecondaryHover);
+        card.Add(new() { Title = "Kullanılan profil", Note = "Bütün ayarlar ondan gelir.", Controls = [box, delete], Width = 226, Tall = 28,
+            Help = "Saldırı, toplama, satış, iksir, tuşlar, pazar listesi, mola, farm alanı… hepsi profilde; hangi karakter oynarsa oynasın aynı ayarlar. " +
+                   "Bu bilgisayara ait kalanlar: Telegram, USB kart, pencere düzeni, oyunun klasörü, otomatik giriş." });
+        var newName = NewText("yeni profilin adı");
+        var saveAs = Theme.Button(card, "💾  Kaydet", Rectangle.Empty, Theme.Secondary, Theme.SecondaryHover);
+        card.Add(new() { Title = "Yeni profil", Note = "Şu anki ayarlarla.", Controls = [new Field(newName), saveAs], Width = 226, Tall = 28 });
+        var note = Live(card, "", 1);
         void Fill()
         {
             _reloading = true;
@@ -111,10 +112,6 @@ internal sealed partial class MainForm
             note.Text = $"\"{chosen}\" profiline geçildi.";
             WriteLog($"🗂 \"{chosen}\" profiline geçildi: bütün ayarlar o profilden.");
         };
-        Theme.Label(page, "Yeni profil adı", new Rectangle(0, y + 60, 130, 26), 9f, Theme.Muted);
-        var newName = new TextBox { BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 9f) };
-        page.Controls.Add(new Field(newName) { Bounds = new Rectangle(134, y + 59, 302, 28) });
-        var saveAs = Theme.Button(page, "💾  Bu adla kaydet", new Rectangle(R, y + 59, 214, 28), Theme.Secondary, Theme.SecondaryHover);
         saveAs.Click += (_, _) =>
         {
             string name = newName.Text.Trim();
@@ -136,7 +133,6 @@ internal sealed partial class MainForm
             note.Text = $"\"{name}\" kaydedildi ve seçildi.";
             WriteLog($"🗂 \"{name}\" profili şu anki ayarlarla kaydedildi; artık bu profille oynanıyor.");
         };
-        var delete = Theme.Button(page, "🗑  Profili sil", new Rectangle(R, y + 25, 214, 28), Theme.Secondary, Theme.SecondaryHover);
         delete.Click += (_, _) =>
         {
             var others = NamedProfiles.All().Where(n => !n.Equals(_profile.ActiveProfile, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -159,19 +155,25 @@ internal sealed partial class MainForm
     }
 
     /// <summary>The pool's part of the Sistem page.</summary>
-    private void BuildPoolSettings(Panel page, int y)
+    private void BuildPoolSettings(Panel page)
     {
-        Section(page, "ORTAK HAVUZ (GİZLİ GITHUB DEPOSU)", y);
+        var card = Group(page, "Ortak havuz", "globe", 0);
         var link = PoolService.Link();
-        Theme.Label(page, "Depo", new Rectangle(0, y + 26, 130, 26), 9f, Theme.Muted);
-        var repo = new TextBox { Text = link.Repo, BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 9f) };
-        page.Controls.Add(new Field(repo) { Bounds = new Rectangle(134, y + 25, 302, 28) });
-        Theme.Label(page, "Havuz anahtarı", new Rectangle(0, y + 60, 130, 26), 9f, Theme.Muted);
+        var repo = NewText("kullanıcı/depo-adı");
+        repo.Text = link.Repo;
+        card.Add(new() { Title = "Gizli GitHub deposu", Note = "", Controls = [new Field(repo)], Width = 226, Tall = 28,
+            Help = "Profiller, pazar, haritalar, eşya resimleri ve fiyatlar bütün bilgisayarlarda aynı olur; dakikada bir eşitlenir. Depo GitHub'da gizli " +
+                   "(Private) olmalı; anahtar yalnız bu bilgisayarda, şifreli tutulur." });
         // Hidden like a password; a saved key isn't shown again (empty box: the saved one stays).
-        var key = new TextBox { BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 9f), UseSystemPasswordChar = true };
-        page.Controls.Add(new Field(key) { Bounds = new Rectangle(134, y + 59, 302, 28) });
-        var keyState = Theme.Label(page, link.Set ? "kayıtlı ✓" : "", new Rectangle(R + 226, y + 60, 214, 26), 8.5f, Theme.Muted);
-        var connect = Theme.Button(page, "🔄  Bağlan", new Rectangle(R, y + 25, 214, 28), Theme.Secondary, Theme.SecondaryHover);
+        var key = NewText(link.Set ? "kayıtlı" : "");
+        key.UseSystemPasswordChar = true;
+        card.Add(new() { Title = "Havuz anahtarı", Note = "Boşsa kayıtlı olan kalır.", Controls = [new Field(key)], Width = 226, Tall = 28 });
+        var connect = Theme.Button(card, "🔄  Bağlan", Rectangle.Empty, Theme.Secondary, Theme.SecondaryHover);
+        // The logs at once from everywhere (LiveLine): its settings travel through the pool.
+        var live = Theme.Button(card, "⚡  Anlık takip", Rectangle.Empty, Theme.Secondary, Theme.SecondaryHover);
+        var off = Theme.Button(card, "⏻  Kapat", Rectangle.Empty, Theme.Secondary, Theme.SecondaryHover);
+        card.Add(new() { Controls = [connect, live, off], Tall = 30 });
+        var keyState = Live(card, "", 1, link.Set ? "Anahtar kayıtlı ✓" : "");
         connect.Click += async (_, _) =>
         {
             string name = repo.Text.Trim();
@@ -183,7 +185,7 @@ internal sealed partial class MainForm
             PoolService.SetLink(name, key.Text);
             key.Text = "";
             bool set = PoolService.Link().Set;
-            keyState.Text = set ? "kayıtlı ✓" : "";
+            keyState.Text = set ? "Anahtar kayıtlı ✓" : "";
             if (!set)
             {
                 _poolState!.Text = name.Length == 0 ? "Kapalı (ortak havuz kullanılmıyor)." : "Anahtar eksik.";
@@ -196,14 +198,11 @@ internal sealed partial class MainForm
             try { await PoolRoundAsync(byUser: true); }
             finally { connect.Enabled = true; }
         };
-        // The logs at once from everywhere (LiveLine): its settings travel through the pool.
-        var live = Theme.Button(page, "⚡  Anlık takip", new Rectangle(R + 226, y + 25, 214, 28), Theme.Secondary, Theme.SecondaryHover);
         live.Click += (_, _) =>
         {
             using var form = new LiveForm(ProfileStore.Directory);
             form.ShowDialog(this);
         };
-        var off = Theme.Button(page, "⏻  Kapat", new Rectangle(R, y + 59, 214, 28), Theme.Secondary, Theme.SecondaryHover);
         off.Click += (_, _) =>
         {
             PoolService.SetLink("", "");
@@ -213,11 +212,6 @@ internal sealed partial class MainForm
             _poolState!.Text = "Kapalı (ortak havuz kullanılmıyor).";
             WriteLog("🔄 Ortak havuz kapatıldı: bu bilgisayar artık kendi dosyalarıyla oynuyor.");
         };
-        _poolState = Theme.Label(page, link.Set ? "Bağlanıyor…" : "Kapalı (ortak havuz kullanılmıyor).", new Rectangle(0, y + 94, 918, 24), 9f, Theme.Text);
-        // One explanation for the profile and the pool (two boxes made the page scroll on a low screen).
-        Hint(page, "Profil: saldırı, toplama, satış, iksir, tuşlar, pazar listesi, mola, farm alanı… hepsi profilde; hangi karakter " +
-            "oynarsa oynasın aynı ayarlar. Bu bilgisayara ait kalanlar: Telegram, USB kart, pencere düzeni, oyunun klasörü, otomatik giriş.\n" +
-            "Ortak havuz: profiller, pazar, haritalar, eşya resimleri ve fiyatlar bütün bilgisayarlarda aynı olur; dakikada bir eşitlenir. " +
-            "Depo GitHub'da gizli (Private) olmalı; anahtar yalnız bu bilgisayarda, şifreli tutulur.", y + 124);
+        _poolState = Live(card, "", 2, link.Set ? "Bağlanıyor…" : "Kapalı (ortak havuz kullanılmıyor).");
     }
 }

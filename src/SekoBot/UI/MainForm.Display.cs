@@ -190,11 +190,11 @@ internal sealed partial class MainForm
         PlaceLogFilters();
     }
 
-    /// <summary>The pages' explanations measured again for the new size (scaled, a line could be cut or a gap left).</summary>
+    /// <summary>The settings pages' cards placed again for the new size.</summary>
     private void RestackHints()
     {
         foreach (var page in _tabPages)
-            StackHints(page);
+            SettingBoard.Arrange(page);
     }
 
     /// <summary>Everything <paramref name="zoom"/> times its own size: places and sizes, the fonts, the remembered places.</summary>

@@ -15,25 +15,174 @@ namespace SekoBot.UI;
 /// <summary>The settings pages (Ayarlar): each page built by a method of its own, called once from the constructor.</summary>
 internal sealed partial class MainForm
 {
-    // Every settings page on the same grid: two columns (L, R), rows 34 apart, sections with a gold caption.
-    // The right column ends a few pixels inside the page (it ended on its edge: rounded up when drawn bigger, a
-    // needless sideways scroll bar showed under every page).
-    private const int L = 0, R = 478, ColW = 436;
+    // Controls made on a settings page and kept for later (their text follows the bot). Not readonly only because a
+    // page's own method makes them; [MemberNotNull] on that method has the compiler check each is made.
+    private Label _bagState, _skillList, _farmState, _respawnState, _positionState, _marketState;
+    private Label _calibrationState, _technical, _calibrationHint;
+    private Button _findArea, _scanMarket, _record, _replay;
+    private CheckBox _dryRun;
+
+    /// <summary>Saldırı: attacking, following a character, pulling groups.</summary>
+    private void BuildAttackPage(Panel page)
+    {
+        var fight = Group(page, "Saldırı", "sword", 0);
+        OnOff(fight, "Saldırı açık", "Kapalıyken bot hiçbir moba vurmaz, sadece eşya toplar.", () => _profile.Attack, v =>
+        {
+            _profile.Attack = v;
+            ShowAttack();
+        }, "Mob menzildeyken bot yerinde vurur; yürürken yoldaki mobların etrafından dolanır.");
+        Words(fight, "Takip edilecek karakter", "Saldırı kapalıyken peşinden gidilir.", () => _profile.FollowName, v => _profile.FollowName = v.Trim(), "karakter adı",
+            "Saldırı kapalıyken bot bu karakterin peşinden gider ve onun kestiklerinden düşenleri toplar. Boş bırakırsan yakındaki kendi " +
+            "karakterlerinden birini (PARDUS'ta açtığın) takip eder; birden fazla ad virgülle yazılabilir.", () => !_profile.Attack);
+        var pull = Group(page, "Grup toplama", "target", 1);
+        OnOff(pull, "Grupları topla", "Üçlüleri toplayıp hepsini birden keser.", () => _profile.PullGroups, v => _profile.PullGroups = v,
+            "Bot en değerli üçlüden başlar, toplama alanındaki diğer üçlüleri de toplar (peşinde mob varken yalnız 10 m içindekileri); sınıra " +
+            "ulaşınca, alan boşalınca ya da can düşünce hepsini birden keser.");
+        Number(pull, "Toplama alanı (metre)", "Bu uzaklıktaki gruplara gidilir.", 3, 30, () => _profile.PullAreaMetres, 0, 1,
+            v => _profile.PullAreaMetres = v, when: () => _profile.PullGroups);
+        Number(pull, "En fazla mob", "Peşte bu kadar mob olunca kesmeye başlar.", 3, 30, () => _profile.PullMaxMobs, 0, 1,
+            v => _profile.PullMaxMobs = (int)v, "Can %40'ın altına düşen bir dövüşten sonra bot kendiliğinden daha az mob toplar.", () => _profile.PullGroups);
+        Number(pull, "Can en az (%)", "Can bunun altındayken mob toplanmaz.", 10, 100, () => Math.Round(_profile.PullMinHp * 100), 0, 5,
+            v => _profile.PullMinHp = v / 100, when: () => _profile.PullGroups);
+    }
+
+    /// <summary>Hedef: which mobs to go for.</summary>
+    private void BuildTargetsPage(Panel page)
+    {
+        var mobs = Group(page, "Moblar", "target", 0);
+        Number(mobs, "En yüksek mob seviyesi", "0 = sınırsız.", 0, 120, () => _profile.MaxMobLevel, 0, 1, v => _profile.MaxMobLevel = (int)v);
+        OnOff(mobs, "Önce bana saldıranı kes", "Vuran mob varken yenisine gidilmez.", () => _profile.AttackersFirst, v => _profile.AttackersFirst = v);
+        Choice(mobs, "Metin taşları", "Görülen taşa ne yapılsın?", ["Atla", "Normal mob gibi", "Önce onlara git"],
+            () => (int)_profile.Metins, v => _profile.Metins = (MetinMode)v);
+        var names = Group(page, "İsimle seçme", "edit", 1);
+        Words(names, "Sadece bu moblar", "Boş = hepsi.", () => _profile.OnlyMobs, v => _profile.OnlyMobs = v, "ör. Kurt, Ayı",
+            "Mob adları virgülle yazılır, adın bir kısmı yeter. Boş bırakılırsa bütün moblara gidilir.");
+        Words(names, "Bu mobları atla", "Bunlara hiç gidilmez.", () => _profile.SkipMobs, v => _profile.SkipMobs = v, "ör. Kaplan",
+            "Mob adları virgülle yazılır, adın bir kısmı yeter.");
+        Buttons(names, "Hangi mob ne kazandırıyor?", "Düşürdükleri ve yang getirisi.", 172, ("📊  Moblar ve düşenler", false, () => OpenInsight(InsightForm.Tab.Mobs)));
+    }
+
+    private void OpenInsight(InsightForm.Tab tab) => InsightForm.Open(tab, key => _engine?.MarketJunk(key) == true);
+
+    /// <summary>Eşya / Envanter: what is picked up, what is thrown away or sold when the bag fills.</summary>
+    [MemberNotNull(nameof(_bagState))]
+    private void BuildItemsPage(Panel page)
+    {
+        var pick = Group(page, "Toplanacaklar", "bag", 0);
+        OnOff(pick, "Yerdeki eşyaları topla", "Kapalıyken hiçbir şeye yürünmez.", () => _profile.PickUpDrops, v => _profile.PickUpDrops = v);
+        bool Picks() => _profile.PickUpDrops;
+        OnOff(pick, "Yang", "", () => _profile.LootYang, v => _profile.LootYang = v, when: Picks);
+        OnOff(pick, "İksir", "", () => _profile.LootPotions, v => _profile.LootPotions = v, when: Picks);
+        OnOff(pick, "Etkinlik eşyaları", "Her zaman, her şeyden önce.", () => _profile.EventLoot, v => _profile.EventLoot = v, when: Picks);
+        OnOff(pick, "Ödül ve özel eşyalar", "Sandık, define, özel düşenler.", () => _profile.LootRewards, v => _profile.LootRewards = v, when: Picks);
+        OnOff(pick, "Diğer eşyalar", "Malzeme, kitap ve benzerleri.", () => _profile.LootOther, v => _profile.LootOther = v, when: Picks);
+        var gear = Group(page, "Silah ve zırh", "sword", 1);
+        OnOff(gear, "Silah / zırh topla", "", () => _profile.LootEquipment, v => _profile.LootEquipment = v, when: Picks);
+        OnOff(gear, "Sadece kendi sınıfım", "Karakterin giyemeyeceği alınmaz.", () => _profile.LootOwnClass, v => _profile.LootOwnClass = v, when: Picks);
+        Number(gear, "Satış fiyatı en az (yang)", "Bundan ucuzu alınmaz; 0 = sınır yok.", 0, 10_000_000, () => _profile.LootEquipmentMinGold, 0, 500,
+            v => _profile.LootEquipmentMinGold = (int)v, "Fiyat: dükkânın verdiği satış fiyatı.", Picks);
+        var lists = Group(page, "Listeler", "list", 1);
+        Buttons(lists, "", "Her eşya için Topla / Alma / At seçimi ve aranan efsunlar.", 0,
+            ("📋  Eşyalar", true, OpenItemList), ("✨  Efsunlar", false, OpenBonusList), ("💾  Kayıtlılar", false, OpenLootPresets));
+        var full = Group(page, "Çanta dolarken", "box", 2);
+        OnOff(full, "Yer azalınca at", "'At' işaretli eşyalar ve ucuz silah / zırh atılır.",
+            () => _profile.ThrowWhenInventoryFull, v => _profile.ThrowWhenInventoryFull = v,
+            "Botun yanlışlıkla aldığı istenmeyen eşyalar molada ya da yer azalınca atılır: sakin bir yere geçer, eşyaya tıklayıp \"Yere at\" der. " +
+            "Senin eşyaların, Topla işaretliler, etkinlik ödülleri ve giyilenler hiç atılmaz.");
+        OnOff(full, "Satıcıya götürüp sat", "Fiyatı için alınan efsunsuz silah / zırh market NPC'sine satılır.",
+            () => _profile.SellToNpc, v => _profile.SellToNpc = v,
+            "Satışta atılacaklar yine atılır; Topla işaretli, efsunlu ve özel eşyalar satılmaz. Bu turda alınan / atılan / satılanlar Panel'de listelenir.");
+        var state = Theme.Label(full, "", Rectangle.Empty, 9f, Theme.Text);
+        _bagState = state;
+        var throwNow = Theme.Button(full, "🗑  Şimdi at", Rectangle.Empty, Theme.Secondary, Theme.SecondaryHover);
+        throwNow.Click += (_, _) => WriteLog(_engine?.CleanNow() ?? "Önce oyunu bağla.");
+        full.Add(new() { Title = "Çantayı şimdi temizle", Note = "Atılacaklar beklemeden atılır.", Controls = [state, throwNow], Width = 420, Tall = 30 });
+    }
+
+    /// <summary>Whole ready sets of what is picked up, saved by name.</summary>
+    private void OpenLootPresets()
+    {
+        using var form = new LootPresetForm(_profile, _engine?.CharacterName is { Length: > 0 } me ? me + " ayarı" : "");
+        if (form.ShowDialog(this) != DialogResult.OK || form.Loaded is not { } name)
+            return;
+        ReloadSettings();
+        SaveProfile();
+        WriteLog($"💾 \"{name}\" eşya ayarları yüklendi: {_profile.LootPick.Count} eşya toplanacak, {_profile.LootSkip.Count} alınmayacak, " +
+            $"{_profile.LootThrow.Count} atılacak, efsun listesinde {_profile.LootBonuses.Count} efsun" +
+            (_profile.LootEquipmentMinGold > 0 ? $", silah / zırh en az {_profile.LootEquipmentMinGold:N0} yang." : "."));
+    }
+
+    /// <summary>The bonuses looked for on weapons and armour.</summary>
+    private void OpenBonusList()
+    {
+        using var form = new BonusListForm(_profile);
+        form.ShowDialog(this);
+        SaveProfile();
+        WriteLog(_profile.LootBonuses.Count == 0
+            ? "Efsun listesi boş: silah / zırh sadece fiyatına göre alınır."
+            : "Efsun listesi: " + string.Join(", ", _profile.LootBonuses.Select(w =>
+                  $"{Memory.ItemBonuses.NameOf(w.Type)} ≥ {w.Min}" + (w.ItemNames().Length > 0 ? $" (sadece {w.Items})" : ""))) +
+              (_profile.LootBonusMaxLevel > 0 ? $"; en fazla {_profile.LootBonusMaxLevel} seviyelik eşyalar" : "") +
+              ". Yalnız bu efsunların gelebildiği eşyalar alınır, efsunu tutmayanlar geri atılır.");
+        // A name typed that is no item the game has (a typo): said at once.
+        if (Memory.ItemBook.Count > 0)
+        {
+            var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR").CompareInfo;
+            var names = Memory.ItemBook.All().Select(i => i.Name).ToList();
+            foreach (var unknown in _profile.LootBonuses.SelectMany(w => w.ItemNames())
+                         .Where(n => !names.Any(i => tr.IndexOf(i, n, System.Globalization.CompareOptions.IgnoreCase) >= 0)).Distinct())
+                WriteLog($"⚠ Efsun listesinde \"{unknown}\" adlı eşya oyunda bulunamadı; adı kontrol et (ör. \"Deri Çizme\").");
+        }
+    }
+
+    /// <summary>Each item: picked up, left or thrown away.</summary>
+    private void OpenItemList()
+    {
+        using var form = new ItemListForm(_profile);
+        form.ShowDialog(this);
+        SaveProfile();
+        WriteLog($"Eşya listesi: {_profile.LootPick.Count} eşya mutlaka toplanacak, {_profile.LootSkip.Count} eşya alınmayacak, " +
+            $"{_profile.LootThrow.Count} eşya envanter dolunca atılacak.");
+    }
+
+    /// <summary>İksir: drinking and buying potions.</summary>
+    [MemberNotNull(nameof(_skillList))]
+    private void BuildPotionsPage(Panel page)
+    {
+        var drink = Group(page, "İksir içme", "flask", 0);
+        Number(drink, "HP iksiri (%)", "Can bunun altına düşünce içilir.", 5, 95, () => Math.Round(_profile.PotionHpBelow * 100), 0, 1,
+            v => _profile.PotionHpBelow = v / 100);
+        Number(drink, "MP iksiri (%)", "Mana bunun altına düşünce içilir.", 0, 95, () => Math.Round(_profile.PotionMpBelow * 100), 0, 1,
+            v => _profile.PotionMpBelow = v / 100);
+        var buy = Group(page, "İksir alma", "cart", 0);
+        OnOff(buy, "Satıcıdan iksir al", "", () => _profile.BuyPotions, v => _profile.BuyPotions = v,
+            "Satıcıya satışa gidince eksik iksirler tamamlanır; iksir azalınca satıcıya ayrıca gidilir.");
+        bool Buys() => _profile.BuyPotions;
+        // Which potion is bought (the one a new character is given isn't sold): small by default.
+        buy.Add(new() { Title = "Alınacak boy", Note = "HP · MP", When = Buys, Width = 218,
+            Controls = [PotionSizeBox("HP", () => _profile.BuyHpPotionSize, v => _profile.BuyHpPotionSize = v),
+                        PotionSizeBox("MP", () => _profile.BuyMpPotionSize, v => _profile.BuyMpPotionSize = v)] });
+        Number(buy, "Şu sayının altında al", "İksir bu sayının altına düşünce gidilir.", 0, 5000, () => _profile.BuyPotionsBelow, 0, 50,
+            v => _profile.BuyPotionsBelow = (int)v, when: Buys);
+        Number(buy, "Şu sayıya tamamla", "", 0, 10000, () => _profile.BuyPotionsUpTo, 0, 100, v => _profile.BuyPotionsUpTo = (int)v, when: Buys);
+        var danger = Group(page, "Tehlike", "alert", 1);
+        OnOff(danger, "Ölünce yeniden başla", "", () => _profile.ReviveOnDeath, v => _profile.ReviveOnDeath = v);
+        Number(danger, "Kaç HP iksiri kalınca kaç", "", 0, 200, () => _profile.RetreatAtPotions, 0, 1, v => _profile.RetreatAtPotions = (int)v);
+        Number(danger, "Kaçma sınırı (can %)", "0 = kapalı.", 0, 90, () => Math.Round(_profile.FleeAtHp * 100), 0, 5, v => _profile.FleeAtHp = v / 100,
+            "Can bu yüzdenin altına düşer ve en az 3 mob saldırırsa bot vurmayı bırakıp moblardan uzaklaşır (iksir içmeye devam eder); can %60'ı " +
+            "geçince ya da 2 sn kimse saldırmayınca (en çok 20 sn) dövüşe döner.");
+        var skills = Group(page, "Beceriler", "bolt", 1);
+        OnOff(skills, "Becerileri kendisi kullansın", "", () => _profile.AutoSkills, v => _profile.AutoSkills = v);
+        Number(skills, "Alan becerisi: en az mob", "", 1, 15, () => _profile.AreaSkillMinMobs, 0, 1,
+            v => _profile.AreaSkillMinMobs = (int)v, when: () => _profile.AutoSkills);
+        _skillList = Live(skills, "", 3);
+    }
 
     /// <summary>A potion size to buy (Küçük / Orta / Büyük) for one kind.</summary>
-    private void PotionSizeBox(Control parent, int x, string kind, Func<int> value, Action<int> apply)
+    private ComboBox PotionSizeBox(string kind, Func<int> value, Action<int> apply)
     {
-        var box = new ComboBox
-        {
-            Bounds = new Rectangle(x, 96, 116, 26),
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = Theme.Inset,
-            ForeColor = Theme.Text,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9f),
-        };
         string colour = kind == "HP" ? "Kırmızı" : "Mavi";
-        box.Items.AddRange([$"{kind} Küçük", $"{kind} Orta", $"{kind} Büyük"]);
+        var box = NewList($"{kind} Küçük", $"{kind} Orta", $"{kind} Büyük");
         box.SelectedIndex = Math.Clamp(value(), 0, 2);
         box.SelectedIndexChanged += (_, _) =>
         {
@@ -43,207 +192,14 @@ internal sealed partial class MainForm
             WriteLog($"🧪 Bundan sonra {colour} İksir ({Bot.BotEngine.PotionSizes[box.SelectedIndex]}) alınacak.");
         };
         _reloads.Add(() => box.SelectedIndex = Math.Clamp(value(), 0, 2));
-        parent.Controls.Add(box);
-    }
-
-    /// <summary>A section's gold caption. (Words two spaces apart: at this small bold size one space all but vanished — "İKSİRALMA".)</summary>
-    private static void Section(Control page, string caption, int y) =>
-        Theme.Label(page, caption.Replace(" ", "  "), new Rectangle(0, y, 440, 20), 8.5f, Theme.Accent, FontStyle.Bold);
-
-    // Controls made on a settings page and kept for later (their text follows the bot). Not readonly only because a
-    // page's own method makes them; [MemberNotNull] on that method has the compiler check each is made.
-    private Label _bagState, _skillList, _farmState, _respawnState, _positionState, _marketState;
-    private Label _calibrationState, _technical, _calibrationHint;
-    private Button _findArea, _scanMarket, _record, _replay;
-    private CheckBox _dryRun;
-
-    /// <summary>Saldırı: attacking, following a character, pulling groups.</summary>
-    private void BuildAttackPage(Panel attack)
-    {
-        Section(attack, "SALDIRI", 0);
-        Check(attack, "Saldırı açık (kapalıyken sadece eşya toplar)", L, 24, ColW, () => _profile.Attack, v =>
-        {
-            _profile.Attack = v;
-            ShowAttack();
-        });
-        TextRow(attack, "Takip edilecek", R, 24, () => _profile.FollowName, v => _profile.FollowName = v.Trim(), 300);
-        Section(attack, "GRUP TOPLAMA", 72);
-        Check(attack, "Grupları topla (üçlüleri toplayıp birden kes)", L, 96, ColW, () => _profile.PullGroups,
-            v => _profile.PullGroups = v);
-        NumberRow(attack, "Toplama alanı (m)", R, 96, 3, 30, () => _profile.PullAreaMetres, 0, 1,
-            v => _profile.PullAreaMetres = v);
-        NumberRow(attack, "Toplanacak en fazla mob", L, 130, 3, 30, () => _profile.PullMaxMobs, 0, 1,
-            v => _profile.PullMaxMobs = (int)v);
-        NumberRow(attack, "Toplarken can en az (%)", R, 130, 10, 100, () => Math.Round(_profile.PullMinHp * 100), 0, 5,
-            v => _profile.PullMinHp = v / 100);
-        Hint(attack, "Gruplar: bot en değerli üçlüden başlar, toplama alanındaki diğer üçlüleri de toplar (peşinde mob varken yalnız 10 m " +
-            "içindekileri); sınıra ulaşınca, alan boşalınca ya da can düşünce hepsini birden keser. Can %40'ın altına düşen bir dövüşten " +
-            "sonra kendiliğinden daha az mob toplar. Mob menzildeyken yerinde vurur; yürürken yoldaki mobların etrafından dolanır.\n\n" +
-            "Saldırı kapalıyken bot \"Takip edilecek\" karakterin peşinden gider ve onun kestiklerinden düşenleri toplar. Boş bırakırsan " +
-            "yakındaki kendi karakterlerinden birini (PARDUS'ta açtığın) takip eder; birden fazla ad virgülle yazılabilir.", 170);
-    }
-
-    /// <summary>Hedef: which mobs to go for.</summary>
-    private void BuildTargetsPage(Panel targets)
-    {
-        Section(targets, "MOBLAR", 0);
-        NumberRow(targets, "En yüksek mob seviyesi", L, 24, 0, 120, () => _profile.MaxMobLevel, 0, 1,
-            v => _profile.MaxMobLevel = (int)v);
-        Check(targets, "Önce bana saldıran mobu kes", R, 24, ColW, () => _profile.AttackersFirst, v => _profile.AttackersFirst = v);
-        Theme.Label(targets, "Metin taşları", new Rectangle(L, 58, 190, 26), 9f, Theme.Muted);
-        var metins = new ComboBox
-        {
-            Bounds = new Rectangle(L + 196, 58, 164, 26),
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = Theme.Inset,
-            ForeColor = Theme.Text,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9f),
-        };
-        metins.Items.AddRange(["Atla", "Normal mob gibi", "Önce onlara git"]);
-        metins.SelectedIndex = (int)_profile.Metins;
-        metins.SelectedIndexChanged += (_, _) => { if (_reloading) return; _profile.Metins = (MetinMode)metins.SelectedIndex; SaveProfile(); };
-        _reloads.Add(() => metins.SelectedIndex = (int)_profile.Metins);
-        targets.Controls.Add(metins);
-        var mobInfo = Theme.Button(targets, "📊  Moblar ve düşenler", new Rectangle(R, 57, 220, 28), Theme.Secondary, Theme.SecondaryHover);
-        mobInfo.Click += (_, _) =>
-        {
-            OpenInsight(InsightForm.Tab.Mobs);
-        };
-        TextRow(targets, "Sadece bu moblar", L, 92, () => _profile.OnlyMobs, v => _profile.OnlyMobs = v, 300);
-        TextRow(targets, "Bu mobları atla", R, 92, () => _profile.SkipMobs, v => _profile.SkipMobs = v, 300);
-        Hint(targets, "Mob adları virgülle yazılır, adın bir kısmı yeter; boş = hepsi. Seviye 0 = sınırsız. " +
-            "\"Moblar ve düşenler\": her mobun ne düşürdüğü, ihtimali ve kaç yang kazandırdığı.", 140);
-    }
-
-    private void OpenInsight(InsightForm.Tab tab) => InsightForm.Open(tab, key => _engine?.MarketJunk(key) == true);
-
-    /// <summary>Eşya / Envanter: what is picked up, what is thrown away or sold when the bag fills.</summary>
-    [MemberNotNull(nameof(_bagState))]
-    private void BuildItemsPage(Panel items)
-    {
-        Check(items, "Yerdeki eşyalara yürüyüp topla", L, 0, ColW, () => _profile.PickUpDrops, v => _profile.PickUpDrops = v);
-        // Three buttons across the right column; the choices two columns, four rows each (the user 2026-12-18: tidy, symmetric).
-        var itemList = Theme.Button(items, "📋  Eşya listesi", new Rectangle(R, 0, 140, 28), Theme.Primary, Theme.PrimaryHover);
-        var bonusList = Theme.Button(items, "✨  Efsun listesi", new Rectangle(R + 150, 0, 140, 28), Theme.Secondary, Theme.SecondaryHover);
-        var presets = Theme.Button(items, "💾  Kayıtlı ayarlar", new Rectangle(R + 300, 0, 140, 28), Theme.Secondary, Theme.SecondaryHover);
-        presets.Click += (_, _) =>
-        {
-            using var form = new LootPresetForm(_profile, _engine?.CharacterName is { Length: > 0 } me ? me + " ayarı" : "");
-            if (form.ShowDialog(this) != DialogResult.OK || form.Loaded is not { } name)
-                return;
-            ReloadSettings();
-            SaveProfile();
-            WriteLog($"💾 \"{name}\" eşya ayarları yüklendi: {_profile.LootPick.Count} eşya toplanacak, {_profile.LootSkip.Count} alınmayacak, " +
-                $"{_profile.LootThrow.Count} atılacak, efsun listesinde {_profile.LootBonuses.Count} efsun" +
-                (_profile.LootEquipmentMinGold > 0 ? $", silah / zırh en az {_profile.LootEquipmentMinGold:N0} yang." : "."));
-        };
-        Section(items, "TOPLANACAKLAR", 44);
-        Check(items, "Yang", L, 68, ColW, () => _profile.LootYang, v => _profile.LootYang = v);
-        Check(items, "İksir", L, 102, ColW, () => _profile.LootPotions, v => _profile.LootPotions = v);
-        Check(items, "Diğer (malzeme, kitap vb.)", L, 136, ColW, () => _profile.LootOther, v => _profile.LootOther = v);
-        Check(items, "Etkinlik eşyalarını her zaman topla", L, 170, ColW, () => _profile.EventLoot, v => _profile.EventLoot = v);
-        Check(items, "Silah / zırh", R, 68, ColW, () => _profile.LootEquipment, v => _profile.LootEquipment = v);
-        Check(items, "Sadece kendi sınıfımın silah / zırhı", R, 102, ColW, () => _profile.LootOwnClass, v => _profile.LootOwnClass = v);
-        Check(items, "Ödül ve özel eşyaları hep topla", R, 136, ColW, () => _profile.LootRewards, v => _profile.LootRewards = v);
-        Theme.Label(items, "Silah / zırh satışta en az", new Rectangle(R, 170, 190, 26), 9f, Theme.Muted);
-        var minGold = Theme.Number(items, new Rectangle(R + 196, 170, 110, 26), 0, 10_000_000,
-            Math.Clamp(_profile.LootEquipmentMinGold, 0, 10_000_000), 0, 500);
-        minGold.ValueChanged += (_, _) => { if (_reloading) return; _profile.LootEquipmentMinGold = (int)minGold.Value; SaveProfile(); };
-        _reloads.Add(() => minGold.Value = Math.Clamp(_profile.LootEquipmentMinGold, 0, 10_000_000));
-        Section(items, "ÇANTA DOLARKEN", 216);
-        Check(items, "Yer azalınca 'At' işaretlileri ve ucuz silah / zırhı at", L, 240, ColW,
-            () => _profile.ThrowWhenInventoryFull, v => _profile.ThrowWhenInventoryFull = v);
-        Check(items, "Fiyatı için alınan efsunsuz silah / zırhı market NPC'sine götürüp sat", L, 274, 918,
-            () => _profile.SellToNpc, v => _profile.SellToNpc = v);
-        var throwNow = Theme.Button(items, "🗑  Şimdi at", new Rectangle(L, 310, 214, 30), Theme.Secondary, Theme.SecondaryHover);
-        throwNow.Click += (_, _) => WriteLog(_engine?.CleanNow() ?? "Önce oyunu bağla.");
-        _bagState = Theme.Label(items, "", new Rectangle(L + 226, 310, 692, 30), 9f, Theme.Text);
-        bonusList.Click += (_, _) =>
-        {
-            using var form = new BonusListForm(_profile);
-            form.ShowDialog(this);
-            SaveProfile();
-            WriteLog(_profile.LootBonuses.Count == 0
-                ? "Efsun listesi boş: silah / zırh sadece fiyatına göre alınır."
-                : "Efsun listesi: " + string.Join(", ", _profile.LootBonuses.Select(w =>
-                      $"{Memory.ItemBonuses.NameOf(w.Type)} ≥ {w.Min}" + (w.ItemNames().Length > 0 ? $" (sadece {w.Items})" : ""))) +
-                  (_profile.LootBonusMaxLevel > 0 ? $"; en fazla {_profile.LootBonusMaxLevel} seviyelik eşyalar" : "") +
-                  ". Yalnız bu efsunların gelebildiği eşyalar alınır, efsunu tutmayanlar geri atılır.");
-            // A name typed that is no item the game has (a typo): said at once.
-            if (Memory.ItemBook.Count > 0)
-            {
-                var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR").CompareInfo;
-                var names = Memory.ItemBook.All().Select(i => i.Name).ToList();
-                foreach (var unknown in _profile.LootBonuses.SelectMany(w => w.ItemNames())
-                             .Where(n => !names.Any(i => tr.IndexOf(i, n, System.Globalization.CompareOptions.IgnoreCase) >= 0)).Distinct())
-                    WriteLog($"⚠ Efsun listesinde \"{unknown}\" adlı eşya oyunda bulunamadı; adı kontrol et (ör. \"Deri Çizme\").");
-            }
-        };
-        itemList.Click += (_, _) =>
-        {
-            using var form = new ItemListForm(_profile);
-            form.ShowDialog(this);
-            SaveProfile();
-            WriteLog($"Eşya listesi: {_profile.LootPick.Count} eşya mutlaka toplanacak, {_profile.LootSkip.Count} eşya alınmayacak, " +
-                $"{_profile.LootThrow.Count} eşya envanter dolunca atılacak.");
-        };
-        Hint(items, "Eşya listesi: her eşya için Topla / Alma / At seçimi. Fiyat = dükkânın verdiği satış fiyatı. Botun yanlışlıkla aldığı " +
-            "istenmeyen eşyalar molada ya da yer azalınca atılır (senin eşyaların, Topla işaretliler, etkinlik ödülleri ve giyilenler hiç " +
-            "atılmaz). Atma: sakin bir yere geçer, eşyaya tıklayıp \"Yere at\" der. Satışta atılacaklar yine atılır; Topla işaretli, efsunlu " +
-            "ve özel eşyalar satılmaz. Bu turda alınan / atılan / satılanlar Panel'de listelenir.", 352);
-    }
-
-    /// <summary>İksir: drinking and buying potions.</summary>
-    [MemberNotNull(nameof(_skillList))]
-    private void BuildPotionsPage(Panel potions)
-    {
-        Section(potions, "İKSİR İÇME", 0);
-        NumberRow(potions, "HP iksiri (% altında)", L, 24, 5, 95, () => Math.Round(_profile.PotionHpBelow * 100), 0, 1,
-            v => _profile.PotionHpBelow = v / 100);
-        NumberRow(potions, "MP iksiri (% altında)", R, 24, 0, 95, () => Math.Round(_profile.PotionMpBelow * 100), 0, 1,
-            v => _profile.PotionMpBelow = v / 100);
-        Section(potions, "İKSİR ALMA", 72);
-        Check(potions, "Market NPC'sinden iksir al", L, 96, ColW, () => _profile.BuyPotions, v => _profile.BuyPotions = v);
-        // Which potion is bought (the one a new character is given isn't sold): small by default.
-        Theme.Label(potions, "Alınacak iksir (HP · MP)", new Rectangle(R, 96, 190, 26), 9f, Theme.Muted);
-        PotionSizeBox(potions, R + 196, "HP", () => _profile.BuyHpPotionSize, v => _profile.BuyHpPotionSize = v);
-        PotionSizeBox(potions, R + 196 + 122, "MP", () => _profile.BuyMpPotionSize, v => _profile.BuyMpPotionSize = v);
-        NumberRow(potions, "Şu sayının altına düşünce al", L, 130, 0, 5000, () => _profile.BuyPotionsBelow, 0, 50,
-            v => _profile.BuyPotionsBelow = (int)v);
-        NumberRow(potions, "Şu sayıya tamamla", R, 130, 0, 10000, () => _profile.BuyPotionsUpTo, 0, 100,
-            v => _profile.BuyPotionsUpTo = (int)v);
-        Section(potions, "TEHLİKE", 178);
-        Check(potions, "Ölünce yeniden başla", L, 202, ColW, () => _profile.ReviveOnDeath, v => _profile.ReviveOnDeath = v);
-        NumberRow(potions, "Kaç HP iksiri kalınca kaç", R, 202, 0, 200, () => _profile.RetreatAtPotions, 0, 1,
-            v => _profile.RetreatAtPotions = (int)v);
-        NumberRow(potions, "Tehlikede kaç: can % altı", L, 236, 0, 90, () => Math.Round(_profile.FleeAtHp * 100), 0, 5,
-            v => _profile.FleeAtHp = v / 100);
-        Section(potions, "BECERİLER", 284);
-        Check(potions, "Becerileri otomatik kullan", L, 308, ColW, () => _profile.AutoSkills, v => _profile.AutoSkills = v);
-        NumberRow(potions, "Alan becerisi: en az mob", R, 308, 1, 15, () => _profile.AreaSkillMinMobs, 0, 1,
-            v => _profile.AreaSkillMinMobs = (int)v);
-        _skillList = Theme.Label(potions, "", new Rectangle(L, 342, 918, 54), 8.5f, Theme.Muted, FontStyle.Regular, ContentAlignment.TopLeft);
-        Hint(potions, "İksir alma: satıcıya satışa gidince eksik iksirler tamamlanır; iksir azalınca satıcıya ayrıca gidilir. " +
-            "Tehlikede kaç: can bu yüzdenin altına düşer ve en az 3 mob saldırırsa bot vurmayı bırakıp moblardan uzaklaşır (iksir içmeye " +
-            "devam eder); can %60'ı geçince ya da 2 sn kimse saldırmayınca (en çok 20 sn) dövüşe döner. 0 = kapalı.", 400);
+        return box;
     }
 
     /// <summary>The farm areas kept by name: one chosen (the bot goes there), a new one recorded where the character is,
     /// the chosen one deleted (the user, 2026-12-09: "birden fazla alan kaydedebilelim … seçip … o alana gidip farma başlamalı").</summary>
-    private void AreaRow(Control page, int y)
+    private void AreaRows(SettingCard card)
     {
-        // On the same grid as the rows above (caption 190, the choice from 196, the button ending with the column).
-        Theme.Label(page, "Farm alanı", new Rectangle(L, y, 190, 26), 9f, Theme.Muted);
-        var areas = new ComboBox
-        {
-            Bounds = new Rectangle(L + 196, y, 150, 26),
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = Theme.Inset,
-            ForeColor = Theme.Text,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9f),
-        };
+        var areas = NewList();
         bool filling = false;
         void Fill()
         {
@@ -267,8 +223,7 @@ internal sealed partial class MainForm
                 ? $"🧭 Farm alanı seçildi: \"{name}\". " + (running ? "Bot oraya gidip farma başlayacak." : "Bot başlatınca oraya gidip farma başlayacak.")
                 : $"🧭 Farm alanı seçildi: \"{name}\" (henüz kaydedilmemiş): karakterin " + (running ? "şu anki yeri" : "botu başlattığın yer") + " bu alan olarak kaydedilecek.");
         };
-        page.Controls.Add(areas);
-        var delete = Theme.Button(page, "🗑  Sil", new Rectangle(L + 356, y, 80, 26), Theme.Secondary, Theme.SecondaryHover);
+        var delete = Theme.Button(card, "🗑  Sil", Rectangle.Empty, Theme.Secondary, Theme.SecondaryHover);
         delete.Click += (_, _) =>
         {
             string name = SekoBot.Vision.VisionAreas.Selected;
@@ -284,13 +239,12 @@ internal sealed partial class MainForm
             Fill();
             WriteLog($"🧭 \"{name}\" farm alanı silindi. Seçili alan: \"{SekoBot.Vision.VisionAreas.Selected}\".");
         };
-        var newName = new TextBox
-        {
-            BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 9f),
-            PlaceholderText = "Yeni alanın adı",
-        };
-        page.Controls.Add(new Field(newName) { Bounds = new Rectangle(R, y - 1, 214, 28) });
-        var save = Theme.Button(page, "💾  Burayı kaydet", new Rectangle(R + 226, y, 214, 26), Theme.Secondary, Theme.SecondaryHover);
+        card.Add(new() { Title = "Farm alanı", Note = "Bot seçilen alana gider.", Controls = [areas, delete], Width = 226, Tall = 28,
+            Help = "Listeden bir alan seçince bot nerede olursa olsun M haritasından yolu bulup oraya gider (aynı haritada olmalı); alan kendiliğinden değişmez." });
+        var newName = NewText("yeni alanın adı");
+        var save = Theme.Button(card, "💾  Kaydet", Rectangle.Empty, Theme.Secondary, Theme.SecondaryHover);
+        card.Add(new() { Title = "Burayı kaydet", Note = "Karakterin durduğu yer.", Controls = [new Field(newName), save], Width = 226, Tall = 28,
+            Help = "Karakteri alana götür, ad yazıp \"Kaydet\"e bas (bot çalışıyorsa hemen, değilse başlatınca karakterin yeri merkez olur)." });
         save.Click += (_, _) =>
         {
             if (SekoBot.Vision.VisionAreas.Clean(newName.Text) is not { } name)
@@ -315,50 +269,68 @@ internal sealed partial class MainForm
     /// <summary>GÖRÜNTÜ mode's Alan page (its memory Alan page is hidden): the farm area kept by the little map, the groups.</summary>
     private void BuildVisionAreaPage(Panel page)
     {
-        Section(page, "FARM ALANI", 0);
-        NumberRow(page, "Alan sınırı (metre)", L, 24, 0, 500, () => Math.Round(_profile.LeashMeters), 0, 5,
-            v => _profile.LeashMeters = v);
-        AreaRow(page, 58);
+        var area = Group(page, "Farm alanı", "pin", 0);
+        Number(area, "Alan sınırı (metre)", "0 = sınır yok.", 0, 500, () => Math.Round(_profile.LeashMeters), 0, 5, v => _profile.LeashMeters = v);
+        AreaRows(area);
         // The obstacles put on the live map (red rings) all taken away at once.
-        var forget = Theme.Button(page, "🗑  Tüm engelleri sil", new Rectangle(R + 226, 24, 214, 26), Theme.Secondary, Theme.SecondaryHover);
-        forget.Click += (_, _) =>
+        Buttons(area, "Haritadaki engeller", "Hepsi birden silinir.", 150, ("🗑  Hepsini sil", false, () =>
         {
             if (_engine != null)
                 _engine.ForgetObstacles();
             else
                 SekoBot.Bot.VisionObstacles.Clear();
             WriteLog("🧱 Haritadaki bütün engeller silindi.");
-        };
-        Section(page, "MOB TOPLAMA", 106);
-        Check(page, "Mobları toplayıp birden kes", L, 130, ColW, () => _profile.PullGroups, v => _profile.PullGroups = v);
-        NumberRow(page, "Toplanacak en fazla mob", R, 130, 3, 30, () => _profile.PullMaxMobs, 0, 1,
-            v => _profile.PullMaxMobs = (int)v);
-        NumberRow(page, "Alan skili: etrafta en az mob", L, 164, 1, 15, () => _profile.VisionAreaSkillMobs, 0, 1,
-            v => _profile.VisionAreaSkillMobs = (int)v);
-        Check(page, "Oyunu hep önde tut", R, 164, ColW, () => _profile.KeepGameInFront, v => _profile.KeepGameInFront = v);
-        Hint(page, "Oyunu hep önde tut: bot çalışırken başka bir pencere öne gelirse oyun 1 saniye içinde yeniden öne alınır " +
-            "(PARDUS'un kendi pencereleri hariç). Bilgisayarı kullanmak için botu durdur (F11). Farm alanları: karakteri alana götür, ad yazıp " +
-            "\"Burayı kaydet\"e bas (bot çalışıyorsa hemen, değilse başlatınca karakterin yeri merkez olur). Listeden bir alan seçince bot " +
-            "nerede olursa olsun M haritasından yolu bulup oraya gider (aynı haritada olmalı); alan kendiliğinden değişmez. Bot kendisi engel " +
-            "işaretlemez: girilmesin istediğin yerleri (ağaç, kaya, uçurum) Canlı harita penceresinde \"Engel düzenle\" ile sen koyarsın, bot oralara girmez. " +
-            "Takılırsa sadece geri çekilip başka yöne döner. 0 = sınır yok. Toplanan mob sayısı 3'ten başlar, can iyi giderse 2'şer artar. " +
-            "Skiller resminden tanınır: buff sol üstte simgesi gidince, saldırı/alan skili etrafta bu kadar mob varken basılır.", 198);
+        }));
+        var pull = Group(page, "Mob toplama", "target", 1);
+        OnOff(pull, "Mobları toplayıp birden kes", "", () => _profile.PullGroups, v => _profile.PullGroups = v);
+        Number(pull, "En fazla mob", "3'ten başlar, can iyi giderse artar.", 3, 30, () => _profile.PullMaxMobs, 0, 1,
+            v => _profile.PullMaxMobs = (int)v, when: () => _profile.PullGroups);
+        Number(pull, "Alan skili: en az mob", "Etrafta bu kadar mob varken basılır.", 1, 15, () => _profile.VisionAreaSkillMobs, 0, 1,
+            v => _profile.VisionAreaSkillMobs = (int)v, "Skiller resminden tanınır: buff sol üstte simgesi gidince, saldırı / alan skili etrafta bu kadar mob varken basılır.");
+        OnOff(pull, "Oyunu hep önde tut", "Bilgisayarı kullanmak için botu durdur (F11).", () => _profile.KeepGameInFront, v => _profile.KeepGameInFront = v,
+            "Bot çalışırken başka bir pencere öne gelirse oyun 1 saniye içinde yeniden öne alınır (PARDUS'un kendi pencereleri hariç).");
+        Live(Group(page, "Engeller", "map", 2), "", 2, "Girilmesin istediğin yerleri (ağaç, kaya, uçurum) Canlı harita penceresinde \"Engel düzenle\" ile sen koyarsın, " +
+            "bot oralara girmez. Takılırsa sadece geri çekilip başka yöne döner.");
     }
 
     /// <summary>GÖRÜNTÜ mode's Çanta page: what is thrown when the bag fills (the saved item data and market prices; never memory).</summary>
     private void BuildVisionBagPage(Panel page)
     {
-        Section(page, "ÇANTA DOLUNCA", 0);
-        Check(page, "Atılacakları at", L, 24, ColW, () => _profile.VisionCleanBag, v => _profile.VisionCleanBag = v);
-        NumberRow(page, "Atmaya başla: boş yer en az", R, 24, 0, 40, () => _profile.VisionCleanAtFree, 0, 1,
-            v => _profile.VisionCleanAtFree = (int)v);
-        Section(page, "EŞYALAR NE OLSUN", 72);
-        Check(page, "Malzeme ve ruh taşlarını hep sat", L, 96, ColW, () => _profile.VisionKeepMaterials, v => _profile.VisionKeepMaterials = v);
-        NumberRow(page, "Silah / zırh: bundan ucuzu at", R, 96, 0, 100_000_000, () => _profile.VisionKeepMinValue, 0, 1000,
-            v => _profile.VisionKeepMinValue = (int)v);
+        var full = Group(page, "Çanta dolunca", "box", 0);
+        OnOff(full, "Atılacakları at", "Sakin bir yerde, çanta azalınca.", () => _profile.VisionCleanBag, v => _profile.VisionCleanBag = v,
+            "Atınca bile 10'dan az yer kalacaksa satıcıya gidilir: botun topladığı eşyalar satılır, iksir ayardaki sayıya tamamlanır, farma dönülür " +
+            "(yan paneldeki \"Satışa şimdi git\" ile hemen de gider). Harita ya da satıcı tanınmazsa eşyalar atılır.");
+        Number(full, "Boş yer bunun altına inince", "", 0, 40, () => _profile.VisionCleanAtFree, 0, 1, v => _profile.VisionCleanAtFree = (int)v,
+            when: () => _profile.VisionCleanBag);
+        OnOff(full, "Farm alanının dışında at", "Atılan eşyalar bir daha alınmaz.", () => _profile.VisionThrowOutside, v => _profile.VisionThrowOutside = v,
+            "Bot çantayı boşaltmadan önce alan sınırının 12 m ötesine yürür, eşyaları orada atar ve o noktadaki eşyaları bir daha almaz; sonra alana döner.");
+        var ground = Group(page, "Yerdeki eşyalar", "bag", 0);
+        OnOff(ground, "Önemliyi dövüşte bile al", "", () => _profile.VisionGrabImportant, v => _profile.VisionGrabImportant = v,
+            "Önemli eşyalar (listede \"Tut\" / \"Sat\" seçtiklerin ve değeri aşağıdaki sayının üstündekiler): bot onları ekranın neresinde olursa olsun, " +
+            "mob keserken bile (can iksir sınırının üstündeyse) gidip alır, sonra dövüşe döner.");
+        Number(ground, "Önemli sayılan değer (yang)", "0 = sadece listede seçtiklerin.", 0, 100_000_000, () => _profile.VisionImportantValue, 0, 1000,
+            v => _profile.VisionImportantValue = (int)v, when: () => _profile.VisionGrabImportant);
+        OnOff(ground, "Atılacakları yerden alma", "Boşuna toplanıp sonra atılmaz.", () => _profile.VisionSkipThrown, v => _profile.VisionSkipThrown = v,
+            "Bot yerdeki eşyaların adını okur; alınınca atılacak olanları yerde bırakır. Yang, iksir ve adı okunamayan eşyalar yine alınır.");
+        var what = Group(page, "Eşyalar ne olsun", "coin", 1);
+        OnOff(what, "Malzeme ve ruh taşlarını hep sat", "Kapalıysa değerine bakılır.", () => _profile.VisionKeepMaterials, v => _profile.VisionKeepMaterials = v);
+        Number(what, "Silah / zırh: bundan ucuzu at", "", 0, 100_000_000, () => _profile.VisionKeepMinValue, 0, 1000, v => _profile.VisionKeepMinValue = (int)v,
+            "Değer: dükkan fiyatı ya da pazardaki en ucuzu, hangisi yüksekse. Sınırın altındaysa atılır, değilse satılır.");
+        // Event / quest items, boxes…: sold, kept in the bag or thrown (the user: "silah ve zırh harici itemler
+        // atılsın ya da atılmasın gibi bi kategori").
+        Choice(what, "Diğer eşyalar", "Etkinlik, görev eşyaları, sandıklar…", ["Sat", "Tut (dokunma)", "At"], () => _profile.VisionOtherItems, v =>
+        {
+            _profile.VisionOtherItems = v;
+            _engine?.VisionItemsChanged(_profile);
+            WriteLog(v switch
+            {
+                1 => "🎒 Silah / zırh / malzeme dışındaki eşyalar (etkinlik, görev eşyaları, sandıklar…) bundan sonra tutulacak.",
+                2 => "🎒 Silah / zırh / malzeme dışındaki eşyalar (etkinlik, görev eşyaları, sandıklar…) bundan sonra atılacak.",
+                _ => "🎒 Silah / zırh / malzeme dışındaki eşyalar (etkinlik, görev eşyaları, sandıklar…) bundan sonra satılacak.",
+            });
+        });
         // Each item picked from the list of every item (the user: "isim mi yazıcaz? … seçim paneli olsa").
-        var list = Theme.Button(page, "📋  Eşya listesi: tut / sat / at", new Rectangle(L, 132, ColW, 28), Theme.Secondary, Theme.SecondaryHover);
-        list.Click += (_, _) =>
+        Buttons(what, "Eşya eşya seç", "Tut / sat / at listesi.", 172, ("📋  Eşya listesi", true, () =>
         {
             using var form = new VisionItemListForm(_profile);
             form.ShowDialog(this);
@@ -366,99 +338,37 @@ internal sealed partial class MainForm
             int kept = _engine?.VisionItemsChanged(_profile) ?? 0;
             WriteLog($"🎒 Eşya listesi: {_profile.VisionStayItems.Count} eşya tutulacak, {_profile.VisionSellItems.Count} eşya her zaman satılacak, " +
                 $"{_profile.VisionThrowItems.Count} eşya her zaman atılacak." + (kept > 0 ? $" Çantadaki {kept} eşya artık tutuluyor." : ""));
-        };
-        // Event / quest items, boxes…: sold, kept in the bag or thrown (the user: "silah ve zırh harici itemler
-        // atılsın ya da atılmasın gibi bi kategori").
-        Theme.Label(page, "Diğer eşyalar", new Rectangle(R, 133, 190, 26), 9f, Theme.Muted);
-        var others = new ComboBox
-        {
-            Bounds = new Rectangle(R + 196, 133, 164, 26),
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = Theme.Inset,
-            ForeColor = Theme.Text,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9f),
-        };
-        others.Items.AddRange(["Sat", "Tut (dokunma)", "At"]);
-        others.SelectedIndex = Math.Clamp(_profile.VisionOtherItems, 0, 2);
-        others.SelectedIndexChanged += (_, _) =>
-        {
-            if (_reloading) return;
-            _profile.VisionOtherItems = others.SelectedIndex;
-            SaveProfile();
-            _engine?.VisionItemsChanged(_profile);
-            WriteLog(others.SelectedIndex switch
-            {
-                1 => "🎒 Silah / zırh / malzeme dışındaki eşyalar (etkinlik, görev eşyaları, sandıklar…) bundan sonra tutulacak.",
-                2 => "🎒 Silah / zırh / malzeme dışındaki eşyalar (etkinlik, görev eşyaları, sandıklar…) bundan sonra atılacak.",
-                _ => "🎒 Silah / zırh / malzeme dışındaki eşyalar (etkinlik, görev eşyaları, sandıklar…) bundan sonra satılacak.",
-            });
-        };
-        _reloads.Add(() => others.SelectedIndex = Math.Clamp(_profile.VisionOtherItems, 0, 2));
-        page.Controls.Add(others);
+        }));
         // What the bot has learnt by the pictures, to check (the user: "hangi eşyaları kaydetmiş doğru mu diye bakıcam").
-        var learnt = Theme.Button(page, "🖼  Tanınan eşyalar (resimleriyle)", new Rectangle(L, 166, ColW, 28), Theme.Secondary, Theme.SecondaryHover);
-        learnt.Click += (_, _) =>
+        Buttons(what, "Tanınan eşyalar", "Botun resminden öğrendikleri.", 172, ("🖼  Resimleri gör", false, () =>
         {
             using var form = new VisionLearntForm(_engine?.IconBook ?? new VisionIconBook(Path.Combine(ProfileStore.Directory, BotEngine.IconBookFile)))
             {
                 Forgot = name => WriteLog($"🖼 \"{name}\" unutuldu; bot bu eşyanın adını tekrar okuyunca yeniden öğrenecek."),
             };
             form.ShowDialog(this);
-        };
-        // The important items on the ground (their names read) gone for even in a fight.
-        Section(page, "YERDEKİ EŞYALAR", 208);
-        Check(page, "Önemli eşyayı dövüşte bile al", L, 232, ColW, () => _profile.VisionGrabImportant, v => _profile.VisionGrabImportant = v);
-        NumberRow(page, "Önemli sayılan değer (yang)", R, 232, 0, 100_000_000, () => _profile.VisionImportantValue, 0, 1000,
-            v => _profile.VisionImportantValue = (int)v);
-        Check(page, "Atılacak eşyaları yerden hiç alma", L, 266, ColW, () => _profile.VisionSkipThrown, v => _profile.VisionSkipThrown = v);
-        Check(page, "Eşyaları farm alanının dışında at", R, 266, ColW, () => _profile.VisionThrowOutside, v => _profile.VisionThrowOutside = v);
-        Hint(page, "Bot yerdeki eşyaların adını okur. Alınınca atılacak olanları (listede \"At\" seçtiklerin, sınırdan ucuz silah / zırh) " +
-            "yerde bırakır, boşuna toplayıp sonra atmaz; listede \"Tut\" ya da \"Sat\" seçtiklerini fiyatına bakmadan alır. Yang, iksir ve adı " +
-            "okunamayan eşyalar yine alınır. Önemli eşyalar (listede \"Tut\" / \"Sat\" seçtiklerin ve değeri önemli sayılan değerin üstündekiler): " +
-            "bot onları ekranın neresinde olursa olsun, mob keserken bile (can iksir sınırının üstündeyse) gidip alır, sonra dövüşe döner; " +
-            "daha uzun dener. 0 yazarsan sadece listede seçtiklerin önemli sayılır. Logda 🔤 ve ⭐ ile görünür. Alanın dışında atma açıksa " +
-            "bot çantayı boşaltmadan önce alan sınırının 12 m ötesine yürür, eşyaları orada atar ve o noktadaki eşyaları bir daha almaz; " +
-            "sonra alana döner.", 290);
-        Hint(page, "Botun topladığı her eşya satılır, atılır ya da tutulur; senin koyduğun eşyalara dokunulmaz, iksirler hiç atılmaz. Karar sırası: " +
-            "1) Eşya listesinde Tut / Sat / At seçtiysen o. 2) Silah ve zırh: değeri (dükkan fiyatı ya da pazardaki en ucuzu, hangisi yüksekse) " +
-            "sınırın altındaysa atılır, değilse satılır. 3) Malzemeler (Ayı Safrası, deri, çiçek gibi yükseltme malzemeleri) ve ruh taşları: " +
-            "kutu açıksa hepsi satılır, kapalıysa silah / zırh gibi değere bakılır. 4) Geri kalanlar (etkinlik, görev eşyaları, sandıklar…): " +
-            "\"Diğer eşyalar\" seçimi.", 210);
-        Hint(page, "Çanta azalınca sakin bir yerde atılacaklar atılır. Atınca bile 10'dan az yer kalacaksa satıcıya gidilir: botun topladığı " +
-            "eşyalar satılır, iksir ayardaki sayıya tamamlanır, farma dönülür (yan paneldeki \"Satışa şimdi git\" ile hemen de gider). " +
-            "Harita ya da satıcı tanınmazsa eşyalar atılır. Envanterin kilitli 3. ve 4. sayfasına bakılmaz.", 270);
+        }));
+        Live(what, "", 5, "Botun topladığı her eşya satılır, atılır ya da tutulur; senin koyduğun eşyalara dokunulmaz, iksirler hiç atılmaz. " +
+            "Önce listede seçtiğine, sonra silah / zırh, malzeme ve diğer eşya kurallarına bakılır.");
     }
 
     /// <summary>Alan: where the bot farms.</summary>
     [MemberNotNull(nameof(_findArea), nameof(_farmState), nameof(_respawnState), nameof(_positionState))]
-    private void BuildAreaPage(Panel area)
+    private void BuildAreaPage(Panel page)
     {
-        // Alan: where the bot farms.
-        Section(area, "FARM ALANI", 0);
-        NumberRow(area, "Alan sınırı (metre)", L, 24, 0, 500, () => Math.Round(_profile.LeashMeters), 0, 5,
-            v => _profile.LeashMeters = v);
-        Check(area, "Kayıtlı alanda başla", R, 24, ColW, () => _profile.UseFarmSpot, v => _profile.UseFarmSpot = v);
-        _findArea = Theme.Button(area, "📍  En iyi alanı bul", new Rectangle(L, 58, 214, 28), Theme.Primary, Theme.PrimaryHover);
-        _findArea.Click += (_, _) => ToggleAreaScan();
-        // The map's walls, houses, rocks and trees (read from the game when the character comes onto a map).
-        var openMap = Theme.Button(area, "🗺  Haritayı aç", new Rectangle(L + 226, 58, 214, 28), Theme.Secondary, Theme.SecondaryHover);
-        openMap.Click += (_, _) =>
-        {
-            if (_engine?.MapPicture is { } picture)
-                OpenFile(picture);
-            else
-                WriteLog("Henüz kayıtlı harita yok: oyun açıkken karakter bir haritaya girince engeller kendiliğinden okunur.");
-        };
-        var saveSpot = Theme.Button(area, "📌  Bu alanı kaydet", new Rectangle(R, 58, 214, 28), Theme.Primary, Theme.PrimaryHover);
-        saveSpot.Click += (_, _) =>
+        var area = Group(page, "Farm alanı", "pin", 0);
+        Number(area, "Alan sınırı (metre)", "0 = sınır yok.", 0, 500, () => Math.Round(_profile.LeashMeters), 0, 5, v => _profile.LeashMeters = v);
+        OnOff(area, "Güçlü moblara gitme", "", () => _profile.AutoArea, v => _profile.AutoArea = v);
+        // Off by default: it took the character to odd places (user, 2026-11-19).
+        OnOff(area, "Oyuncu gelince başka alana geç", "", () => _profile.MoveAwayFromPlayers, v => _profile.MoveAwayFromPlayers = v);
+        var spot = Group(page, "Kayıtlı alan", "save", 1);
+        OnOff(spot, "Kayıtlı alanda başla", "Bot başlatılınca oraya yürür.", () => _profile.UseFarmSpot, v => _profile.UseFarmSpot = v);
+        Buttons(spot, "", "", 0, ("📌  Bu alanı kaydet", true, () =>
         {
             WriteLog(_engine?.SaveMySpot() ?? "Önce oyunu bağla.");
             ReloadSettings();
             SaveProfile();
-        };
-        var forgetSpot = Theme.Button(area, "🗑  Kaydettiğim alanı sil", new Rectangle(R + 226, 58, 214, 28), Theme.Secondary, Theme.SecondaryHover);
-        forgetSpot.Click += (_, _) =>
+        }), ("🗑  Kaydı sil", false, () =>
         {
             if (_profile.MySpot == null)
             {
@@ -469,67 +379,54 @@ internal sealed partial class MainForm
             SaveProfile();
             WriteLog("Kaydettiğin alan silindi" + (_profile.FarmSpot != null && _profile.UseFarmSpot
                 ? "; bot başlarken botun bulduğu alana gider." : "; bot durduğu yerde başlar."));
-        };
-        Check(area, "Güçlü moblara gitme", L, 96, ColW, () => _profile.AutoArea, v => _profile.AutoArea = v);
-        // Off by default: it took the character to odd places (user, 2026-11-19).
-        Check(area, "Oyuncu gelince başka alana geç", R, 96, ColW, () => _profile.MoveAwayFromPlayers, v => _profile.MoveAwayFromPlayers = v);
-        Section(area, "DURUM", 144);
+        }));
+        // The map's walls, houses, rocks and trees (read from the game when the character comes onto a map).
+        _findArea = Buttons(spot, "", "", 0, ("📍  En iyi alanı bul", false, ToggleAreaScan), ("🗺  Haritayı aç", false, () =>
+        {
+            if (_engine?.MapPicture is { } picture)
+                OpenFile(picture);
+            else
+                WriteLog("Henüz kayıtlı harita yok: oyun açıkken karakter bir haritaya girince engeller kendiliğinden okunur.");
+        }))[0];
+        var state = Group(page, "Şu an", "eye", 2);
         // Wrapped over as many lines as they need (the respawn times ended in "…" on one line).
-        _farmState = Theme.Label(area, "", new Rectangle(L, 168, 918, 40), 8.5f, Theme.Muted, FontStyle.Regular, ContentAlignment.TopLeft);
-        _respawnState = Theme.Label(area, "", new Rectangle(L, 210, 918, 58), 8.5f, Theme.Muted, FontStyle.Regular, ContentAlignment.TopLeft);
-        _positionState = Theme.Label(area, "", new Rectangle(L, 270, 918, 58), 8.5f, Theme.Muted, FontStyle.Regular, ContentAlignment.TopLeft);
-        foreach (var state in new[] { _farmState, _respawnState, _positionState })
-            state.AutoEllipsis = false;
+        _farmState = Live(state, "", 2, "Oyuna bağlanınca alan, yeniden doğma ve konum bilgisi burada görünür.");
+        _respawnState = Live(state, "", 3);
+        _positionState = Live(state, "", 3);
     }
 
     /// <summary>Güvenlik · Mola: when to stop, the breaks, the login after a maintenance.</summary>
-    private void BuildSafetyPage(Panel safety)
+    private void BuildSafetyPage(Panel page)
     {
-        Section(safety, "GÜVENLİK", 0);
-        Check(safety, "GM görünce dur", L, 24, ColW, () => _profile.StopNearGm, v => _profile.StopNearGm = v);
-        Check(safety, "Şehre girince dur", R, 24, ColW, () => _profile.StopInSafeZone, v => _profile.StopInSafeZone = v);
-        Check(safety, "Oyundayken IP değişirse oyunu kapat", R, 58, ColW, () => _profile.QuitOnIpChange, v => _profile.QuitOnIpChange = v);
+        var safe = Group(page, "Güvenlik", "shield", 0);
+        OnOff(safe, "GM görünce dur", "", () => _profile.StopNearGm, v => _profile.StopNearGm = v);
+        OnOff(safe, "Şehre girince dur", "", () => _profile.StopInSafeZone, v => _profile.StopInSafeZone = v);
+        OnOff(safe, "IP değişirse oyunu kapat", "Oyundayken dış IP değişince.", () => _profile.QuitOnIpChange, v => _profile.QuitOnIpChange = v);
         // The character's kingdom: players of another one count as a danger (the game doesn't tell its own while playing).
-        Theme.Label(safety, "Irkım", new Rectangle(L, 58, 190, 26), 9f, Theme.Muted);
-        var empire = new ComboBox
+        Choice(safe, "Irkım", "Başka ırktan oyuncu tehlike sayılır.", ["Seçilmedi", "Kırmızı", "Sarı", "Mavi"], () => _profile.Empire, v =>
         {
-            Bounds = new Rectangle(L + 196, 58, 164, 26),
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = Theme.Inset,
-            ForeColor = Theme.Text,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9f),
-        };
-        empire.Items.AddRange(["Seçilmedi", "Kırmızı", "Sarı", "Mavi"]);
-        empire.SelectedIndex = Math.Clamp(_profile.Empire, 0, 3);
-        empire.SelectedIndexChanged += (_, _) =>
-        {
-            if (_reloading) return;
-            _profile.Empire = empire.SelectedIndex;
-            SaveProfile();
-            WriteLog(empire.SelectedIndex > 0 ? $"Irk: {empire.Text}. Başka ırktan oyuncular tehlikeli sayılır." : "Irk seçilmedi: oyuncular ırklarına göre ayrılmaz.");
-        };
-        _reloads.Add(() => empire.SelectedIndex = Math.Clamp(_profile.Empire, 0, 3));
-        safety.Controls.Add(empire);
-        Section(safety, "OTURUM", 106);
-        Check(safety, "Oyundan atılırsa (bakım) sunucu açılana kadar giriş yap", L, 130, 918,
-            () => _profile.AutoLogin, v => _profile.AutoLogin = v);
+            _profile.Empire = v;
+            string name = v switch { 1 => "Kırmızı", 2 => "Sarı", _ => "Mavi" };
+            WriteLog(v > 0 ? $"Irk: {name}. Başka ırktan oyuncular tehlikeli sayılır." : "Irk seçilmedi: oyuncular ırklarına göre ayrılmaz.");
+        });
+        var login = Group(page, "Oyundan atılınca", "plug", 0);
+        OnOff(login, "Kendisi yeniden giriş yapsın", "Sunucu açılana kadar dener.", () => _profile.AutoLogin, v => _profile.AutoLogin = v,
+            "Bot çalışırken oyun bakıma girer ya da oyundan atılırsan sunucu açılana kadar birkaç dakikada bir giriş denenir; oyunun kayıtlı " +
+            "bilgileri kullanılır, şifreye dokunulmaz, açılınca haber verilir.");
+        var goal = Group(page, "Hedef", "target", 1);
         // The run's goal (the user: "Sv 20 olunca dur", "2 saat sonra dur"): stopped after the fight, told on Telegram too.
-        NumberRow(safety, "Bu seviyede dur (0 = kapalı)", L, 164, 0, 120, () => _profile.StopAtLevel, 0, 1, v => _profile.StopAtLevel = (int)v);
-        NumberRow(safety, "Saat sonra dur (0 = kapalı)", R, 164, 0, 48, () => _profile.StopAfterHours, 1, 0.5m, v => _profile.StopAfterHours = v);
-        Section(safety, "MOLA", 212);
-        Check(safety, "Ara sıra kısa mola ver", L, 236, ColW, () => _profile.Breaks, v => _profile.Breaks = v);
+        const string Goal = "Hedefe gelince dövüş bitirilip bot durur, Telegram'a da haber verilir (süre bu çalışmadan sayılır; seviye hedefi bot başlarken " +
+            "zaten geçilmişse bir şey yapmaz).";
+        Number(goal, "Bu seviyede dur", "0 = kapalı.", 0, 120, () => _profile.StopAtLevel, 0, 1, v => _profile.StopAtLevel = (int)v, Goal);
+        Number(goal, "Şu kadar saat sonra dur", "0 = kapalı.", 0, 48, () => _profile.StopAfterHours, 1, 0.5m, v => _profile.StopAfterHours = v, Goal);
+        var rest = Group(page, "Mola", "clock", 1);
+        OnOff(rest, "Ara sıra kısa mola ver", "Oyunda, birkaç saniye.", () => _profile.Breaks, v => _profile.Breaks = v);
         // Out of the game now and then (the user: "1 saatte bir 10 dakika çıkış yap").
-        Check(safety, "Belli aralıklarla oyundan çıkıp giriş ekranında bekle", R, 236, ColW, () => _profile.LogoutBreaks, v => _profile.LogoutBreaks = v);
-        NumberRow(safety, "Çalışma süresi (dakika)", L, 270, 10, 600, () => _profile.LogoutPlayMin, 0, 5, v => _profile.LogoutPlayMin = (int)v);
-        NumberRow(safety, "Mola süresi (dakika)", R, 270, 1, 180, () => _profile.LogoutRestMin, 0, 1, v => _profile.LogoutRestMin = (int)v);
-        Hint(safety, "Irkım: her karakter kendi ırkını seçer; başka ırktan oyuncu yaklaşınca bot onu tehlike sayar.\n" +
-            "Oturum: bot çalışırken oyun bakıma girer ya da oyundan atılırsan sunucu açılana kadar birkaç dakikada bir giriş denenir; " +
-            "oyunun kayıtlı bilgileri kullanılır, şifreye dokunulmaz, açılınca haber verilir.\n" +
-            "Hedef: karakter o seviyeye gelince ya da bot o kadar saat çalışınca dövüş bitirilip bot durur, Telegram'a da haber verilir " +
-            "(süre bu çalışmadan sayılır; seviye hedefi bot başlarken zaten geçilmişse bir şey yapmaz).\n" +
-            "Çıkış molası: çalışma süresi dolunca bot yeni mob toplamaz; saldıranları bitirip sakin bir yere çekilir, sonra oyundan çıkar " +
-            "(Oturumu kapat). Mola bitince kendisi giriş yapıp aynı karakterle kaldığı yerden devam eder.", 318);
+        OnOff(rest, "Belli aralıkla oyundan çık", "Mola bitince kendisi girip sürdürür.", () => _profile.LogoutBreaks, v => _profile.LogoutBreaks = v,
+            "Çalışma süresi dolunca bot yeni mob toplamaz; saldıranları bitirip sakin bir yere çekilir, sonra oyundan çıkar (Oturumu kapat). Mola " +
+            "bitince kendisi giriş yapıp aynı karakterle kaldığı yerden devam eder.");
+        Number(rest, "Çalışma süresi (dakika)", "", 10, 600, () => _profile.LogoutPlayMin, 0, 5, v => _profile.LogoutPlayMin = (int)v, when: () => _profile.LogoutBreaks);
+        Number(rest, "Mola süresi (dakika)", "", 1, 180, () => _profile.LogoutRestMin, 0, 1, v => _profile.LogoutRestMin = (int)v, when: () => _profile.LogoutBreaks);
     }
 
     /// <summary>Pazar: the market list of the map (kept up to date), search it, walk to a shop, scan, wanted items.</summary>
@@ -803,16 +700,15 @@ internal sealed partial class MainForm
     }
 
     /// <summary>Bildirim: messages to the user's own Telegram bot.</summary>
-    private void BuildNotifyPage(Panel notify)
+    private void BuildNotifyPage(Panel page)
     {
-        Check(notify, "Telegram'a bildirim gönder (GM, ölüm, seviye, iksir bitti, bot durdu)", 0, 0, 918,
-            () => _profile.TelegramEnabled, v => _profile.TelegramEnabled = v);
-        var token = TextRow(notify, "Bot anahtarı", 0, 34, () => _profile.TelegramToken, v => _profile.TelegramToken = v.Trim(), 420);
-        // Hidden like a password (it gives control of the Telegram bot; seen in a screenshot it could be taken).
-        token.UseSystemPasswordChar = true;
-        var chat = TextRow(notify, "Sohbet no", 0, 68, () => _profile.TelegramChatId, v => _profile.TelegramChatId = v.Trim(), 160);
-        var findChat = Theme.Button(notify, "🔍  Sohbeti bul", new Rectangle(310, 68, 120, 26), Theme.Secondary, Theme.SecondaryHover);
-        findChat.Click += async (_, _) =>
+        var link = Group(page, "Telegram bağlantısı", "chat", 0);
+        OnOff(link, "Bildirim gönder", "Telegram'daki kendi botundan gelir.", () => _profile.TelegramEnabled, v => _profile.TelegramEnabled = v,
+            "Kurulum: 1) Telegram'da @BotFather'a /newbot yaz, verdiği anahtarı \"Bot anahtarı\"na yapıştır. 2) Kendi botuna \"merhaba\" yaz, " +
+            "\"Sohbeti bul\"a bas. 3) \"Deneme mesajı\" ile dene.");
+        Words(link, "Bot anahtarı", "@BotFather'ın verdiği.", () => _profile.TelegramToken, v => _profile.TelegramToken = v.Trim(), secret: true);
+        var chat = Words(link, "Sohbet no", "", () => _profile.TelegramChatId, v => _profile.TelegramChatId = v.Trim());
+        Buttons(link, "", "", 0, ("🔍  Sohbeti bul", false, async () =>
         {
             var (id, error) = await TelegramNotifier.FindChatAsync(_profile.TelegramToken);
             if (id != null)
@@ -822,109 +718,85 @@ internal sealed partial class MainForm
             }
             else
                 WriteLog(error ?? "");
-        };
-        var test = Theme.Button(notify, "✉  Deneme mesajı", new Rectangle(440, 68, 150, 26), Theme.Secondary, Theme.SecondaryHover);
-        test.Click += async (_, _) =>
+        }), ("✉  Deneme mesajı", false, async () =>
             WriteLog(await TelegramNotifier.SendAsync(_profile.TelegramToken, _profile.TelegramChatId, "✅ PARDUS bu sohbete bağlandı; bildirimler buraya gelecek.\nKomutları görmek için /yardim yaz ya da / tuşuna bas.")
-                     ?? "Telegram deneme mesajı gönderildi ✓");
-        Check(notify, "Telegram komutlarını kabul et", 604, 68, 314, () => _profile.TelegramCommands,
-            v => _profile.TelegramCommands = v);
-        Hint(notify, "Kurulum: 1) Telegram'da @BotFather'a /newbot yaz, verdiği anahtarı \"Bot anahtarı\"na yapıştır. " +
-            "2) Kendi botuna \"merhaba\" yaz, \"Sohbeti bul\"a bas. 3) \"Deneme mesajı\" ile dene. " +
-            "Botta / yazınca komut menüsü açılır (/durum, /ekran, /basla, /dur…); /yardim hepsini anlatır. Yalnız bu sohbete cevap verilir. " +
-            "Fısıltı, istek, adının geçmesi ve GM yazması uyarı sesiyle de bildirilir; hepsi günlüğe de yazılır.", 354);
-        Section(notify, "NELER BİLDİRİLSİN", 112);
-        Check(notify, "Fısıltı (özel mesaj)", 0, 136, ColW, () => _profile.NotifyWhispers, v => _profile.NotifyWhispers = v);
-        Check(notify, "Takas / grup / arkadaş isteği", 478, 136, ColW, () => _profile.NotifyRequests, v => _profile.NotifyRequests = v);
-        Check(notify, "Sohbette adım ya da GM", 0, 170, ColW, () => _profile.NotifyMentions, v => _profile.NotifyMentions = v);
-        Check(notify, "Dağıtılmamış puan", 478, 170, ColW, () => _profile.NotifyPoints, v => _profile.NotifyPoints = v);
-        Check(notify, "Etkinlik başlayınca", 0, 204, ColW, () => _profile.NotifyEvents, v => _profile.NotifyEvents = v);
-        Check(notify, "Topla eşyası düşünce", 478, 204, ColW, () => _profile.NotifyDrops, v => _profile.NotifyDrops = v);
-        Check(notify, "Seviye atlayınca", 0, 238, ColW, () => _profile.NotifyLevelUp, v => _profile.NotifyLevelUp = v);
-        Check(notify, "Şehre gidip eşya satınca", 478, 238, ColW, () => _profile.NotifySells, v => _profile.NotifySells = v);
-        Check(notify, "Efsun listesindeki efsunlu eşya alınınca (✨ Efsun listesi'nde seçtiklerin)", 0, 272, 918,
-            () => _profile.NotifyBonusItems, v => _profile.NotifyBonusItems = v);
-        Check(notify, "PARDUS güncellenince", 478, 340, ColW, () => _profile.NotifyUpdates, v => _profile.NotifyUpdates = v);
-        Check(notify, "Her sabah 09:00'da dünün raporu (resim)", 0, 340, ColW, () => _profile.TelegramReport, v => _profile.TelegramReport = v);
-        Check(notify, "Sistem ban mesajı (chat banları hariç)", 0, 306, ColW,
-            () => _profile.NotifyBans, v => _profile.NotifyBans = v);
-        Check(notify, "Karakter sıkışıp bot durunca", 478, 306, ColW,
-            () => _profile.NotifyStuck, v => _profile.NotifyStuck = v);
+                     ?? "Telegram deneme mesajı gönderildi ✓")));
+        OnOff(link, "Telegram'dan komut al", "/durum, /ekran, /basla, /dur…", () => _profile.TelegramCommands, v => _profile.TelegramCommands = v,
+            "Botta / yazınca komut menüsü açılır; /yardim hepsini anlatır. Yalnız bu sohbete cevap verilir.");
+        var reports = Group(page, "Rapor ve sistem", "trend", 0);
+        OnOff(reports, "Sabah raporu", "Her sabah 09:00'da dünün özeti (resim).", () => _profile.TelegramReport, v => _profile.TelegramReport = v);
+        OnOff(reports, "PARDUS güncellenince", "", () => _profile.NotifyUpdates, v => _profile.NotifyUpdates = v);
+        var people = Group(page, "Oyuncular", "user", 1);
+        OnOff(people, "Fısıltı (özel mesaj)", "", () => _profile.NotifyWhispers, v => _profile.NotifyWhispers = v,
+            "Fısıltı, istek, adının geçmesi ve GM yazması uyarı sesiyle de bildirilir; hepsi günlüğe de yazılır.");
+        OnOff(people, "Takas / grup / arkadaş isteği", "", () => _profile.NotifyRequests, v => _profile.NotifyRequests = v);
+        OnOff(people, "Sohbette adım ya da GM", "", () => _profile.NotifyMentions, v => _profile.NotifyMentions = v);
+        OnOff(people, "Ban mesajı", "Sohbet banları hariç.", () => _profile.NotifyBans, v => _profile.NotifyBans = v);
+        var game = Group(page, "Oyundaki olaylar", "bell", 1);
+        OnOff(game, "Karakter sıkışıp bot durunca", "", () => _profile.NotifyStuck, v => _profile.NotifyStuck = v);
+        OnOff(game, "Etkinlik başlayınca", "", () => _profile.NotifyEvents, v => _profile.NotifyEvents = v);
+        OnOff(game, "Topla eşyası düşünce", "", () => _profile.NotifyDrops, v => _profile.NotifyDrops = v);
+        OnOff(game, "Aranan efsunlu eşya alınınca", "", () => _profile.NotifyBonusItems, v => _profile.NotifyBonusItems = v,
+            "Eşya sayfasındaki \"Efsunlar\" listesinde seçtiğin efsunlar.");
+        OnOff(game, "Şehre gidip eşya satınca", "", () => _profile.NotifySells, v => _profile.NotifySells = v);
+        OnOff(game, "Seviye atlayınca", "", () => _profile.NotifyLevelUp, v => _profile.NotifyLevelUp = v);
+        OnOff(game, "Dağıtılmamış puan kalınca", "", () => _profile.NotifyPoints, v => _profile.NotifyPoints = v);
     }
 
     /// <summary>Tuşlar: the game's keys the bot presses.</summary>
-    private void BuildKeysPage(Panel keys)
+    private void BuildKeysPage(Panel page)
     {
         var k = _profile.Keys;
-        (string, Func<Keys>, Action<Keys>)[] bindings =
-        [
-            ("Saldırı", () => k.Attack, v => k.Attack = v),
-            ("Eşya topla", () => k.Pickup, v => k.Pickup = v),
-            ("HP iksiri", () => k.HpPotion, v => k.HpPotion = v),
-            ("MP iksiri", () => k.MpPotion, v => k.MpPotion = v),
-            ("İleri", () => k.MoveForward, v => k.MoveForward = v),
-            ("Sol", () => k.MoveLeft, v => k.MoveLeft = v),
-            ("Geri", () => k.MoveBack, v => k.MoveBack = v),
-            ("Sağ", () => k.MoveRight, v => k.MoveRight = v),
-            ("Kamera yukarı", () => k.CameraTop, v => k.CameraTop = v),
-            ("Uzaklaştır", () => k.ZoomOut, v => k.ZoomOut = v),
-            ("Pencere kapat", () => k.CloseWindow, v => k.CloseWindow = v),
-            ("Envanter", () => k.Inventory, v => k.Inventory = v),
-        ];
-        for (int i = 0; i < bindings.Length; i++)
+        var fight = Group(page, "Dövüş ve iksir", "sword", 0);
+        KeyRow(fight, "Saldırı", "", () => k.Attack, v => k.Attack = v);
+        KeyRow(fight, "Eşya topla", "", () => k.Pickup, v => k.Pickup = v);
+        KeyRow(fight, "HP iksiri", "", () => k.HpPotion, v => k.HpPotion = v);
+        KeyRow(fight, "MP iksiri", "", () => k.MpPotion, v => k.MpPotion = v);
+        var windows = Group(page, "Kamera ve pencereler", "eye", 0);
+        KeyRow(windows, "Kamera yukarı", "", () => k.CameraTop, v => k.CameraTop = v);
+        KeyRow(windows, "Uzaklaştır", "", () => k.ZoomOut, v => k.ZoomOut = v);
+        KeyRow(windows, "Envanter", "", () => k.Inventory, v => k.Inventory = v);
+        KeyRow(windows, "Pencere kapat", "", () => k.CloseWindow, v => k.CloseWindow = v);
+        var walk = Group(page, "Yürüme", "walk", 1);
+        KeyRow(walk, "İleri", "", () => k.MoveForward, v => k.MoveForward = v);
+        KeyRow(walk, "Geri", "", () => k.MoveBack, v => k.MoveBack = v);
+        KeyRow(walk, "Sol", "", () => k.MoveLeft, v => k.MoveLeft = v);
+        KeyRow(walk, "Sağ", "", () => k.MoveRight, v => k.MoveRight = v);
+
+        var way = Group(page, "Tuşlar nasıl gönderilsin", "key", 1);
+        OnOff(way, "USB kartla", "RP2040 kart takılı, oyun önde olmalı.", () => _profile.UsbBoardKeys, value =>
         {
-            var (caption, get, set) = bindings[i];
-            int x = (i / 4) * 246, y = (i % 4) * 30;
-            Theme.Label(keys, caption, new Rectangle(x, y, 120, 26), 9f, Theme.Muted);
-            var picker = new KeyPicker { Bounds = new Rectangle(x + 122, y, 104, 26), Key = get() };
-            picker.KeyChanged += key => { set(key); SaveProfile(); WriteLog($"{caption} tuşu: {KeyPicker.KeyName(key)}"); };
-            keys.Controls.Add(picker);
-        }
-        Theme.Label(keys, "Değiştirmek için tuşa tıkla, sonra yeni tuşa bas.", new Rectangle(0, 122, 736, 22), 8.5f, Theme.Muted);
-
-        Check(keys, "Klavye ve fareyi Interception ile gönder (oyun önde olmalı)", 0, 152, 736,
-            () => _profile.InterceptionKeys, value =>
+            _profile.UsbBoardKeys = value;
+            if (value && _profile.InterceptionKeys)
             {
-                _profile.InterceptionKeys = value;
-                if (value && _profile.UsbBoardKeys)
-                {
-                    _profile.UsbBoardKeys = false;
-                    BeginInvoke(ReloadSettings);
-                }
-                WriteLog("Girdi yöntemi PARDUS yeniden açıldığında değişecek.");
-                if (value)
-                    try { using var probe = new InterceptionKeyboard(); WriteLog("Interception klavye ve fare hazır."); }
-                    catch (InvalidOperationException ex) { WriteLog(ex.Message); }
-            });
-        Theme.Label(keys, "Sürücü kurulu olmalı. x64 interception.dll dosyasını EXE yanına koyup PARDUS’u yeniden aç.", new Rectangle(0, 184, 875, 30), 8.5f, Theme.Muted);
-
-        Check(keys, "Klavye ve fareyi USB kartla gönder (RP2040 kart; oyun önde olmalı)", 0, 218, 736,
-            () => _profile.UsbBoardKeys, value =>
-            {
-                _profile.UsbBoardKeys = value;
-                if (value && _profile.InterceptionKeys)
-                {
-                    _profile.InterceptionKeys = false;
-                    BeginInvoke(ReloadSettings);
-                }
-                WriteLog("Girdi yöntemi PARDUS yeniden açıldığında değişecek.");
-                if (value)
-                    TestBoard();
-            });
-        Theme.Label(keys, "İlk seferde: karttaki BOOT düğmesine basılı tutarak kartı tak, sonra \"Kartı programla\". Sonraki açılışlarda kart kendiliğinden bulunur.",
-            new Rectangle(0, 250, 875, 30), 8.5f, Theme.Muted);
-        var flash = Theme.Button(keys, "⚡  Kartı programla", new Rectangle(0, 284, 170, 30), Theme.Primary, Theme.PrimaryHover);
-        flash.Click += async (_, _) =>
+                _profile.InterceptionKeys = false;
+                BeginInvoke(ReloadSettings);
+            }
+            WriteLog("Girdi yöntemi PARDUS yeniden açıldığında değişecek.");
+            if (value)
+                TestBoard();
+        }, "İlk seferde: karttaki BOOT düğmesine basılı tutarak kartı tak, sonra \"Kartı programla\"ya bas. Sonraki açılışlarda kart kendiliğinden bulunur.");
+        Button flash = null!;
+        flash = Buttons(way, "", "", 0, ("⚡  Kartı programla", false, async () =>
         {
             flash.Enabled = false;
             try { WriteLog(await Task.Run(BoardFlasher.Flash)); }
             finally { flash.Enabled = true; }
-        };
-        var test = Theme.Button(keys, "🔌  Kartı dene", new Rectangle(182, 284, 130, 30), Theme.Secondary, Theme.SecondaryHover);
-        test.Click += (_, _) => TestBoard();
-
-        Check(keys, "Interception / USB kart kullanırken çalışan oyunu odakta tut", 0, 326, 736,
-            () => _profile.KeepInterceptionFocus, value => _profile.KeepInterceptionFocus = value);
+        }), ("🔌  Kartı dene", false, TestBoard))[0];
+        OnOff(way, "Interception sürücüsüyle", "Sürücü kurulu, oyun önde olmalı.", () => _profile.InterceptionKeys, value =>
+        {
+            _profile.InterceptionKeys = value;
+            if (value && _profile.UsbBoardKeys)
+            {
+                _profile.UsbBoardKeys = false;
+                BeginInvoke(ReloadSettings);
+            }
+            WriteLog("Girdi yöntemi PARDUS yeniden açıldığında değişecek.");
+            if (value)
+                try { using var probe = new InterceptionKeyboard(); WriteLog("Interception klavye ve fare hazır."); }
+                catch (InvalidOperationException ex) { WriteLog(ex.Message); }
+        }, "x64 interception.dll dosyasını EXE yanına koyup PARDUS'u yeniden aç.");
+        OnOff(way, "Çalışan oyunu önde tut", "USB kart / Interception kullanılırken.", () => _profile.KeepInterceptionFocus, value => _profile.KeepInterceptionFocus = value);
     }
 
     /// <summary>The USB board looked for and opened (no key pressed): told in the log.</summary>
@@ -944,94 +816,54 @@ internal sealed partial class MainForm
 
     /// <summary>Gelişmiş: reports, this computer, the settings folder, updates.</summary>
     [MemberNotNull(nameof(_dryRun), nameof(_calibrationState), nameof(_technical), nameof(_calibrationHint), nameof(_record), nameof(_replay))]
-    private void BuildAdvancedPage(Panel advanced)
+    private void BuildAdvancedPage(Panel page)
     {
-        advanced.AutoScroll = true;
-        _dryRun = new Toggle
-        {
-            Text = "Kuru çalışma (tuş göndermez)",
-            Checked = false,
-            Bounds = new Rectangle(0, 0, 300, 26),
-            ForeColor = Theme.Text,
-            BackColor = advanced.BackColor,
-            Font = new Font("Segoe UI", 9f)
-        };
-        advanced.Controls.Add(_dryRun);
-        _calibrationState = Theme.Label(advanced, "", new Rectangle(310, 0, 340, 26), 9f, Theme.Muted);
-        _technical = Theme.Label(advanced, "", new Rectangle(658, 0, 236, 26), 8.5f, Theme.Muted, FontStyle.Regular, ContentAlignment.MiddleRight);
-        _calibrationHint = Theme.Label(advanced, "", new Rectangle(0, 30, 894, 22), 8.5f, Theme.Muted);
-        _record = Theme.Button(advanced, "⏺  Kaydet", new Rectangle(740, 60, 178, 30), Theme.Secondary, Theme.SecondaryHover);
+        BuildProfileSettings(page);
+        BuildPoolSettings(page);
+        var tools = Group(page, "Araçlar", "grid", 1);
+        Buttons(tools, "", "", 0, ("🖥  Bilgisayar", false, OpenMachineWindow), ("📁  Ayar klasörü", false, OpenProfileFolder));
+        var technical = Group(page, "Teknik", "cog", 1);
+        _dryRun = new Toggle { Checked = false, ForeColor = Theme.Text, Font = new Font("Segoe UI", 9f) };
+        technical.Add(new() { Title = "Kuru çalışma", Note = "Bot düşünür ama hiçbir tuşa basmaz.", Controls = [_dryRun], Width = 30, Tall = 22 });
+        _record = Theme.Button(technical, "⏺  Kaydet", Rectangle.Empty, Theme.Secondary, Theme.SecondaryHover);
         _record.Click += (_, _) => ToggleRecording();
-        _replay = Theme.Button(advanced, "▶  Kaydı oynat", new Rectangle(150, 100, 142, 30), Theme.Secondary, Theme.SecondaryHover);
+        technical.Add(new() { Title = "Oyun kaydı", Note = "Sorun incelemek için.", Controls = [_record], Width = 150, Tall = 30 });
+        _calibrationState = Live(technical, "", 1);
+        _calibrationHint = Live(technical, "", 2);
+        _technical = Live(technical, "", 1);
+        _replay = Theme.Button(page, "▶  Kaydı oynat", new Rectangle(0, 0, 142, 30), Theme.Secondary, Theme.SecondaryHover);
         _replay.Click += async (_, _) => await ReplayAsync();
         _replay.Visible = false; // a developer tool
-        var reports = Theme.Button(advanced, "📊  Analiz", new Rectangle(0, 60, 178, 30), Theme.Secondary, Theme.SecondaryHover);
-        reports.Click += (_, _) => OpenInsight(InsightForm.Tab.Growth);
-        // ── This computer: what the game sees, what Windows shows (a window of its own) ──
-        var machine = Theme.Button(advanced, "🖥  Bilgisayar bilgileri", new Rectangle(185, 60, 178, 30), Theme.Secondary, Theme.SecondaryHover);
-        machine.Click += (_, _) => OpenMachineWindow();
-        var openFolder = Theme.Button(advanced, "📁  Ayar klasörü", new Rectangle(370, 60, 178, 30), Theme.Secondary, Theme.SecondaryHover);
-        openFolder.Click += (_, _) => OpenProfileFolder();
-        // Every bot's log side by side (the VMware machines' over VMware's network, see AllLogs).
-        var allLogs = Theme.Button(advanced, "📋  Tüm günlükler", new Rectangle(555, 60, 178, 30), Theme.Secondary, Theme.SecondaryHover);
-        allLogs.Click += (_, _) => AllLogsForm.Open();
-        BuildProfileSettings(advanced, 112);
-        BuildPoolSettings(advanced, 254);
     }
 
-    /// <summary>Pencere · Başlangıç: the window layout for one game on the computer; starting with Windows.</summary>
-    private void BuildWindowPage(Panel windowPage)
+    /// <summary>Pencere · Açılış: the window layout for one game on the computer; starting with Windows.</summary>
+    private void BuildWindowPage(Panel page)
     {
-        // ── Pencere · Başlangıç: the window layout for one game on the computer; starting with Windows ──
-        Section(windowPage, "PENCERE DÜZENİ", 0);
-        Check(windowPage, "Tek oyun düzeni: oyun sabit boyutta sol üstte, PARDUS ve küçük mod paneli yanında", 0, 24, 918,
-            () => _profile.SingleGame, v => _profile.SingleGame = v);
-        Theme.Label(windowPage, "Oyunun boyutu", new Rectangle(0, 58, 190, 26), 9f, Theme.Muted);
-        // (A size that is no longer in the list — set by hand — shows as automatic.)
+        var layout = Group(page, "Pencere düzeni", "layers", 0);
+        OnOff(layout, "Tek oyun düzeni", "Oyun sol üstte, PARDUS ve yan panel yanında.", () => _profile.SingleGame, v => _profile.SingleGame = v,
+            "Bu bilgisayarda tek oyun açıkken oyun seçtiğin boyutta sol üst köşeye yerleşir, PARDUS sağında durur; yan panel de oyunun yanına gelir. " +
+            "Birden fazla oyun açılırsa eski ızgara düzeni kullanılır. Oyunu oyunun ayarlarından pencere (başlıklı) modunda aç.");
+        // First: automatic (each computer the biggest its screen holds). A size no longer in the list shows as automatic.
         (int W, int H)[] sizes = [(1024, 576), (1280, 720), (1366, 768), (1600, 900), (1920, 1080)];
-        var gameSize = new ComboBox
+        Choice(layout, "Oyunun boyutu", "", ["Otomatik (ekrana göre)", .. sizes.Select(z => $"{z.W} × {z.H}")],
+            () => _profile.SingleGameWidth <= 0 ? 0 : Array.FindIndex(sizes, z => z.W == _profile.SingleGameWidth && z.H == _profile.SingleGameHeight) + 1,
+            v => (_profile.SingleGameWidth, _profile.SingleGameHeight) = v == 0 ? (0, 0) : sizes[v - 1], when: () => _profile.SingleGame);
+        Buttons(layout, "Pencereleri yerleştir", "", 172, ("⤢  Şimdi yerleştir", false, ArrangeAll));
+        var start = Group(page, "Bilgisayar açılınca", "play", 1);
+        OnOff(start, "PARDUS kendisi başlasın", "Son karakterle kaldığı yerden devam eder.", () => _profile.AutoStart, v =>
         {
-            Bounds = new Rectangle(196, 58, 230, 26),
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = Theme.Inset,
-            ForeColor = Theme.Text,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9f),
-        };
-        // First: automatic (each computer the biggest its screen holds).
-        gameSize.Items.Add("Otomatik (ekrana göre)");
-        gameSize.Items.AddRange([.. sizes.Select(z => $"{z.W} × {z.H}")]);
-        int SizeIndex() => _profile.SingleGameWidth <= 0 ? 0 : Array.FindIndex(sizes, z => z.W == _profile.SingleGameWidth && z.H == _profile.SingleGameHeight) + 1;
-        gameSize.SelectedIndex = SizeIndex();
-        gameSize.SelectedIndexChanged += (_, _) =>
-        {
-            if (_reloading) return;
-            (_profile.SingleGameWidth, _profile.SingleGameHeight) = gameSize.SelectedIndex == 0 ? (0, 0) : sizes[gameSize.SelectedIndex - 1];
-            SaveProfile();
-        };
-        _reloads.Add(() => gameSize.SelectedIndex = SizeIndex());
-        windowPage.Controls.Add(gameSize);
-        var placeNow = Theme.Button(windowPage, "⤢  Şimdi yerleştir", new Rectangle(478, 57, 214, 28), Theme.Secondary, Theme.SecondaryHover);
-        placeNow.Click += (_, _) => ArrangeAll();
-        Section(windowPage, "OTOMATİK BAŞLAMA", 102);
-        Check(windowPage, "Bilgisayar açılınca PARDUS'u başlat ve son karakterle kaldığı yerden devam et", 0, 126, 918,
-            () => _profile.AutoStart, v =>
+            string? error = AutoStart.Set(v);
+            if (error != null)
             {
-                string? error = AutoStart.Set(v);
-                if (error != null)
-                {
-                    WriteLog("Otomatik başlama ayarlanamadı: " + error);
-                    return;
-                }
-                _profile.AutoStart = v;
-                WriteLog(v ? "🖥 Bilgisayar açılınca PARDUS da açılacak ve son karakterle kaldığı yerden devam edecek."
-                           : "Bilgisayar açılınca PARDUS artık kendiliğinden açılmayacak.");
-            });
-        Hint(windowPage, "Tek oyun düzeni: bu bilgisayarda tek oyun açıkken oyun seçtiğin boyutta sol üst köşeye yerleşir, PARDUS sağında durur; " +
-            "küçük mod da oyunun yanında bir panel olur (ne yapıyor, HP / MP, çanta, iksir, mola, başlat / durdur). Birden fazla oyun açılırsa " +
-            "eski ızgara düzeni kullanılır. Oyunu oyunun ayarlarından pencere (başlıklı) modunda aç.\n" +
-            "Otomatik başlama: Windows'a giriş yapılınca PARDUS yönetici olarak açılır, oyunu başlatıcıdan açar, oyunun kayıtlı bilgileriyle " +
-            "giriş yapar (şifreye dokunmaz) ve son karakterle devam eder. Bilgisayar kendi başına açılacaksa Windows'un kendiliğinden " +
-            "oturum açması gerekir (bunu Windows ayarlarından sen açmalısın).", 170);
+                WriteLog("Otomatik başlama ayarlanamadı: " + error);
+                return;
+            }
+            _profile.AutoStart = v;
+            WriteLog(v ? "🖥 Bilgisayar açılınca PARDUS da açılacak ve son karakterle kaldığı yerden devam edecek."
+                       : "Bilgisayar açılınca PARDUS artık kendiliğinden açılmayacak.");
+        });
+        Live(start, "", 6, "Windows'a giriş yapılınca PARDUS yönetici olarak açılır, oyunu başlatıcıdan açar, oyunun kayıtlı bilgileriyle giriş yapar " +
+            "(şifreye dokunmaz) ve son karakterle devam eder.\n\nBilgisayar kendi başına açılacaksa Windows'un kendiliğinden oturum açması gerekir " +
+            "(bunu Windows ayarlarından sen açmalısın).");
     }
 }

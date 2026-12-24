@@ -54,7 +54,7 @@ internal sealed class ProTable : Drawn
     public (int Column, bool Down) Sort { get => _sort; set { _sort = value; Invalidate(); } }
     private (int Column, bool Down) _sort = (-1, false);
 
-    private readonly ToolTip _tip = new() { InitialDelay = 450, ReshowDelay = 100 };
+    private readonly ProTip _tip = new() { InitialDelay = 450, ReshowDelay = 100 };
 
     public void SetColumns(params Column[] columns)
     {
