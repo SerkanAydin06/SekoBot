@@ -20,6 +20,8 @@ internal sealed partial class BotEngine
         public int HpPotions { get; set; }
         public int MpPotions { get; set; }
         public int Deaths { get; set; }
+        /// <summary>Minutes farmed since the last break out of the game.</summary>
+        public double Played { get; set; }
         /// <summary>Item number → picked, thrown, sold.</summary>
         public Dictionary<int, int[]> Items { get; set; } = [];
     }
@@ -28,6 +30,25 @@ internal sealed partial class BotEngine
     private bool _memRunMayRestore;
     private string? _memRunFor;
     private TimeSpan _memRunSavedAt = TimeSpan.FromDays(-1);
+
+    /// <summary>Farmed since the last break out of the game (told by the window, kept with the counts).</summary>
+    public TimeSpan PlayedSinceBreak { get; set; }
+    private TimeSpan? _keptPlayed;
+
+    /// <summary>What was farmed before PARDUS restarted itself; given once.</summary>
+    public TimeSpan? TakeKeptPlayed()
+    {
+        var kept = _keptPlayed;
+        _keptPlayed = null;
+        return kept;
+    }
+
+    /// <summary>
+    /// The time to the next break goes on after an update (2026-12-24: each update began the 120 minutes again, the break
+    /// never came). A time already at the break belongs to one taken: not gone on with.
+    /// </summary>
+    internal static TimeSpan GoOnPlayed(TimeSpan kept, int playMinutes) =>
+        kept > TimeSpan.Zero && kept < TimeSpan.FromMinutes(Math.Max(1, playMinutes) - 1) ? kept : TimeSpan.Zero;
 
     /// <summary>A new run in BELLEK mode (counts emptied): whether the one kept on disk is gone on with.</summary>
     private void FreshMemoryRun(bool fromDisk)
@@ -54,6 +75,7 @@ internal sealed partial class BotEngine
                 _sessionStartedAt -= took;
                 _session.Restore(kept.Kills, kept.Exp, kept.Levels, kept.Yang, kept.HpPotions, kept.MpPotions, took);
                 _brain.AddDeaths(kept.Deaths);
+                _keptPlayed = TimeSpan.FromMinutes(Math.Max(0, kept.Played));
                 foreach (var (vnum, c) in kept.Items)
                     if (c.Length == 3)
                         _sessionItems.Restore(vnum, c[0], c[1], c[2]);
@@ -77,6 +99,7 @@ internal sealed partial class BotEngine
             HpPotions = report.HpPotionsUsed,
             MpPotions = report.MpPotionsUsed,
             Deaths = _brain.Deaths,
+            Played = PlayedSinceBreak.TotalMinutes,
             Items = _sessionItems.Rows().ToDictionary(r => r.Vnum, r => new[] { r.Picked, r.Thrown, r.Sold }),
         };
         Background.Forget(Task.Run(() => SharedFile.Update<Dictionary<string, KeptMemoryRun>>(MemoryRunFile, all => all[key] = run)), "Bellek oturum kaydı");

@@ -16,7 +16,7 @@ internal sealed partial class MainForm
     private RestStage _rest = RestStage.None;
     private TimeSpan _played = TimeSpan.Zero;
     private DateTime _lastPlayTick = DateTime.MinValue, _restStageAt = DateTime.MinValue, _restUntil = DateTime.MinValue, _logoutPressedAt = DateTime.MinValue, _menuOpenedAt = DateTime.MinValue;
-    private bool _quietLongTold;
+    private bool _quietLongTold, _playedGoneOn;
 
     /// <summary>Logging out took longer than this: the break is left out, the farm goes on.</summary>
     internal static readonly TimeSpan LogoutTimeout = TimeSpan.FromSeconds(75);
@@ -55,6 +55,11 @@ internal sealed partial class MainForm
                 if (e.BotRunning && _lastPlayTick != DateTime.MinValue && now - _lastPlayTick < TimeSpan.FromSeconds(10))
                     _played += now - _lastPlayTick;
                 _lastPlayTick = e.BotRunning ? now : DateTime.MinValue;
+                // Only what an update of PARDUS interrupted: after a break in this same run it begins from 0.
+                if (e.TakeKeptPlayed() is { } kept && !_playedGoneOn)
+                    _played += BotEngine.GoOnPlayed(kept, _profile.LogoutPlayMin);
+                _playedGoneOn |= e.BotRunning && _played > TimeSpan.FromMinutes(1);
+                e.PlayedSinceBreak = _played;
                 if (!e.BotRunning || _played < TimeSpan.FromMinutes(Math.Max(1, _profile.LogoutPlayMin)))
                     return;
                 _rest = RestStage.Quieting;
