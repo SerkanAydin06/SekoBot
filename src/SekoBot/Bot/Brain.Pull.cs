@@ -49,6 +49,12 @@ internal sealed partial class Brain
     /// 10 m): recorded in the game, half the gatherings walked 5–11 s for 1–3 more mobs while the
     /// ones gathered hit our back; fighting them right away is quicker.</summary>
     internal const double PullNextWithChasers = 1000;
+    /// <summary>Only this many (or fewer) after us and HP good (<see cref="FewMinHp"/>): a group that came and lay down again a moment
+    /// ago is gathered up to <see cref="PullNextWithChasers"/>, not only beside us (the user, 2026-12-24: a third of the fights were
+    /// with 1–3 mobs; in the trial 4 % more mobs an hour). Going further than that with mobs after us brought nothing.</summary>
+    internal const int FewChasing = 3;
+    internal const double FewMinHp = 0.75;
+    private bool _few;
     /// <summary>This many mobs (or fewer) left after us and none here to hit: the next group is gone for.</summary>
     internal const int LeftoverMobs = 2;
     private bool _pulling;
@@ -222,6 +228,9 @@ internal sealed partial class Brain
         if (!_pulled.TryGetValue(group, out var when))
             return false;
         bool beside = state.Targets.Where(t => t.Group == group).Select(t => t.Distance).DefaultIfEmpty(double.MaxValue).Min() <= PullBeside;
+        if (_few && !_pulledQuiet.Contains(group) &&
+            state.Targets.Where(t => t.Group == group).Select(t => t.Distance).DefaultIfEmpty(double.MaxValue).Min() <= PullNextWithChasers)
+            return false;
         if (state.Time - when <= Ms(PullBesideRetryMs))
             return !beside || _pulledQuiet.Contains(group);
         return !beside;
@@ -253,6 +262,7 @@ internal sealed partial class Brain
         if (state.Targets.Any(t => t.Priority && !t.AttacksMe))
             return EndPull(actions, null);
         int chasing = state.Targets.Count(t => t.AttacksMe);
+        _few = chasing is > 0 and <= FewChasing && chasing + 3 <= PullCap(p) && !JustBack(now) && !(state.Hp < Math.Max(p.PullMinHp, FewMinHp));
         // Home from a trip: those that followed first, HP full again, then a small group.
         if (JustBack(now) && (state.Hp < BackFromTripHp || chasing >= BackPullMost))
             return EndPull(actions, null);
@@ -385,6 +395,15 @@ internal sealed partial class Brain
             if (_pullWalkSince != Never && (now - _pullWalkSince > Ms(PullWalkMs) ||
                                             _pullWalkStarted != Never && now - _pullWalkStarted > Ms(PullWalkMaxMs)))
             {
+                // Mobs on us: they stand in the way, not a wall. These are fought first; the group is no worse for it
+                // (before, its place was left for minutes, and the walk went on to the next one with them in tow).
+                string how = $" ({member.Distance / 100:0} m kalmıştı, {(now - _pullWalkStarted).TotalSeconds:0} sn yüründü" +
+                             (state.Walking == false ? ", önü kapalıydı" : "") + $", peşte {chasing} mob)";
+                if (state.Targets.Any(t => t.AttacksMe && t.Distance <= t.Reach * 1.4))
+                {
+                    DropPull(now);
+                    return EndPull(actions, $"Gruba giderken moblar yolu kapattı; önce onlar kesiliyor.{how}");
+                }
                 // Can't get to it (seen in the game: 30 s walking along a wall): leave it.
                 _walkGoal = member.Position;
                 StuckHere(state);
@@ -397,7 +416,7 @@ internal sealed partial class Brain
                 GaveUpAt(state, member.Position);
                 _pullGroup = 0;
                 _pullHitSince = _pullWalkSince = _pullWalkStarted = Never;
-                actions.Add(new NoteAction("Gruba ulaşılamadı; bırakıldı."));
+                actions.Add(new NoteAction($"Gruba ulaşılamadı; bırakıldı.{how}"));
                 return true;
             }
             _walkGoal = member.Position;

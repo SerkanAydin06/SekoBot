@@ -1185,7 +1185,7 @@ internal sealed partial class Brain
             }
         }
         if (Interlocked.Exchange(ref _skillWaitsHeard, 0) > 0)
-            SkillTooSoon(now, actions);
+            SkillTooSoon(state, actions);
     }
 
     /// <summary>

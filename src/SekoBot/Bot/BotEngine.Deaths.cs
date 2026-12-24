@@ -9,6 +9,21 @@ internal sealed partial class BotEngine
     private readonly DeathRecorder _deaths = new();
     public DeathNote? LastDeath => _deaths.Last;
 
+    /// <summary>What the farming time goes on.</summary>
+    internal TimeUse TimeUse { get; } = new();
+
+    private void TimeUseTick(TimeSpan now)
+    {
+        if (!BotRunning || Profile.ScreenPlay)
+        {
+            TimeUse.Pause();
+            return;
+        }
+        bool busy = _selling || _holdRevive || _channelSince != null || _cleaner.Active || _tidying;
+        if (TimeUse.Tick(now, TimeUse.Of(ActivityText, _brain.Phase, busy)) is { } hour)
+            _log(hour);
+    }
+
     private void DeathNoteTick(GameState state, WorldSnapshot world, TimeSpan now)
     {
         if (!BotRunning)
