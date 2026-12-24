@@ -7,6 +7,21 @@ namespace SekoBot.Tests;
 public class LoadMeterTests
 {
     [Fact]
+    public void ThreadsAreToldByTheirNames()
+    {
+        var before = ThreadShare.Now();
+        Assert.NotEmpty(before);
+        bool stop = false;
+        var busy = new Thread(() => { while (!Volatile.Read(ref stop)) { } }) { Name = "deneme-isi", IsBackground = true };
+        busy.Start();
+        Thread.Sleep(300);
+        string line = ThreadShare.Line(before, TimeSpan.FromSeconds(0.3));
+        Volatile.Write(ref stop, true);
+        Assert.Contains("deneme-isi", line);
+        Assert.Equal("a (2) 30, b 10", ThreadShare.Line([("a", TimeSpan.FromMilliseconds(20)), ("a", TimeSpan.FromMilliseconds(40)), ("b", TimeSpan.FromMilliseconds(20)), ("c", TimeSpan.Zero)], TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
     public void Tells_the_share_of_the_whole_computer()
     {
         string line = LoadMeter.Line(0.2, 210, 1.0, 1800, 2, 3000, 4000, [("tarayici", 0.5), ("bos", 0.001)], 6, 20, 2);

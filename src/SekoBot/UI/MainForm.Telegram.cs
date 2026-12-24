@@ -64,23 +64,28 @@ internal sealed partial class MainForm
             lastError = null;
             if (skipOld)
                 _telegramOffset = 0;
-            foreach (var (id, from, text, replyTo) in messages)
+            foreach (var said in messages)
             {
+                var (id, from, text, replyTo, press, message) = said;
                 // Moved past first: a command that fails is not read (and failed) again and again.
                 _telegramOffset = Math.Max(_telegramOffset, id + 1);
                 if (skipOld || from != chat || text.Length == 0)
                     continue;
-                await TelegramCommandAsync(token, chat, text, replyTo, cancel);
+                if (press.Length > 0)
+                    await TelegramNotifier.PressedAsync(token, press, "", cancel);
+                await TelegramCommandAsync(token, chat, text, replyTo, cancel, message);
             }
         }
     }
 
     /// <summary>One command answered. Its error is logged and answered; the next commands are still read.</summary>
-    private async Task TelegramCommandAsync(string token, string chat, string text, string replyTo, CancellationToken cancel)
+    private async Task TelegramCommandAsync(string token, string chat, string text, string replyTo, CancellationToken cancel, long under = 0)
     {
         string? reply;
         try
         {
+            if (await TelegramHubAsync(token, chat, text, replyTo, under, cancel))
+                return;
             if (TelegramNotifier.IsUpdateCommand(text, replyTo))
             {
                 if (!TelegramUpdateAllowed(token, chat))
@@ -117,6 +122,110 @@ internal sealed partial class MainForm
             return;
         if (await TelegramNotifier.SendAsync(token, chat, reply) is string sendError)
             WriteLog(sendError);
+    }
+
+    // ── Every bot from this chat (TelegramHub) ──
+
+    /// <summary>The bots whose news come here, the ones not heard of for long left out; empty on a computer that keeps no logs.</summary>
+    private static List<TelegramHub.Bot> HubBots() => !AllLogs.Listening ? []
+        : [.. BotWatch.Read(AllLogs.HostFolder).Select(l => new TelegramHub.Bot(l.Name, l.Card, DateTime.UtcNow - l.Seen)).Where(b => b.Age < TelegramHub.Gone).OrderBy(b => b.Name, StringComparer.CurrentCultureIgnoreCase)];
+
+    /// <summary>The list of the bots, and commands for one of them (or all). False: nothing of that; answered the way it was.</summary>
+    /// <param name="under">The message whose button was pressed: written anew in its place where that reads better.</param>
+    private async Task<bool> TelegramHubAsync(string token, string chat, string text, string replyTo, long under, CancellationToken cancel)
+    {
+        // An answer to a whisper is no command, whatever its first word is.
+        if (under == 0 && !text.TrimStart().StartsWith('/') && replyTo.Length > 0 && WhisperSender.WhisperFrom(replyTo) != null)
+            return false;
+        async Task Say(string words, TelegramButton[][]? buttons, bool here)
+        {
+            string? wrong = here && under > 0 ? await TelegramNotifier.EditAsync(token, chat, under, words, buttons, cancel) : "";
+            if (wrong != null && await TelegramNotifier.SendAsync(token, chat, words, buttons) is string error)
+                WriteLog(error);
+        }
+        if (TelegramHub.Question(text) is var (ask, yesNo))
+        {
+            await Say(ask, yesNo, true);
+            return true;
+        }
+        string command = TelegramNotifier.Command(text);
+        bool alone = !text.Trim().Contains(' ');
+        if (command is not ("botlar" or "bot" or "hepsi") && !TelegramHub.Passed.Contains(command) && command is not ("d" or "status" or "stop" or "start" or "yenidenbaslat"))
+            return false;
+        if (command == "start" && alone)
+            return false; // Telegram's own first word
+        var bots = await Task.Run(HubBots, cancel);
+        string mine = _engine?.CharacterName ?? "";
+        // "durum" with several bots, or none on this computer: the list of them all.
+        bool list = command is "botlar" or "bot" or "hepsi" || alone && command is "durum" or "d" or "status" && bots.Any(b => !b.Name.Equals(mine, StringComparison.OrdinalIgnoreCase));
+        if (list)
+        {
+            await Say(TelegramHub.List(bots, DateTime.Now), TelegramHub.ListButtons(bots), true);
+            return true;
+        }
+        List<string> names = [.. bots.Select(b => b.Name)];
+        if (mine.Length > 0 && !names.Contains(mine, StringComparer.OrdinalIgnoreCase))
+            names.Add(mine);
+        // No game here: which of them is asked.
+        if (alone && _engine == null && names.Count > 0 && command is "ekran" or "dur" or "basla" or "restart" or "kapat")
+        {
+            await Say(command switch { "ekran" => "📸 Hangi botun ekranı?", "dur" => "⏹ Hangisi durdurulsun?", "basla" => "▶ Hangisi başlatılsın?", "restart" => "♻ Hangisinin oyunu yeniden açılsın?", _ => "Hangisinin oyunu kapatılsın?" },
+                [.. names.Select(n => new TelegramButton(n, command + " " + n)).Append(new TelegramButton("Hepsi", command + " hepsi")).Chunk(2)], false);
+            return true;
+        }
+        if (TelegramHub.Parse(text, names) is not var (what, whom))
+            return false;
+        // Asked together: one that doesn't answer holds nobody.
+        var answers = await Task.WhenAll(whom.Select(async n => (Name: n, Answer: await HubOrderAsync(n, what, mine))));
+        foreach (var (name, (words, picture)) in answers)
+        {
+            bool running = what switch { "dur" or "kapat" => false, "basla" or "restart" or "guncelle" => true, _ => bots.Find(b => b.Name == name)?.Card.Running ?? true };
+            var buttons = TelegramHub.BotButtons(name, running);
+            if (picture != null)
+            {
+                if (await TelegramNotifier.SendScreenshotAsync(token, chat, picture, cancel, $"📸 {name}" + (words.Length > 0 ? " · " + words : ""), whom.Length == 1 ? buttons : null) is string error)
+                    WriteLog(error);
+            }
+            else if (whom.Length == 1)
+                await Say(what == "durum" ? words : $"👤 {name}\n{words}", buttons, what == "durum");
+        }
+        if (whom.Length > 1 && answers.Where(a => a.Answer.Picture == null).ToList() is { Count: > 0 } said)
+            await Say(string.Join("\n\n", said.Select(a => $"👤 {a.Name}\n{a.Answer.Text}")), [[new("🤖 Botlar", "botlar")]], false);
+        return true;
+    }
+
+    /// <summary>One bot does what was written: here, or on its own computer.</summary>
+    private async Task<(string Text, byte[]? Picture)> HubOrderAsync(string name, string what, string mine)
+    {
+        if (name.Equals(mine, StringComparison.OrdinalIgnoreCase))
+            return await ObeyAsync(what);
+        if (await LiveLine.OrderAsync(name, what, TimeSpan.FromSeconds(what == "ekran" ? 25 : 15)) is { } answer)
+            return (answer.Text, answer.Picture);
+        return (LiveLine.Up ? "⚠ Cevap gelmedi; o makinedeki PARDUS kapalı, donmuş ya da eski sürümde olabilir." : "⚠ Anlık takip hattı şu an kopuk; birazdan yeniden dene.", null);
+    }
+
+    /// <summary>A command from another computer's Telegram (or this one's): only those of <see cref="TelegramHub.Passed"/>. On the window's thread.</summary>
+    private async Task<(string Text, byte[]? Picture)> ObeyAsync(string text)
+    {
+        string command = TelegramNotifier.Command(text);
+        if (!TelegramHub.Passed.Contains(command))
+            return ("⚠ Bu komut uzaktan yapılmaz.", null);
+        if (command is not ("durum" or "ekran"))
+            WriteLog($"Telegram'dan komut geldi: {(command == "yaz" ? "yaz" : text.Trim())}");
+        switch (command)
+        {
+            case "ekran":
+                return await Task.Run(() => ScreenAsk.Take(_engine, ScreenAsk.PoolSide)) is { } picture ? ("", picture) : ("Ekran resmi alınamadı.", null);
+            case "durum":
+                return (StatusTitle(_engine?.CharacterName ?? "") + "\n" + TelegramStatus(), null);
+            case "guncelle":
+                if (_updating || _updatingAll || _checkingUpdate)
+                    return ("⬆ Güncelleme zaten denetleniyor ya da kuruluyor.", null);
+                Background.Forget(UpdateAndResumeAsync(null), "Güncelleme");
+                return ("⬆ Yeni sürüm denetleniyor; varsa kurulup kaldığı yerden devam edilecek.", null);
+            default:
+                return (TelegramMessage(text, ""), null);
+        }
     }
 
     private async Task<string?> TelegramScreenshotAsync(string token, string chat, CancellationToken cancel)
@@ -197,7 +306,19 @@ internal sealed partial class MainForm
             return WhisperInbox.Send(other, to, text)
                 ? $"✉ {character} ({other}. PARDUS) {to} kişisine yazacak: \"{text}\". Gidince ondan haber gelir."
                 : "Mesaj öbür PARDUS'a iletilemedi; birazdan tekrar dene.";
+        if (LiveLine.Up)
+        {
+            Background.Forget(FarWhisperAsync(character, to, text), "Uzaktaki bota mesaj");
+            return $"✉ {character} (öbür makine) {to} kişisine yazacak: \"{text}\".";
+        }
         return $"{character} şu an açık bir PARDUS'ta görünmüyor; mesaj gönderilemedi.";
+    }
+
+    private async Task FarWhisperAsync(string character, string to, string text)
+    {
+        if (await LiveLine.OrderAsync(character, $"yaz {to} {text}", TimeSpan.FromSeconds(15)) == null
+            && await TelegramNotifier.SendAsync(_profile.TelegramToken, _profile.TelegramChatId, $"⚠ {character} cevap vermedi; {to} kişisine mesaj gitmedi.") is string error)
+            WriteLog(error);
     }
 
     /// <summary>Answers the first SekoBot handed to this one (its character was whispered to): written in this game.</summary>

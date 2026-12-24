@@ -7,8 +7,21 @@ namespace SekoBot.Update;
 /// Sends messages to the user's own Telegram bot (made with @BotFather): the bot's token and the
 /// user's chat number are set in the "Bildirim" tab. Only api.telegram.org is contacted.
 /// </summary>
+/// <summary>Something the user did in the chat: wrote a message, or pressed a button under one of ours.</summary>
+/// <param name="Press">The press's own number, to be answered; empty: a written message.</param>
+/// <param name="Message">The message whose button was pressed.</param>
+internal sealed record TelegramSaid(long Id, string Chat, string Text, string ReplyTo = "", string Press = "", long Message = 0);
+
+/// <summary>A button under a message: what it shows and the command it stands for (at most 64 bytes).</summary>
+internal readonly record struct TelegramButton(string Text, string Command);
+
 internal static class TelegramNotifier
 {
+    /// <summary>The buttons as Telegram wants them; null: none.</summary>
+    private static object? Keyboard(TelegramButton[][]? rows) => rows is not { Length: > 0 } ? null
+        : new { inline_keyboard = rows.Select(row => row.Where(b => System.Text.Encoding.UTF8.GetByteCount(b.Command) is > 0 and <= 64)
+            .Select(b => new { text = b.Text, callback_data = b.Command }).ToArray()).Where(row => row.Length > 0).ToArray() };
+
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
 
     private static string Url(string token, string method) => $"https://api.telegram.org/bot{token.Trim()}/{method}";
@@ -17,8 +30,8 @@ internal static class TelegramNotifier
     internal static readonly TimeSpan[] TryAgain = [TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(60), TimeSpan.FromMinutes(5)];
 
     /// <summary>Like <see cref="SendAsync"/>, tried again when it did not go out (2026-12-20 17:01: a level up never arrived).</summary>
-    public static Task<string?> SendSurelyAsync(string token, string chatId, string text) =>
-        SurelyAsync(() => SendAsync(token, chatId, text), Task.Delay);
+    public static Task<string?> SendSurelyAsync(string token, string chatId, string text, TelegramButton[][]? buttons = null) =>
+        SurelyAsync(() => SendAsync(token, chatId, text, buttons), Task.Delay);
 
     internal static async Task<string?> SurelyAsync(Func<Task<string?>> send, Func<TimeSpan, Task> wait)
     {
@@ -41,13 +54,14 @@ internal static class TelegramNotifier
         || error.StartsWith("Telegram mesajı gönderilemedi (5", StringComparison.Ordinal);
 
     /// <returns>Null when sent, else what went wrong (Turkish, for the log).</returns>
-    public static async Task<string?> SendAsync(string token, string chatId, string text)
+    public static async Task<string?> SendAsync(string token, string chatId, string text, TelegramButton[][]? buttons = null)
     {
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId))
             return "Telegram ayarları eksik: bot anahtarı ve sohbet numarası girilmeli.";
         // Telegram takes 4096 characters a message ("durum" of several PARDUS could be longer): sent in parts.
-        foreach (string part in Parts(text))
-            if (await SendOneAsync(token, chatId, part) is string error)
+        var parts = Parts(text);
+        for (int i = 0; i < parts.Count; i++)
+            if (await SendOneAsync(token, chatId, parts[i], i == parts.Count - 1 ? buttons : null) is string error)
                 return error;
         return null;
     }
@@ -70,12 +84,38 @@ internal static class TelegramNotifier
         return parts;
     }
 
-    private static async Task<string?> SendOneAsync(string token, string chatId, string text)
+    /// <summary>One of our messages written anew in its place (a button under it was pressed). Null when done; the same words again are fine too.</summary>
+    internal static async Task<string?> EditAsync(string token, string chatId, long message, string text, TelegramButton[][]? buttons, CancellationToken cancel)
+    {
+        try
+        {
+            using var response = await Http.PostAsJsonAsync(Url(token, "editMessageText"),
+                new { chat_id = chatId.Trim(), message_id = message, text = Parts(text)[0], reply_markup = Keyboard(buttons) }, Plain, cancel);
+            return response.IsSuccessStatusCode || (await response.Content.ReadAsStringAsync(cancel)).Contains("not modified", StringComparison.Ordinal)
+                ? null : $"Telegram mesajı yenilenemedi ({(int)response.StatusCode}).";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or UriFormatException or InvalidOperationException || ex is TaskCanceledException && !cancel.IsCancellationRequested)
+        {
+            return Unreachable + ex.Message;
+        }
+    }
+
+    /// <summary>Tells Telegram the press was taken (the button stops turning); <paramref name="note"/> shows for a moment.</summary>
+    internal static async Task PressedAsync(string token, string press, string note, CancellationToken cancel)
+    {
+        try { using var _ = await Http.PostAsJsonAsync(Url(token, "answerCallbackQuery"), new { callback_query_id = press, text = note }, cancel); }
+        catch (Exception ex) when (ex is HttpRequestException or UriFormatException or InvalidOperationException || ex is TaskCanceledException && !cancel.IsCancellationRequested) { }
+    }
+
+    /// <summary>No empty "reply_markup": Telegram refuses a null one.</summary>
+    private static readonly JsonSerializerOptions Plain = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+
+    private static async Task<string?> SendOneAsync(string token, string chatId, string text, TelegramButton[][]? buttons = null)
     {
         try
         {
             using var response = await Http.PostAsJsonAsync(Url(token, "sendMessage"),
-                new { chat_id = chatId.Trim(), text });
+                new { chat_id = chatId.Trim(), text, reply_markup = Keyboard(buttons) }, Plain);
             if (response.IsSuccessStatusCode)
                 return null;
             return (int)response.StatusCode switch
@@ -97,13 +137,17 @@ internal static class TelegramNotifier
         }
     }
 
-    internal static async Task<string?> SendScreenshotAsync(string token, string chatId, byte[] jpeg, CancellationToken cancel)
+    internal static async Task<string?> SendScreenshotAsync(string token, string chatId, byte[] jpeg, CancellationToken cancel, string caption = "", TelegramButton[][]? buttons = null)
     {
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent(chatId.Trim()), "chat_id");
         var photo = new ByteArrayContent(jpeg);
         photo.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
         form.Add(photo, "photo", "oyun.jpg");
+        if (caption.Length > 0)
+            form.Add(new StringContent(caption.Length > 1000 ? caption[..1000] : caption), "caption");
+        if (Keyboard(buttons) is { } keyboard)
+            form.Add(new StringContent(JsonSerializer.Serialize(keyboard, Plain)), "reply_markup");
         try
         {
             using var response = await Http.PostAsync(Url(token, "sendPhoto"), form, cancel);
@@ -139,10 +183,10 @@ internal static class TelegramNotifier
     /// <paramref name="waitSeconds"/> for one (Telegram's long polling).
     /// </summary>
     /// <returns>Each message with the text of the message it answers ("Yanıtla" in Telegram), if any.</returns>
-    public static async Task<(List<(long Id, string Chat, string Text, string ReplyTo)> Messages, string? Error)> ReadAsync(
+    public static async Task<(List<TelegramSaid> Messages, string? Error)> ReadAsync(
         string token, long offset, int waitSeconds, CancellationToken cancel)
     {
-        var messages = new List<(long, string, string, string)>();
+        var messages = new List<TelegramSaid>();
         try
         {
             using var response = await LongHttp.GetAsync(Url(token, $"getUpdates?offset={offset}&timeout={waitSeconds}"), cancel);
@@ -153,21 +197,7 @@ internal static class TelegramNotifier
             if (!response.IsSuccessStatusCode)
                 return (messages, $"Telegram komutları okunamadı ({(int)response.StatusCode}).");
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancel));
-            foreach (var update in json.RootElement.GetProperty("result").EnumerateArray())
-            {
-                long id = update.GetProperty("update_id").GetInt64();
-                string chat = "", text = "", replyTo = "";
-                if (update.TryGetProperty("message", out var message))
-                {
-                    if (message.TryGetProperty("chat", out var c) && c.TryGetProperty("id", out var chatId))
-                        chat = chatId.GetRawText();
-                    if (message.TryGetProperty("text", out var t))
-                        text = t.GetString() ?? "";
-                    if (message.TryGetProperty("reply_to_message", out var r) && r.TryGetProperty("text", out var rt))
-                        replyTo = rt.GetString() ?? "";
-                }
-                messages.Add((id, chat, text, replyTo));
-            }
+            messages = Said(json.RootElement);
             return (messages, null);
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException
@@ -176,6 +206,41 @@ internal static class TelegramNotifier
         {
             return (messages, "Telegram'a ulaşılamadı: " + ex.Message);
         }
+    }
+
+    /// <summary>What "getUpdates" brought.</summary>
+    internal static List<TelegramSaid> Said(JsonElement root)
+    {
+        var messages = new List<TelegramSaid>();
+        foreach (var update in root.GetProperty("result").EnumerateArray())
+        {
+            long id = update.GetProperty("update_id").GetInt64();
+            string chat = "", text = "", replyTo = "", press = "";
+            long of = 0;
+            if (update.TryGetProperty("callback_query", out var pressed))
+            {
+                press = pressed.TryGetProperty("id", out var p) ? p.GetString() ?? "" : "";
+                text = pressed.TryGetProperty("data", out var d) ? d.GetString() ?? "" : "";
+                if (pressed.TryGetProperty("message", out var under))
+                {
+                    if (under.TryGetProperty("chat", out var uc) && uc.TryGetProperty("id", out var ui))
+                        chat = ui.GetRawText();
+                    if (under.TryGetProperty("message_id", out var um))
+                        of = um.GetInt64();
+                }
+            }
+            else if (update.TryGetProperty("message", out var message))
+            {
+                if (message.TryGetProperty("chat", out var c) && c.TryGetProperty("id", out var chatId))
+                    chat = chatId.GetRawText();
+                if (message.TryGetProperty("text", out var t))
+                    text = t.GetString() ?? "";
+                if (message.TryGetProperty("reply_to_message", out var r) && (r.TryGetProperty("text", out var rt) || r.TryGetProperty("caption", out rt)))
+                    replyTo = rt.GetString() ?? "";
+            }
+            messages.Add(new(id, chat, text, replyTo, press, of));
+        }
+        return messages;
     }
 
     /// <summary>A command written to the bot, cleaned up: "/Durum " is "durum", "başla" is "basla".</summary>

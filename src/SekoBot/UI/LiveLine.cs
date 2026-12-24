@@ -23,6 +23,12 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
     internal sealed record Look(string[] Names, int Side);
     internal sealed record Shot(string Name, byte[] Jpeg);
 
+    /// <summary>Something the user asked a bot for on Telegram (<see cref="TelegramHub"/>): which bot, the command, who asks.</summary>
+    /// <param name="At">When (UTC): an old one, played again by somebody on the way, isn't obeyed.</param>
+    internal sealed record Order(string Id, string Name, string Text, string From, DateTime At);
+    /// <summary>What the bot answered: words, and the screen when that was asked for.</summary>
+    internal sealed record OrderAnswer(string Id, string Name, string Text, byte[]? Picture = null);
+
     internal static readonly TimeSpan HelloEvery = TimeSpan.FromSeconds(20), HostGone = TimeSpan.FromSeconds(65),
         CardEvery = TimeSpan.FromSeconds(5), AnswerMost = TimeSpan.FromSeconds(8);
     private const int MostBots = 40, MostLetters = 100_000;
@@ -41,6 +47,59 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
     private string LookTopic => link.Place + "/w";
     private string ShotTopic => link.Place + "/s";
     private string TakenTopic(string run) => link.Place + "/a/" + run;
+    private string OrderTopic => link.Place + "/c";
+    private string AnswerTopic(string run) => link.Place + "/r/" + run;
+
+    // ── Commands for another PARDUS ──
+
+    /// <summary>What this PARDUS does with a command (set by the window); null: takes none.</summary>
+    public static volatile Func<string, Task<(string Text, byte[]? Picture)>>? Obey;
+    internal static readonly TimeSpan OrderFresh = TimeSpan.FromMinutes(10);
+    private static readonly ConcurrentDictionary<string, DateTime> Obeyed = new();
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<OrderAnswer>> _asked = new();
+    private volatile IMqttClient? _client;
+
+    /// <summary>The line to the others stands now.</summary>
+    public static bool Up => _now?._client is { IsConnected: true };
+
+    /// <summary>The bot does it and answers; null: no answer (closed, not on the line, an older PARDUS).</summary>
+    public static Task<OrderAnswer?> OrderAsync(string name, string text, TimeSpan most) =>
+        _now is { } line ? line.AskAsync(name, text, most) : Task.FromResult<OrderAnswer?>(null);
+
+    internal async Task<OrderAnswer?> AskAsync(string name, string text, TimeSpan most)
+    {
+        if (_client is not { IsConnected: true } client)
+            return null;
+        string id = Guid.NewGuid().ToString("N");
+        var answer = new TaskCompletionSource<OrderAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _asked[id] = answer;
+        try
+        {
+            using var stop = new CancellationTokenSource(most);
+            await PublishAsync(client, OrderTopic, new Order(id, AllLogs.SafeName(name), text, _run, DateTime.UtcNow), stop.Token);
+            return await answer.Task.WaitAsync(stop.Token);
+        }
+        catch (Exception ex) when (Broken(ex)) { return null; }
+        finally { _asked.TryRemove(id, out _); }
+    }
+
+    private async Task ObeyAsync(IMqttClient client, Order order, CancellationToken stop)
+    {
+        if (Obey is not { } obey || !Obeyed.TryAdd(order.Id, DateTime.UtcNow))
+            return;
+        foreach (var old in Obeyed.Where(o => DateTime.UtcNow - o.Value > 3 * OrderFresh))
+            Obeyed.TryRemove(old.Key, out _);
+        try
+        {
+            var (text, picture) = (DateTime.UtcNow - order.At).Duration() > OrderFresh
+                ? ("⏰ Bu makinenin saati ana bilgisayardan 10 dakikadan fazla farklı; güvenlik için komut yapılmadı. Makinede Windows saatini \"Şimdi eşitle\".", null)
+                : await obey(order.Text);
+            string to = AnswerTopic(order.From);
+            await client.PublishBinaryAsync(to, link.Close(new OrderAnswer(order.Id, order.Name, text, picture), to), MQTTnet.Protocol.MqttQualityOfServiceLevel.AtLeastOnce, cancellationToken: stop);
+        }
+        catch (Exception ex) when (Broken(ex)) { }
+        catch (Exception ex) { Background.Fault("Uzaktan komut", ex); }
+    }
 
     /// <summary>The computers that take the news now (not this one).</summary>
     internal List<(string Machine, bool Far)> HostsNow() =>
@@ -74,8 +133,9 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
         }
         if (wrong != null)
             throw wrong;
-        foreach (string topic in new[] { HostTopic, NewsTopic, LookTopic, TakenTopic(_run) })
+        foreach (string topic in new[] { HostTopic, NewsTopic, LookTopic, TakenTopic(_run), OrderTopic, AnswerTopic(_run) })
             await client.SubscribeAsync(topic, cancellationToken: stop);
+        _client = client;
         connected();
         using var end = CancellationTokenSource.CreateLinkedTokenSource(stop);
         var screens = Task.WhenAll(LookAsync(client, end.Token), ShowAsync(client, end.Token));
@@ -199,6 +259,18 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
             {
                 if (listens() && link.Open<Shot>(bytes, topic) is { Name: not null } shot && ScreenAsk.Wanted(folder, shot.Name))
                     ScreenAsk.Save(ScreenAsk.LocalShot(folder, shot.Name), shot.Jpeg);
+            }
+            else if (topic == OrderTopic)
+            {
+                // Not waited for: the line goes on meanwhile.
+                if (link.Open<Order>(bytes, topic) is { Id.Length: > 0, Text.Length: > 0 and <= 1000, From.Length: > 0 } order && order.From != _run && Me() is { Length: > 0 } mine
+                    && string.Equals(order.Name, mine, StringComparison.OrdinalIgnoreCase))
+                    _ = Task.Run(() => ObeyAsync(client, order, stop), CancellationToken.None);
+            }
+            else if (topic == AnswerTopic(_run))
+            {
+                if (link.Open<OrderAnswer>(bytes, topic) is { Id: not null, Text: not null } said && _asked.TryGetValue(said.Id, out var waits))
+                    waits.TrySetResult(said);
             }
             else if (topic == TakenTopic(_run))
             {
