@@ -1,0 +1,42 @@
+using SekoBot.Bot;
+using SekoBot.Capture;
+using Xunit;
+
+namespace SekoBot.Tests;
+
+public class LoadMeterTests
+{
+    [Fact]
+    public void Tells_the_share_of_the_whole_computer()
+    {
+        string line = LoadMeter.Line(0.2, 210, 1.0, 1800, 2, 3000, 4000, [("tarayici", 0.5), ("bos", 0.001)], 6, 20, 2);
+        Assert.Contains("PARDUS işlemci %10", line);
+        Assert.Contains("oyun işlemci %50", line);
+        Assert.Contains("%75 dolu", line);
+        Assert.Contains("tarayici %25", line);
+        Assert.DoesNotContain("bos", line);
+    }
+
+    [Fact]
+    public void Tells_after_three_minutes_then_every_half_hour()
+    {
+        var meter = new LoadMeter(-1);
+        int told = 0;
+        for (int s = 0; s <= 3600; s += 10)
+            if (meter.Tick(TimeSpan.FromSeconds(s), TimeSpan.FromMilliseconds(5), s % 30 == 0) != null)
+                told++;
+        Assert.Equal(2, told);
+    }
+
+    [Fact]
+    public void A_frame_without_its_picture_says_so()
+    {
+        using var blind = Frame.Blind(800, 600, 3);
+        Assert.False(blind.HasPixels);
+        Assert.Equal((800, 600), (blind.Width, blind.Height));
+        using var seen = Frame.Rent(8, 6, 4);
+        Assert.True(seen.HasPixels);
+        using var copy = seen.Clone();
+        Assert.True(copy.HasPixels);
+    }
+}

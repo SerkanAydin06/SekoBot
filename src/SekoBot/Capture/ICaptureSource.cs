@@ -15,6 +15,9 @@ internal interface ICaptureSource : IDisposable
 
     /// <summary>At most this many frames a second (changed while running: fewer when no one watches the picture).</summary>
     int MaxFps { set; }
+
+    /// <summary>Asked for each frame: is its picture looked at? No: it is told without one (copying it is the costly part).</summary>
+    Func<bool>? WantsPixels { set; }
 }
 
 internal static class CaptureFactory

@@ -364,7 +364,7 @@ internal sealed partial class BotEngine
         var now = DateTime.Now;
         if (_cleaner.Active)
             _noticeLookUntil = now + NoticeAfter;
-        if (now > _noticeLookUntil || now < _noticeLookAt || _noticeReading != null || ScreenNotice.Cut(frame) is not { } piece)
+        if (!frame.HasPixels || now > _noticeLookUntil || now < _noticeLookAt || _noticeReading != null || ScreenNotice.Cut(frame) is not { } piece)
             return;
         _noticeLookAt = now + NoticeEvery;
         _noticeReadFrom = now;

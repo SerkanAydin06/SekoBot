@@ -65,7 +65,8 @@ internal sealed class PlayerVideos(Action<string> log)
         }
         if (_video == null)
             return;
-        _video.Add(frame, now);
+        if (frame.HasPixels)
+            _video.Add(frame, now);
         if (now - _lastNear > GoneFor || now - _from > Longest)
             End();
     }
