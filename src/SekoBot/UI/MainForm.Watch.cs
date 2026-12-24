@@ -1,0 +1,62 @@
+using SekoBot.Bot;
+using SekoBot.Config;
+using SekoBot.Update;
+
+namespace SekoBot.UI;
+
+/// <summary>Telegram from the computer that keeps all the logs: bots in trouble (<see cref="BotWatch"/>); and the market's questions
+/// (<see cref="MarketAnswers"/>).</summary>
+internal sealed partial class MainForm
+{
+    private readonly BotWatch _botWatch = new();
+    private bool _watchingBots;
+    private DateTime _botsWatchedAt;
+
+    /// <summary>Once a minute: a bot that went silent, farms nothing or stands stopped is told of.</summary>
+    private async void WatchBots()
+    {
+        InsightForm.SoldToNpc ??= vnum => BotEngine.MaySellToNpc(vnum, _profile);
+        if (_watchingBots || DateTime.UtcNow - _botsWatchedAt < TimeSpan.FromMinutes(1) || !Instance.IsFirst || !AllLogs.Listening || !_profile.TelegramWatch
+            || !_profile.TelegramEnabled || _profile.TelegramToken.Length == 0 || _profile.TelegramChatId.Length == 0)
+            return;
+        _watchingBots = true;
+        _botsWatchedAt = DateTime.UtcNow;
+        try
+        {
+            var tell = await Task.Run(() =>
+                // The laptop leaves it to the computer the machines run on, when that one is on.
+                AllLogsNet.HostAddress() == null && MachineNotes.Hosts(ProfileStore.Directory).Any(h => !h.Far) ? []
+                : _botWatch.Tick(BotWatch.Read(AllLogs.HostFolder), DateTime.UtcNow));
+            foreach (string text in tell)
+            {
+                WriteLog(text.Replace("\n", " "));
+                if (await TelegramNotifier.SendSurelyAsync(_profile.TelegramToken, _profile.TelegramChatId, text) is string error)
+                    WriteLog(error);
+            }
+        }
+        catch (Exception ex) { Background.Fault("Botların takibi", ex); }
+        finally { _watchingBots = false; }
+    }
+
+    private async Task<string?> TelegramMarketAsync(string token, string chat, bool price, string words, CancellationToken cancel)
+    {
+        if (words.Length == 0)
+            return price ? MarketAnswers.PriceUse : MarketAnswers.SearchUse;
+        var (answer, picture) = await Task.Run<(string?, byte[]?)>(() =>
+        {
+            var source = ItemSearchSource();
+            if (source.Book is not { } book)
+                return ("🔎 Bu bilgisayarda kayıtlı pazar listesi yok; önce bir kez pazar taraması gerekiyor.", null);
+            var search = new ItemSearch(book.AllListings());
+            var now = DateTime.Now;
+            if (!price)
+                return (MarketAnswers.Search(search, source.Stats, words, now), null);
+            if (MarketAnswers.Pick(search, words) is not { } key)
+                return ($"📈 \"{words}\": okunan dükkânlarda böyle bir eşya yok.", null);
+            var days = MarketHistory.Load(BotEngine.MarketFolder, book.Map).Of(key).Where(d => d.Way == MarketHistory.MarketWay && d.Average > 0).TakeLast(30).ToList();
+            var sold = MarketSales.Load(BotEngine.MarketFolder, book.Map).SoldSince(now).Find(s => MarketBook.NameComparer.Equals(s.Key, key));
+            return (null, MarketAnswers.Picture(key, days, source.Stats.GetValueOrDefault(key), sold, now));
+        }, cancel);
+        return picture != null ? await TelegramNotifier.SendScreenshotAsync(token, chat, picture, cancel) : answer;
+    }
+}

@@ -567,7 +567,7 @@ internal sealed partial class BotEngine
     internal static readonly TimeSpan DumpAvoidFor = TimeSpan.FromMinutes(1);
 
     /// <summary>
-    /// Items thrown away, each known by its ground id (2026-12-20 KikYorEs: Aslan Plaka Zırh picked for its bonuses, thrown,
+    /// Items thrown away, each known by its ground id (2026-12-20: Aslan Plaka Zırh picked for its bonuses, thrown,
     /// and picked again 65–85 s later, once the pile was no longer kept away from — 9 times in 10 minutes). The ids are taken
     /// in the first seconds after the throw (those of the thrown kinds lying here); a new drop of the same kind isn't one.
     /// </summary>

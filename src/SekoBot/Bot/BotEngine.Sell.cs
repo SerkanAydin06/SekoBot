@@ -77,6 +77,11 @@ internal sealed partial class BotEngine
         return info.Sell >= profile.LootEquipmentMinGold;
     }
 
+    /// <summary>Whether the bot sells such an item (without a bonus it looks for) at the NPC once it picked it up.</summary>
+    internal static bool MaySellToNpc(int vnum, BotProfile profile) =>
+        !profile.LootEquipment && profile.LootEquipmentMinGold > 0 && !profile.LootThrow.Contains(vnum) && !AlwaysLoot(vnum, profile) && Array.IndexOf(Loot.AllEventItems, vnum) < 0
+        && Loot.KindOf(vnum) == LootKind.Equipment && ItemBook.Get(vnum) is { Gold: > 0 } info && !KeptTypes.Contains(info.Type) && info.Sell >= profile.LootEquipmentMinGold;
+
     /// <summary>The market NPC to sell at, within reach: one a walked way leads to first (no slope in
     /// between, see <see cref="WalkedPaths"/>), else the nearest.</summary>
     private NpcBook.Place? NearShop(WorldSnapshot world)
@@ -665,7 +670,7 @@ internal sealed partial class BotEngine
     /// </summary>
     private async Task<int> WalkRouteAsync(InputExecutor input, Vec3 target, TimeSpan limit, CancellationToken token, double near, bool home = false)
     {
-        // Back home, close and no nearer for a while: the farm takes it from here (2026-12-21 KikYorEs: 30 m from the area
+        // Back home, close and no nearer for a while: the farm takes it from here (2026-12-21: 30 m from the area
         // for 3,5 minutes among ~27 mobs, the way drawn round them again and again, the character going round in place).
         double homeBest = double.MaxValue;
         var homeBestAt = _clock.Elapsed;

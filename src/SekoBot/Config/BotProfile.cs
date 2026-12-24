@@ -409,6 +409,9 @@ internal sealed class BotProfile
     public bool TelegramCommands { get; set; } = true;
     /// <summary>Every morning yesterday's report picture (only from the computer that keeps all the bots' logs).</summary>
     public bool TelegramReport { get; set; } = true;
+
+    /// <summary>Told on Telegram when a bot goes silent, farms nothing or stands stopped (from the computer with "Tüm günlükler").</summary>
+    public bool TelegramWatch { get; set; } = true;
     /// <summary>Tell (log, Telegram, sound) when someone writes a private message.</summary>
     public bool NotifyWhispers { get; set; } = false;
     /// <summary>Tell about trade / party / friend requests and the game's yes-no questions.</summary>

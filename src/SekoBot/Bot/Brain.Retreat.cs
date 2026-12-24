@@ -78,6 +78,8 @@ internal sealed partial class Brain
     /// <summary>Running away at most this long at a time (then fight again: running forever loses the area).</summary>
     internal const int FleeMaxMs = 20_000;
     private bool _fleeing;
+    /// <summary>Getting away from the mobs now.</summary>
+    internal bool Fleeing => _fleeing;
     private double _fleeUntil;
     /// <summary>The way walked away along last (kept while it is about as good: no wavering between two).</summary>
     private (double X, double Y)? _awayWay;

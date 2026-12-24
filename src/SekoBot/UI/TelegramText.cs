@@ -12,6 +12,8 @@ internal static class TelegramText
         ("durum", "Bot ne yapıyor: can, EXP, çanta, iksir, kazanç"),
         ("ekran", "Oyun ekranının fotoğrafı"),
         ("rapor", "Bütün botların kazancı, grafikli resim (rapor dün / hafta / ay)"),
+        ("ara", "Pazarda eşya ara: /ara dolunay +8"),
+        ("fiyat", "Eşyanın fiyatı gün gün, grafikli resim: /fiyat kutsama"),
         ("basla", "Farmı başlat (oyun kapalıysa açıp girer)"),
         ("dur", "Botu durdur (dövüş bitince)"),
         ("restart", "Oyunu yeniden başlat; bot kaldığı yerden sürer"),
@@ -28,6 +30,10 @@ internal static class TelegramText
         "/durum — bot ne yapıyor; can, mana, EXP, çanta, iksir, kazanılan yang, kesilen mob, ölüm\n" +
         "/ekran — oyun ekranının o anki fotoğrafı\n" +
         "/rapor — bütün botların bugünkü kazancı, grafikli resim. \"/rapor dün\", \"/rapor hafta\", \"/rapor ay\" da olur.\n" +
+        "\n" +
+        "🛒 Pazar\n" +
+        "/ara dolunay +8 — en ucuz satıcılar. Efsunla da (\"/ara küpe max hp\"), fiyat sınırıyla da (\"/ara kutsama <5m\") aranır.\n" +
+        "/fiyat kutsama — eşyanın fiyatı gün gün, grafikli resim.\n" +
         "\n" +
         "🎮 Kontrol\n" +
         "/basla — farmı başlatır. Oyun kapalıysa açar, giriş ekranındaysa girer, sonra başlar.\n" +

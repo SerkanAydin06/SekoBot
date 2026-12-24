@@ -223,7 +223,7 @@ internal sealed partial class BotEngine
         if (!Directory.Exists(MarketFolder))
             return null;
         var file = new DirectoryInfo(MarketFolder).GetFiles("pazar-*.json")
-            .Where(f => !f.Name.StartsWith("pazar-gecmis-", StringComparison.Ordinal) && !System.Text.RegularExpressions.Regex.IsMatch(f.Name, @"^pazar-\d{4}-"))
+            .Where(f => !f.Name.StartsWith("pazar-gecmis-", StringComparison.Ordinal) && !f.Name.StartsWith("pazar-satislar-", StringComparison.Ordinal) && !System.Text.RegularExpressions.Regex.IsMatch(f.Name, @"^pazar-\d{4}-"))
             .OrderByDescending(f => f.LastWriteTime).FirstOrDefault();
         return file == null ? null : Path.GetFileNameWithoutExtension(file.Name)["pazar-".Length..];
     }

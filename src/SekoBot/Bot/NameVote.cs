@@ -12,7 +12,7 @@ internal sealed class NameVote
     private string? _pending;
 
     /// <summary>The same name read with a letter or a few otherwise (the i's aside): one letter in names under 8, three in
-    /// longer ones of the same length ("Marnitaw" for "Nargitay", 2026-12-12 06:41 and 09:18: twice in a row would have
+    /// longer ones of the same length ("Kartolaw" for "Bardolay", 2026-12-12 06:41 and 09:18: twice in a row would have
     /// made a new character with fresh settings), else two.</summary>
     public static bool Alike(string a, string b)
     {
@@ -24,14 +24,14 @@ internal sealed class NameVote
     }
 
     /// <summary>
-    /// The name's end or start alone (its other letters under something on the window: "itay", "'itay", "I'itay" read for
-    /// "Nargitay" again and again, 2026-12-11): not another character. Read so twice it made one, with fresh settings.
+    /// The name's end or start alone (its other letters under something on the window: "olay", "'olay", "I'olay" read for
+    /// "Bardolay" again and again, 2026-12-11): not another character. Read so twice it made one, with fresh settings.
     /// </summary>
     public static bool Piece(string current, string read)
     {
         string whole = CharacterSettings.Fold(current);
         string part = new([.. CharacterSettings.Fold(read).Where(char.IsLetterOrDigit)]);
-        // The odd sign read for a cut letter ("I'itay": the reader's guess at "g"): one letter more may stand before it.
+        // The odd sign read for a cut letter ("I'olay": the reader's guess at "g"): one letter more may stand before it.
         string trimmed = part.Length > 1 ? part[1..] : part;
         bool cut(string p) => p.Length >= 3 && p.Length < whole.Length && (whole.EndsWith(p, StringComparison.Ordinal) || whole.StartsWith(p, StringComparison.Ordinal));
         return cut(part) || cut(trimmed) && read.Any(c => !char.IsLetterOrDigit(c));

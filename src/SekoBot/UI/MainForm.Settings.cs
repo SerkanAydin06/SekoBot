@@ -725,6 +725,8 @@ internal sealed partial class MainForm
             "Botta / yazınca komut menüsü açılır; /yardim hepsini anlatır. Yalnız bu sohbete cevap verilir.");
         var reports = Group(page, "Rapor ve sistem", "trend", 0);
         OnOff(reports, "Sabah raporu", "Her sabah 09:00'da dünün özeti (resim).", () => _profile.TelegramReport, v => _profile.TelegramReport = v);
+        OnOff(reports, "Bot susarsa haber ver", "Haber gelmeyen, mob kesmeyen ya da duran bot.", () => _profile.TelegramWatch, v => _profile.TelegramWatch = v,
+            "\"Tüm günlükler\"in açık olduğu bilgisayar bakar: 10 dakika haber gelmeyen, 15 dakika hiç mob kesmeyen, pazarda 30 dakika ilerlemeyen ya da kendiliğinden durup 10 dakika başlamayan botu Telegram'a yazar. Düzelince de yazar. Senin durdurduğun bot yazılmaz.");
         OnOff(reports, "PARDUS güncellenince", "", () => _profile.NotifyUpdates, v => _profile.NotifyUpdates = v);
         var people = Group(page, "Oyuncular", "user", 1);
         OnOff(people, "Fısıltı (özel mesaj)", "", () => _profile.NotifyWhispers, v => _profile.NotifyWhispers = v,
