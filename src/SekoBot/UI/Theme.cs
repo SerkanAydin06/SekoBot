@@ -345,9 +345,11 @@ internal sealed class Meter : Control
         using var light = new Font(Font.FontFamily, Math.Max(6f, Font.Size));
         float barH = Math.Max(5, Height * 0.24f);
         var text = new Rectangle(0, 0, Width, (int)(Height - barH - 3));
-        TextRenderer.DrawText(g, Caption, font, text, Theme.Text,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         string value = _detail.Length > 0 && _value != null ? _detail : _value is double p ? $"%{p * 100:0}" : "—";
+        // The caption (a long mob's name) ends before the value.
+        int valueW = TextRenderer.MeasureText(g, value, light, Size.Empty, TextFormatFlags.NoPrefix).Width;
+        TextRenderer.DrawText(g, Caption, font, text with { Width = Math.Max(1, text.Width - valueW) }, Theme.Text,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         TextRenderer.DrawText(g, value, light, text, Theme.Muted,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         var track = new RectangleF(0.5f, Height - barH - 0.5f, Width - 1, barH);

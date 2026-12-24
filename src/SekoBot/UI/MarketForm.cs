@@ -165,7 +165,7 @@ internal sealed partial class MarketForm : Form
         _listCard.Controls.Add(_list);
         _list.SetColumns(
             new("EŞYA", 210, Flex: true), new("ADET", 58, Right: true, Drop: 1), new("TANESİ", 118, Right: true),
-            new("PİYASAYA GÖRE", 118), new("SATICI", 122, Drop: 2), new("OKUNDU", 78, Right: true, Drop: 3));
+            new("PİYASAYA GÖRE", 118), new("SATICI", 122, Drop: 2), new("OKUNDU", 78, Right: true, Drop: 3), new("SON 7 GÜN", 84, Drop: 4, Sorts: false));
         _list.Cell = DrawSale;
         _list.Tip = (row, column) => row >= _rows.Count ? null
             : column == 0 && _rows[row].Sale.Bonuses.Length > 0 ? _rows[row].Sale.Name + "\n" + _rows[row].Sale.Bonuses.Replace(", ", "\n")
@@ -949,6 +949,9 @@ internal sealed partial class MarketForm : Form
             case 5:
                 Cells.Line(g, Ago(l.Seen).Replace(" önce", ""), _small, r, DateTime.Now - l.Seen > TimeSpan.FromHours(3) ? Theme.Faint : Theme.Muted, right: true);
                 break;
+            case 6:
+                DrawWeek(g, r, MarketPrice.Key(l.Name, l.Bonuses), _data?.History);
+                break;
         }
     }
 
@@ -1073,6 +1076,13 @@ internal sealed partial class MarketForm : Form
     }
 
     private readonly Dictionary<int, double[]> _curves = [];
+
+    /// <summary>The prices of the last days as a small line in a list's column.</summary>
+    private void DrawWeek(Graphics g, Rectangle r, string key, MarketHistory? history)
+    {
+        float h = r.Height * 0.36f;
+        Cells.Curve(g, new RectangleF(r.X + P(4), r.Y + (r.Height - h) / 2, r.Width - P(8), h), history?.Curve(key, 8), P(2) * 0.8f);
+    }
 
     private void DrawPrice(Graphics g, int row, int column, Rectangle r)
     {

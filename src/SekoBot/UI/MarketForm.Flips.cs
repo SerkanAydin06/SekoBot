@@ -16,6 +16,7 @@ internal sealed partial class MarketForm
     private ProButton _flipGo = null!, _flipAll = null!;
     private List<Flips.Row> _flipAllRows = [], _flipRows = [];
     private int _flipTurn;
+    private MarketHistory? _flipHistory;
 
     private Flips.Row? FlipPicked => _flipList.Selected is >= 0 and var i && i < _flipRows.Count ? _flipRows[i] : null;
 
@@ -46,7 +47,7 @@ internal sealed partial class MarketForm
             EmptyText = "Gerçekten satıldığı fiyattan en az %30 ucuza duran eşya bulunmadı. Pazar takibi dükkânları okudukça burası dolar.",
         };
         _flipList.SetColumns(new("EŞYA", 180, Flex: true, Sorts: false), new("ALINACAK", 84, Right: true, Sorts: false), new("MALİYET", 84, Right: true, Sorts: false), new("SATILIR (TANESİ)", 116, Right: true, Sorts: false),
-            new("GÜNDE SATIŞ", 94, Right: true, Drop: 1, Sorts: false), new("TAHMİNİ KÂR", 104, Right: true, Sorts: false));
+            new("GÜNDE SATIŞ", 94, Right: true, Drop: 1, Sorts: false), new("TAHMİNİ KÂR", 104, Right: true, Sorts: false), new("SON 7 GÜN", 84, Drop: 2, Sorts: false));
         _flipList.Cell = DrawFlip;
         _flipList.Mark = row => row < _flipRows.Count && _flipRows[row].Left > 0 ? Theme.Yellow : null;
         _flipList.Tip = (row, _) => row >= _flipRows.Count ? null : _flipRows[row] is var f
@@ -107,11 +108,11 @@ internal sealed partial class MarketForm
         Task.Run(() =>
         {
             if (Read(engine, again: true) is not { } data)
-                return (Rows: new List<Flips.Row>(), Updated: default(DateTime), Card: (FlipCard.Result?)null);
+                return (Rows: new List<Flips.Row>(), Updated: default(DateTime), Card: (FlipCard.Result?)null, History: (MarketHistory?)null);
             var junk = Junk();
             var sales = data.Book.Sales?.All() ?? [];
             return (Rows: Flips.Of(data.Book.AllListings(), sales, data.Book.Own, junk.Contains, DateTime.Now), data.Updated,
-                Card: (FlipCard.Result?)FlipCard.Judge(FlipCard.Load(FlipCard.File(data.Book.Folder ?? BotEngine.MarketFolder, data.Book.Map)), sales, DateTime.Now));
+                Card: (FlipCard.Result?)FlipCard.Judge(FlipCard.Load(FlipCard.File(data.Book.Folder ?? BotEngine.MarketFolder, data.Book.Map)), sales, DateTime.Now), data.History);
         }).ContinueWith(done =>
         {
             if (IsDisposed || turn != _flipTurn)
@@ -121,7 +122,7 @@ internal sealed partial class MarketForm
                 Tell("Fırsatlar hesaplanamadı; birazdan yeniden dene.");
                 return;
             }
-            (_flipAllRows, _shownUpdate, var card) = done.Result;
+            (_flipAllRows, _shownUpdate, var card, _flipHistory) = done.Result;
             _flipCard.CaptionRight = card switch
             {
                 { Judged: >= 5 } => $"Karne: {card.Judged:N0} önerinin %{100.0 * card.Held / card.Judged:0}'i tuttu",
@@ -177,6 +178,7 @@ internal sealed partial class MarketForm
             case 3: Cells.Two(g, r, Each(f.Price), _name, Theme.GoldLight, "aldığın " + MarketBoard.Short(f.Cost / f.Pieces), _small, Theme.Faint, right: true); break;
             case 4: Cells.Line(g, f.PerDay >= 10 ? f.PerDay.ToString("N0", Tr) : f.PerDay.ToString("0.#", Tr), _body, r, Theme.Muted, right: true); break;
             case 5: Cells.Line(g, "+" + MarketBoard.Short(f.Profit), _name, r, Theme.Green, right: true); break;
+            case 6: DrawWeek(g, r, MarketPrice.Key(f.Name, ""), _flipHistory); break;
         }
     }
 }

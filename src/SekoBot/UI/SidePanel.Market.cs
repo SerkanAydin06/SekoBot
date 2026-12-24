@@ -221,8 +221,8 @@ internal sealed partial class SidePanel
     private void DrawMoves(Graphics g, RectangleF area, MarketBoard b, Font bold, Font small, Font tiny)
     {
         float s = S, gap = 8 * s, head = 26 * s, padY = 6 * s, rowH = 22 * s;
-        var down = b.Down.Select(m => (m.Name, $"▼ %{-m.Change * 100:0}", MarketBoard.Short(m.Price), Theme.Green)).ToList();
-        var up = b.Up.Select(m => (m.Name, $"▲ %{m.Change * 100:0}", MarketBoard.Short(m.Price), Tones.Of(Tone.Amber))).ToList();
+        var down = b.Down.Select(m => (m.Name, $"▼ %{-m.Change * 100:0}", MarketBoard.Short(m.Price), Theme.Green, m.Curve)).ToList();
+        var up = b.Up.Select(m => (m.Name, $"▲ %{m.Change * 100:0}", MarketBoard.Short(m.Price), Tones.Of(Tone.Amber), m.Curve)).ToList();
         var hot = b.Popular ?? [];
         int downRows = Math.Clamp(down.Count, 1, 6), upRows = Math.Clamp(up.Count, 1, 6);
         float hotRoom = area.Height - 3 * (head + padY) - 2 * gap - (downRows + upRows) * rowH;
@@ -232,7 +232,7 @@ internal sealed partial class SidePanel
             hotRoom += rowH;
         }
         float y = area.Y;
-        void Moving(string title, string icon, List<(string Name, string Change, string Price, Color Color)> rows, int count)
+        void Moving(string title, string icon, List<(string Name, string Change, string Price, Color Color, double[]? Curve)> rows, int count)
         {
             var card = new RectangleF(area.X, y, area.Width, head + count * rowH + padY);
             Card(g, card);
@@ -242,8 +242,9 @@ internal sealed partial class SidePanel
                 TextRenderer.DrawText(g, "Fiyat geçmişi birkaç gün sonra burada görünür", small, Rectangle.Round(new RectangleF(x, top, w, rowH)), Theme.Faint, LeftText);
             for (int k = 0; k < count && k < rows.Count; k++)
             {
-                var (name, change, price, color) = rows[k];
-                ItemColumns(g, new RectangleF(x, top + k * rowH, w, rowH), name, name, small, Theme.Text, (price, 52 * s, Theme.Text, small), (change, 62 * s, color, small));
+                var (name, change, price, color, curve) = rows[k];
+                ItemColumns(g, new RectangleF(x, top + k * rowH, w, rowH), name, name, small, Theme.Text, (price, 52 * s, Theme.Text, small), (change, 56 * s, color, small), ("", 50 * s, color, small));
+                Cells.Curve(g, new RectangleF(x + w - 156 * s, top + (k + 0.32f) * rowH, 40 * s, rowH * 0.4f), curve, 1.3f * s);
             }
             y = card.Bottom + gap;
         }
@@ -251,7 +252,11 @@ internal sealed partial class SidePanel
         Moving("EN ÇOK YÜKSELENLER", "bolt", up, upRows);
         ListCard(g, new RectangleF(area.X, y, area.Width, Math.Max(head + rowH + padY, area.Bottom - y)), "cart", "EN ÇOK SATIŞTA OLANLAR",
             hot.Count > 0 ? "satıcı · piyasa fiyatı" : "", hot.Count, rowH, "Pazar listesi dolunca burada", small, tiny,
-            (i, r) => ItemColumns(g, r, hot[i].Name, hot[i].Name, small, Theme.Text, (MarketBoard.Short(hot[i].Price), 52 * s, Theme.GoldLight, bold), ($"{hot[i].Sellers}", 34 * s, Theme.Muted, small)));
+            (i, r) =>
+            {
+                ItemColumns(g, r, hot[i].Name, hot[i].Name, small, Theme.Text, (MarketBoard.Short(hot[i].Price), 52 * s, Theme.GoldLight, bold), ($"{hot[i].Sellers}", 34 * s, Theme.Muted, small), ("", 50 * s, Theme.Muted, small));
+                Cells.Curve(g, new RectangleF(r.Right - 134 * s, r.Y + 0.32f * r.Height, 40 * s, r.Height * 0.4f), hot[i].Curve, 1.3f * s);
+            });
     }
 
     /// <summary>SATIŞLAR: what things really sold at over the week (against the asking price now), then the day's

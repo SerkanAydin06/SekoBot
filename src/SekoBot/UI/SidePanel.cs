@@ -84,7 +84,8 @@ internal sealed partial class SidePanel : Form
     private const int LogAll = 0, LogImportant = 1, LogSales = 2, LogWarnings = 3;
     private static readonly string[] LogViews = ["Tümü", "Önemli", "Satış", "Uyarı"];
     /// <summary>EŞYALAR's views: all, still in the bag, sold, thrown.</summary>
-    private static readonly string[] ItemViews = ["Hepsi", "Elde", "Satılan", "Atılan"];
+    private static readonly string[] ItemViews = ["Hepsi", "Elde", "Satılan", "Atılan", "Çanta"];
+    private const int BagViewId = 4;
     private int _itemView;
 
     private IReadOnlyList<Line> LogLines()
@@ -702,7 +703,7 @@ internal sealed partial class SidePanel : Form
     {
         base.OnMouseMove(e);
         // Over an item of the bag: its name and price shown.
-        var over = _page == PageStatus && !_notesOpen ? _bagCells.FirstOrDefault(c => c.Area.Contains(e.Location)) : default;
+        var over = (_page == PageStatus || _page == PageItems) && !_notesOpen ? _bagCells.FirstOrDefault(c => c.Area.Contains(e.Location)) : default;
         (int, Point)? tip = over.Area.IsEmpty ? null : (over.Slot, e.Location);
         if (tip?.Item1 != _bagTip?.Slot)
         {
@@ -846,6 +847,11 @@ internal sealed partial class SidePanel : Form
             lines.Add(($"{count:N0} adet", Theme.Muted));
         if (price is long one)
         {
+            if (!_now.Vision)
+            {
+                lines.Add(($"Satıcı {one:N0} yang verir" + (count > 1 ? $" (tanesi) · hepsi {one * count:N0}" : ""), Theme.GoldLight));
+                goto kind;
+            }
             string each = $"Satış fiyatı: {one:N0} yang" + (count > 1 ? $" (tanesi) · hepsi {one * count:N0} yang" : "");
             lines.Add((each, Theme.GoldLight));
             long paid = SekoBot.Bot.VisionPriceBook.AfterTax(one * count);
@@ -854,6 +860,14 @@ internal sealed partial class SidePanel : Form
         }
         else if (name != null)
             lines.Add(("Satıcı fiyatı bilinmiyor", Theme.Faint));
+        kind:
+        if (!_now.Vision && _now.BagView is { } bagNow && tip.Slot < bagNow.Slots.Length)
+            lines.Add(bagNow.Slots[tip.Slot] switch
+            {
+                SekoBot.Bot.BotEngine.SlotKind.Sell => ("satıcıya satılacak", Theme.Yellow),
+                SekoBot.Bot.BotEngine.SlotKind.Throw => ("atılacak", Theme.Red),
+                _ => ("çantada kalacak", Theme.Muted),
+            });
         using var bold = PanelFont(9f, FontStyle.Bold);
         using var small = PanelFont(8f);
         var one2 = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
@@ -1491,7 +1505,7 @@ internal sealed partial class SidePanel : Form
         // ── The bag, slot by slot ──
         if (_now.BagView is { } bag)
         {
-            _clicks.Add((new RectangleF(area.X, y, area.Width, BagHeightOf(bag, _squeeze) * s), () => { _page = PageItems; _scroll = 0; PlaceMap(); }));
+            _clicks.Add((new RectangleF(area.X, y, area.Width, BagHeightOf(bag, _squeeze) * s), () => { _page = PageItems; _scroll = 0; if (!_now.Vision) _itemView = BagViewId; PlaceMap(); }));
             y = DrawBag(g, new RectangleF(area.X, y, area.Width, BagHeightOf(bag, _squeeze) * s), bag, bold, small, tiny) + gap;
         }
 
@@ -2202,6 +2216,85 @@ internal sealed partial class SidePanel : Form
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
     }
 
+    /// <summary>
+    /// The bag as in the game: every page with its items' pictures, those to sell framed yellow, those to throw red; over an
+    /// item: its name, how many, what the shop gives. The pages beside or under each other, whichever draws them biggest.
+    /// </summary>
+    private void DrawBagPage(Graphics g, RectangleF area, Bag bag, Font bold, Font small, Font tiny)
+    {
+        float s = S;
+        const int cols = SekoBot.Memory.CharacterProgress.Columns, rows = 8;
+        int pages = BagPages(bag);
+        float head = 28 * s, gap = 8 * s;
+        float CellOf(int across)
+        {
+            int down = (pages + across - 1) / across;
+            return Math.Min((area.Width - 20 * s - (across - 1) * gap) / (across * cols), (area.Height - head - 10 * s - (down - 1) * gap) / (down * rows));
+        }
+        int across = Enumerable.Range(1, pages).MaxBy(CellOf), down = (pages + across - 1) / across;
+        float cell = Math.Min(34 * s, CellOf(across));
+        // A low panel: the squares big enough to know the items, the pages scrolled.
+        float room = area.Height - head - 10 * s;
+        if (cell < 20 * s)
+        {
+            (across, down) = (Math.Min(2, pages), (pages + 1) / Math.Min(2, pages));
+            cell = Math.Min(26 * s, (area.Width - 24 * s - (across - 1) * gap) / (across * cols));
+        }
+        float gridW = across * cols * cell + (across - 1) * gap, gridH = down * rows * cell + (down - 1) * gap, viewH = Math.Min(gridH, room);
+        _scroll = Math.Clamp(_scroll, 0, (int)Math.Ceiling(Math.Max(0, gridH - viewH - 0.5f) / cell));
+        float gone = Math.Min(_scroll * cell, gridH - viewH);
+        var card = new RectangleF(area.X, area.Y, area.Width, head + viewH + 10 * s);
+        Card(g, card);
+        DrawBagHead(g, new RectangleF(card.X + 12 * s, card.Y, card.Width - 24 * s, head), bag, bold, small, tiny);
+        float gx = card.X + (card.Width - gridW) / 2, gy = card.Y + head - gone;
+        var view = new RectangleF(card.X, card.Y + head - 1, card.Width, viewH + 2);
+        if (gridH > viewH + 1)
+            ScrollThumb(g, view, _scroll, (int)(viewH / cell), (int)Math.Ceiling(gridH / cell));
+        var clip = g.Save();
+        g.SetClip(view, System.Drawing.Drawing2D.CombineMode.Intersect);
+        var lower = new HashSet<int>();
+        for (int i = 0; i < bag.Slots.Length; i++)
+        {
+            if (lower.Contains(i))
+                continue;
+            int page = i / (cols * rows), inPage = i % (cols * rows);
+            var item = i < bag.Items!.Length ? bag.Items[i] : default;
+            bool tall = item.Tall && inPage / cols + 1 < rows;
+            if (tall)
+                lower.Add(i + cols);
+            var r = new RectangleF(gx + page % across * (cols * cell + gap) + inPage % cols * cell, gy + page / across * (rows * cell + gap) + inPage / cols * cell,
+                cell - 1.5f * s, (tall ? 2 : 1) * cell - 1.5f * s);
+            if (r.Bottom < view.Y || r.Y > view.Bottom)
+                continue;
+            var kind = bag.Slots[i];
+            bool empty = kind == SekoBot.Bot.BotEngine.SlotKind.Empty;
+            using var path = Theme.RoundRect(r, 3 * s);
+            using (var fill = new SolidBrush(empty ? Blend(Theme.Inset, Theme.Secondary, 0.35f) : Theme.Secondary))
+                g.FillPath(fill, path);
+            if (empty)
+                continue;
+            _bagCells.Add((RectangleF.Intersect(r, view), i));
+            Cells.Small(g, RectangleF.Inflate(r, -2 * s, -2 * s), item.Name ?? "");
+            if (item.Count > 1 && cell >= 17 * s)
+            {
+                // How many: on a dark strip, so it reads on any picture.
+                string count = item.Count.ToString();
+                var size = TextRenderer.MeasureText(g, count, tiny, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                var at = new RectangleF(r.Right - size.Width - 2 * s, r.Bottom - size.Height + s, size.Width + 2 * s, size.Height - s);
+                using (var strip = new SolidBrush(Color.FromArgb(170, Theme.Background)))
+                    g.FillRectangle(strip, at);
+                TextRenderer.DrawText(g, count, tiny, Rectangle.Round(at), Theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
+            }
+            Color? frame = _bagTip?.Slot == i ? Theme.GoldLight : kind == SekoBot.Bot.BotEngine.SlotKind.Sell ? Theme.Yellow : kind == SekoBot.Bot.BotEngine.SlotKind.Throw ? Theme.Red : null;
+            using var pen = new Pen(frame ?? Theme.BorderStrong, frame != null ? 1.5f * s : 1);
+            g.DrawPath(pen, path);
+        }
+        g.Restore(clip);
+        if (bag.LastShop.Length > 0 && area.Bottom - card.Bottom > 24 * s)
+            TextRenderer.DrawText(g, "Son satış: " + bag.LastShop, small, Rectangle.Round(new RectangleF(area.X, card.Bottom + 4 * s, area.Width, 18 * s)), Theme.Faint,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+    }
+
     private void DrawItems(Graphics g, RectangleF area, Font bold, Font small, Font tiny)
     {
         float s = S;
@@ -2215,7 +2308,8 @@ internal sealed partial class SidePanel : Form
         }
         var flagsL = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
         var flagsR = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
-        if (items.Count == 0)
+        bool bagHere = !_now.Vision && _now.BagView is { Items: not null } && _info.Market == null;
+        if (items.Count == 0 && !bagHere)
         {
             Card(g, area);
             TextRenderer.DrawText(g, "Bot çalışınca bu turda alınan, atılan\nve satılan eşyalar burada listelenir.", small, Rectangle.Round(area), Theme.Faint,
@@ -2224,10 +2318,15 @@ internal sealed partial class SidePanel : Form
         }
         var fate = items;
         // Which items: only when something was sold or thrown (fishing keeps it all).
-        if (items.Any(i => i.Sold > 0 || i.Thrown > 0))
+        if (bagHere || items.Any(i => i.Sold > 0 || i.Thrown > 0))
         {
-            float bar = DrawViews(g, area, [.. ItemViews.Select((name, id) => (name, id))], _itemView, tiny, id => { _itemView = id; _scroll = 0; });
+            float bar = DrawViews(g, area, [.. ItemViews.Select((name, id) => (name, id)).Where(v => v.id != BagViewId || bagHere)], _itemView, tiny, id => { _itemView = id; _scroll = 0; });
             area = RectangleF.FromLTRB(area.Left, area.Top + bar + 6 * s, area.Right, area.Bottom);
+            if (bagHere && _itemView == BagViewId)
+            {
+                DrawBagPage(g, area, _now.BagView!, bold, small, tiny);
+                return;
+            }
             items = _itemView switch
             {
                 1 => [.. fate.Where(i => i.Picked - i.Sold - i.Thrown > 0)],

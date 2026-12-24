@@ -50,6 +50,9 @@ internal sealed class MarketHistory
     /// <summary>The way prices are worked out now (see <see cref="DayPrice.Way"/>).</summary>
     internal const int MarketWay = 3;
 
+    /// <summary>The average price of the last <paramref name="days"/> days known, oldest first (the small lines in the lists).</summary>
+    public double[] Curve(string name, int days) => [.. Of(name).Where(d => d.Way == MarketWay).TakeLast(days).Select(d => d.Average)];
+
     /// <summary>The market price of the days before <paramref name="today"/> within a week (the usual price's history).</summary>
     public List<double> WeekBefore(string name, DateTime today)
     {

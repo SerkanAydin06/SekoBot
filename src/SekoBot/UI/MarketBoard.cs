@@ -103,7 +103,7 @@ internal sealed record MarketBoard(
     internal sealed record Shop(DateTime At, string Owner, int Level, int Items, string Dearest, long DearestPrice, int Deals);
 
     /// <summary>An item many sell: its market price, the usual range and how many sellers.</summary>
-    internal sealed record Hot(string Name, int Sellers, double Price, double Low, double High);
+    internal sealed record Hot(string Name, int Sellers, double Price, double Low, double High, double[]? Curve = null);
 
     /// <summary>A find in its parts (see <see cref="DealOf"/>); Off empty for a wanted item.</summary>
     internal sealed record Deal(string Name, string Bonuses, string Price, string Usual, string Off, string Count, string Seller, bool Poorer, bool Wanted);
@@ -152,7 +152,7 @@ internal sealed record MarketBoard(
     }
 
     internal sealed record Find(DateTime At, string Text, bool Deal);
-    internal sealed record Mover(string Name, double Change, double Price);
+    internal sealed record Mover(string Name, double Change, double Price, double[]? Curve = null);
 
     /// <summary>The round's share done (0..1); null before the first shop count.</summary>
     public double? Progress => RoundRead + RoundLeft > 0 ? (double)RoundRead / (RoundRead + RoundLeft) : null;
