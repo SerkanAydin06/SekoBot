@@ -119,6 +119,16 @@ public class LiveLineTests
             Assert.Equal("anlık", reader.Card?.Via);
             Assert.Equal(["EV"], machine.HostsNow().Select(h => h.Machine));
 
+            // A command from the computer: only the bot it names does it, once, and answers.
+            var done = new List<string>();
+            LiveLine.Obey = async text => { lock (done) done.Add(text); await Task.Yield(); return ("oldu: " + text, text == "ekran" ? new byte[] { 1, 2, 3 } : null); };
+            var answer = await computer.AskAsync("anlikci", "dur", TimeSpan.FromSeconds(10));
+            Assert.Equal(("oldu: dur", null), (answer?.Text, answer?.Picture));
+            Assert.Equal([1, 2, 3], (await computer.AskAsync("Anlikci", "ekran", TimeSpan.FromSeconds(10)))?.Picture);
+            Assert.Null(await computer.AskAsync("Baskasi", "dur", TimeSpan.FromSeconds(1)));
+            Assert.Equal(["dur", "ekran"], done);
+            LiveLine.Obey = null;
+
             // The screen: only while a window looks.
             int taken = 0, side = 0;
             using var picture = new System.Drawing.Bitmap(400, 300);
@@ -141,6 +151,7 @@ public class LiveLineTests
         finally
         {
             ScreenAsk.Camera = null;
+            LiveLine.Obey = null;
             stop.Cancel();
             foreach (var w in work)
                 await Record.ExceptionAsync(() => w);

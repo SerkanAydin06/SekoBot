@@ -667,6 +667,7 @@ internal sealed partial class MainForm : Form
             _updateTimer.Start();
             StartPool();
             ScreenAsk.Camera = side => ScreenAsk.Take(_engine, side);
+            LiveLine.Obey = text => InvokeAsync(_ => new ValueTask<(string, byte[]?)>(ObeyAsync(text)));
             LiveLine.Said += PostLog;
             AllLogs.Start();
             AllLogsForm.OpenAgain();

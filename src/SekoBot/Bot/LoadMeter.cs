@@ -16,6 +16,8 @@ internal sealed class LoadMeter(int gamePid)
     private double _lookMs;
     private long _reads, _allocated;
     private int _cleanups, _bigCleanups;
+    private TimeSpan _paused;
+    private Dictionary<int, TimeSpan> _threads = [];
 
     /// <param name="look">How long this look at the game took.</param>
     /// <param name="picture">The game's picture was copied for it.</param>
@@ -42,7 +44,8 @@ internal sealed class LoadMeter(int gamePid)
             Environment.ProcessorCount, memory.MemoryLoadBytes / 1048576d, memory.TotalAvailableMemoryBytes / 1048576d,
             others, _lookMs / _looks, _looks / (now - from).TotalSeconds, _pictures / (now - from).TotalSeconds)
             + $" [saniyede ms/MB: {WorkShare.Line(WorkShare.Take(), now - from)}; bellek okuması {(double)(Memory.ProcessMemory.Reads - _reads) / _looks:0}/bakış; "
-            + $"yığın {GC.GetTotalMemory(false) / 1048576d:0} MB, ayrılan {(GC.GetTotalAllocatedBytes() - _allocated) / 1048576d / (now - from).TotalSeconds:0.0} MB/sn, temizlik {GC.CollectionCount(0) - _cleanups}+{GC.CollectionCount(2) - _bigCleanups}]";
+            + $"yığın {GC.GetTotalMemory(false) / 1048576d:0} MB, ayrılan {(GC.GetTotalAllocatedBytes() - _allocated) / 1048576d / (now - from).TotalSeconds:0.0} MB/sn, temizlik {GC.CollectionCount(0) - _cleanups}+{GC.CollectionCount(2) - _bigCleanups}, {(GC.GetTotalPauseDuration() - _paused).TotalMilliseconds / (now - from).TotalSeconds:0.0} ms/sn durdurdu]"
+            + $" [iş parçacıkları, saniyede ms: {ThreadShare.Line(_threads, now - from)}]";
         _lastTold = now;
         Begin(now);
         return line;
@@ -53,6 +56,8 @@ internal sealed class LoadMeter(int gamePid)
         _from = now;
         (_mine, _game) = (Of(Environment.ProcessId).Cpu, Of(gamePid).Cpu);
         _others = All();
+        _threads = ThreadShare.Now();
+        _paused = GC.GetTotalPauseDuration();
         WorkShare.Take();
         (_reads, _allocated, _cleanups, _bigCleanups) = (Memory.ProcessMemory.Reads, GC.GetTotalAllocatedBytes(), GC.CollectionCount(0), GC.CollectionCount(2));
         (_looks, _pictures, _lookMs) = (0, 0, 0);

@@ -39,10 +39,11 @@ internal sealed partial class MainForm
                 // The laptop leaves it to the computer the machines run on, when that one is on.
                 AllLogsNet.HostAddress() == null && MachineNotes.Hosts(ProfileStore.Directory).Any(h => !h.Far) ? []
                 : _botWatch.Tick(BotWatch.Read(AllLogs.HostFolder), DateTime.UtcNow));
+            var names = tell.Count > 0 ? await Task.Run(() => HubBots().ConvertAll(b => b.Name)) : [];
             foreach (string text in tell)
             {
                 WriteLog(text.Replace("\n", " "));
-                if (await TelegramNotifier.SendSurelyAsync(_profile.TelegramToken, _profile.TelegramChatId, text) is string error)
+                if (await TelegramNotifier.SendSurelyAsync(_profile.TelegramToken, _profile.TelegramChatId, text, TelegramHub.NoticeButtons(text, names)) is string error)
                     WriteLog(error);
             }
         }

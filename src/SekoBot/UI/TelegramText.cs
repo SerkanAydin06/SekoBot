@@ -9,6 +9,7 @@ internal static class TelegramText
     /// <summary>The menu Telegram shows when "/" is typed (setMyCommands): command and one short line each.</summary>
     internal static readonly (string Command, string Description)[] Menu =
     [
+        ("botlar", "Bütün botlar tek listede, düğmelerle: durum, ekran, durdur, başlat"),
         ("durum", "Bot ne yapıyor: can, EXP, çanta, iksir, kazanç"),
         ("ekran", "Oyun ekranının fotoğrafı"),
         ("rapor", "Bütün botların kazancı, grafikli resim (rapor dün / hafta / ay)"),
@@ -25,6 +26,10 @@ internal static class TelegramText
     /// <summary>"/yardim": every command with what it does, grouped.</summary>
     internal const string Help =
         "🤖 PARDUS komutları\n" +
+        "\n" +
+        "🤖 Bütün botlar\n" +
+        "/botlar — hepsi tek listede; altındaki düğmelerle her birinin durumu, ekranı, durdur / başlat.\n" +
+        "Komutun yanına botun adını yaz: /ekran ali, /dur ali, /basla ali, /durum ali. Adın başı da yeter; \"hepsi\" de olur (/dur hepsi).\n" +
         "\n" +
         "📊 Bilgi\n" +
         "/durum — bot ne yapıyor; can, mana, EXP, çanta, iksir, kazanılan yang, kesilen mob, ölüm\n" +
@@ -48,7 +53,7 @@ internal static class TelegramText
         "\n" +
         "/yardim — bu liste\n" +
         "\n" +
-        "Komutlar 1. PARDUS'u yönetir; /durum açık olan bütün PARDUS'ları gösterir.\n" +
+        "Ad yazılmazsa komut bu Telegram botunun bağlı olduğu PARDUS içindir.\n" +
         "Komutlar / ile ya da düz yazılabilir; büyük-küçük harf ve Türkçe harf fark etmez (başla = basla = /BASLA).";
 
     /// <summary>The answer to something that is no command: what was not understood, then the list.</summary>

@@ -73,7 +73,7 @@ internal sealed class ConnectionWatch : IDisposable
     /// <summary>Which VPN made one of these network cards.</summary>
     internal static string VpnOf(IEnumerable<string> cards)
     {
-        (string Part, string Name)[] known = [("proton", "Proton"), ("windscribe", "Windscribe"), ("hotspot shield", "Hotspot Shield"), ("anchorfree", "Hotspot Shield"), ("hydra", "Hotspot Shield"),
+        (string Part, string Name)[] known = [("proton", "Proton"), ("windscribe", "Windscribe"), ("hotspot shield", "Hotspot Shield"), ("hotspotshield", "Hotspot Shield"), ("anchorfree", "Hotspot Shield"), ("hydra", "Hotspot Shield"),
             ("nordlynx", "NordVPN"), ("nordvpn", "NordVPN"), ("expressvpn", "ExpressVPN"), ("surfshark", "Surfshark"), ("mullvad", "Mullvad"), ("cloudflare warp", "WARP")];
         var all = cards.ToList();
         foreach (var (part, name) in known)
