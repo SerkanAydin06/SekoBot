@@ -40,7 +40,7 @@ internal sealed record LogStory(DateTime At, LogTopic Topic, string Title, strin
         bool Has(params string[] words) => words.Any(w => l.Contains(w, StringComparison.Ordinal));
         if (Starts(full, "🔬", "📏", "🎯", "⏱"))
             return LogTopic.Detail;
-        if (Starts(full, "🛒", "🛍", "🔁") || Has("dükkân okunmadı", "pazar tara", "pazar takib", "kelepir"))
+        if (Starts(full, "🛒", "🛍", "🔁", "💹", "🏪") || Has("dükkân okunmadı", "pazar tara", "pazar takib", "kelepir"))
             return LogTopic.Market;
         if (Starts(full, "💬", "🎮", "📢") || Has("fısıltı", "ticaret isteği", "arkadaşlık isteği"))
             return Has("seviye atla") ? LogTopic.Special : LogTopic.Message;
@@ -83,7 +83,7 @@ internal sealed record LogStory(DateTime At, LogTopic Topic, string Title, strin
         LogTopic.Sale => true,
         LogTopic.Break => full.StartsWith('☕') || plain.StartsWith("Oturum", StringComparison.Ordinal),
         LogTopic.Trouble => Starts(full, "⚠", "🔴", "⛔", "🧱", "🚪") || plain.StartsWith("Uyarı", StringComparison.Ordinal),
-        LogTopic.Market => Starts(full, "🛍", "⭐") || plain.Contains("elepir", StringComparison.Ordinal),
+        LogTopic.Market => Starts(full, "🛍", "⭐", "💹", "🏪") || plain.Contains("elepir", StringComparison.Ordinal),
         LogTopic.Potion => full.StartsWith("🧪", StringComparison.Ordinal) || full.StartsWith("🍹", StringComparison.Ordinal),
         LogTopic.System => plain.StartsWith("Bot ba", StringComparison.Ordinal) || plain.StartsWith("Bot durdu", StringComparison.Ordinal) || plain.StartsWith("Yeni sürüm", StringComparison.Ordinal),
         _ => false,
@@ -151,6 +151,7 @@ internal sealed record LogStory(DateTime At, LogTopic Topic, string Title, strin
         ("Can toparlandı", "Can yeniden yeterli; bot normal çalışmasına döndü."),
         ("İki dövüş üst", "Bot iki dövüşü rahat bitirdi; bundan sonra biraz daha çok mob toplamayı deniyor. Bunu kendisi öğreniyor."),
         ("artık pazarda yok; son", "Dükkânın pazar listesinden çıktı. Pazardan yalnız kapandığı görülür: hepsi satılmış, süresi dolmuş ya da sen kapatmış olabilirsin."),
+        ("Al-sat fırsatı", "Bu ilan, eşyanın son günlerde gerçekten satıldığı fiyatın çok altında. Kâr tahmindir; almak sana kalmış."),
         ("Dükkânından", "Dükkânın yeniden okununca bu ürün eksilmişti. Dükkândan sen geri aldıysan o da satılmış görünür."),
         ("mobla can", "Bu kadar mobla can fazla düştü; bot bundan sonra daha az mob toplayacak. Bunu kendisi öğreniyor."),
         ("Yere düştü", "Alınmaya değer bir eşya yere düştü. Bot yerini aklında tutar; hemen alamazsa dövüş bitince geri döner."),

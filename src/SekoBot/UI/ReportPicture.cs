@@ -53,7 +53,7 @@ internal static class ReportPicture
 
             var tile = new RectangleF(Pad, 34, 76, 76);
             using (var path = Theme.RoundRect(tile, 18))
-            using (var fill = new LinearGradientBrush(RectangleF.Inflate(tile, 0, 1), Color.FromArgb(245, 205, 110), Color.FromArgb(212, 152, 46), 90f))
+            using (var fill = new LinearGradientBrush(RectangleF.Inflate(tile, 0, 1), Accent.Tint(245, 205, 110), Accent.Tint(212, 152, 46), 90f))
                 g.FillPath(fill, path);
             Icons.Draw(g, "trend", RectangleF.Inflate(tile, -18, -18), Theme.OnGold, 4f);
             Cells.Line(g, "PARDUS raporu", title, new Rectangle(Pad + 98, 28, W - 2 * Pad - 98, 54), Theme.Text);

@@ -403,6 +403,22 @@ internal static class Cells
         return w;
     }
 
+    /// <summary>The item's picture in a small list line (no slot around it), or a faint sign for its kind.</summary>
+    public static void Small(Graphics g, RectangleF r, string name)
+    {
+        if (ItemArt.Picture(name) is { } picture)
+        {
+            float k = Math.Min(r.Width / picture.Width, r.Height / picture.Height), w = picture.Width * k, h = picture.Height * k;
+            var mode = g.InterpolationMode;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.DrawImage(picture, r.X + (r.Width - w) / 2, r.Y + (r.Height - h) / 2, w, h);
+            g.InterpolationMode = mode;
+            return;
+        }
+        float s = r.Height * 0.66f;
+        Icons.Draw(g, ItemArt.Sign(name, 0), new RectangleF(r.X + (r.Width - s) / 2, r.Y + (r.Height - s) / 2, s, s), Theme.Faint, 1.4f);
+    }
+
     /// <summary>A dark slot with the item's picture, or a sign for its kind when no picture of it is kept.</summary>
     public static void Item(Graphics g, RectangleF r, string name, int vnum, bool bonused)
     {

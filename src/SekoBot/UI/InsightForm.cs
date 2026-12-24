@@ -740,7 +740,7 @@ internal sealed partial class InsightForm : Form
             var tile = new RectangleF(14 * k, 11 * k, 38 * k, 38 * k);
             using (var path = Theme.RoundRect(tile, 9 * k))
             {
-                using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(tile.X, tile.Y - 1, tile.Width, tile.Height + 2), Color.FromArgb(245, 205, 110), Color.FromArgb(212, 152, 46), 90f))
+                using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(tile.X, tile.Y - 1, tile.Width, tile.Height + 2), Accent.Tint(245, 205, 110), Accent.Tint(212, 152, 46), 90f))
                     g.FillPath(fill, path);
                 Fx.Shine(g, path, tile, 70);
             }

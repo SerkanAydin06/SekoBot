@@ -19,7 +19,15 @@ internal sealed partial class MainForm : Form
 {
     private const int CsDropShadow = 0x00020000;
 
-    private readonly BotProfile _profile = ProfileStore.Load();
+    private readonly BotProfile _profile = Coloured(ProfileStore.Load());
+
+    /// <summary>Before the first control is made: they take their colours when made.</summary>
+    private static BotProfile Coloured(BotProfile profile)
+    {
+        Accent.Use(profile.AccentColor);
+        return profile;
+    }
+
     private readonly Button _gameButton;
     private readonly ProButton _startBot, _stopBot, _attackButton;
     private readonly ContextMenuStrip _gameMenu = new();

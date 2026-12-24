@@ -34,6 +34,21 @@ public class FlipsTests
     }
 
     [Fact]
+    public void Recommendations_are_told_once_and_judged_after_three_days()
+    {
+        string file = Path.Combine(Directory.CreateTempSubdirectory("firsat").FullName, "pazar-firsatlar-shop.json");
+        FlipCard.Pick Pick(string name, int pieces, double daysAgo) => new($"{name}|{daysAgo}", Now.AddDays(-daysAgo), name, 100, pieces, 50);
+        Assert.Equal(2, FlipCard.Add(file, [Pick("Taş", 3, 4), Pick("Çan", 3, 4)], Now).Count);
+        Assert.Single(FlipCard.Add(file, [Pick("Taş", 3, 4), Pick("Taş", 1, 1)], Now));
+        List<MarketSale> sales = [.. Enumerable.Range(0, 200).Select(i => new MarketSale(Now.AddDays(-2).AddMinutes(i), MarketSale.Sold, "s" + i, "Başka", "", 5, 1)),
+            new(Now.AddDays(-3), MarketSale.Sold, "a", "Taş", "", 98, 2), new(Now.AddDays(-2), MarketSale.Sold, "b", "Taş", "", 120, 1),
+            new(Now.AddDays(-2), MarketSale.Sold, "a", "Çan", "", 60, 9), new(Now.AddHours(-5), MarketSale.Sold, "a", "Çan", "", 100, 9)];
+        var result = FlipCard.Judge(FlipCard.Load(file), sales, Now);
+        Assert.Equal(new FlipCard.Result(2, 1, 1, Now.AddDays(2)), result);     // Çan sold for less, and too late
+        Assert.Equal(0, FlipCard.Judge(FlipCard.Load(file), [.. sales.Skip(150)], Now).Judged); // the market hardly watched
+    }
+
+    [Fact]
     public void A_shop_cleared_out_at_once_did_not_sell()
     {
         List<MarketSale> sales = [.. Sold("Taş", 10_000).Select(s => s with { Seller = "tek" }),

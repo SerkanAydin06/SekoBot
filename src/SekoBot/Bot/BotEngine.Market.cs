@@ -1084,6 +1084,7 @@ internal sealed partial class BotEngine
         TellOwn(book);
         if (fresh)
         {
+            TellFlips(book, shop);
             _log($"🛒 {shop.Owner} ({(OwnCharacters.Has(shop.Owner) ? "kendi dükkânın, " : "")}Sv {shop.Level}): {shop.Items.Count} ürün" +
                  (shop.Items.Count > 0 ? $", en pahalısı {ItemBook.NameOf(shop.Items.MaxBy(i => i.Price)!.Vnum)} {MarketBook.Yang(shop.Items.Max(i => i.Price))} yang" : "") + ".");
             // A wanted item at its price (or cheaper): told at once, also on Telegram (each sale once).

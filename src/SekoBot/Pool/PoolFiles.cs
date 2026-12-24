@@ -73,6 +73,7 @@ internal static class PoolFiles
         // The memory mode's market, a folder per game server (2026-12-18: every computer's reading in one list).
         new("pazar/*/pazar-shop.json", PoolKind.Market, TimeSpan.FromMinutes(15), Packed: true),
         new("pazar/*/pazar-gecmis-shop.json", PoolKind.Market, TimeSpan.FromMinutes(30), Packed: true),
+        new("pazar/*/pazar-firsatlar-shop.json", PoolKind.Json, TimeSpan.FromMinutes(30)),
         new("pazar/*/pazar-satislar-shop.json", PoolKind.Json, TimeSpan.FromMinutes(30), Packed: true),
         // What the memory mode learned on the maps: obstacles, places it couldn't reach, the ways it walked, the skills' timing.
         new("engeller.json", PoolKind.Json, TimeSpan.FromMinutes(5)),

@@ -382,7 +382,7 @@ internal sealed class MarketBook
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
     /// <summary>Its name; a skill book (or spirit stone) with the skill it is for: all books share one name.</summary>
-    private string Name(ShopItem item)
+    internal string Name(ShopItem item)
     {
         string name = ItemBook.NameOf(item.Vnum);
         return (name.Contains("Kitab", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Ruh Taşı", StringComparison.OrdinalIgnoreCase)) &&
