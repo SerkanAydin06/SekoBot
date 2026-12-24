@@ -40,8 +40,8 @@ internal sealed partial class MainForm
         var counts = engine?.MarketCounts ?? default;
         _mWatch.Show(
             new("refresh", "TUR", watching ? counts.Round.ToString() : "—", watching ? "sürüyor" : "takip kapalı", Theme.Blue),
-            new("eye", "OKUNAN", counts.Read.ToString("N0"), "dükkân, bu takipte", Theme.Text),
-            new("tag", "KELEPİR", counts.Deals.ToString("N0"), "bu takipte bulundu", Theme.Green),
+            new("eye", "OKUNAN", counts.Read.ToString("N0"), "dükkân", Theme.Text),
+            new("tag", "KELEPİR", counts.Deals.ToString("N0"), "bu takipte", Theme.Green),
             new("target", "ARANAN", counts.Wanted.ToString("N0"), _profile.MarketWanted.Count is > 0 and var n ? $"{n} ürün aranıyor" : "liste boş", Theme.Gold));
         var (onMap, never) = book?.Coverage() ?? (0, 0);
         var oldest = book?.OldestRead();

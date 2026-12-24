@@ -2234,7 +2234,8 @@ internal sealed partial class SidePanel : Form
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
             return;
         }
-        float num = 46 * s, x = area.X + 10 * s, w = area.Width - 22 * s, nameW = w - 3 * num;
+        // The columns as wide as their captions ("ALINANSATILAN" ran together on a narrow panel).
+        float num = Math.Max(46 * s, TextRenderer.MeasureText(g, "SATILAN", tiny, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + 8 * s), x = area.X + 10 * s, w = area.Width - 22 * s, nameW = w - 3 * num;
         float rowH = 23 * s, top = area.Y + 5 * s;
         void Row(float ry, string name, string a, string b, string c, Font font, Color color, Color ca, Color cb, Color cc)
         {

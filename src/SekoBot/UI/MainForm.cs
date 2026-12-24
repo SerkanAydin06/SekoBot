@@ -74,6 +74,7 @@ internal sealed partial class MainForm : Form
     private readonly MarketStrip _mWatch, _mList;
     private readonly StatCard _fTime, _fCasts, _fPulled, _fHooked, _fMissed;
     private readonly ListBox _fPulls;
+    private readonly ProTable _fNoPulls;
     private readonly ProTable _mFinds;
     private readonly Card _mFindsCard;
     private DateTime _marketDashAt;
@@ -399,10 +400,11 @@ internal sealed partial class MainForm : Form
         {
             string kind = filters[i];
             var button = _logFilters[i] = new NavButton { Text = kind, Segment = true, Selected = i == 0, Tag = kind,
-                Bounds = new Rectangle(LeftW - 14 - (filters.Length - i) * 66, 7, 62, 26), Font = new Font("Segoe UI", 8.5f), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+                Bounds = new Rectangle(LeftW - 14 - (filters.Length - i) * 66, 7, 62, 26), Font = new Font("Segoe UI", 8.5f) };
             button.Click += (_, _) => FilterLog(kind);
             logCard.Controls.Add(button);
         }
+        logCard.SizeChanged += (_, _) => PlaceLogFilters();
         var itemsCard = _itemsCard = new Card { Bounds = new Rectangle(RightX, 0, RightW, 230), Caption = "BU TUR EŞYALAR" };
         _dashBottom.Controls.Add(itemsCard);
         var openItems = new IconButton { Icon = "list", Bounds = new Rectangle(RightW - 14 - 30, 6, 30, 28) };
@@ -480,13 +482,22 @@ internal sealed partial class MainForm : Form
         var shoutText = new TextBox
         {
             Text = (_profile.MarketShoutText ?? "").Replace("\r\n", "\n").Replace("\n", "\r\n"),
-            Multiline = true, AcceptsReturn = true, WordWrap = false, ScrollBars = ScrollBars.Vertical,
+            Multiline = true, AcceptsReturn = true, WordWrap = false,
             BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 9f),
         };
         shoutText.TextChanged += (_, _) => { if (_reloading) return; _profile.MarketShoutText = shoutText.Text.Replace("\r\n", "\n"); SaveProfile(); };
         _reloads.Add(() => shoutText.Text = (_profile.MarketShoutText ?? "").Replace("\r\n", "\n").Replace("\n", "\r\n"));
         watchCard.Controls.Add(new Field(shoutText) { Bounds = new Rectangle(152, 451, 380, 92) });
         Theme.DarkScrollBars(shoutText);
+        // The scroll bar only with more messages than fit (it stood there beside an empty box).
+        void ShoutBar()
+        {
+            var bars = shoutText.Lines.Length * shoutText.Font.Height > shoutText.ClientSize.Height ? ScrollBars.Vertical : ScrollBars.None;
+            if (shoutText.ScrollBars != bars)
+                shoutText.ScrollBars = bars;
+        }
+        shoutText.TextChanged += (_, _) => ShoutBar();
+        shoutText.SizeChanged += (_, _) => ShoutBar();
         Theme.Label(watchCard, "Kaç sn'de bir", new Rectangle(546, 452, 100, 26), 9f, Theme.Muted);
         var shoutEvery = Theme.Number(watchCard, new Rectangle(650, 452, 92, 26), BotEngine.ShoutSecondsLeast, 3600,
             Math.Clamp(_profile.MarketShoutSeconds, BotEngine.ShoutSecondsLeast, 3600), 0, 5);
@@ -523,6 +534,14 @@ internal sealed partial class MainForm : Form
         Rows.Style(_fPulls);
         pullsCard.Controls.Add(_fPulls);
         Theme.DarkScrollBars(_fPulls);
+        // Nothing pulled yet: the same quiet picture as the market's empty list.
+        _fNoPulls = new ProTable
+        {
+            Bounds = _fPulls.Bounds, Anchor = _fPulls.Anchor, Header = false, FollowFont = true, Font = new Font("Segoe UI", 9f),
+            EmptyIcon = "fish", EmptyTitle = "Henüz çekiş yok", EmptyText = "Balık tutulurken her çekişin sonucu burada görünür.",
+        };
+        pullsCard.Controls.Add(_fNoPulls);
+        _fPulls.Visible = false;
         _fState = Theme.Label(fishCard, "", new Rectangle(18, 40, 724, 34), 10.5f, Theme.Text, FontStyle.Bold);
         const int fw = 135;
         _fTime = Number(fishCard, "SÜRE", 18, 82, fw);
@@ -750,6 +769,7 @@ internal sealed partial class MainForm : Form
             _logCard.Bounds = _logCardFarm;
             _log.Bounds = _logFarm;
         }
+        PlaceLogFilters();
         // The card at the top as wide as the page under it (beside the menu on the farm page).
         var under = rail ? _dashBottomFarm : (market ? MarketDash : _fishingDash).Bounds;
         _hero.Bounds = new Rectangle(under.Left, _hero.Top, under.Width, _hero.Height);
@@ -815,14 +835,13 @@ internal sealed partial class MainForm : Form
         var best = BestPull(binsNow);
         _fChart.Show([.. binsNow.Select(b => (b.Name, b.Rate, b.Caught, b.Pulls))], best == null ? -1 : binsNow.IndexOf(best));
         var pulls = engine?.FishLog() ?? [];
-        if (pulls.Count == 0 && _fPulls.Items.Count == 0 || pulls.Count > 0 && (pulls.Count != _fPulls.Items.Count || !Equals(_fPulls.Items[0], pulls[0])))
+        _fPulls.Visible = pulls.Count > 0;
+        _fNoPulls.Visible = pulls.Count == 0;
+        if (pulls.Count == 0 && _fPulls.Items.Count > 0 || pulls.Count > 0 && (pulls.Count != _fPulls.Items.Count || !Equals(_fPulls.Items[0], pulls[0])))
         {
             _fPulls.BeginUpdate();
             _fPulls.Items.Clear();
-            if (pulls.Count == 0)
-                _fPulls.Items.Add("Henüz çekiş yok.");
-            else
-                _fPulls.Items.AddRange([.. pulls]);
+            _fPulls.Items.AddRange([.. pulls]);
             _fPulls.EndUpdate();
         }
     }

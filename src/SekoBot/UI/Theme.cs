@@ -207,7 +207,6 @@ internal static class Theme
     {
         var number = new NumericUpDown
         {
-            Bounds = bounds,
             Minimum = min,
             Maximum = max,
             DecimalPlaces = decimals,
@@ -216,10 +215,10 @@ internal static class Theme
             BackColor = Inset,
             ForeColor = Text,
             BorderStyle = BorderStyle.None,
-            Font = new Font("Segoe UI", 10f),
+            Font = new Font("Segoe UI", 9.5f),
             TextAlign = HorizontalAlignment.Center
         };
-        parent.Controls.Add(number);
+        parent.Controls.Add(new Field(number) { Bounds = bounds });
         return number;
     }
 }
