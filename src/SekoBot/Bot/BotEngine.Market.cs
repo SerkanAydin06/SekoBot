@@ -34,6 +34,12 @@ internal sealed partial class BotEngine
     /// <summary>The market scan's numbers now (for the main window and the side panel).</summary>
     public (int Round, int Read, int Deals, int Wanted) MarketCounts { get; private set; }
 
+    private readonly MarketPace _marketPace = new();
+
+    /// <summary>The market work for the bot's card in "Tüm günlükler" and Telegram; null: no market work.</summary>
+    internal ShopNote? MarketNote => !ScanningMarket ? null
+        : new(MarketCounts.Round, MarketCounts.Read, Math.Round(_marketPace.PerMinute(DateTime.Now), 1), MarketCounts.Deals, MarketCounts.Wanted);
+
     /// <summary>The newest finds (wanted items and deals), newest first, with the time.</summary>
     public List<string> MarketFinds()
     {
@@ -542,6 +548,7 @@ internal sealed partial class BotEngine
         int readNow = 0;
         int round = 1, roundRead = 0, roundGone = gone, missStreaks = 0;
         MarketCounts = (1, 0, 0, 0);
+        _marketPace.Clear();
         _lastShopRead = "";
         MarketRound = new MarketRoundNow(1, 0, toRead, gone, 0, roundStarted, null, "");
         // Shops that open while the scan goes on are read first; those standing at the start are read
@@ -613,7 +620,7 @@ internal sealed partial class BotEngine
                         readNow++;
                         roundRead++;
                         _lastShopRead = late.Owner;
-                        MarketCounts = MarketCounts with { Round = round, Read = readNow };
+                        MarketCounts = MarketCounts with { Round = round, Read = readNow }; _marketPace.Add(DateTime.Now);
                     }
                     continue;
                 }
@@ -746,7 +753,7 @@ internal sealed partial class BotEngine
                             readNow++;
                             roundRead++;
                             _lastShopRead = read.Owner;
-                            MarketCounts = MarketCounts with { Round = round, Read = readNow };
+                            MarketCounts = MarketCounts with { Round = round, Read = readNow }; _marketPace.Add(DateTime.Now);
                         }
                     }
                     else if (++missedInARow >= NoticeAfterMisses && await CloseNoticeAsync(input, token))
@@ -1168,6 +1175,9 @@ internal sealed partial class BotEngine
                     {
                         if (still++ == 0)
                             _log($"🔬 Oyun {drawn / 1000:0.0} sn'dir donuk; dükkânı kapatmak için ikinci Esc basılmadan bekleniyor.");
+                        // Waited out here, not in rounds: a freeze of 39 s used them up (2026-12-25 02:34, the menu opened).
+                        for (int waited = 0; waited < ShopStillMost.TotalMilliseconds && GameStillMsNow >= GameStillMs; waited += 100)
+                            await Task.Delay(100, token);
                         return;
                     }
                     if (pressed++ == 1)
@@ -1299,8 +1309,9 @@ internal sealed partial class BotEngine
 
     /// <summary>Rounds without another Esc while the screen shows no shop but memory still has one.</summary>
     internal const int ShopGoneHolds = 2;
-    /// <summary>The game drew nothing for this long: it stands still; so many rounds are waited for it.</summary>
-    internal const int GameStillMs = 1800, ShopStillHolds = 10;
+    /// <summary>The game drew nothing for this long: it stands still; so many times it is waited for.</summary>
+    internal const int GameStillMs = 1800, ShopStillHolds = 2;
+    internal static readonly TimeSpan ShopStillMost = TimeSpan.FromSeconds(75);
 
     /// <summary>
     /// After a close key, this long before the next one: with the game or the computer slow, a second Esc 1.5 s later

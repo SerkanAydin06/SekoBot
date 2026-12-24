@@ -165,7 +165,7 @@ internal sealed partial class MainForm
         if (e.GameHeavy(open) is not double share)
             return;
         _heavyNotBefore = now + BotEngine.HeavyAfter;
-        WriteLog($"🔄 Oyun ağırlaştı: son 10 dakikanın %{share * 100:0}'inde donup kaldı ({open.TotalHours:0.0} saattir açık). Pazar yeniden hızlansın diye oyun kapatılıp açılacak.");
+        WriteLog($"🔄 Oyun ağırlaştı: son 10 dakikada donuk geçen süre %{share * 100:0} ({open.TotalHours:0.0} saattir açık). Pazar yeniden hızlansın diye oyun kapatılıp açılacak.");
         string said = RestartGameCommand(work: true);
         if (_restart == RestartStage.None && _resume == null)
             WriteLog("🔄 Oyun yeniden açılamadı: " + said);

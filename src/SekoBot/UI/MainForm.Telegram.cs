@@ -510,7 +510,7 @@ internal sealed partial class MainForm
             Potions: _profile.ScreenPlay || session == null ? null : session.HpPotionsUsed + session.MpPotionsUsed, Place: e?.PlaceNow(), Death: e?.LastDeath is { } death && DateTime.Now - death.At < TimeSpan.FromMinutes(10) ? death : null,
             Got: _profile.ScreenPlay ? null : e?.DayItems.Today(name, DateTime.Now),
             LevelExp: _profile.ScreenPlay ? null : e?.World?.Progress?.Exp, LevelLeft: _profile.ScreenPlay ? null : e?.World?.Progress?.NeedExp,
-            Ping: _link?.PingMs, Vpn: _link?.Vpn ?? "", Link: _link?.Meter.Recent(), Points: _profile.ScreenPlay ? "" : e?.PointsLeft ?? ""));
+            Ping: _link?.PingMs, Vpn: _link?.Vpn ?? "", Link: _link?.Meter.Recent(), Points: _profile.ScreenPlay ? "" : e?.PointsLeft ?? "", Shops: e?.MarketNote));
     }
 
     private (DateTime At, BagLot[]? Lots) _bagLots;
@@ -562,7 +562,7 @@ internal sealed partial class MainForm
         {
             var c = _engine.MarketCounts;
             lines.Add((_engine.MarketWatching ? $"🔁 Pazar takibi ({c.Round}. tur)" : "🛒 Pazar taraması") +
-                      $": {c.Read:N0} dükkan okundu, {c.Deals} kelepir, {c.Wanted} aranan bulundu");
+                      $": {c.Read:N0} dükkan okundu{(_engine.MarketNote is { PerMinute: > 0 } note ? $" (dakikada {note.Pace})" : "")}, {c.Deals} kelepir, {c.Wanted} aranan bulundu");
         }
         if (world is { Progress: { } progress })
             lines.Add($"Sv {world.Level} · %{100.0 * progress.Exp / Math.Max(1, progress.Exp + progress.NeedExp):0.0}" +
