@@ -55,7 +55,7 @@ internal sealed record LogStory(DateTime At, LogTopic Topic, string Title, strin
             return LogTopic.Item;
         if (Starts(full, "💀") || Has("karakter öldü", "öldürdü", "ölüm penceresi", "ölüm ekranı", "canlan", "dirildi"))
             return LogTopic.Death;
-        if (Starts(full, "💎", "⭐", "🎁", "🎉", "🪨") || Has("özel eşya yerde", "seviye atladı"))
+        if (Starts(full, "💎", "⭐", "🎁", "🎉", "🪨", "🏁") || Has("özel eşya yerde", "seviye atladı"))
             return LogTopic.Special;
         if (Starts(full, "💰") || Has("satıcı", "satıldı", "market npc"))
             return LogTopic.Sale;

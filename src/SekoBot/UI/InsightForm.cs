@@ -16,7 +16,7 @@ namespace SekoBot.UI;
 /// </summary>
 internal sealed partial class InsightForm : Form
 {
-    internal enum Tab { Day, Growth, Wealth, Mobs, Sales, Players, Deaths }
+    internal enum Tab { Day, Growth, Wealth, Mobs, Sales, Players, Deaths, Goals, Events }
     private enum Metric { Exp, Kills, Yang, Deaths, Hours }
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
 
@@ -33,6 +33,10 @@ internal sealed partial class InsightForm : Form
     private readonly Card _chartCard, _whoCard;
     private readonly GrowthChart _chart;
     private readonly ProTable _who;
+    private readonly HourGrid _hours;
+    private readonly NavButton _asChart, _asWeek;
+    /// <summary>The week's hours in place of the bars.</summary>
+    private bool _week;
     private Growth.Span _span = Growth.Span.Today;
     private Metric _metric = Metric.Exp;
     private SortedDictionary<string, Growth> _all = new(StringComparer.CurrentCultureIgnoreCase);
@@ -104,7 +108,7 @@ internal sealed partial class InsightForm : Form
 
         _head = new HeadBar { BackColor = Theme.Rail };
         Controls.Add(_head);
-        (string Name, string Icon)[] tabs = [("Özet", "clock"), ("Gelişim", "trend"), ("Servet", "coin"), ("Moblar", "skull"), ("Satış", "tag"), ("Oyuncular", "user"), ("Ölümler", "shield")];
+        (string Name, string Icon)[] tabs = [("Özet", "clock"), ("Gelişim", "trend"), ("Servet", "coin"), ("Moblar", "skull"), ("Satış", "tag"), ("Oyuncular", "user"), ("Ölümler", "shield"), ("Hedefler", "target"), ("Etkinlik", "spark")];
         _tabs = [.. tabs.Select((t, i) => Segment(_head, t.Name, t.Icon, () => Show((Tab)i)))];
         string[] spans = ["Bugün", "Dün", "7 gün", "30 gün"];
         _spans = [.. spans.Select((t, i) => Segment(_head, t, "", () => { _span = (Growth.Span)i; ShowGrowth(); FillDay(); }))];
@@ -120,6 +124,11 @@ internal sealed partial class InsightForm : Form
         Controls.Add(_chartCard);
         _chart = new GrowthChart();
         _chartCard.Controls.Add(_chart);
+        _hours = new HourGrid { Visible = false };
+        _chartCard.Controls.Add(_hours);
+        _asChart = Segment(_chartCard, "Grafik", "", () => { _week = false; ShowGrowth(); });
+        _asWeek = Segment(_chartCard, "Saat × gün", "", () => { _week = true; ShowGrowth(); });
+        _tips.SetToolTip(_asWeek, "Haftanın hangi gününde, hangi saatte daha çok kazanılıyor (son 30 gün)");
         _whoCard = new Card();
         Controls.Add(_whoCard);
         _who = new ProTable { EmptyIcon = "user", EmptyTitle = "Henüz kayıt yok", EmptyText = "Botlar çalıştıkça kazançları burada toplanır." };
@@ -195,6 +204,8 @@ internal sealed partial class InsightForm : Form
         BuildPeople();
         BuildDeaths();
         BuildSell();
+        BuildGoals();
+        BuildEvents();
 
         void Later() { if (_filling) return; _typing.Stop(); _typing.Start(); }
         _typing.Tick += (_, _) => { _typing.Stop(); if (_tab == Tab.Mobs) FillMobs(); else if (_tab == Tab.Players) FillPlayers(); else FillSales(); };
@@ -292,7 +303,7 @@ internal sealed partial class InsightForm : Form
         int gap = P(10), headH = P(60);
         _head.SetBounds(0, 0, w, headH);
         // Narrow: the tabs closer together, without their signs.
-        int spanW = w < P(1000) ? P(63) : P(74), tabX = P(w < P(1000) ? 152 : 196), spansX = w - gap - _spans.Length * spanW;
+        int spanW = w < P(1120) ? P(64) : P(74), tabX = P(w < P(1120) ? 62 : 196), spansX = w - gap - _spans.Length * spanW;
         int tabW = Math.Min(P(124), (spansX - P(8) - tabX) / _tabs.Length);
         int[] words = [.. _tabs.Select(t => TextRenderer.MeasureText(t.Text, t.Font).Width)];
         int tabAt = tabX;
@@ -329,6 +340,9 @@ internal sealed partial class InsightForm : Form
             int table = Math.Min(rows, room / 2);
             _chartCard.SetBounds(gap, y, inner, room - table);
             Place(_chart, P(6), P(30), inner - P(12), _chartCard.Height - P(36));
+            Place(_hours, P(6), P(36), inner - P(12), _chartCard.Height - P(42));
+            Place(_asWeek, inner - P(114), P(5), P(104), P(26));
+            Place(_asChart, inner - P(194), P(5), P(78), P(26));
             _whoCard.SetBounds(gap, bottom - table, inner, table);
             Place(_who, P(6), P(6), inner - P(12), table - P(12));
         }
@@ -368,6 +382,7 @@ internal sealed partial class InsightForm : Form
         ArrangePeople(gap, y0, inner, bottom, w);
         ArrangeDeaths(gap, y0, inner, bottom, w);
         ArrangeDay(gap, y0, inner, bottom, w);
+        ArrangeGoals(gap, y0, inner, bottom);
         ResumeLayout(true);
     }
 
@@ -390,7 +405,7 @@ internal sealed partial class InsightForm : Form
         _reading = true;
         try
         {
-            (_all, _book, var deaths, _got) = await Task.Run(() => (Growth.All(_folder), PlayerBook.Read(_folder), DeathBook.All(_folder), DayItems.All(_folder)));
+            (_all, _book, var deaths, _got, _eventBook) = await Task.Run(() => (Growth.All(_folder), PlayerBook.Read(_folder), DeathBook.All(_folder), DayItems.All(_folder), EventBook.Read(_folder)));
             _deathsAll = deaths;
             if (IsDisposed)
                 return;
@@ -399,11 +414,16 @@ internal sealed partial class InsightForm : Form
             FillPlaces();
             FillPlayers();
             FillDeaths(deaths);
+            FillGoals();
+            FillEvents();
             if (_marketRead)
             {
                 _holderRows = await Task.Run(() => Wealth.Of(_folder, _stats, _sold, _junk, DateTime.Now));
                 if (!IsDisposed)
+                {
                     FillWealth();
+                    FillEvents();
+                }
                 return;
             }
             if (_mobAll.Count == 0)
@@ -417,6 +437,7 @@ internal sealed partial class InsightForm : Form
             FillSales();
             FillWealth();
             FillDay();
+            FillEvents();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -521,7 +542,16 @@ internal sealed partial class InsightForm : Form
         }
         string what = _metric switch { Metric.Exp => "KAZANILAN EXP", Metric.Kills => "ÖLDÜRÜLEN MOB", Metric.Yang => "KAZANILAN YANG", Metric.Deaths => "ÖLÜM", _ => "FARM SÜRESİ" };
         _chartCard.Caption = what + (hourly ? " · SAAT SAAT" : " · GÜN GÜN");
-        _chartCard.CaptionRight = _metric == Metric.Hours ? "altta: zamanın neye gittiği" : "üstteki kutulara tıkla: grafik değişir";
+        bool week = _week && _metric is Metric.Exp or Metric.Kills or Metric.Yang;
+        (_asChart.Selected, _asWeek.Selected) = (!week, week);
+        _asChart.Visible = _asWeek.Visible = _metric is Metric.Exp or Metric.Kills or Metric.Yang;
+        (_chart.Visible, _hours.Visible) = (!week, week);
+        if (week)
+        {
+            _chartCard.Caption = what + " · HAFTANIN SAATLERİ, SON 30 GÜN";
+            _hours.Show(HourTable.Of(_all.Values, h => _metric switch { Metric.Exp => h.Exp, Metric.Kills => h.Kills, _ => h.Yang }, now), v => Say(_metric, v),
+                _metric switch { Metric.Exp => "EXP", Metric.Kills => "mob", _ => "yang" });
+        }
         _chartCard.Invalidate();
         _chart.Show(labels, titles, [.. series], v => Say(_metric, v), _span == Growth.Span.Yesterday ? -1 : hourly ? now.Hour : bars - 1,
             _metric == Metric.Deaths && all.Kills > 0 ? "Bu sürede hiç ölünmemiş." : "Bu süre için kayıt yok.", whole: _metric is Metric.Deaths or Metric.Kills);
@@ -760,8 +790,12 @@ internal sealed partial class InsightForm : Form
             using var title = new Font("Segoe UI", 13f, FontStyle.Bold);
             using var sub = new Font("Segoe UI", 8.25f);
             int x = (int)(62 * k);
-            Cells.Line(g, "Analiz", title, new Rectangle(x, (int)(9 * k), (int)(130 * k), title.Height), Theme.Text);
-            Cells.Line(g, "kazanç ve değer", sub, new Rectangle(x + 1, (int)(33 * k), (int)(130 * k), sub.Height + 2), Theme.Muted);
+            // Narrow: the room is the tabs'.
+            if (Width >= 1120 * k)
+            {
+                Cells.Line(g, "Analiz", title, new Rectangle(x, (int)(9 * k), (int)(130 * k), title.Height), Theme.Text);
+                Cells.Line(g, "kazanç ve değer", sub, new Rectangle(x + 1, (int)(33 * k), (int)(130 * k), sub.Height + 2), Theme.Muted);
+            }
             using var line = new Pen(Theme.Border);
             g.DrawLine(line, 0, Height - 1, Width, Height - 1);
         }

@@ -115,6 +115,7 @@ internal sealed partial class MainForm
         ShareStatus(name);
         MorningReport();
         WatchBots();
+        WatchGoals();
         CheckWhisperInbox();
         string identity = "v" + BuildInfo.Version + (Instance.IsFirst ? "" : $"  ·  {Instance.Number}. PARDUS") + (name.Length > 0 ? $"  ·  {name}" : "");
         if (_identity.Text != identity)
