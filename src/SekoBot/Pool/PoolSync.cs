@@ -32,6 +32,10 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
         public Dictionary<string, DateTime> Sent { get; set; } = [];
         /// <summary>Has been with the pool at least once (until then the pool's settings aren't overwritten).</summary>
         public bool Joined { get; set; }
+        /// <summary>Packed files: a content's own id → its id as it lies in the pool (packing 14 MB just to compare takes a while).</summary>
+        public Dictionary<string, string> Packed { get; set; } = [];
+        /// <summary>1: the market packed in the pool. Older: its unpacked copy is no longer what was last alike.</summary>
+        public int Form { get; set; }
     }
 
     private State _state = new();
@@ -50,7 +54,52 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
                 _state = JsonSerializer.Deserialize<State>(File.ReadAllText(StateFile)) ?? new State();
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { _state = new State(); }
+        if (_state.Form >= 1)
+            return;
+        _state.Form = 1;
+        _state.Version = null; // the list is read again
+        foreach (string path in _state.Base.Keys.Where(p => PoolFiles.RuleOf(p)?.Packed == true).ToList())
+        {
+            _state.Base.Remove(path); // its base copy stays: what both had, for the first merge
+            _state.Sent.Remove(path);
+        }
     }
+
+    private static string? RawId(byte[]? content) => content == null ? null : GitId.Of(content);
+
+    /// <summary>A content's id as it would lie in the pool.</summary>
+    private string? PoolId(PoolRule rule, byte[]? content, string? raw)
+    {
+        if (content == null || raw == null || !rule.Packed)
+            return raw;
+        if (!_state.Packed.TryGetValue(raw, out string? id))
+            KeepPacked(raw, id = GitId.Of(PoolFiles.Pack(content)));
+        return id;
+    }
+
+    private void KeepPacked(string raw, string id)
+    {
+        if (_state.Packed.Count >= 60)
+            _state.Packed.Clear();
+        _state.Packed[raw] = id;
+    }
+
+    /// <summary>A file read from the pool, unpacked.</summary>
+    private async Task<byte[]?> FetchAsync(PoolRule rule, string? id, CancellationToken cancel)
+    {
+        if (id == null)
+            return null;
+        byte[] content = await remote.ReadAsync(id, cancel);
+        if (!rule.Packed)
+            return content;
+        try { content = PoolFiles.Unpack(content); }
+        catch (InvalidDataException) { throw new PoolException("Havuzdaki sıkıştırılmış dosya açılamadı"); }
+        KeepPacked(GitId.Of(content), id);
+        return content;
+    }
+
+    /// <summary>What both had last, for a merge.</summary>
+    private byte[]? BaseOf(string path, PoolRule rule, string? baseId) => baseId == null && !rule.Packed ? null : Read(BaseCopy(path));
 
     private void Save()
     {
@@ -120,7 +169,7 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
         if (content == null)
             _state.Base.Remove(path);
         else
-            _state.Base[path] = GitId.Of(content);
+            _state.Base[path] = PoolId(rule, content, GitId.Of(content))!;
         if (rule.Kind == PoolKind.Whole)
             return;
         string copy = BaseCopy(path);
@@ -169,7 +218,11 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
         string? version = await remote.HeadAsync(cancel);
         if (version != _state.Version)
         {
-            _state.Tree = version == null ? [] : (await remote.TreeAsync(version, cancel)).Files;
+            _state.Tree = [];
+            if (version != null)
+                foreach (var (name, id) in (await remote.TreeAsync(version, cancel)).Files)
+                    if (PoolFiles.FromPool(name) is { } file)
+                        _state.Tree[file] = id;
             _state.Version = version;
         }
         var paths = PoolFiles.Local(root)
@@ -183,7 +236,7 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
             if (PoolFiles.RuleOf(path) is not { } rule)
                 continue;
             byte[]? local = Read(FileOf(path));
-            string? localId = local == null ? null : GitId.Of(local);
+            string? rawId = RawId(local), localId = PoolId(rule, local, rawId);
             string? remoteId = _state.Tree.GetValueOrDefault(path);
             string? baseId = _state.Base.GetValueOrDefault(path);
             if (localId == remoteId)
@@ -195,8 +248,8 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
             bool hereChanged = localId != baseId, poolChanged = remoteId != baseId;
             if (!hereChanged)
             {
-                byte[]? pooled = remoteId == null ? null : await remote.ReadAsync(remoteId, cancel);
-                if (Put(path, pooled, localId))
+                byte[]? pooled = await FetchAsync(rule, remoteId, cancel);
+                if (Put(path, pooled, rawId))
                 {
                     KeepBase(path, rule, pooled);
                     came.Add(path);
@@ -206,7 +259,7 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
             if (poolChanged)
             {
                 // Changed on both sides.
-                byte[]? pooled = remoteId == null ? null : await remote.ReadAsync(remoteId, cancel);
+                byte[]? pooled = await FetchAsync(rule, remoteId, cancel);
                 byte[]? result;
                 if (local == null || pooled == null)
                     result = local ?? pooled; // taken out on one side, changed on the other: the changed one stays
@@ -215,21 +268,21 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
                 else if (rule.Kind == PoolKind.Whole)
                     result = local;
                 else if (rule.Kind == PoolKind.Settings)
-                    result = PoolMerge.MergeSettings(baseId == null ? null : Read(BaseCopy(path)), local, pooled) ?? local;
+                    result = PoolMerge.MergeSettings(BaseOf(path, rule, baseId), local, pooled) ?? local;
                 else if (rule.Kind == PoolKind.Market)
-                    result = MarketMerge.Merge(baseId == null ? null : Read(BaseCopy(path)), local, pooled) ?? local;
+                    result = MarketMerge.Merge(BaseOf(path, rule, baseId), local, pooled) ?? local;
                 else
-                    result = PoolMerge.Merge(baseId == null ? null : Read(BaseCopy(path)), local, pooled, rule.Kind == PoolKind.Counters) ?? local;
-                if (result != null && GitId.Of(result) != localId)
+                    result = PoolMerge.Merge(BaseOf(path, rule, baseId), local, pooled, rule.Kind == PoolKind.Counters) ?? local;
+                if (result != null && GitId.Of(result) != rawId)
                 {
-                    if (!Put(path, result, localId))
+                    if (!Put(path, result, rawId))
                         continue;
                     came.Add(path);
                 }
                 // The pool's copy is now the base: what is left different here is sent as this computer's change.
                 KeepBase(path, rule, pooled);
                 local = result;
-                localId = local == null ? null : GitId.Of(local);
+                localId = PoolId(rule, local, RawId(local));
                 if (localId == remoteId)
                     continue;
             }
@@ -241,7 +294,8 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
         bool retry = false;
         foreach (var part in send.GroupBy(f => f.Value is { Length: > SmallFile }).OrderBy(g => g.Key).Select(g => g.ToDictionary(StringComparer.Ordinal)))
         {
-            string? made = await remote.WriteAsync(version, part, cancel);
+            string? made = await remote.WriteAsync(version, part.ToDictionary(f => PoolFiles.NameInPool(f.Key),
+                f => f.Value is { } raw && PoolFiles.RuleOf(f.Key)!.Packed ? PoolFiles.Pack(raw) : f.Value, StringComparer.Ordinal), cancel);
             if (made == null)
             {
                 retry = true; // another computer wrote first: read again, then tried again
@@ -256,7 +310,7 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
                     if (content == null)
                         _state.Tree.Remove(path);
                     else
-                        _state.Tree[path] = GitId.Of(content);
+                        _state.Tree[path] = _state.Base[path];
                     _state.Sent[path] = now;
                     went.Add(path);
                 }

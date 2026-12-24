@@ -65,6 +65,7 @@ internal sealed partial class MainForm
             Window("Efsun listesi", "Aranan efsunlar", "spark", OpenBonusList, "bonus", first: false);
             Window("Kayıtlı eşya ayarları", "Hazır toplama listeleri", "save", OpenLootPresets, "", first: false);
         }
+        Window("Farm yerleri", "Hangi yer saatte ne kazandırıyor", "trend", () => InsightForm.OpenPlaces(key => _engine?.MarketJunk(key) == true), "nerede kasayım", first: false);
         Window("Moblar ve düşenler", "Hangi mob ne kazandırıyor", "skull", () => OpenInsight(InsightForm.Tab.Mobs), "drop", first: false);
         Window("Servet", "Karakterlerin yangı ve çantası", "coin", () => OpenInsight(InsightForm.Tab.Wealth), "para yang", first: false);
         Window("Oyuncular", "Öldüren, saldıran, yazan oyuncular", "user", () => OpenInsight(InsightForm.Tab.Players), "kara liste", first: false);

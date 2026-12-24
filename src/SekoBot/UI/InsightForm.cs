@@ -81,6 +81,13 @@ internal sealed partial class InsightForm : Form
         there.Activate();
     }
 
+    /// <summary>The window on "Farm yerleri".</summary>
+    public static void OpenPlaces(Func<string, bool>? junk = null)
+    {
+        Open(Tab.Mobs, junk);
+        _open?.ShowPlaces();
+    }
+
     public InsightForm(string folder, Func<string, bool>? junk = null)
     {
         _folder = folder;
@@ -152,6 +159,8 @@ internal sealed partial class InsightForm : Form
             : column == 1 ? $"{m.Kills:N0} öldürmede {m.Drops[row].Count:N0} kez görüldü"
             : column == 2 ? m.Drops[row].Market ? "Pazarda son 7 günde gerçekten satıldığı orta fiyat" : "Satıcının (NPC) verdiği fiyat" : null;
         _dropCard.Controls.Add(_drops);
+
+        BuildPlaces();
 
         // ── Sales ──
         _saleFilters = new Card();
@@ -318,10 +327,10 @@ internal sealed partial class InsightForm : Form
         else if (mobs)
         {
             _mobFilters.SetBounds(gap, y, inner, P(54));
-            Place(_mobFindBox, P(12), P(10), P(270), P(34));
-            Place(_mobMap, P(292), P(10), P(150), P(34));
-            Place(_mobSort, P(452), P(10), P(170), P(34));
-            Place(_mobCount, P(636), P(10), inner - P(650), P(34));
+            Place(_mobFindBox, P(152), P(10), P(230), P(34));
+            Place(_mobMap, P(392), P(10), P(140), P(34));
+            Place(_mobSort, P(542), P(10), P(160), P(34));
+            Place(_mobCount, P(712), P(10), inner - P(726), P(34));
             y += P(54) + gap;
             int right = Math.Clamp(inner * 36 / 100, P(330), P(520));
             _mobCard.SetBounds(gap, y, inner - right - gap, bottom - y);
@@ -329,6 +338,7 @@ internal sealed partial class InsightForm : Form
             _dropCard.SetBounds(w - gap - right, y, right, bottom - y);
             Place(_mobHead, P(14), P(12), right - P(28), P(112));
             Place(_drops, P(6), P(130), right - P(12), _dropCard.Height - P(136));
+            ArrangePlaces(gap, y, inner, bottom);
         }
         else if (sales)
         {
@@ -375,6 +385,7 @@ internal sealed partial class InsightForm : Form
             if (IsDisposed)
                 return;
             ShowGrowth();
+            FillPlaces();
             FillPlayers();
             FillDeaths(deaths);
             if (_marketRead)
@@ -585,6 +596,12 @@ internal sealed partial class InsightForm : Form
 
     private void FillMobs(bool first = false)
     {
+        if (PlacesShown)
+        {
+            FillPlaces();
+            if (!first)
+                return;
+        }
         string find = _mobFind.Text.Trim();
         string? map = _mobMap.SelectedIndex > 0 ? _mobMap.SelectedItem as string : null;
         bool Has(string text) => Tr.CompareInfo.IndexOf(text, find, CompareOptions.IgnoreCase) >= 0;
@@ -595,7 +612,8 @@ internal sealed partial class InsightForm : Form
             4 => rows.OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase), _ => rows,
         };
         _mobRows = [.. rows];
-        _mobCount.Text = $"{_mobRows.Count:N0} mob · {_mobRows.Sum(m => (long)m.Kills):N0} öldürme";
+        if (!PlacesShown)
+            _mobCount.Text = $"{_mobRows.Count:N0} mob · {_mobRows.Sum(m => (long)m.Kills):N0} öldürme";
         _mobs.SetCount(_mobRows.Count, toTop: true);
         if (_mobRows.Count > 0)
             _mobs.Choose(_mob is { } m && !first ? Math.Max(0, _mobRows.IndexOf(m)) : 0);

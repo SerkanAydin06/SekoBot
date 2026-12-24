@@ -9,7 +9,7 @@ namespace SekoBot.UI;
 internal sealed record BotCard(string Name, int Level, string Now, Tone Tone, bool Running, double? Hp, double? Mp,
     int? BagFree, int? HpPotions, int? MpPotions, int Kills, long Exp, long Yang, int Deaths, string Run, string Alert = "",
     string Ip = "", string Machine = "", string Mode = "", string Via = "",
-    long? Money = null, BagLot[]? Bag = null, DeathNote? Death = null, double[]? Use = null);
+    long? Money = null, BagLot[]? Bag = null, DeathNote? Death = null, double[]? Use = null, int? Potions = null, PlaceNote? Place = null);
 
 /// <summary>
 /// Every bot's log in one folder (the user 2026-12-19: "tüm botları ve günlüklerini aynı anda görebilmenin bir yolu var
@@ -311,7 +311,7 @@ internal static class AllLogs
             if (news.Card is { } card)
             {
                 if (news.Card.Run.Length > 0)
-                    Bot.Growth.Took(folder, name, Bot.Growth.Minutes(card.Run), card.Kills, card.Exp, card.Yang, card.Deaths, card.Mode is "Farm" or "", card.Level, DateTime.Now, card.Money, card.Use);
+                    Bot.Growth.Took(folder, name, Bot.Growth.Minutes(card.Run), card.Kills, card.Exp, card.Yang, card.Deaths, card.Mode is "Farm" or "", card.Level, DateTime.Now, card.Money, card.Use, card.Potions, card.Place);
                 if (card.Death is { } death)
                 {
                     DeathBook.Took(folder, name, death);

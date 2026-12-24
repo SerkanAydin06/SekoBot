@@ -107,6 +107,57 @@ public sealed class PoolTests : IDisposable
     }
 
     [Fact]
+    public async Task The_market_lies_packed_in_the_pool_and_an_older_copy_there_is_left_alone()
+    {
+        const string sales = "pazar/Ornek/pazar-satislar-shop.json";
+        var pool = new FakePool();
+        // What an older PARDUS wrote.
+        await pool.WriteAsync(null, new Dictionary<string, byte[]?> { [sales] = Encoding.UTF8.GetBytes("""{"eski":1}""") }, default);
+        Write("a", sales, """{"a":1}""");
+        await Sync("a", pool).RoundAsync();
+        Assert.Equal("""{"eski":1}""", pool.Text(sales));
+        Assert.Equal("""{"a":1}""", Encoding.UTF8.GetString(PoolFiles.Unpack(pool.Versions[^1][sales + ".gz"])));
+
+        await Sync("b", pool).RoundAsync();
+        Assert.Equal("""{"a":1}""", Read("b", sales));
+        // Nothing new: nothing sent, by either.
+        int writes = pool.Writes.Count;
+        await Sync("a", pool).RoundAsync();
+        await Sync("b", pool).RoundAsync();
+        Assert.Equal(writes, pool.Writes.Count);
+        // Changed on both.
+        _now += TimeSpan.FromHours(1);
+        Write("a", sales, """{"a":1,"x":2}""");
+        Write("b", sales, """{"a":1,"y":3}""");
+        await Sync("a", pool).RoundAsync();
+        await Sync("b", pool).RoundAsync();
+        await Sync("a", pool).RoundAsync();
+        SameJson("""{"a":1,"x":2,"y":3}""", Read("a", sales));
+        SameJson("""{"a":1,"x":2,"y":3}""", Read("b", sales));
+    }
+
+    [Fact]
+    public async Task Coming_from_the_unpacked_market_nothing_is_lost()
+    {
+        const string sales = "pazar/Ornek/pazar-satislar-shop.json";
+        var pool = new FakePool();
+        await pool.WriteAsync(null, new Dictionary<string, byte[]?> { [sales] = Encoding.UTF8.GetBytes("""{"a":1,"b":2}""") }, default);
+        foreach (string pc in new[] { "a", "b" })
+        {
+            // As the version before left it: base and pool alike.
+            Write(pc, sales, """{"a":1,"b":2}""");
+            Write(pc, "havuz/taban/" + sales, """{"a":1,"b":2}""");
+            string id = GitId.Of(Encoding.UTF8.GetBytes("""{"a":1,"b":2}"""));
+            Write(pc, "havuz/durum.json", System.Text.Json.JsonSerializer.Serialize(new PoolSync.State { Version = "0", Tree = { [sales] = id }, Base = { [sales] = id }, Joined = true }));
+        }
+        Write("a", sales, """{"b":2,"c":3}"""); // took one out, put one in
+        await Sync("a", pool).RoundAsync();
+        await Sync("b", pool).RoundAsync();
+        SameJson("""{"b":2,"c":3}""", Read("b", sales));
+        SameJson("""{"b":2,"c":3}""", Read("a", sales));
+    }
+
+    [Fact]
     public void Only_the_pools_files_are_taken()
     {
         Assert.NotNull(PoolFiles.RuleOf("gorunum-engeller.json"));
@@ -165,15 +216,15 @@ public sealed class PoolTests : IDisposable
         await a.RoundAsync();
         _now = _now.AddHours(1);
         Write("a", "makineler/A-1.json", "{}");
-        Write("a", "pazar/Tuva/pazar-shop.json", "{\"x\":\"" + new string('a', PoolSync.SmallFile + 1) + "\"}");
+        Write("a", "pazar/Ornek/pazar-shop.json", "{\"x\":\"" + new string('a', PoolSync.SmallFile + 1) + "\"}");
         pool.Writes.Clear();
         pool.Busy = 2;
         var round = await a.RoundAsync();
         Assert.False(round.Retry);
         Assert.Equal(["makineler/A-1.json"], pool.Writes[0]);
-        Assert.Equal(["pazar/Tuva/pazar-shop.json"], pool.Writes[^1]);
+        Assert.Equal(["pazar/Ornek/pazar-shop.json.gz"], pool.Writes[^1]);
         Assert.NotNull(pool.Text("makineler/A-1.json"));
-        Assert.NotNull(pool.Text("pazar/Tuva/pazar-shop.json"));
+        Assert.NotNull(pool.Text("pazar/Ornek/pazar-shop.json.gz"));
         // Always someone first: given up for this round, not for ever.
         Write("a", "gorunum-engeller.json", """{"c2":[1,2]}""");
         _now = _now.AddHours(1);

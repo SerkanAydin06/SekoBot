@@ -24,6 +24,8 @@ internal static class PoolService
     private static string _syncFor = "";
     private static readonly SemaphoreSlim Busy = new(1, 1);
     private static string? _lastError;
+    /// <summary>Rounds gone wrong in a row: one alone isn't told (GitHub now and then says "bad key" and takes it a minute later).</summary>
+    private static int _failed;
 
     public static string Folder => Path.Combine(ProfileStore.Directory, "havuz");
     private static string LinkFile => Path.Combine(Folder, "baglanti.json");
@@ -135,6 +137,7 @@ internal static class PoolService
                 Said?.Invoke(first ? "🔄 Ortak havuza bağlanıldı: pazar, harita, eşya bilgileri ve genel ayarlar artık ortak."
                                    : "🔄 Ortak havuz: " + Status);
             _lastError = null;
+            _failed = 0;
             if (round.Came.Count > 0 || first)
                 Came?.Invoke(round.Came);
             return true;
@@ -142,9 +145,11 @@ internal static class PoolService
         catch (PoolException ex)
         {
             Status = "Bağlanamadı: " + ex.Message;
-            if (_lastError != ex.Message || byUser)
+            if (++_failed >= 2 && _lastError != ex.Message || byUser)
+            {
                 Said?.Invoke("⚠ Ortak havuza bağlanılamadı: " + ex.Message);
-            _lastError = ex.Message;
+                _lastError = ex.Message;
+            }
             return false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException)
