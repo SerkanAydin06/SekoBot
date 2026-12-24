@@ -287,6 +287,7 @@ internal sealed partial class BotEngine
     private IReadOnlyList<BotAction> StartChannelChange(GameState state, BotProfile p, DateTime now)
     {
         _changePending = null;
+        _channelMoved = false;
         _channelSince = now;
         _channelActedAt = DateTime.MinValue;
         _changePressedAt = DateTime.MinValue;
@@ -338,6 +339,7 @@ internal sealed partial class BotEngine
         // Changed (or the game is loading the new channel).
         if (screen is { Current: > 0 } done && _channelFrom > 0 && done.Current != _channelFrom)
         {
+            _channelMoved = true;
             EndChannelChange($"🔀 Kanal değiştirildi: {_channelFrom} → {done.Current}.", notify: true);
             return [];
         }

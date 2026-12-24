@@ -101,6 +101,27 @@ public class DeathNoteTests
     }
 
     [Fact]
+    public void A_death_beside_a_player_with_hardly_a_mob_was_the_player()
+    {
+        // 2026-12-25 01:43: nine mobs on us nine seconds before, none at the end; the game named no one.
+        int[][] marks = [[90, 100, 9, 1, 953, 0], [67, 97, 3, 1, 953, 0], [46, 100, 0, 1, 953, 0], [24, 60, 1, 1, 953, 0], [13, 15, 0, 1, 952, 0], [0, 0, 0, 1, 952, 0]];
+        var told = DeathStory.Of(new(DateTime.Now, "c3", 28, "", "", marks));
+        Assert.Equal((DeathStory.Cause.Player, 1, 1), (told.Cause, told.MostMobs, told.Drunk));
+        foreach (var m in marks) m[DeathNote.Players] = 0;
+        Assert.Equal(DeathStory.Cause.Fast, DeathStory.Of(new(DateTime.Now, "c3", 28, "", "", marks)).Cause);
+    }
+
+    [Fact]
+    public void Potions_just_pressed_are_taken_off_the_bags_old_count()
+    {
+        var t = new PotionTally();
+        Assert.Equal([953, 952, 951, 951, 950, null, 1], new int?[] { t.Left(953, 8), t.Left(953, 9), t.Left(953, 10), t.Left(951, 10), t.Left(951, 11), t.Left(null, 11), t.Left(1, 11) });
+        Assert.Equal(0, t.Left(0, 12));
+        Assert.False(SekoBot.Memory.ChannelBox.Real(1140244872));
+        Assert.True(SekoBot.Memory.ChannelBox.Real(5));
+    }
+
+    [Fact]
     public void Each_cause_is_told_apart()
     {
         DeathStory.Cause Of(DeathNote? n) => DeathStory.Of(n!).Cause;

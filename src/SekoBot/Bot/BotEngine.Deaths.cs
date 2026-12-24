@@ -7,6 +7,7 @@ namespace SekoBot.Bot;
 internal sealed partial class BotEngine
 {
     private readonly DeathRecorder _deaths = new();
+    private readonly PotionTally _deathPotions = new();
     public DeathNote? LastDeath => _deaths.Last;
 
     /// <summary>What the farming time goes on.</summary>
@@ -34,7 +35,7 @@ internal sealed partial class BotEngine
         if (state.Dead)
             _diedAt ??= world.Player;
         string doing = _tripWalking ? "satış yolunda" : _selling ? "satıcının yanında" : _cleaner.Active ? "çanta boşaltılırken" : _refill.Active ? "iksir yuvası doldurulurken" : "";
-        var died = _deaths.Tick(now, state.Dead, state.Hp, Math.Max(state.Attackers.Count, state.Targets.Count(t => t.AttacksMe)), world.OtherPlayers, state.HpPotionsLeft,
+        var died = _deaths.Tick(now, state.Dead, state.Hp, Math.Max(state.Attackers.Count, state.Targets.Count(t => t.AttacksMe)), world.OtherPlayers, _deathPotions.Left(state.HpPotionsLeft, _brain.HpPotionsPressed),
             _brain.Fleeing, doing, world.MapName, world.Level, KillerNow);
         if (died != null && _diedAt is { } spot)
             MapEvents.Shared.Died(died.Map, spot.X, spot.Y, DeathStory.Of(died).Title, died.At);

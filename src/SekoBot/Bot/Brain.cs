@@ -101,6 +101,9 @@ internal sealed partial class Brain
         return actions;
     }
 
+    /// <summary>HP potions pressed since the start: the bag's count comes down only later.</summary>
+    public int HpPotionsPressed { get; private set; }
+
     /// <summary>On a trip with mobs after us HP is kept above this.</summary>
     internal const double OnTheWayHp = 0.85;
 
@@ -119,6 +122,7 @@ internal sealed partial class Brain
             actions.Add(new KeyTapAction(p.Keys.HpPotion));
             _lastHpPotion = now;
             Potions++;
+            HpPotionsPressed++;
         }
         if (Confirmed(state.Mp < p.PotionMpBelow, ref _mpLowSince, now, confirm) &&
             now - _lastMpPotion >= Ms(p.PotionCooldownMs))
@@ -499,6 +503,7 @@ internal sealed partial class Brain
             actions.Add(new KeyTapAction(p.Keys.HpPotion));
             _lastHpPotion = now;
             Potions++;
+            HpPotionsPressed++;
         }
         return true;
     }
