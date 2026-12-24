@@ -821,6 +821,7 @@ internal sealed partial class SidePanel : Form
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        long from = System.Diagnostics.Stopwatch.GetTimestamp();
         _bagCells.Clear();
         PaintAll(e);
         if (_notesOpen)
@@ -830,6 +831,7 @@ internal sealed partial class SidePanel : Form
             _notesBox = RectangleF.Empty;
             DrawBagTip(e.Graphics);
         }
+        Bot.WorkShare.Add("yan panel", from);
     }
 
     /// <summary>The item the pointer is over: its name, how many, the seller's price (over everything else).</summary>

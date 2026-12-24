@@ -119,6 +119,7 @@ internal static class Background
     /// <returns>Whether the step ran through.</returns>
     public static bool Step(string what, Action step)
     {
+        long from = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
             step();
@@ -129,6 +130,7 @@ internal static class Background
             StepFailed(what, ex, DateTime.UtcNow);
             return false;
         }
+        finally { Bot.WorkShare.Add(what, from); }
     }
 
     /// <summary><see cref="Step"/> for a step that waits (an async timer handler: its error would close PARDUS).</summary>
@@ -136,7 +138,11 @@ internal static class Background
     {
         try
         {
-            await step();
+            // (Only until its first wait: what comes after is the jobs' own.)
+            long from = System.Diagnostics.Stopwatch.GetTimestamp();
+            var running = step();
+            Bot.WorkShare.Add(what, from);
+            await running;
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

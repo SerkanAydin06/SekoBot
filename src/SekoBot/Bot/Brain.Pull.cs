@@ -60,6 +60,10 @@ internal sealed partial class Brain
     /// <summary>This many mobs (or fewer) left after us and none here to hit: the next group is gone for.</summary>
     internal const int LeftoverMobs = 2;
     private bool _pulling;
+    /// <summary>For the log (<see cref="MeterTick"/>): how many gatherings, how long, with how many mobs at the end.</summary>
+    private TimeSpan _gatherFrom = Never, _gatherSeen;
+    private int _gathers, _gatherMobs, _gatherChasing;
+    private double _gatherSec;
     /// <summary>The middle of the first group gathered: the next ones come from around it.</summary>
     private Memory.Vec3? _pullAnchor;
 
@@ -297,6 +301,7 @@ internal sealed partial class Brain
         if (state.Targets.Any(t => t.Priority && !t.AttacksMe))
             return EndPull(actions, null);
         int chasing = state.Targets.Count(t => t.AttacksMe);
+        (_gatherSeen, _gatherChasing) = (now, chasing);
         _few = chasing is > 0 and <= FewChasing && chasing + 3 <= PullCap(p) && !JustBack(now) && !(state.Hp < Math.Max(p.PullMinHp, FewMinHp));
         // Home from a trip: those that followed first, HP full again, then a small group.
         if (JustBack(now) && (state.Hp < BackFromTripHp || chasing >= BackPullMost))
@@ -388,6 +393,7 @@ internal sealed partial class Brain
         if (!_pulling)
         {
             _pulling = true;
+            _gatherFrom = now;
             actions.Add(new NoteAction("Gruplar toplanıyor (her üçlüden birine vurulup peşe takılıyor)."));
         }
 
@@ -484,6 +490,13 @@ internal sealed partial class Brain
     {
         if (_pulling && note != null)
             actions.Add(new NoteAction(note));
+        if (_pulling && _gatherFrom != Never)
+        {
+            _gathers++;
+            _gatherSec += (_gatherSeen - _gatherFrom).TotalSeconds;
+            _gatherMobs += _gatherChasing;
+        }
+        _gatherFrom = Never;
         _pulling = false;
         _pullGroup = 0;
         _pullHitSince = Never;

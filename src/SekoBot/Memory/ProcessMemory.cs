@@ -142,8 +142,11 @@ internal sealed class ProcessMemory : IMemorySource, IDisposable
         return regions;
     }
 
+    /// <summary>How often the game's memory was read (each a call into Windows), for the load line in the log.</summary>
+    public static long Reads;
+
     public bool Read(long address, byte[] buffer, int count) =>
-        _handle != 0 && ReadProcessMemory(_handle, (nint)address, buffer, (nuint)count, out nuint read) && read == (nuint)count;
+        ++Reads > 0 && _handle != 0 && ReadProcessMemory(_handle, (nint)address, buffer, (nuint)count, out nuint read) && read == (nuint)count;
 
     public void Dispose()
     {

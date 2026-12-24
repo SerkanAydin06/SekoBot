@@ -45,7 +45,9 @@ internal sealed partial class Brain
             return;
         double minutes = (now - _meterSince).TotalMinutes;
         actions.Add(new NoteAction($"📏 Hareket (dakikada): {_meterBack / minutes:0.0} ters dönüş, {_meterStops / minutes:0.0} dur-kalk, " +
-                                   $"{_meterStuck / minutes:0.0} sn takılı, {_meterWalked / minutes:0} sn yürüme."));
+                                   $"{_meterStuck / minutes:0.0} sn takılı, {_meterWalked / minutes:0} sn yürüme"
+                                   + (_gathers > 0 ? $"; {_gathers / minutes:0.0} toplama (ort. {_gatherSec / _gathers:0} sn, {(double)_gatherMobs / _gathers:0.0} mob)." : ".")));
+        (_gathers, _gatherMobs, _gatherSec) = (0, 0, 0);
         _meterSince = now;
         _meterBack = _meterStops = 0;
         _meterWalked = _meterStuck = 0;
