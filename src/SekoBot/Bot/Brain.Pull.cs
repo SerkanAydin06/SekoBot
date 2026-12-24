@@ -89,12 +89,25 @@ internal sealed partial class Brain
         if (string.IsNullOrEmpty(_pullMap))
             return;
         p.PullLearned = new Dictionary<string, int>(p.PullLearned) { [_pullMap] = _pullCap };
+        if (_pullPlace is { } at)
+            // The newest last; those not farmed at for long go.
+            p.PullPlaces = [.. p.PullPlaces.Where(o => !SamePlace(o, _pullMap, at)).TakeLast(MostPlaces - 1), new PullPlace(_pullMap, at.X, at.Y, _pullCap, _pullHard)];
         ProfileChanged = true;
     }
     private int _fightMostAttackers;
+    /// <summary>The place farmed at (metres) and the number of mobs that went wrong there (0: none yet).</summary>
+    private (int X, int Y)? _pullPlace;
+    private int _pullHard;
+    private const int MostPlaces = 20;
+
+    private static bool SamePlace(PullPlace place, string map, (int X, int Y) at) => FarmPlaces.Same(place.Map, place.X, place.Y, map, at.X, at.Y);
+
     /// <summary>Easy fights in a row (with about as many as allowed); <see cref="PullEasyToRaise"/> of them raise the number by one.</summary>
     private int _easyFights;
     internal const int PullEasyToRaise = 2;
+    /// <summary>Up to the number that went wrong here before: this many easy fights (the user 2026-12-24: the number went up and
+    /// down all night, 70 times lowered in two days; worked out: a third fewer bad fights, as many mobs an hour).</summary>
+    internal const int PullEasyToHard = 4;
     /// <summary>The last time a fight took HP below <see cref="PullDangerHp"/>.</summary>
     private TimeSpan _dangerAt = Never;
     private bool _fightLowered;
@@ -112,10 +125,16 @@ internal sealed partial class Brain
     private void LearnPullSize(GameState state, BotProfile p, List<BotAction> actions)
     {
         // What this character learned on this map before (another day, another SekoBot).
-        if (state.MapName.Length > 0 && state.MapName != _pullMap)
+        (int X, int Y)? place = state.Home is { } home ? ((int)Math.Round(home.X / 100), (int)Math.Round(home.Y / 100)) : null;
+        bool moved = place is { } now && (_pullPlace is not { } before || !FarmPlaces.Same("", now.X, now.Y, "", before.X, before.Y));
+        if (state.MapName.Length > 0 && (state.MapName != _pullMap || moved))
         {
             _pullMap = state.MapName;
-            _pullCap = p.PullLearned.TryGetValue(state.MapName, out int learned) ? learned : Math.Min(PullStartMobs, p.PullMaxMobs);
+            _pullPlace = place;
+            var known = place is { } at ? p.PullPlaces.LastOrDefault(o => SamePlace(o, state.MapName, at)) : null;
+            _pullCap = known?.Cap ?? (p.PullLearned.TryGetValue(state.MapName, out int learned) ? learned : Math.Min(PullStartMobs, p.PullMaxMobs));
+            _pullHard = known?.Hard ?? 0;
+            _easyFights = 0;
         }
         int attackers = state.Targets.Count(t => t.AttacksMe);
         // Those that followed us home from a trip weren't gathered: they say nothing about how many can be.
@@ -141,7 +160,16 @@ internal sealed partial class Brain
                 int cap = PullCap(p);
                 if (cap > PullMinMobs)
                 {
-                    _pullCap = Math.Max(PullMinMobs, Math.Min(cap, _fightMostAttackers) - 2);
+                    int most = Math.Min(cap, _fightMostAttackers);
+                    // Far fewer than gathered: it wasn't their number (a player, a stray strong one). 2026-12-24: 3 mobs once took
+                    // the number from 16 to 3, and it took over an hour to come back.
+                    if (most * 2 <= cap)
+                        _pullCap = Math.Max(PullMinMobs, cap - 2);
+                    else
+                    {
+                        _pullCap = Math.Max(PullMinMobs, most - 2);
+                        _pullHard = Math.Max(_pullCap + 1, _pullHard > 0 ? (_pullHard + most) / 2 : most);
+                    }
                     KeepPullCap(p);
                     actions.Add(new NoteAction($"{_fightMostAttackers} mobla can %{_fightLowHp * 100:0}'e düştü; bundan sonra en fazla {_pullCap} mob toplanacak."));
                 }
@@ -157,12 +185,15 @@ internal sealed partial class Brain
             bool easy = _fightLowHp > PullSafeHp && cap < p.PullMaxMobs && _fightMostAttackers >= cap - 1
                 && state.Time - _dangerAt > Ms(PullCalmMs);
             _easyFights = easy ? _easyFights + 1 : _fightLowHp > PullSafeHp ? _easyFights : 0;
-            if (easy && _easyFights >= PullEasyToRaise)
+            bool careful = _pullHard > 0 && cap + 1 >= _pullHard;
+            if (easy && _easyFights >= (careful ? PullEasyToHard : PullEasyToRaise))
             {
                 _easyFights = 0;
                 _pullCap = Math.Min(p.PullMaxMobs, cap + 1);
+                if (careful)
+                    _pullHard = _pullCap + 1; // it can take that many now; on just as slowly
                 KeepPullCap(p);
-                actions.Add(new NoteAction($"İki dövüş üst üste rahat geçti (can en az %{_fightLowHp * 100:0}); artık en fazla {_pullCap} mob toplanacak."));
+                actions.Add(new NoteAction($"{(careful ? "Dört" : "İki")} dövüş üst üste rahat geçti (can en az %{_fightLowHp * 100:0}); artık en fazla {_pullCap} mob toplanacak{(careful ? " (burada daha önce zorlanılmıştı)" : "")}."));
             }
         }
         _fightMostAttackers = 0;
@@ -174,6 +205,8 @@ internal sealed partial class Brain
     {
         _pullCap = 0;
         _pullMap = null;
+        _pullPlace = null;
+        _pullHard = 0;
         _fightLowHp = 1;
         _fightMostAttackers = 0;
         _fightLowered = false;

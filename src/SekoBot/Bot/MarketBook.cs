@@ -101,7 +101,10 @@ internal sealed class MarketBook
             return _shops.TryGetValue(shopId, out var s) ? Holds(s, refresh) : TimeSpan.Zero;
     }
 
-    private static TimeSpan Holds(Shop s, TimeSpan refresh) => refresh * (1 + Math.Clamp(s.Calm, 0, CalmMost));
+    /// <summary>The user's own shops are looked at at least this often (what sold is told).</summary>
+    internal static readonly TimeSpan OwnRefresh = TimeSpan.FromMinutes(20);
+
+    private TimeSpan Holds(Shop s, TimeSpan refresh) => Own(s.Owner) ? (refresh < OwnRefresh ? refresh : OwnRefresh) : refresh * (1 + Math.Clamp(s.Calm, 0, CalmMost));
 
     /// <summary>When <paramref name="count"/> shops are due to be read again (all of them, with fewer); null: none known.</summary>
     public DateTime? DueAt(TimeSpan refresh, int count)
@@ -159,6 +162,8 @@ internal sealed class MarketBook
             int gone = 0;
             foreach (int id in _shops.Keys.Where(id => !now.Contains(id)).ToList())
             {
+                if (_shops[id] is { Items.Count: > 0 } shop && Own(shop.Owner))
+                    _ownGone.Add(new OwnShops.Gone(id, shop.Owner, shop.Items.Count, shop.Items.Sum(i => (double)i.Price), DateTime.Now));
                 _shops.Remove(id);
                 gone++;
             }
@@ -172,6 +177,24 @@ internal sealed class MarketBook
             if (gone > 0)
                 Touch();
             return gone;
+        }
+    }
+
+    private readonly List<OwnShops.Gone> _ownGone = [];
+    private readonly List<(string Owner, List<MarketSale> Sold, int Left)> _ownSold = [];
+
+    /// <summary>What happened to the user's own shops since asked last, each once: what sold, and shops gone for over
+    /// <paramref name="sure"/> (the list of shops may miss one for a moment).</summary>
+    public (List<(string Owner, List<MarketSale> Sold, int Left)> Sold, List<OwnShops.Gone> Gone) TakeOwnNews(DateTime now, TimeSpan sure)
+    {
+        lock (_gate)
+        {
+            var sold = _ownSold.ToList();
+            _ownSold.Clear();
+            _ownGone.RemoveAll(g => _all.ContainsKey(g.Id));
+            var gone = _ownGone.Where(g => now - g.At >= sure).ToList();
+            _ownGone.RemoveAll(gone.Contains);
+            return (sold, gone);
         }
     }
 
@@ -203,7 +226,12 @@ internal sealed class MarketBook
                 made.Calm = seen - before.Seen >= TimeSpan.FromMinutes(20) ? Math.Min(before.Calm + 1, CalmMost) : before.Calm;
             // What sold and which prices changed since its last reading.
             if (before != null && Sales is { } sales)
-                sales.Add(MarketSales.Compare(before, shop.Owner, made.Items, seen));
+            {
+                var changes = MarketSales.Compare(before, shop.Owner, made.Items, seen);
+                sales.Add(changes);
+                if (Own(shop.Owner) && changes.Where(c => c.Kind == MarketSale.Sold).ToList() is { Count: > 0 } sold)
+                    _ownSold.Add((shop.Owner, sold, made.Items.Count));
+            }
             _shops[shop.Id] = made;
             Touch();
         }

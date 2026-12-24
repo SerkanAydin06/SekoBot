@@ -150,6 +150,8 @@ internal sealed record LogStory(DateTime At, LogTopic Topic, string Title, strin
         ("Can azaldı", "Can ayardaki sınırın altına indi. Bot yeni mob toplamayı bırakıp peşindekileri kesiyor ve iksir içiyor."),
         ("Can toparlandı", "Can yeniden yeterli; bot normal çalışmasına döndü."),
         ("İki dövüş üst", "Bot iki dövüşü rahat bitirdi; bundan sonra biraz daha çok mob toplamayı deniyor. Bunu kendisi öğreniyor."),
+        ("artık pazarda yok; son", "Dükkânın pazar listesinden çıktı. Pazardan yalnız kapandığı görülür: hepsi satılmış, süresi dolmuş ya da sen kapatmış olabilirsin."),
+        ("Dükkânından", "Dükkânın yeniden okununca bu ürün eksilmişti. Dükkândan sen geri aldıysan o da satılmış görünür."),
         ("mobla can", "Bu kadar mobla can fazla düştü; bot bundan sonra daha az mob toplayacak. Bunu kendisi öğreniyor."),
         ("Yere düştü", "Alınmaya değer bir eşya yere düştü. Bot yerini aklında tutar; hemen alamazsa dövüş bitince geri döner."),
         ("hemen yanımızda", "Eşya çok yakında olduğu için bot dövüşü bırakmadan alıyor."),
