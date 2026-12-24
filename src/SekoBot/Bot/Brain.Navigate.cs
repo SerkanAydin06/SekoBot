@@ -965,6 +965,8 @@ internal sealed partial class Brain
     private double _dropBest = double.MaxValue;
     /// <summary>The pickup key pressed this often beside an item without getting it: stepped right onto it, pressing on.</summary>
     internal const int PressesBeforeStep = 2;
+    /// <summary>After the first press the walk goes on this long (an item is taken ~0.25 s after the key).</summary>
+    internal const int WalkOnMs = 400;
     /// <summary>An item that took this long beside it is told in the log (to find why).</summary>
     internal const int SlowPickMs = 3000;
     /// <summary>An ordinary item with junk close by: the key again only after this long. The first press has mostly taken it
@@ -1421,6 +1423,12 @@ internal sealed partial class Brain
             _dropProgressAt = now;
             _dropBest = double.MaxValue;
         }
+        else
+        {
+            // A skill, a hit or a step aside in between: that time isn't time spent not getting nearer (2026-12-24: yang 5 m off on
+            // a free way given up the moment it was gone for again, and where it lay left for half an hour).
+            _dropProgressAt += now - _dropTriedAt;
+        }
         _dropTriedAt = now;
         // Getting closer? Counted in real time, side steps around a tree included.
         if (state.Position is Vec3 me && drop.At is Vec3 there)
@@ -1537,7 +1545,13 @@ internal sealed partial class Brain
             if (_dropBesideSince == Never)
                 _dropBesideSince = now;
             // Pressed a few times and still there: not stood beside it, stepped right onto it while pressing on.
-            SetMoves(_dropPresses >= PressesBeforeStep && distance > radius * 0.1 ? Towards(dx, dy, radius * 0.04, p) : [], p, actions, refresh);
+            // The first press goes out walking on, onto the item (the user, 2026-12-24: it stopped and went on again at every
+            // item, 13–21 times a minute; in the trial 10 → 3, turning back 3.8 → 2.7). Not taken that way: stood for as before. Nor with
+            // junk by the item: where the key takes the right one isn't left.
+            bool walkOn = !onTop && !withJunk && (!listed || drop.At is Vec3 item && PickIsClean(state.Picks!, item)) && (_dropPresses == 0 || _dropPresses == 1 && now - _lastDropTap < Ms(WalkOnMs));
+            PickWalking = walkOn;
+            SetMoves(_dropPresses >= PressesBeforeStep && distance > radius * 0.1 ? Towards(dx, dy, radius * 0.04, p)
+                : walkOn ? Around(state, dx, dy, radius * 0.25, p, to: drop.At) : [], p, actions, refresh);
             // An ordinary item: a moment for the junk of a mob just dead beside us to show first (stepped round then).
             if (now - _lastDropTap >= Ms(!drop.Special && (listed ? CleanNow(state) != true : JunkClose(state)) ? PressAgainByJunkMs : 400) && (drop.Special || _besideDiedAt == Never || now - _besideDiedAt >= Ms(DropsShownMs)))
             {
@@ -1818,6 +1832,8 @@ internal sealed partial class Brain
     internal volatile string LastPickupWhy = "bilinmiyor";
     /// <summary>Where the items lay round the character at the last press of the pickup key (screen pixels from it).</summary>
     internal volatile string LastPickupScene = "";
+    /// <summary>The pickup key goes out walking on (told in the log).</summary>
+    internal volatile bool PickWalking;
 
     /// <summary>"istenen 38 px; çöp: 22 px, 61 px; 2 mob dibimizde" — for the log line when junk came in anyway.</summary>
     internal static string PickScene(GameState state, Point? wanted)

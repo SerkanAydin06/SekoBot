@@ -80,7 +80,7 @@ internal sealed partial class BotEngine : IDisposable
         _whisper = new WhisperSender(ReadMessagesNow);
         Profile = profile;
         _log = log;
-        _brain = new Brain(() => Profile) { LatestState = () => State, PickPressed = id => _pickProbe.Pressed(World, id, _clock.Elapsed), SamePopupOpen = SamePopupOpen, ReviveState = () => World is { Dead: true, ReviveReady: true } && !_holdRevive ? State : null, JunkInBag = JunkInBag, Obstacles = _obstacles, Terrain = _terrain, NoGo = _noGo, Lore = SkillLore.Shared };
+        _brain = new Brain(() => Profile) { LatestState = () => State, PickPressed = id => _pickProbe.Pressed(World, id, _clock.Elapsed, _brain?.PickWalking == true), SamePopupOpen = SamePopupOpen, ReviveState = () => World is { Dead: true, ReviveReady: true } && !_holdRevive ? State : null, JunkInBag = JunkInBag, Obstacles = _obstacles, Terrain = _terrain, NoGo = _noGo, Lore = SkillLore.Shared };
         if (ItemBook.FilePath == null)
             ItemBook.Load(Path.Combine(ProfileStore.Directory, "esya-bilgisi.json"));
         _session.PotionsRanOut += kind =>

@@ -100,3 +100,98 @@ public class FastFallTests
         Assert.False(Flees(0.75, 0.13, 3));  // three only: the usual limit
     }
 }
+
+public class WalkOnPickTests
+{
+    private const int W = 1920, H = 1080;
+    private static readonly Vec3 Me = new(20000, 18000, 900);
+    private static readonly BotProfile P = new() { LeashMeters = 0, NavigateMode = true, PickUpDrops = true, LootEveryMs = 0 };
+
+    private static GameState Look(int ms, Vec3 me, Vec3? item, Vec3? junk = null)
+    {
+        var camera = new CameraView(me with { Z = 2000 }, -90, 0, 0, 90);
+        Point Spot(Vec3 at) => camera.ToScreen(at, W, H) is { } f ? Point.Round(f) : new(0, 0);
+        List<GroundPick> picks = [];
+        if (junk is Vec3 j)
+            picks.Add(new GroundPick(9, j, 0, true));
+        if (item is Vec3 i)
+            picks.Add(new GroundPick(1, i, 1, false));
+        return new GameState(TimeSpan.FromMilliseconds(ms), W, H, 1, 1, 0, 1)
+        {
+            Position = me, Camera = camera, Drops = item is Vec3 at ? [new GroundSpot(1, Spot(at), At: at, Name: "Yang")] : [], Picks = picks,
+        };
+    }
+
+    private const int Warm = 20_000;
+
+    private static void Hold(HashSet<System.Windows.Forms.Keys> held, BotAction a)
+    {
+        if (a is KeyDownAction d) held.Add(d.Key);
+        if (a is KeyUpAction u) held.Remove(u.Key);
+    }
+
+    /// <summary>Started, the camera set, nothing on the ground yet.</summary>
+    private static Brain Ready(HashSet<System.Windows.Forms.Keys> held)
+    {
+        var brain = new Brain(() => P);
+        brain.Start(TimeSpan.Zero);
+        for (int ms = 0; ms < Warm; ms += 100)
+            foreach (var a in brain.Tick(Look(ms, Me, null)))
+                Hold(held, a);
+        return brain;
+    }
+
+    /// <summary>Whether a move key is held, and how often the pickup key went out, after each look.</summary>
+    private static List<(bool Walks, int Presses)> Run(Vec3 item, Vec3? junk, int until)
+    {
+        var held = new HashSet<System.Windows.Forms.Keys>();
+        var seen = new List<(bool, int)>();
+        System.Windows.Forms.Keys[] moves = [P.Keys.MoveForward, P.Keys.MoveBack, P.Keys.MoveLeft, P.Keys.MoveRight];
+        var brain = Ready(held);
+        for (int ms = 0; ms < until; ms += 100)
+        {
+            int presses = 0;
+            foreach (var a in brain.Tick(Look(Warm + ms, Me, item, junk)))
+            {
+                Hold(held, a);
+                if (a is KeyTapAction k && k.Key == P.Keys.Pickup) presses++;
+            }
+            seen.Add((held.Overlaps(moves), presses));
+        }
+        return seen;
+    }
+
+    [Fact]
+    public void The_first_press_goes_out_walking_on_and_then_it_is_stood_for()
+    {
+        var seen = Run(Me with { X = Me.X + 70 }, null, 1000);
+        int first = seen.FindIndex(s => s.Presses > 0), second = seen.FindIndex(first + 1, s => s.Presses > 0);
+        Assert.True(first >= 0 && second > first);
+        Assert.True(seen[first].Walks);
+        Assert.False(seen[second].Walks);
+    }
+
+    [Fact]
+    public void With_junk_by_the_item_the_place_is_kept()
+    {
+        // Clean where we stand; right on the item the junk, earlier in the list, would be taken.
+        var seen = Run(Me with { X = Me.X + 50 }, Me with { X = Me.X + 130 }, 300);
+        var press = seen.First(s => s.Presses > 0);
+        Assert.False(press.Walks);
+    }
+
+    [Fact]
+    public void Time_spent_on_something_else_is_no_failing_to_get_to_an_item()
+    {
+        var brain = Ready([]);
+        var item = Me with { X = Me.X + 490 };
+        bool Left(int ms) => brain.Tick(Look(Warm + ms, Me, item)).OfType<NoteAction>().Any(n => n.Text.Contains("takıldı") || n.Text.Contains("ulaşılamadı"));
+        Assert.False(Left(0));
+        Assert.False(Left(100));
+        Assert.False(Left(3600)); // a skill in between
+        bool given = false;
+        for (int ms = 3700; ms < 7500; ms += 100)
+            given |= Left(ms);
+        Assert.True(given); // really not getting nearer: left as before
+    }
+}

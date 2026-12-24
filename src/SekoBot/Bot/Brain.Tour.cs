@@ -56,6 +56,15 @@ internal sealed partial class Brain
         return best;
     }
 
+    /// <summary>How far a place lies back from the way walked now: 0 straight on (or standing), 1 straight back.</summary>
+    private double Back(GameState state, Vec3? to)
+    {
+        if (state.Position is not Vec3 me || to is not Vec3 at || Heading(state, _profile()) is not var (x, y))
+            return 0;
+        double length = Math.Sqrt(x * x + y * y) * me.DistanceXY(at);
+        return length < 0.001 ? 0 : (1 - ((at.X - me.X) * x + (at.Y - me.Y) * y) / length) / 2;
+    }
+
     /// <summary>The way walked now (or a moment ago, before standing still to hit or pick up), in the world; null when not known.</summary>
     private (double X, double Y)? Heading(GameState state, Config.BotProfile p)
     {

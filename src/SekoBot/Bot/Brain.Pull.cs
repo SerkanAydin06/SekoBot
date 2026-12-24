@@ -36,6 +36,8 @@ internal sealed partial class Brain
     /// <summary>How much nearness counts when the first group is chosen (world units): a group this far is worth
     /// half as much as one next to us (was 1000 — seen by the user: off to a far group with one right beside).</summary>
     internal const double PullNearWeight = 250;
+    /// <summary>A first group straight behind us is worth this much less than the same one ahead (it turned round for one about as good).</summary>
+    internal const double PullTurn = 0.5;
     private TimeSpan _pullHeldToldAt = Never;
 
     /// <summary>The least HP a group right beside us is gathered with: the setting less 25 points, never under 45 %.</summary>
@@ -370,7 +372,8 @@ internal sealed partial class Brain
 
         double dps = Math.Max(50, state.AttackPower);
         double Worth(IGrouping<int, TargetInfo> g) =>
-            g.Sum(t => (t.Exp > 0 ? t.Exp : t.MaxHp * 0.3) / (t.Hp / dps + 1)) / (1 + g.Min(t => t.Distance) / PullNearWeight);
+            g.Sum(t => (t.Exp > 0 ? t.Exp : t.MaxHp * 0.3) / (t.Hp / dps + 1)) / (1 + g.Min(t => t.Distance) / PullNearWeight)
+            * (1 - PullTurn * Back(state, g.MinBy(t => t.Distance)!.Position));
         // Keep the group being pulled; else the first one by worth, the next ones nearest to us.
         var group = fresh.FirstOrDefault(g => g.Key == _pullGroup)
                     ?? (_pullAnchor == null ? fresh.MaxBy(Worth)! : NextOfRound(state, p, fresh));
