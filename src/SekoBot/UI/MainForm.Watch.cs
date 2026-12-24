@@ -74,6 +74,35 @@ internal sealed partial class MainForm
         finally { _lookingAtGoals = false; }
     }
 
+    /// <summary>"/firsat", "/olum", "/hedef", "/servet": from what this computer has written down.</summary>
+    private Task<string> TelegramAnswerAsync(string command, CancellationToken cancel)
+    {
+        var junk = _profile.LootThrow.ToArray();
+        return Task.Run(() =>
+        {
+            var now = DateTime.Now;
+            string folder = AllLogs.HostFolder;
+            bool Junk(string name) => junk.Any(v => string.Equals(Memory.ItemBook.NameOf(v), name, StringComparison.CurrentCultureIgnoreCase));
+            if (command == "olum")
+                return TelegramAnswers.Deaths(DeathBook.All(folder), now);
+            if (command == "hedef")
+                return TelegramAnswers.GoalsOf(Goals.Of(Goals.Load(folder), Goals.Now(folder), Growth.All(folder), Goals.Levels(folder), now), now);
+            if (command == "oneri")
+                return TelegramAnswers.Tips(Advice.Read(folder, InsightForm.SellNow(folder, Junk), now));
+            var source = ItemSearchSource();
+            var sales = source.Book is { } read ? MarketSales.Load(BotEngine.MarketFolder, read.Map) : null;
+            if (command == "servet")
+            {
+                var sold = new Dictionary<string, MarketSales.SoldItem>(MarketBook.NameComparer);
+                foreach (var s in sales?.SoldSince(now) ?? [])
+                    sold.TryAdd(s.Key, s);
+                return TelegramAnswers.WealthOf(Wealth.Of(folder, source.Stats, sold, Junk, now), now);
+            }
+            return source.Book is not { } book || sales == null ? "🔎 Bu bilgisayarda kayıtlı pazar listesi yok; önce bir kez pazar taraması gerekiyor."
+                : TelegramAnswers.Flips(Flips.Of(book.AllListings(), sales.All(), book.Own, Junk, now), now);
+        }, cancel);
+    }
+
     private async Task<string?> TelegramMarketAsync(string token, string chat, bool price, string words, CancellationToken cancel)
     {
         if (words.Length == 0)

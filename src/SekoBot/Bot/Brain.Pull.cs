@@ -302,9 +302,9 @@ internal sealed partial class Brain
             return EndPull(actions, null);
         int chasing = state.Targets.Count(t => t.AttacksMe);
         (_gatherSeen, _gatherChasing) = (now, chasing);
-        _few = chasing is > 0 and <= FewChasing && chasing + 3 <= PullCap(p) && !JustBack(now) && !(state.Hp < Math.Max(p.PullMinHp, FewMinHp));
-        // Home from a trip: those that followed first, HP full again, then a small group.
-        if (JustBack(now) && (state.Hp < BackFromTripHp || chasing >= BackPullMost))
+        _few = chasing is > 0 and <= FewChasing && chasing + 3 <= PullCap(p) && !Careful(now) && !(state.Hp < Math.Max(p.PullMinHp, FewMinHp));
+        // Home from a trip (or in danger again and again): those that followed first, HP full again, then a small group.
+        if (Careful(now) && (state.Hp < BackFromTripHp || chasing >= BackPullMost))
             return EndPull(actions, null);
         // A group right beside us is gathered with less HP too (the user: "keep gathering what is around, leave
         // no mob near"); only the far ones need the full setting. How many is still learned from the fights.

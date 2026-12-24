@@ -67,7 +67,8 @@ internal sealed partial class Brain
         _quietSince = Never;
         _fleeing = _backPending = _dropping = false;
         _hpSeen.Clear();
-        _backAt = _revivedAt = Never;
+        _backAt = _revivedAt = _lastDangerAt = _calmFrom = Never;
+        _dangers = 0;
         _fleeSince = _fleeQuietSince = Never;
         WantsClean = false;
         WantsQuietFor = null;
@@ -98,6 +99,16 @@ internal sealed partial class Brain
 
     private bool JustBack(TimeSpan now) => _backAt != Never && now - _backAt < Ms(BackFromTripMs);
 
+    // Seen 2026-12-24 (88 dangers of four bots): every third came within 3 minutes of the one before, one of them the fifth in
+    // a row and deadly: HP only just back, the next group gathered. So from the second on, HP nearly full first, then small groups.
+    internal const int DangerAgainMs = 180_000, CalmMs = 45_000;
+    internal const double CalmFleeUntil = 0.8;
+    private TimeSpan _lastDangerAt = Never, _calmFrom = Never;
+    private int _dangers;
+
+    /// <summary>For a while only small groups, and those with HP full: home from a trip, or in danger again and again.</summary>
+    private bool Careful(TimeSpan now) => JustBack(now) || _calmFrom != Never && now - _calmFrom < Ms(CalmMs);
+
     // Seen 2026-12-24 (45 times getting away in two days): it helped nearly every time (HP back in ~6 s), but began with HP
     // at 5–25 % when it fell fast (15 mobs: 43 % → 0 in 8 s). So how fast it falls counts too.
     private readonly Queue<(TimeSpan At, double Hp)> _hpSeen = [];
@@ -126,7 +137,7 @@ internal sealed partial class Brain
     /// <summary>With this little HP and this many on us we get away.</summary>
     private bool InDanger(double hp, int attackers, BotProfile p, TimeSpan now) =>
         hp < p.FleeAtHp && attackers >= 3 || (_dropping = attackers >= DropFrom && FallsFast(now, hp))
-        || hp < CarefulFleeAt && (JustBack(now) && attackers >= BackFleeFrom || _revivedAt != Never && now - _revivedAt < Ms(JustRevivedMs) && attackers >= 1);
+        || hp < CarefulFleeAt && (Careful(now) && attackers >= BackFleeFrom || _revivedAt != Never && now - _revivedAt < Ms(JustRevivedMs) && attackers >= 1);
     private TimeSpan _fleeSince = Never, _fleeQuietSince = Never;
 
     /// <summary>Seen in the game: 9 aggressive mobs took HP from 1071 to 0 in 10 s while the bot kept
@@ -146,7 +157,9 @@ internal sealed partial class Brain
                 return false;
             _fleeing = true;
             // Begun early: not over again the next moment.
-            _fleeUntil = Math.Max(p.FleeUntilHp, Math.Min(0.8, low + 0.2));
+            _dangers = _lastDangerAt != Never && now - _lastDangerAt < Ms(DangerAgainMs) ? _dangers + 1 : 1;
+            _lastDangerAt = now;
+            _fleeUntil = Math.Max(p.FleeUntilHp, _dangers > 1 ? CalmFleeUntil : Math.Min(0.8, low + 0.2));
             _awayWay = null;
             _fleeSince = now;
             _fleeQuietSince = Never;
@@ -164,6 +177,11 @@ internal sealed partial class Brain
         if (better || quiet || now - _fleeSince >= Ms(FleeMaxMs))
         {
             _fleeing = false;
+            if (_dangers > 1)
+            {
+                _calmFrom = now;
+                actions.Add(new NoteAction($"Kısa sürede {_dangers}. tehlike; bir süre can dolmadan yeni grup toplanmayacak."));
+            }
             actions.Add(new NoteAction(better ? "Can toparlandı; dövüşe dönülüyor." : quiet ? "Kimse saldırmıyor; devam." : "Kaçmak işe yaramadı; yeniden dövüşülüyor."));
             return false;
         }

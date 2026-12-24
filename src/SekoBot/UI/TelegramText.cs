@@ -15,6 +15,13 @@ internal static class TelegramText
         ("rapor", "Bütün botların kazancı, grafikli resim (rapor dün / hafta / ay)"),
         ("ara", "Pazarda eşya ara: /ara dolunay +8"),
         ("fiyat", "Eşyanın fiyatı gün gün, grafikli resim: /fiyat kutsama"),
+        ("oneri", "Kayıtlardan çıkan öneriler: farm yeri, satılacaklar, puanlar"),
+        ("firsat", "Pazarda ucuza duran, kâr bırakacak eşyalar"),
+        ("servet", "Her karakterin yangı ve çantasının değeri"),
+        ("olum", "Son 24 saatin ölümleri ve sebepleri"),
+        ("hedef", "Seviye ve yang hedeflerine ne kadar kaldı"),
+        ("sat", "Satıcıya git: sat, iksir al, farma dön"),
+        ("kanal", "Dövüş bitince başka kanala geç"),
         ("basla", "Farmı başlat (oyun kapalıysa açıp girer)"),
         ("dur", "Botu durdur (dövüş bitince)"),
         ("restart", "Oyunu yeniden başlat; bot kaldığı yerden sürer"),
@@ -35,14 +42,20 @@ internal static class TelegramText
         "/durum — bot ne yapıyor; can, mana, EXP, çanta, iksir, kazanılan yang, kesilen mob, ölüm\n" +
         "/ekran — oyun ekranının o anki fotoğrafı\n" +
         "/rapor — bütün botların bugünkü kazancı, grafikli resim. \"/rapor dün\", \"/rapor hafta\", \"/rapor ay\" da olur.\n" +
+        "/oneri — kayıtlardan çıkan öneriler: daha verimli farm yeri, satılacak değerli eşya, dağıtılmamış puan, yavaş bağlantı.\n" +
+        "/servet — her karakterin yangı, çantasının ve üstündekilerin değeri.\n" +
+        "/olum — son 24 saatin ölümleri ve sebepleri.  /hedef — hedeflere ne kadar kaldı.\n" +
         "\n" +
         "🛒 Pazar\n" +
+        "/firsat — satıldığı fiyattan belirgin ucuza duran eşyalar ve tahmini kârları.\n" +
         "/ara dolunay +8 — en ucuz satıcılar. Efsunla da (\"/ara küpe max hp\"), fiyat sınırıyla da (\"/ara kutsama <5m\") aranır.\n" +
         "/fiyat kutsama — eşyanın fiyatı gün gün, grafikli resim.\n" +
         "\n" +
         "🎮 Kontrol\n" +
         "/basla — farmı başlatır. Oyun kapalıysa açar, giriş ekranındaysa girer, sonra başlar.\n" +
         "/dur — botu durdurur; dövüşteyse dövüş bitince durur.\n" +
+        "/sat — satıcıya gider: satar, iksirleri tamamlar, farma döner.\n" +
+        "/kanal — dövüş bitince başka kanala geçer.\n" +
         "/restart — oyunu kapatıp yeniden açar, aynı karakterle girer, bot kaldığı yerden sürer.\n" +
         "/kapat — oyunu kapatır (bot çalışıyorsa önce satışı bitirip sakin bir yere çekilir).\n" +
         "/guncelle — yeni PARDUS sürümü varsa kurar; bot kaldığı yerden devam eder.\n" +

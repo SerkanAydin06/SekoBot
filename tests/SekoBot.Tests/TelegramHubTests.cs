@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SekoBot.Bot;
 using SekoBot.UI;
 using SekoBot.Update;
 using Xunit;
@@ -88,5 +89,44 @@ public class TelegramHubTests
         Assert.Equal(new TelegramSaid(5, "77", "/durum", "önceki"), said[0]);
         Assert.Equal(new TelegramSaid(6, "77", "ekran Ali", "", "abc", 42), said[1]);
         Assert.Equal(new TelegramSaid(7, "", ""), said[2]);
+    }
+
+    [Fact]
+    public void DeathsAndWealthAndFlipsInWords()
+    {
+        var now = new DateTime(2026, 1, 2, 12, 0, 0);
+        Assert.Contains("hiç ölüm yok", TelegramAnswers.Deaths([("Ali", new DeathNote(now.AddDays(-3), "c1", 20, "", "", []))], now));
+        string deaths = TelegramAnswers.Deaths([("Ali", new DeathNote(now.AddHours(-3), "c1", 20, "Veli", "", [])), ("Can", new DeathNote(now.AddHours(-1), "c1", 20, "", "", [])), ("Ali", new DeathNote(now.AddHours(-5), "c1", 20, "", "", []))], now);
+        Assert.StartsWith("💀 Son 24 saatte 3 ölüm: Ali 2, Can 1", deaths);
+        Assert.Contains("09:00 Ali", deaths);
+        string wealth = TelegramAnswers.WealthOf([new Wealth.Holder("Ali", now, 1_000_000, [new("Kılıç", "", 5, 2, false, 500_000, Wealth.From.Sold)], null)], now);
+        Assert.Contains("Ali: ≈ 2 milyon", wealth);
+        Assert.Contains("2 × Kılıç", wealth);
+        var listing = new MarketListing("Taş", 10, 1_000_000, 100_000, "", 1, "Satan", 0, 0, now.AddMinutes(-5));
+        string flips = TelegramAnswers.Flips([new Flips.Row("Taş", 5, 300_000, 20, 12, [listing], 0)], now);
+        Assert.Contains("Taş — 10 adet", flips);
+        Assert.Contains("Satan", flips);
+        Assert.Contains("yok", TelegramAnswers.Flips([], now));
+        Assert.Contains("Hedef yok", TelegramAnswers.GoalsOf([], now));
+    }
+
+    [Fact]
+    public void TheRecordsGiveAdvice()
+    {
+        var now = new DateTime(2026, 1, 2, 12, 0, 0);
+        static PlaceDay Day(string map, int x, double hours, long exp, int level, int deaths = 0) => new() { Day = new(2026, 1, 2), Map = map, X = x, Y = 100, Farm = hours * 60, Exp = exp, Level = level, Deaths = deaths };
+        var places = FarmPlaces.Of([("Ali", [Day("c1", 100, 3, 1_500_000, 28)]), ("Can", [Day("c1", 900, 2, 2_000_000, 29)]), ("Pro", [Day("c1", 500, 5, 50_000_000, 60)])], now.Date);
+        var card = Bot("Ali").Card with { Place = new PlaceNote("c1", 105, 100), Points = "2 beceri puanı" };
+        var tips = Advice.Of([("Ali", card)], places, [], [], new Dictionary<string, double> { ["Ali"] = 240, ["Can"] = 110, ["Veli"] = 120 }, now);
+        Assert.Contains(tips, t => t.Title.Contains("(900, 100)") && t.Why.Contains("1 milyon"));
+        Assert.DoesNotContain(tips, t => t.Title.Contains("(500, 100)")); // far stronger ones
+        Assert.Contains(tips, t => t.Title.Contains("dağıtılmamış puan"));
+        Assert.Contains(tips, t => t.Title.Contains("Ali bağlantısı yavaş: 240 ms"));
+        Assert.Equal(3, tips.Count);
+        var killer = Enumerable.Range(1, 3).Select(h => ("Can", new DeathNote(now.AddHours(-h), "c1", 20, "Veli", "", [])));
+        Assert.Contains("Veli son 24 saatte 3 kez", Assert.Single(Advice.Of([], [], killer, [], new Dictionary<string, double>(), now)).Title);
+        // At the best place already: nothing to tell.
+        Assert.Empty(Advice.Of([("Can", Bot("Can").Card with { Place = new PlaceNote("c1", 900, 100) })], places, [], [], new Dictionary<string, double>(), now));
+        Assert.Contains("yolunda", TelegramAnswers.Tips([]));
     }
 }
