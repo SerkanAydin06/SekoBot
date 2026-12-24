@@ -271,7 +271,10 @@ internal sealed partial class BotEngine : IDisposable
                         var watch = Stopwatch.StartNew();
                         // GÖRÜNTÜ mode: the game's memory not read at all (the user: "bellekten hiç bi bilgi almaması lazım").
                         bool vision = profile.ScreenPlay;
+                        long readFrom = Stopwatch.GetTimestamp();
                         var world = vision ? NoMemory() : ReadWorld(now);
+                        WorkShare.Add("bellek", readFrom);
+                        long viewFrom = Stopwatch.GetTimestamp();
                         bool memoryReady = TrackMemory(vision || world != null, now);
                         var state = new GameState(now, frame.Width, frame.Height,
                             world?.Stats?.HpFraction, world?.Stats?.MpFraction, world?.TargetHp, 0)
@@ -337,6 +340,8 @@ internal sealed partial class BotEngine : IDisposable
                                 : Math.Max(Potion(world, profile.Keys.HpPotion)?.Drinkable ?? 0, KindCount(world.Progress!, "HP")),
                             AnalysisMs = watch.Elapsed.TotalMilliseconds,
                         };
+                        WorkShare.Add("görünüm", viewFrom);
+                        long restFrom = Stopwatch.GetTimestamp();
                         // GÖRÜNTÜ: the state is the screen's (written by VisionTick); this one has no HP / MP (the panel
                         // showed them empty a moment now and then).
                         if (!vision)
@@ -388,7 +393,10 @@ internal sealed partial class BotEngine : IDisposable
                             ReadBagForCleaning();
                             LookForNotice(frame);
                             ReadDmForWhisper();
+                            WorkShare.Add("izleme", restFrom);
+                            long brainFrom = Stopwatch.GetTimestamp();
                             var (phase, actions) = TickBot(state);
+                            WorkShare.Add("karar", brainFrom);
                             // Recording is a side job: its error must not count as a failed tick (that would release
                             // the keys and, if it stays, stop a bot that reads the game well).
                             if (Volatile.Read(ref _recorder) is { } recorder)

@@ -915,14 +915,19 @@ internal sealed partial class GameWorldReader : IDisposable
 
     /// <returns>A <see cref="WorldMob"/>, a <see cref="DeadMob"/>, an <see cref="OtherPlayer"/>, a <see cref="TownNpc"/>, or null for anything else.</returns>
     /// <param name="selected">The selected mob: also when it just died (HP 0), so the bot sees it die.</param>
+    /// <summary>How much of an NPC holds all its fields, by class (worked out once, not for each mob at each look).</summary>
+    private readonly Dictionary<long, int> _npcSpans = [];
+
     private object? ReadNpc(long actor, long cls, bool selected = false)
     {
         // All fields in one read (much faster than one read per field).
-        int span = 0;
-        foreach (var f in Fields)
-            if (f.Class == "NPC")
-                span = Math.Max(span, Offset(cls, "NPC", f.Field));
-        span = Math.Max(span + 0x10, ActorRoot + 8);
+        if (!_npcSpans.TryGetValue(cls, out int span))
+        {
+            foreach (var f in Fields)
+                if (f.Class == "NPC")
+                    span = Math.Max(span, Offset(cls, "NPC", f.Field));
+            _npcSpans[cls] = span = Math.Max(span + 0x10, ActorRoot + 8);
+        }
         if (_npc.Length != span)
             _npc = new byte[span];
         if (!_memory.Read(actor, _npc, span))
