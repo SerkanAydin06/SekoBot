@@ -12,7 +12,7 @@ namespace SekoBot.Memory;
 /// </summary>
 internal sealed partial class GameWorldReader : IDisposable
 {
-    private readonly IMemorySource _memory;
+    private readonly LookCache _memory;
     private readonly long _moduleBase, _moduleSize;
     private readonly IDisposable? _owned;
     private readonly Dictionary<int, string> _names = [];
@@ -34,7 +34,7 @@ internal sealed partial class GameWorldReader : IDisposable
     /// <param name="moduleSize">Size of the game's exe in memory (to search it after a game update; 0 = don't search).</param>
     internal GameWorldReader(IMemorySource memory, long moduleBase, long moduleSize = 0, IDisposable? owned = null)
     {
-        _memory = memory;
+        _memory = new LookCache(memory);
         _moduleBase = moduleBase;
         _moduleSize = moduleSize;
         _owned = owned;
@@ -65,6 +65,7 @@ internal sealed partial class GameWorldReader : IDisposable
     {
         try
         {
+            _memory.Begin();
             return ReadCore();
         }
         catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or OverflowException)
@@ -72,6 +73,7 @@ internal sealed partial class GameWorldReader : IDisposable
             Status = "Dünya okunamadı: " + ex.Message;
             return null;
         }
+        finally { _memory.End(); }
     }
 
     private string _server = "";
@@ -216,11 +218,17 @@ internal sealed partial class GameWorldReader : IDisposable
         // kept up to date. Read once a second (192 slots).
         if (progress != null && DateTime.UtcNow - _bagReadAt >= TimeSpan.FromSeconds(1))
         {
-            _bag = ReadBagWindow(Pointer(instance + Offset(instanceClass, "m2data_C", "uiMain")));
+            var window = ReadBagWindow(Pointer(instance + Offset(instanceClass, "m2data_C", "uiMain")));
+            if (!window.SequenceEqual(_bag)) // the same list kept while nothing in it changed
+                _bag = window;
             _bagReadAt = DateTime.UtcNow;
         }
         if (progress != null && _bag.Count > 0)
-            progress = progress with { Inventory = WithBonuses(progress.Inventory, _bag) };
+        {
+            if (!ReferenceEquals(_joinedOf.Data, progress.Inventory) || !ReferenceEquals(_joinedOf.Window, _bag))
+                (_joinedOf, _joined) = ((progress.Inventory, _bag), WithBonuses(progress.Inventory, _bag));
+            progress = progress with { Inventory = _joined };
+        }
         // Skills change only when one is learned or levelled: every few seconds is plenty.
         if (DateTime.UtcNow - _skillsReadAt >= TimeSpan.FromSeconds(3))
         {
@@ -522,6 +530,9 @@ internal sealed partial class GameWorldReader : IDisposable
                 .. window.Select(i => i.Bonuses == null && bonuses.TryGetValue((i.Slot, i.Vnum), out var b) ? i with { Bonuses = b } : i)];
     }
     private DateTime _bagReadAt = DateTime.MinValue;
+    /// <summary>The bag put together last, and what it was made of: the same list is given on until one of them changes.</summary>
+    private (object? Data, object? Window) _joinedOf;
+    private List<InventoryItem> _joined = [];
     private readonly byte[] _slotBytes = new byte[0x10];
 
     /// <summary>
@@ -883,6 +894,9 @@ internal sealed partial class GameWorldReader : IDisposable
         return found?.ToArray();
     }
 
+    private byte[] _bagBytes = [], _bagBytesWere = [], _bagBitsWere = [];
+    private List<InventoryItem> _bagItems = [];
+
     private List<InventoryItem> ReadInventory(long map)
     {
         var items = new List<InventoryItem>();
@@ -896,9 +910,15 @@ internal sealed partial class GameWorldReader : IDisposable
         long bitsAt = maxBits > 128 ? Pointer(map + 0x20) : map + 0x10;
         if (!MemoryReads.IsPointer(bitsAt) || !_memory.Read(bitsAt, bits, (count + 7) / 8))
             return items;
-        var elements = new byte[count * InventoryStride];
-        if (!_memory.Read(data, elements, elements.Length))
+        int size = count * InventoryStride;
+        if (_bagBytes.Length != size)
+            _bagBytes = new byte[size];
+        var elements = _bagBytes;
+        if (!_memory.Read(data, elements, size))
             return items;
+        // Nothing changed since the last look (nearly always): the list made then.
+        if (elements.AsSpan().SequenceEqual(_bagBytesWere) && bits.AsSpan().SequenceEqual(_bagBitsWere))
+            return _bagItems;
         for (int i = 0; i < count; i++)
         {
             if ((bits[i / 8] & (1 << (i % 8))) == 0)
@@ -910,6 +930,7 @@ internal sealed partial class GameWorldReader : IDisposable
             if (vnum > 0 && amount > 0 && slot >= 0)
                 items.Add(new InventoryItem(slot, vnum, amount, Bonuses(elements, at + InventoryValue)));
         }
+        (_bagBytes, _bagBytesWere, _bagBitsWere, _bagItems) = (_bagBytesWere, elements, bits, items);
         return items;
     }
 

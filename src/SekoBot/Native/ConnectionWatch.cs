@@ -79,8 +79,9 @@ internal sealed class ConnectionWatch : IDisposable
         foreach (var (part, name) in known)
             if (all.Any(c => c.Contains(part, StringComparison.OrdinalIgnoreCase)))
                 return name;
-        return all.Any(c => c.Contains("wireguard", StringComparison.OrdinalIgnoreCase) || c.Contains("wintun", StringComparison.OrdinalIgnoreCase)
-            || c.Contains("TAP-", StringComparison.OrdinalIgnoreCase)) ? "VPN" : "";
+        // Whose it is isn't known: the card's own name with it, so it can be told by that.
+        return all.FirstOrDefault(c => c.Contains("wireguard", StringComparison.OrdinalIgnoreCase) || c.Contains("wintun", StringComparison.OrdinalIgnoreCase)
+            || c.Contains("TAP-", StringComparison.OrdinalIgnoreCase)) is { } other ? $"VPN ({(other.Length > 40 ? other[..40].Trim() : other)})" : "";
     }
 
     private async Task PingLoopAsync()

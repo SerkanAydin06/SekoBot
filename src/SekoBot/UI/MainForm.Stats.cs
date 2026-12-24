@@ -85,15 +85,24 @@ internal sealed partial class MainForm
         : InputDriver.Enabled && _engine?.DriverUnavailable == true ? (InputDriver.Way == InputWay.Board ? "Kart hatası" : "Sürücü hatası", Theme.Red)
         : InputDriver.Enabled ? (InputDriver.Name, Theme.GoldLight) : ("Normal girdi", Theme.Muted);
 
+    /// <summary>While the window isn't seen, its labels are renewed at every this many ticks (2 s).</summary>
+    private const int UnseenEvery = 5;
+    private int _unseenTicks;
+
     private void UpdateStats()
     {
-        var modeDisplay = InputModeDisplay;
-        _inputMode.Text = modeDisplay.Text;
-        _inputMode.ForeColor = modeDisplay.Color;
-        ShowTop();
-        ShowNumbers();
-        ShowSummary();
-        UpdateRunItems();
+        // Not seen (only the side panel open): its labels are kept up now and then, not all the time.
+        bool shown = Visible && WindowState != FormWindowState.Minimized || ++_unseenTicks % UnseenEvery == 0;
+        if (shown)
+        {
+            var modeDisplay = InputModeDisplay;
+            _inputMode.Text = modeDisplay.Text;
+            _inputMode.ForeColor = modeDisplay.Color;
+            ShowTop();
+            ShowNumbers();
+            ShowSummary();
+            UpdateRunItems();
+        }
         // The game server in the header (market prices are kept per server).
         if (_engine?.World is { Server.Length: > 0 } here && _connection.ForeColor == Theme.Green)
         {
@@ -117,6 +126,8 @@ internal sealed partial class MainForm
         WatchBots();
         WatchGoals();
         CheckWhisperInbox();
+        if (!shown)
+            return;
         string identity = "v" + BuildInfo.Version + (Instance.IsFirst ? "" : $"  ·  {Instance.Number}. PARDUS") + (name.Length > 0 ? $"  ·  {name}" : "");
         if (_identity.Text != identity)
         {

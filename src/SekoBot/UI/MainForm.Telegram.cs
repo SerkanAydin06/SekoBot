@@ -263,9 +263,17 @@ internal sealed partial class MainForm
 
     /// <summary>This SekoBot's status for "durum" on Telegram: every SekoBot writes it (durum-N.txt) every
     /// 10 s, the first one (the one Telegram talks to) puts them all together.</summary>
+    private DateTime _cardMadeAt;
+    private string _cardMadeFor = "";
+
     private void ShareStatus(string name)
     {
-        ShareCard(name);
+        // Sent on once a second: no need to be made more often.
+        if (DateTime.UtcNow - _cardMadeAt >= TimeSpan.FromSeconds(1) || name != _cardMadeFor)
+        {
+            (_cardMadeAt, _cardMadeFor) = (DateTime.UtcNow, name);
+            ShareCard(name);
+        }
         if (DateTime.UtcNow - _statusSharedAt < TimeSpan.FromSeconds(10))
             return;
         _statusSharedAt = DateTime.UtcNow;

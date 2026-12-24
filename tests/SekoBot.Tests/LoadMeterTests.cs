@@ -31,8 +31,8 @@ public class LoadMeterTests
     [Fact]
     public void Tells_which_jobs_take_the_time()
     {
-        var jobs = new List<(string, TimeSpan)> { ("bellek", TimeSpan.FromSeconds(6)), ("panel", TimeSpan.FromSeconds(1.5)), ("bos", TimeSpan.FromMilliseconds(3)) };
-        Assert.Equal($"bellek 60, panel 15", WorkShare.Line(jobs, TimeSpan.FromSeconds(100)));
+        var jobs = new List<(string, TimeSpan, long)> { ("bellek", TimeSpan.FromSeconds(6), 200L << 20), ("panel", TimeSpan.FromSeconds(1.5), 0), ("bos", TimeSpan.FromMilliseconds(3), 0) };
+        Assert.Equal("bellek 60/2, panel 15/0", WorkShare.Line(jobs, TimeSpan.FromSeconds(100)));
         Assert.Equal("", WorkShare.Line(jobs, TimeSpan.Zero));
     }
 
