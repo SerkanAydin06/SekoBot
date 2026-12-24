@@ -808,6 +808,9 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
             runTime = e.Fishing || e.FishingPaused ? Duration(e.FishingTime) : "";
             // The numbers per hour and the last pull are in the chips on top.
             pace = "";
+            double worth = e.FishCatch.Worth, fishedFor = e.FishingTime.TotalHours;
+            var dearest = e.FishCatch.Best(1);
+            tiles.Add(new("PAZAR DEĞERİ", worth >= 1 ? "≈ " + MarketBoard.Short(worth) : "—", worth >= 1 && fishedFor >= 0.25 ? $"saatte ≈ {MarketBoard.Short(worth / fishedFor)}" : dearest.Count > 0 ? dearest[0].Name : "", worth >= 1 ? Tone.Gold : Tone.Neutral, Icon: "coin"));
             int? free = inGame ? world!.Progress?.FreeSlots() : null;
             tiles.Add(new("ÇANTA", free is int f ? $"{f} boş yer" : "—", "", free is <= 4 ? Tone.Amber : Tone.Neutral, Icon: "bag"));
         }

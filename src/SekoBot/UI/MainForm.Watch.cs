@@ -43,7 +43,13 @@ internal sealed partial class MainForm
             foreach (string text in tell)
             {
                 WriteLog(text.Replace("\n", " "));
-                if (await TelegramNotifier.SendSurelyAsync(_profile.TelegramToken, _profile.TelegramChatId, text, TelegramHub.NoticeButtons(text, names)) is string error)
+                var buttons = TelegramHub.NoticeButtons(text, names);
+                // Something is wrong with one that still answers: what its game shows goes along.
+                if (buttons != null && text.StartsWith('⚠') && names.OrderByDescending(n => n.Length).FirstOrDefault(n => text.Contains(" " + n + " ", StringComparison.Ordinal)) is { } troubled
+                    && await HubOrderAsync(troubled, "ekran", _engine?.CharacterName ?? "") is (_, { } screen)
+                    && await TelegramNotifier.SendScreenshotAsync(_profile.TelegramToken, _profile.TelegramChatId, screen, CancellationToken.None, text, buttons) == null)
+                    continue;
+                if (await TelegramNotifier.SendSurelyAsync(_profile.TelegramToken, _profile.TelegramChatId, text, buttons) is string error)
                     WriteLog(error);
             }
         }

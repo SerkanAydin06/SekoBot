@@ -49,6 +49,9 @@ internal static class TelegramHub
     internal static string Light(Bot b) => b.Age > Late ? "⚪" : !b.Card.Running ? b.Card.Now.Contains("mola", StringComparison.CurrentCultureIgnoreCase) ? "☕" : "🔴"
         : b.Card.Tone is Tone.Red or Tone.Amber ? "🟠" : "🟢";
 
+    /// <summary>One line on a bot, beside its name.</summary>
+    internal static string Brief(Bot b) => string.Join(" · ", new[] { b.Card.Level > 0 ? $"Sv {b.Card.Level}" : "", b.Card.Mode, b.Card.Now }.Where(x => x.Length > 0));
+
     /// <summary>The list: a few lines a bot, the sum on top.</summary>
     internal static string List(IReadOnlyList<Bot> bots, DateTime now)
     {
