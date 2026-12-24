@@ -51,7 +51,7 @@ internal sealed partial class MarketForm : Form
     private readonly MarketDetail _detail;
     private readonly Label _sellerTitle;
     private readonly ProButton _go, _want, _all, _copy;
-    private readonly ToolTip _tips = new() { InitialDelay = 400 };
+    private readonly ProTip _tips = new() { InitialDelay = 400 };
 
     private readonly Card _priceFilters, _priceCard;
     private readonly TextBox _priceFind;

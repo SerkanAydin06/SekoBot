@@ -24,7 +24,7 @@ internal sealed partial class InsightForm : Form
     private readonly Panel _head;
     private readonly NavButton[] _tabs, _spans;
     private readonly NavButton _excel;
-    private readonly ToolTip _tips = new() { InitialDelay = 400 };
+    private readonly ProTip _tips = new() { InitialDelay = 400 };
     private readonly System.Windows.Forms.Timer _tick = new() { Interval = 30_000 }, _typing = new() { Interval = 200 };
     private readonly Font _name = new("Segoe UI", 9.5f, FontStyle.Bold), _body = new("Segoe UI", 9.5f), _small = new("Segoe UI", 8.25f), _pill = new("Segoe UI", 8.25f, FontStyle.Bold);
 

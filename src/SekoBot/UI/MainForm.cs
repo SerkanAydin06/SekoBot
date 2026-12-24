@@ -35,7 +35,7 @@ internal sealed partial class MainForm : Form
     private readonly ItemTable _runItems;
     private readonly Label _runItemsInfo;
     private int _runItemsVersion = -1;
-    private readonly Card _settingsCard;
+    private readonly Panel _settingsCard;
     private readonly Label _pageTitle, _pageInfo, _events, _identity, _inputMode;
 
     // ── Modes: what this SekoBot does (farm, market, fishing), one tab each at the top ──
@@ -50,9 +50,9 @@ internal sealed partial class MainForm : Form
     /// sekmesinde sadece farm ile ilgili şeyler olsun").</summary>
     private static readonly int[] FarmTabs = [0, 1, 2, 3, 4, VisionAreaTab, VisionBagTab], GeneralTabs = [NotifyTab, 7, 5, 10, SystemTab];
     private const int NotifyTab = 6, SystemTab = 8, MarketTab = 9, VisionAreaTab = 11, VisionBagTab = 12;
-    private Label _railCaption = null!;
-    private TextBox _search = null!;
-    private Field _searchField = null!;
+    private readonly Label[] _railCaptions = new Label[3];
+    /// <summary>The windows opened from the left menu, under the settings pages.</summary>
+    private readonly List<NavButton> _windowButtons = [];
     private readonly NavButton[] _modeButtons;
     private readonly Panel _side;
     // ── The new panel: the card at the top (who, what, how long, start / stop), the numbers, what just happened ──
@@ -191,16 +191,16 @@ internal sealed partial class MainForm : Form
             modes.Controls.Add(_modeButtons[i]);
         }
         // The game's server and channel (market prices are kept per server); the dot: connected or not.
-        _connection = new Chip { Text = "○  Oyun bekleniyor", Bounds = new Rectangle(598, 12, 186, 40), Font = new Font("Segoe UI", 9f), ForeColor = Theme.Muted };
+        _connection = new Chip { Text = "○  Oyun bekleniyor", Bounds = new Rectangle(598, 12, 166, 40), Font = new Font("Segoe UI", 9f), ForeColor = Theme.Muted };
         header.Controls.Add(_connection);
-        _gameButton = new ProButton { Text = "Oyunu seç", Icon = "user", Kind = ButtonKind.Ghost, Bounds = new Rectangle(792, 12, 188, 40), Font = new Font("Segoe UI", 9f) };
+        _gameButton = new ProButton { Text = "Oyunu seç", Icon = "user", Kind = ButtonKind.Ghost, Bounds = new Rectangle(772, 12, 164, 40), Font = new Font("Segoe UI", 9f) };
         _gameButton.Click += (_, _) => ShowGameMenu();
         header.Controls.Add(_gameButton);
         // The window's buttons in one capsule like the mode switch: the side panel, full screen | minimise, close
         // (the user: make them look as one, of good quality).
-        var windowButtons = new Card { Bounds = new Rectangle(988, 12, 180, 40), BackColor = Theme.Inset };
+        var windowButtons = new Card { Bounds = new Rectangle(944, 12, 224, 40), BackColor = Theme.Inset };
         header.Controls.Add(windowButtons);
-        var tips = new ToolTip();
+        var tips = new ProTip();
         IconButton WindowButton(string icon, int x, string tip, Action click, bool danger = false)
         {
             var button = new IconButton { Icon = icon, Danger = danger, Bounds = new Rectangle(x, 4, 40, 32) };
@@ -209,12 +209,13 @@ internal sealed partial class MainForm : Form
             windowButtons.Controls.Add(button);
             return button;
         }
-        WindowButton("layers", 6, "Yan panel (mini mod)", GoMini);
+        WindowButton("search", 6, "Hızlı arama (Ctrl+K): ayar, sayfa, pencere, eşya", OpenQuickFind);
+        WindowButton("layers", 48, "Yan panel (mini mod)", GoMini);
         // The window over the whole screen, everything in it bigger (again: back to its size).
-        _bigButton = WindowButton("expand", 48, "Tam ekran", ToggleBig);
-        windowButtons.Controls.Add(new Panel { Bounds = new Rectangle(90, 10, 1, 20), BackColor = Theme.Border });
-        WindowButton("min", 92, "Simge durumuna küçült", () => WindowState = FormWindowState.Minimized);
-        WindowButton("x", 134, "Kapat", Close, danger: true);
+        _bigButton = WindowButton("expand", 90, "Tam ekran", ToggleBig);
+        windowButtons.Controls.Add(new Panel { Bounds = new Rectangle(133, 10, 1, 20), BackColor = Theme.Border });
+        WindowButton("min", 136, "Simge durumuna küçült", () => WindowState = FormWindowState.Minimized);
+        WindowButton("x", 178, "Kapat", Close, danger: true);
         // Moved only by the mark and the name (the user: the rest of the strip showed the move cursor but didn't move).
         foreach (Control c in new Control[] { title, mark, _inputMode })
         {
@@ -228,31 +229,29 @@ internal sealed partial class MainForm : Form
         var side = _side = new Panel { Bounds = new Rectangle(0, B, 192, 678), BackColor = Theme.Rail };
         Controls.Add(side);
         side.Controls.Add(new Panel { Bounds = new Rectangle(191, 0, 1, 678), BackColor = Theme.Border });
-        _dashButton = new NavButton { Text = "Panel", Icon = "grid", Bounds = new Rectangle(10, 14, 172, 40), Font = new Font("Segoe UI", 9.5f) };
-        _dashButton.Click += (_, _) => SelectTab(-1);
-        side.Controls.Add(_dashButton);
-        _railCaption = Theme.Label(side, "", new Rectangle(22, 66, 150, 20), 7.5f, Theme.Faint, FontStyle.Bold);
-        // On the Ayarlar page: a search over every setting (its page opens, the setting scrolled into view).
-        _search = new TextBox
+        // One menu for everything (2026-12-24, the user: "daha derli toplu"): the panel, the farm's settings, the general
+        // ones, the windows. Placed by LayoutRail.
+        NavButton RailButton(string text, string icon, Action click)
         {
-            BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None,
-            Font = new Font("Segoe UI", 9.5f), PlaceholderText = "🔍  Ayar ara…",
-        };
-        _search.TextChanged += (_, _) => SearchSettings();
-        // In a rounded dark box (the native one was a light square); shown on the Ayarlar page only.
-        _searchField = new Field(_search) { Bounds = new Rectangle(10, 16, 172, 34), Visible = false };
-        side.Controls.Add(_searchField);
+            var button = new NavButton { Text = text, Icon = icon, Bounds = new Rectangle(10, 10, 172, RailRow), Font = new Font("Segoe UI", 9.5f) };
+            button.Click += (_, _) => click();
+            side.Controls.Add(button);
+            return button;
+        }
+        _dashButton = RailButton("Panel", "grid", () => OpenTab(-1));
+        string[] railCaptions = ["FARM  AYARLARI", "GENEL  AYARLAR", "PENCERELER"];
+        for (int i = 0; i < railCaptions.Length; i++)
+            _railCaptions[i] = Theme.Label(side, railCaptions[i], new Rectangle(22, 66, 150, 18), 7.5f, Theme.Faint, FontStyle.Bold);
         (string Name, string Icon)[] tabNames = [("Saldırı", "sword"), ("Hedef", "target"), ("Eşya", "bag"), ("İksir · Beceri", "flask"), ("Alan", "pin"),
                              ("Güvenlik · Mola", "shield"), ("Bildirim", "bell"), ("Tuşlar", "key"), ("Sistem", "cog"), ("Pazar", "cart"),
                              ("Pencere · Açılış", "layers"), ("Alan", "pin"), ("Çanta", "bag")];
         _tabButtons = new NavButton[tabNames.Length];
         _tabPages = new Panel[tabNames.Length];
         _events = new Label { Visible = false };
-        var foot = new Card { Bounds = new Rectangle(10, 678 - 12 - 96, 172, 96) };
+        var foot = new Card { Bounds = new Rectangle(10, 678 - 10 - 48, 172, 48) };
         side.Controls.Add(foot);
-        _identity = Theme.Label(foot, "v" + BuildInfo.Version, new Rectangle(12, 10, 150, 22), 8.5f, Theme.Muted, FontStyle.Bold);
-        Theme.Label(foot, "Başlat · " + StartKey, new Rectangle(12, 36, 150, 20), 8f, Theme.Faint);
-        Theme.Label(foot, "Durdur · " + StopKey, new Rectangle(12, 58, 150, 20), 8f, Theme.Faint);
+        _identity = Theme.Label(foot, "v" + BuildInfo.Version, new Rectangle(12, 4, 152, 20), 8.5f, Theme.Muted, FontStyle.Bold);
+        Theme.Label(foot, $"{StartKey} başlat  ·  {StopKey} durdur", new Rectangle(12, 24, 156, 18), 8f, Theme.Faint);
 
         // ── The card at the top: who, what the bot is doing, how long, start / stop ──
         var hero = _hero = new Card { Bounds = new Rectangle(202, B + 12, 966, 84) };
@@ -347,22 +346,25 @@ internal sealed partial class MainForm : Form
         _targetMeter = Bar("Hedef", Theme.Gold, 148);
 
         // ── Settings pages: one big card, title + what the page is for (under the card at the top) ──
-        _settingsCard = new Card { Bounds = new Rectangle(202, B + 108, 966, 558), Visible = false };
+        _settingsCard = new Panel { Bounds = new Rectangle(202, B + 108, 966, 558), Visible = false, BackColor = Theme.Background };
         Controls.Add(_settingsCard);
-        _pageTitle = Theme.Label(_settingsCard, "", new Rectangle(24, 12, 260, 32), 14f, Theme.Text, FontStyle.Bold);
-        _pageInfo = Theme.Label(_settingsCard, "", new Rectangle(290, 16, 652, 26), 9f, Theme.Muted);
+        _pageTitle = Theme.Label(_settingsCard, "", new Rectangle(2, 0, 700, 28), 13.5f, Theme.Text, FontStyle.Bold);
+        _pageInfo = Theme.Label(_settingsCard, "", new Rectangle(2, 28, 900, 20), 9f, Theme.Muted);
         for (int i = 0; i < tabNames.Length; i++)
         {
             int index = i;
-            _tabButtons[i] = new NavButton { Text = tabNames[i].Name, Icon = tabNames[i].Icon, Bounds = new Rectangle(10, 90 + i * 44, 172, 40), Font = new Font("Segoe UI", 9.5f) };
-            _tabButtons[i].Click += (_, _) => SelectTab(index);
-            side.Controls.Add(_tabButtons[i]);
-            _tabPages[i] = new Panel { Bounds = new Rectangle(24, 62, 918, 296), BackColor = Theme.Surface, Visible = false, AutoScroll = true };
+            _tabButtons[i] = RailButton(tabNames[i].Name, tabNames[i].Icon, () => OpenTab(index));
+            _tabPages[i] = new Panel { Bounds = new Rectangle(0, 56, 966, 296), BackColor = Theme.Background, Visible = false, AutoScroll = true };
             Theme.DarkScrollBars(_tabPages[i]);
             _settingsCard.Controls.Add(_tabPages[i]);
         }
-        // A thin line under the title.
-        _settingsCard.Controls.Add(new Panel { Bounds = new Rectangle(24, 52, 918, 1), BackColor = Theme.Border });
+        (string Name, string Icon, Action Open)[] windows =
+        [
+            ("Pazar listesi", "cart", () => OpenMarketWindow()), ("Analiz", "trend", () => OpenInsight(InsightForm.Tab.Growth)),
+            ("Tüm günlükler", "list", () => AllLogsForm.Open()), ("Canlı harita", "map", OpenLiveMap),
+        ];
+        foreach (var (name, icon, open) in windows)
+            _windowButtons.Add(RailButton(name, icon, open));
 
         // The settings pages, each built on its own (MainForm.Settings.cs).
         BuildAttackPage(_tabPages[0]);
@@ -569,12 +571,11 @@ internal sealed partial class MainForm : Form
             "Altın sütun: şimdiye kadar en çok balık getiren süre.")
             { Bounds = new Rectangle(18, 396, 724, 94), Anchor = AnchorStyles.Bottom | AnchorStyles.Left });
 
-        // The pages as tall as their card; the explanations under the settings.
+        // The pages as tall as their part of the window.
         foreach (var page in _tabPages)
         {
-            page.Height = _settingsCard.Height - page.Top - 18;
-            StackHints(page);
-            TipSettings(page);
+            page.Height = _settingsCard.Height - page.Top;
+            SettingBoard.Arrange(page);
         }
         SelectTab(-1);
 
@@ -722,7 +723,9 @@ internal sealed partial class MainForm : Form
     }
 
     /// <summary>Shows one mode: FARM (the hunting bot with its pages), PAZAR (the market watch), BALIKÇILIK.</summary>
-    private void SetMode(int mode, bool save = true)
+    private void SetMode(int mode, bool save = true) => Quiet(() => ShowMode(mode, save));
+
+    private void ShowMode(int mode, bool save)
     {
         _inSettings = mode == SettingsMode;
         if (!_inSettings)
@@ -731,7 +734,7 @@ internal sealed partial class MainForm : Form
         SuspendLayout();
         _side.Visible = rail;
         _dashboard.Visible = farm;
-        LayoutRail(null);
+        LayoutRail();
         if (_inSettings)
             SelectTab(_settingsTab);
         else if (farm)
@@ -793,8 +796,6 @@ internal sealed partial class MainForm : Form
         _fishDashAt = DateTime.MinValue;
         for (int i = 0; i < _modeButtons.Length; i++)
             _modeButtons[i].Selected = i == mode;
-        if (_inSettings)
-            _search.Focus();
         ResumeLayout(true);
         if (market)
             ShowAttack();

@@ -41,7 +41,7 @@ internal sealed partial class MainForm
         _screenMode.Click += (_, _) => SetPlayMode(true);
         _playModes.Controls.Add(_memoryMode);
         _playModes.Controls.Add(_screenMode);
-        var tips = new ToolTip();
+        var tips = new ProTip();
         tips.SetToolTip(_memoryMode, "Bellek modu: bot her şeyi oyunun belleğinden okur (tüm özellikler).");
         tips.SetToolTip(_screenMode, "Görüntü modu: bot sadece ekrana bakarak farm yapar.");
         _reloads.Add(() => { if (_settingsCard != null) ApplyPlayMode(); });
@@ -106,7 +106,7 @@ internal sealed partial class MainForm
             _log.Bounds = _logFarm;
             PlaceLogFilters();
         }
-        LayoutRail(null);
+        LayoutRail();
     }
 
     // ── Asked when PARDUS is opened by hand ──

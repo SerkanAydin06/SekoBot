@@ -224,7 +224,7 @@ internal static class Theme
 }
 
 /// <summary>Rounded card with a thin border (its corners in the colour behind it); a caption on top when given.</summary>
-internal sealed class Card : Panel
+internal class Card : Panel
 {
     public Card()
     {
@@ -287,7 +287,12 @@ internal sealed class Card : Panel
                 TextRenderer.DrawText(g, _captionRight, right, row, Theme.Muted, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
             }
         }
+        DrawOn(g, caption);
     }
+
+    /// <summary>What a kind of card draws on its surface; without its <paramref name="texts"/> behind the controls on it
+    /// (Windows' text ignores the moved origin there: it came out at the wrong place).</summary>
+    protected virtual void DrawOn(Graphics g, bool texts) { }
 
     /// <summary>Where the caption line is (the card's top).</summary>
     public Rectangle CaptionRow

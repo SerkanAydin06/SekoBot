@@ -279,7 +279,7 @@ internal sealed class AllLogsForm : Form
         private readonly List<(string Label, string Value, Color Color)> _chips = [];
         private readonly List<(Rectangle Box, Action Click, string Tip)> _spots = [];
         private readonly TextBox _find;
-        private readonly ToolTip _tips = new() { InitialDelay = 500 };
+        private readonly ProTip _tips = new() { InitialDelay = 500 };
         private string _tip = "";
         private Rectangle _findBox;
         private int _filter;
