@@ -270,8 +270,8 @@ public class MemoryTripTests
     [Fact]
     public void Of_two_of_ours_only_the_later_name_moves()
     {
-        Assert.True(BotEngine.ShouldYield("KikYorEs", "HustDoDit"));
-        Assert.False(BotEngine.ShouldYield("HustDoDit", "KikYorEs"));
+        Assert.True(BotEngine.ShouldYield("Beta", "Alfa"));
+        Assert.False(BotEngine.ShouldYield("Alfa", "Beta"));
     }
 
     [Fact]

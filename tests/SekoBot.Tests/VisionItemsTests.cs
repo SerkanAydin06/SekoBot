@@ -69,8 +69,8 @@ public class VisionItemsTests
     public void The_panel_shows_the_exp_the_meter_took_not_a_misread_look()
     {
         // 2026-12-12 12:54: the bar at %0,01 while 776.009 EXP were left (a misread look shown).
-        var misread = new CharacterSheet("Nargitay", 23, 116, 776009);
-        var counted = new CharacterSheet("Nargitay", 23, 1759331, 776009);
+        var misread = new CharacterSheet("Bardolay", 23, 116, 776009);
+        var counted = new CharacterSheet("Bardolay", 23, 1759331, 776009);
         Assert.Equal(1759331, BotEngine.Trusted(misread, counted)!.Exp);
         Assert.Equal(116, BotEngine.Trusted(misread, counted with { Level = 22 })!.Exp); // another level: as read
         Assert.Null(BotEngine.Trusted(null, counted));

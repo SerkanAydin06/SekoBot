@@ -98,6 +98,8 @@ internal sealed partial class MainForm
                 reply = await TelegramScreenshotAsync(token, chat, cancel);
             else if (TelegramNotifier.Command(text) == "rapor" && (text.TrimStart().StartsWith('/') || WhisperSender.WhisperFrom(replyTo) == null))
                 reply = await TelegramReportAsync(token, chat, string.Join(' ', text.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1)), cancel);
+            else if (TelegramNotifier.Command(text) is "ara" or "fiyat" && (text.TrimStart().StartsWith('/') || WhisperSender.WhisperFrom(replyTo) == null))
+                reply = await TelegramMarketAsync(token, chat, TelegramNotifier.Command(text) == "fiyat", MarketAnswers.Words(text), cancel);
             else
                 reply = TelegramMessage(text, replyTo);
         }
@@ -290,7 +292,7 @@ internal sealed partial class MainForm
             _profile.ScreenPlay ? e?.VisionYang ?? 0 : session?.Yang ?? 0, _profile.ScreenPlay ? e?.VisionDeaths ?? 0 : e?.Stats.Deaths ?? 0,
             sum.RunTime, sum.Alerts.Count > 0 ? sum.Alerts[0].Text : "", _link?.PublicIp ?? "", Environment.MachineName,
             e is { Fishing: true } or { FishingPaused: true } ? "Balık" : e is { ScanningMarket: true } ? "Pazar" : e is { BotRunning: true } ? "Farm" : "",
-            Money: e?.World?.Progress?.Yang, Bag: BagNow(e?.World?.Progress)));
+            Money: e?.World?.Progress?.Yang, Bag: BagNow(e?.World?.Progress), Death: e?.LastDeath is { } death && DateTime.Now - death.At < TimeSpan.FromMinutes(10) ? death : null));
     }
 
     private (DateTime At, BagLot[]? Lots) _bagLots;

@@ -77,7 +77,7 @@ internal sealed class PickProbe
     }
 
     /// <summary>
-    /// The game refused an item while one beside us read "ours" with someone else's name over it (2026-12-20 IREOSTA after an
+    /// The game refused an item while one beside us read "ours" with someone else's name over it (2026-12-20 after an
     /// update: "hhhhuu" written, the "ours" byte set, our own name not seen on an item yet): the name is the truth.
     /// </summary>
     internal static bool OthersNamed(WorldSnapshot world, string me) => me.Length > 0 && (world.Drops ?? []).Any(d =>

@@ -9,7 +9,7 @@ namespace SekoBot.UI;
 internal sealed record BotCard(string Name, int Level, string Now, Tone Tone, bool Running, double? Hp, double? Mp,
     int? BagFree, int? HpPotions, int? MpPotions, int Kills, long Exp, long Yang, int Deaths, string Run, string Alert = "",
     string Ip = "", string Machine = "", string Mode = "", string Via = "",
-    long? Money = null, BagLot[]? Bag = null);
+    long? Money = null, BagLot[]? Bag = null, DeathNote? Death = null);
 
 /// <summary>
 /// Every bot's log in one folder (the user 2026-12-19: "tüm botları ve günlüklerini aynı anda görebilmenin bir yolu var
@@ -312,6 +312,11 @@ internal static class AllLogs
             {
                 if (news.Card.Run.Length > 0)
                     Bot.Growth.Took(folder, name, Bot.Growth.Minutes(card.Run), card.Kills, card.Exp, card.Yang, card.Deaths, card.Mode is "Farm" or "", card.Level, DateTime.Now, card.Money);
+                if (card.Death is { } death)
+                {
+                    DeathBook.Took(folder, name, death);
+                    card = card with { Death = null };
+                }
                 if (card is { Bag: { } bag, Money: long money })
                 {
                     Wealth.Save(folder, name, new BagNote(DateTime.Now, money, bag));
@@ -354,19 +359,27 @@ internal sealed class BotLogReader(string folder, string key)
         !Directory.Exists(folder) ? [] : [.. new DirectoryInfo(folder).GetFiles("*" + AllLogs.StatusEnd)
             .Where(f => DateTime.UtcNow - f.LastWriteTimeUtc < within).Select(f => f.Name[..^AllLogs.StatusEnd.Length]).Order(StringComparer.CurrentCultureIgnoreCase)];
 
-    public List<string> Read()
+    /// <summary>A bot's state and when it was written; null: none, or being written just now.</summary>
+    internal static (BotCard Card, DateTime Seen)? CardOf(string folder, string key, DateTime but = default)
     {
         try
         {
             var state = new FileInfo(Path.Combine(folder, key + AllLogs.StatusEnd));
-            if (state.Exists && state.LastWriteTimeUtc != SeenUtc)
+            if (state.Exists && state.LastWriteTimeUtc != but)
             {
                 using var s = new FileStream(state.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 if (s.Length is > 0 and < 16 * 1024 && JsonSerializer.Deserialize<BotCard>(s) is { } card)
-                    (Card, SeenUtc) = (card, state.LastWriteTimeUtc);
+                    return (card, state.LastWriteTimeUtc);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { } // being written: next time
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        return null;
+    }
+
+    public List<string> Read()
+    {
+        if (CardOf(folder, key, SeenUtc) is var (card, seen))
+            (Card, SeenUtc) = (card, seen);
         try
         {
             string path = Path.Combine(folder, key + AllLogs.LogEnd);

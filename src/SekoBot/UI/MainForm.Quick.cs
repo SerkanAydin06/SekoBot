@@ -68,7 +68,8 @@ internal sealed partial class MainForm
         Window("Moblar ve düşenler", "Hangi mob ne kazandırıyor", "skull", () => OpenInsight(InsightForm.Tab.Mobs), "drop", first: false);
         Window("Servet", "Karakterlerin yangı ve çantası", "coin", () => OpenInsight(InsightForm.Tab.Wealth), "para yang", first: false);
         Window("Oyuncular", "Öldüren, saldıran, yazan oyuncular", "user", () => OpenInsight(InsightForm.Tab.Players), "kara liste", first: false);
-        Window("Satış hızı", "Ne kaça satılıyor", "tag", () => OpenInsight(InsightForm.Tab.Sales), "fiyat", first: false);
+        Window("Ne satayım?", "Çantalardaki eşyalar, koyulacak fiyat, satış hızı", "tag", () => OpenInsight(InsightForm.Tab.Sales), "fiyat satış hızı", first: false);
+        Window("Ölümler", "Karakterler neden öldü", "skull", () => OpenInsight(InsightForm.Tab.Deaths), "ölüm sebep", first: false);
         Window("Bilgisayar bilgileri", "Oyunun gördüğü bilgisayar", "screen", OpenMachineWindow, "donanim ip", first: false);
         Window("Ayar klasörü", "PARDUS'un dosyaları", "folder", OpenProfileFolder, "dosya veri", first: false);
 

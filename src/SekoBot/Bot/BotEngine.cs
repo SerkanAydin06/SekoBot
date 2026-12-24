@@ -316,7 +316,10 @@ internal sealed partial class BotEngine : IDisposable
                         if (!vision)
                             Volatile.Write(ref _state, state);
                         if (world != null && !vision)
+                        {
                             KeepDeathScreens(frame, world);
+                            DeathNoteTick(state, world, now);
+                        }
                         // Farming only: in the town and the market there is always someone.
                         _playerVideos ??= new(_log);
                         _playerVideos.Tick(frame, !vision && BotRunning && !ScanningMarket && !SellingNow ? world : null, CharacterName, now);
