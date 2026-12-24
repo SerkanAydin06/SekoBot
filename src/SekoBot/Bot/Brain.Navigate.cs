@@ -976,7 +976,21 @@ internal sealed partial class Brain
 
     /// <summary>"0,4 m; Z 7 kez; istenen 38 px; …": how it stood with the item gone for.</summary>
     private string DropScene(GameState state, GroundSpot drop) =>
-        (state.Position is Vec3 me && drop.At is Vec3 at ? $"{me.DistanceXY(at) / 100:0.0} m; " : "") + $"Z {_dropPresses} kez; {PickScene(state, drop.Spot)}";
+        (state.Position is Vec3 me && drop.At is Vec3 at ? $"{me.DistanceXY(at) / 100:0.0} m; " : "") + $"Z {_dropPresses} kez; {PickScene(state, drop.Spot)}{WayScene(state, drop)}";
+
+    /// <summary>"; yol: köşeden, engel 0,9 m, uyuyan mob 1,2 m, duruyordu": what was in the way of an item not got to.</summary>
+    private string WayScene(GameState state, GroundSpot drop)
+    {
+        if (state.Position is not Vec3 me || drop.At is not Vec3 at)
+            return "";
+        var parts = new List<string> { NextCorner(state, at) == null ? "düz" : "köşeden" };
+        if (KnownObstacles(state).Select(o => o.DistanceXY(at)).DefaultIfEmpty(double.MaxValue).Min() is var tree && tree < 400)
+            parts.Add($"eşyaya en yakın engel {tree / 100:0.0} m");
+        if (state.Bodies.OrderBy(b => b.At.DistanceXY(at)).FirstOrDefault() is { Id: not 0 } body && body.At.DistanceXY(at) < 400)
+            parts.Add($"{(body.Player ? "oyuncu" : body.Asleep ? "uyuyan mob" : "mob")} {body.At.DistanceXY(at) / 100:0.0} m");
+        parts.Add(state.Walking == false ? "duruyordu" : "yürüyordu");
+        return "; yol: " + string.Join(", ", parts);
+    }
 
     /// <summary>The item gone for is gone from the ground: a slow one told.</summary>
     private void NoteSlowPick(GameState state, List<BotAction> actions)
@@ -1005,7 +1019,7 @@ internal sealed partial class Brain
         {
             if (drop.Special || drop.Valuable)
             {
-                _ignoredDrops[drop.Id] = now + Ms(DropRetryMs);
+                _ignoredDrops[drop.Id] = now + Ms(SpecialRetryMs);
                 actions.Add(new NoteAction($"Yerdeki eşyaya{what} gidilirken takıldı; biraz sonra bir kez daha denenecek."));
                 return;
             }

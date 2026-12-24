@@ -51,6 +51,18 @@ public class SocialWatchTests
     }
 
     [Fact]
+    public void The_games_old_messages_loaded_later_are_not_told()
+    {
+        // 2026-12-24 03:22: hours after the start the empty list filled with five old level ups.
+        var watch = new SocialWatch();
+        var p = new BotProfile { NotifyWhispers = true };
+        Whisper[] all = [Level(23), Level(24), Level(25), Level(26), Level(27)];
+        Assert.Empty(watch.Update(Social([new("SYSTEM", 0, [])]), p, 27, Now));
+        Assert.Empty(watch.Update(Social([new("SYSTEM", 5, all)]), p, 27, Now));
+        Assert.Contains("28. seviye", Assert.Single(watch.Update(Social([new("SYSTEM", 6, [.. all[1..], Level(28)])]), p, 28, Now)).Text);
+    }
+
+    [Fact]
     public void A_message_not_readable_yet_is_read_again()
     {
         var watch = new SocialWatch();
