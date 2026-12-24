@@ -18,8 +18,10 @@ internal sealed class PickProbe
     private long _wanted;
     private TimeSpan _at;
     private int _presses;
+    private bool _walking;
 
-    public void Pressed(WorldSnapshot? world, long wanted, TimeSpan now)
+    /// <param name="walking">Pressed walking on, not standing by the item (told: whether the game takes it that way too).</param>
+    public void Pressed(WorldSnapshot? world, long wanted, TimeSpan now, bool walking = false)
     {
         lock (_gate)
         {
@@ -28,7 +30,7 @@ internal sealed class PickProbe
                 _presses++;
                 return;
             }
-            (_before, _wanted, _at, _presses) = (world, wanted, now, 1);
+            (_before, _wanted, _at, _presses, _walking) = (world, wanted, now, 1, walking);
         }
     }
 
@@ -53,7 +55,7 @@ internal sealed class PickProbe
                 string turn = before.Facing is double f ? $"{Turn(Math.Atan2(dy, dx) * 180 / Math.PI - f):0}°" : "?";
                 return $"{(d.Id == _wanted ? "*" : "")}{d.Vnum}:{Math.Sqrt(dx * dx + dy * dy):0}/{turn}/{d.Order}{Mark(d.Whose)}{(gone.Any(g => g.Id == d.Id) ? "+" : "")}";
             }
-            return $"🔬 Z {_presses}× {(now - _at).TotalMilliseconds:0} ms: {string.Join(" ", round.Take(8).Select(One))}";
+            return $"🔬 Z {_presses}× {(now - _at).TotalMilliseconds:0} ms{(_walking ? " yürürken" : "")}: {string.Join(" ", round.Take(8).Select(One))}";
         }
     }
 
