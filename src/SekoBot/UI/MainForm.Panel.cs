@@ -34,8 +34,43 @@ internal sealed partial class MainForm
     private readonly List<double> _expCurve = [];
     private DateTime _expCurveAt = DateTime.MinValue;
 
+    private SekoBot.Bot.RunCurve? _earned;
+    private string _earnedFor = "";
+    private DateTime _earnedShownAt, _earnedSavedAt;
+
+    /// <summary>The live chart: the counters noted every 10 s, kept on the disk for each character.</summary>
+    private void ShowEarned()
+    {
+        var now = DateTime.Now;
+        if (now - _earnedShownAt < TimeSpan.FromSeconds(10))
+            return;
+        _earnedShownAt = now;
+        var e = _engine;
+        string name = (Vision ? e?.VisionCharacter?.Name : e?.CharacterName) ?? "";
+        string key = name.Length == 0 ? "" : (Vision ? "g-" : "") + SekoBot.Config.CharacterSettings.Fold(name);
+        if (key.Length > 0 && key != _earnedFor)
+            (_earned, _earnedFor, _earnedSavedAt) = (SekoBot.Bot.RunCurve.Load(key), key, now);
+        if (_earned is not { } curve)
+            return;
+        if (key.Length > 0 && e?.BotRunning == true)
+        {
+            SekoBot.Bot.RunCurve.Mark? mark = Vision
+                ? e.VisionExp is { } exp ? new(now, exp.Gained, 0, e.VisionYang, e.VisionDeaths, 0) : null
+                : e.Stats is { Session: { } s } stats ? new(now, s.Exp, s.Kills, s.Yang, stats.Deaths, s.LevelsGained, e.LastShopVisit) : null;
+            if (mark != null)
+                curve.Note(mark);
+            if (now - _earnedSavedAt >= TimeSpan.FromMinutes(1))
+            {
+                _earnedSavedAt = now;
+                curve.Save(key);
+            }
+        }
+        _liveChart.Show(curve.Window(now, LiveChart.Points), now);
+    }
+
     private void ShowNumbers()
     {
+        ShowEarned();
         if (Vision)
         {
             ShowVisionNumbers();
@@ -526,7 +561,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
             InputMode = InputModeDisplay,
             Chips = chips,
             Rates = rates,
-            BagView = bagView is { } view && free is int ff ? new SidePanel.Bag(view.Slots, ff, view.Sell, view.Throw, lastShop) : null,
+            BagView = bagView is { } view && free is int ff ? new SidePanel.Bag(view.Slots, ff, view.Sell, view.Throw, lastShop) { Items = view.Items } : null,
             Alerts = alerts,
             ExpHistory = ExpHistory(session?.Exp),
             PullMax = _profile.PullMaxMobs,
@@ -697,6 +732,8 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
             var kept = e.MarketStatsKept();
             var stats = kept.Values;
             var (down, up) = e.CurrentHistory() is { } history ? MarketBoard.Movers(stats, history.Trend) : ([], []);
+            var past = e.CurrentHistory();
+            double[] Week(string key) => past?.Curve(key, 8) ?? [];
             var (onMap, never) = book.Coverage();
             var sales = book.Sales;
             var changes = (sales?.All() ?? []).Where(x => !e.MarketJunk(x.Key)).ToList();
@@ -707,7 +744,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
                 .Where(i => i.Name.Length > 0 && !e.MarketJunk(i.Name));
             var bag = MarketBoard.BagOf(bagItems, kept, (name, bonuses) =>
                 book.Listings(name).FirstOrDefault(l => string.Equals(l.Bonuses, bonuses, StringComparison.Ordinal)) is { } low ? (low.UnitPrice, low.Owner) : null);
-            _boardCache = (now, book.Map, wants, down, up, onMap, never, book.OldestRead(), book.Shops, book.Items, MarketBoard.Hottest(stats),
+            _boardCache = (now, book.Map, wants, [.. down.Select(m => m with { Curve = Week(m.Name) })], [.. up.Select(m => m with { Curve = Week(m.Name) })], onMap, never, book.OldestRead(), book.Shops, book.Items, [.. MarketBoard.Hottest(stats).Select(h => h with { Curve = Week(h.Name) })],
                 sold, [.. changes.Where(c => c.At > now.AddDays(-1)).OrderByDescending(c => c.At).Take(60)], sellers, bag);
         }
         else if (book == null)

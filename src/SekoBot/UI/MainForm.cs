@@ -35,6 +35,7 @@ internal sealed partial class MainForm : Form
     private readonly Label _connection, _status;
     private readonly Label _statTime, _statMobs, _statRate, _statDeaths, _statPotions, _statExp, _statExpRate, _statLevel, _statYang;
     private readonly Button _scanMobs;
+    private readonly LiveChart _liveChart;
     private readonly Meter _hpMeter, _mpMeter, _targetMeter;
     private readonly NavButton[] _tabButtons;
     private readonly Panel[] _tabPages;
@@ -343,15 +344,18 @@ internal sealed partial class MainForm : Form
         charCard.Controls.Add(_attackButton);
         ShowAttack();
         _reloads.Add(ShowAttack);
-        Meter Bar(string caption, Color fill, int y)
+        Meter Bar(string caption, Color fill, int y) // side by side
         {
-            var meter = new Meter { Bounds = new Rectangle(18, y, RightW - 36, 32), Caption = caption, Fill = fill, Font = new Font("Segoe UI", 8.5f) };
+            var meter = new Meter { Bounds = new Rectangle(18 + y * 125, 44, 115, 28), Caption = caption, Fill = fill, Font = new Font("Segoe UI", 8.5f) };
             charCard.Controls.Add(meter);
             return meter;
         }
-        _hpMeter = Bar("HP", Color.FromArgb(255, 79, 96), 52);
-        _mpMeter = Bar("MP", Color.FromArgb(61, 139, 255), 100);
-        _targetMeter = Bar("Hedef", Theme.Gold, 148);
+        _hpMeter = Bar("HP", Color.FromArgb(255, 79, 96), 0);
+        _mpMeter = Bar("MP", Color.FromArgb(61, 139, 255), 1);
+        _targetMeter = Bar("Hedef", Theme.Gold, 2);
+        // What was earned over the last hours, under the bars.
+        _liveChart = new LiveChart { Bounds = new Rectangle(18, 82, RightW - 36, 110), Font = new Font("Segoe UI", 8f) };
+        charCard.Controls.Add(_liveChart);
 
         // ── Settings pages: one big card, title + what the page is for (under the card at the top) ──
         _settingsCard = new Panel { Bounds = new Rectangle(202, B + 108, 966, 558), Visible = false, BackColor = Theme.Background };

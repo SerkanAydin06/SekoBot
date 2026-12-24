@@ -14,7 +14,7 @@ internal sealed partial class BotEngine
     /// The bag slot by slot (from the first bag slot to the last usable one): kept, to be sold at a market NPC, to be thrown
     /// (sold too when at a shop); a tall item's lower slot as the item. Null when the bag isn't read.
     /// </summary>
-    public (SlotKind[] Slots, int Sell, int Throw)? BagView()
+    public (SlotKind[] Slots, int Sell, int Throw, (string? Name, int Count, long? Price, bool Sure, bool Tall)[] Items)? BagView()
     {
         if (World?.Progress is not { InventoryEnd: >= CharacterProgress.FirstBagSlot } bag)
             return null;
@@ -22,6 +22,7 @@ internal sealed partial class BotEngine
         var picked = BotPicked;
         var looted = BotLooted;
         var slots = new SlotKind[bag.InventoryEnd - CharacterProgress.FirstBagSlot + 1];
+        var items = new (string? Name, int Count, long? Price, bool Sure, bool Tall)[slots.Length];
         int sell = 0, toThrow = 0;
         foreach (var item in bag.Inventory)
         {
@@ -32,11 +33,17 @@ internal sealed partial class BotEngine
             if (kind == SlotKind.Throw) toThrow++;
             if (kind == SlotKind.Sell) sell++;
             slots[item.Slot - CharacterProgress.FirstBagSlot] = kind;
+            var info = ItemBook.Get(item.Vnum);
+            items[item.Slot - CharacterProgress.FirstBagSlot] = (ItemBook.NameOf(item.Vnum) is { Length: > 0 } called ? called : null, item.Count, info is { Sell: > 0 } ? info.Sell : null, true, false);
             int below = item.Slot + CharacterProgress.Columns;
             if (CharacterProgress.TwoSlots(item.Vnum) && below <= bag.InventoryEnd && slots[below - CharacterProgress.FirstBagSlot] == SlotKind.Empty)
+            {
                 slots[below - CharacterProgress.FirstBagSlot] = kind;
+                items[item.Slot - CharacterProgress.FirstBagSlot].Tall = true;
+                items[below - CharacterProgress.FirstBagSlot] = items[item.Slot - CharacterProgress.FirstBagSlot] with { Tall = false };
+            }
         }
-        return (slots, sell, toThrow);
+        return (slots, sell, toThrow, items);
     }
 
     /// <summary>While the bot runs: how far (metres) the character is from the farm area's middle, and the area's edge

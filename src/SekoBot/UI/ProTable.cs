@@ -403,6 +403,26 @@ internal static class Cells
         return w;
     }
 
+    /// <summary>A small line of prices, oldest first; its colour tells where it went (green cheaper, red dearer).</summary>
+    public static void Curve(Graphics g, RectangleF r, IReadOnlyList<double>? prices, float width)
+    {
+        if (prices is not { Count: >= 2 })
+            return;
+        double low = prices.Min(), high = prices.Max(), way = prices[0] > 0 ? prices[^1] / prices[0] - 1 : 0;
+        // Hardly moved: a flat line, not every yang of it blown up.
+        if (high - low < high * 0.1)
+            (low, high) = ((low + high) / 2 - high * 0.05 - 1, (low + high) / 2 + high * 0.05 + 1);
+        var tone = way < -0.02 ? Theme.Green : way > 0.02 ? Theme.Red : Theme.Muted;
+        var points = prices.Select((v, i) => new PointF(r.X + i * (r.Width - 2 * width) / (prices.Count - 1), (float)(r.Bottom - (v - low) / (high - low) * r.Height))).ToArray();
+        var smooth = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var pen = new Pen(Color.FromArgb(210, tone), width) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round })
+            g.DrawLines(pen, points);
+        using (var dot = new SolidBrush(tone))
+            g.FillEllipse(dot, points[^1].X - 1.5f * width, points[^1].Y - 1.5f * width, 3 * width, 3 * width);
+        g.SmoothingMode = smooth;
+    }
+
     /// <summary>The item's picture in a small list line (no slot around it), or a faint sign for its kind.</summary>
     public static void Small(Graphics g, RectangleF r, string name)
     {
