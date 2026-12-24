@@ -79,6 +79,9 @@ internal static class PoolFiles
         new("beceri-bilgisi.json", PoolKind.Json, TimeSpan.FromMinutes(15)),
         new("dogma-sureleri.json", PoolKind.Json, TimeSpan.FromMinutes(15)),
         new("efsun-denemeleri.json", PoolKind.Counters, TimeSpan.FromMinutes(15)),
+        // What the mobs drop, and their names (the "Analiz" window).
+        new("dusme-kaydi.json", PoolKind.Counters, TimeSpan.FromMinutes(30)),
+        new(Bot.MobBook.FileName, PoolKind.Json, TimeSpan.FromMinutes(5)),
         new("gorunum-rotalar.json", PoolKind.Json, TimeSpan.Zero),
         // Each machine's note (IP check, and its log when the local network doesn't carry it): only its own writes it.
         new(UI.LiveLink.FileName, PoolKind.Whole, TimeSpan.Zero),

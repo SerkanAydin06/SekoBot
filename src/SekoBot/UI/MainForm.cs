@@ -107,7 +107,7 @@ internal sealed partial class MainForm : Form
         "Ne zaman durulacağı, molalar ve oyundan atılınca yeniden giriş.",
         "Telegram'a bildirim ve botu Telegram'dan yönetme (/durum, /dur, /yardim…).",
         "Oyunda kullandığın tuşlar. Değiştirmek için kutuya tıkla, sonra yeni tuşa bas.",
-        "Oturum raporları, bilgisayar bilgileri, ayar klasörü, güncelleme ve teknik araçlar.",
+        "Analiz (kazanç geçmişi), bilgisayar bilgileri, ayar klasörü, güncelleme ve teknik araçlar.",
         "Pazardaki bütün dükkanları açıp fiyatları toplama, aranan ürünleri bulma (yalnız \"otomatik al\" yazılanlar satın alınır).",
         "Oyun penceresinin yeri ve boyutu; bilgisayar açılınca PARDUS'un kendiliğinden başlaması.",
         "Görüntü modu: farm alanının sınırı (küçük haritadan) ve mob toplama.",

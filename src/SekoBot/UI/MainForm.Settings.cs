@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using SekoBot.Bot;
 using SekoBot.Capture;
@@ -108,14 +108,15 @@ internal sealed partial class MainForm
         var mobInfo = Theme.Button(targets, "📊  Moblar ve düşenler", new Rectangle(R, 57, 220, 28), Theme.Secondary, Theme.SecondaryHover);
         mobInfo.Click += (_, _) =>
         {
-            using var form = new MobInfoForm(_engine);
-            form.ShowDialog(this);
+            OpenInsight(InsightForm.Tab.Mobs);
         };
         TextRow(targets, "Sadece bu moblar", L, 92, () => _profile.OnlyMobs, v => _profile.OnlyMobs = v, 300);
         TextRow(targets, "Bu mobları atla", R, 92, () => _profile.SkipMobs, v => _profile.SkipMobs = v, 300);
         Hint(targets, "Mob adları virgülle yazılır, adın bir kısmı yeter; boş = hepsi. Seviye 0 = sınırsız. " +
-            "\"Moblar ve düşenler\": bu haritadaki moblar, verdikleri EXP ve botun gördüğü düşen eşyalar.", 140);
+            "\"Moblar ve düşenler\": her mobun ne düşürdüğü, ihtimali ve kaç yang kazandırdığı.", 140);
     }
+
+    private void OpenInsight(InsightForm.Tab tab) => InsightForm.Open(tab, key => _engine?.MarketJunk(key) == true);
 
     /// <summary>Eşya / Envanter: what is picked up, what is thrown away or sold when the bag fills.</summary>
     [MemberNotNull(nameof(_bagState))]
@@ -962,17 +963,8 @@ internal sealed partial class MainForm
         _replay = Theme.Button(advanced, "▶  Kaydı oynat", new Rectangle(150, 100, 142, 30), Theme.Secondary, Theme.SecondaryHover);
         _replay.Click += async (_, _) => await ReplayAsync();
         _replay.Visible = false; // a developer tool
-        var reports = Theme.Button(advanced, "📊  Oturum raporları", new Rectangle(0, 60, 178, 30), Theme.Secondary, Theme.SecondaryHover);
-        reports.Click += (_, _) =>
-        {
-            if (!File.Exists(SessionLog.FilePath))
-            {
-                WriteLog("Henüz oturum raporu yok: bot en az 1 dakika çalışıp durunca ilk satır yazılır.");
-                return;
-            }
-            try { Processes.Open(new ProcessStartInfo(SessionLog.FilePath) { UseShellExecute = true }); }
-            catch (Exception ex) { WriteLog("Rapor açılamadı: " + ex.Message); }
-        };
+        var reports = Theme.Button(advanced, "📊  Analiz", new Rectangle(0, 60, 178, 30), Theme.Secondary, Theme.SecondaryHover);
+        reports.Click += (_, _) => OpenInsight(InsightForm.Tab.Growth);
         // ── This computer: what the game sees, what Windows shows (a window of its own) ──
         var machine = Theme.Button(advanced, "🖥  Bilgisayar bilgileri", new Rectangle(185, 60, 178, 30), Theme.Secondary, Theme.SecondaryHover);
         machine.Click += (_, _) => OpenMachineWindow();

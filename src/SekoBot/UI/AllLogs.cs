@@ -293,7 +293,11 @@ internal static class AllLogs
                 File.AppendAllText(path, string.Concat(news.Lines));
             }
             if (news.Card is { } card)
+            {
+                if (news.Card.Run.Length > 0)
+                    Bot.Growth.Took(folder, name, Bot.Growth.Minutes(card.Run), card.Kills, card.Exp, card.Yang, card.Deaths, card.Mode is "Farm" or "", card.Level, DateTime.Now);
                 File.WriteAllText(Path.Combine(folder, name + StatusEnd), JsonSerializer.Serialize(string.IsNullOrEmpty(card.Name) ? card with { Name = name } : card));
+            }
         }
     }
 

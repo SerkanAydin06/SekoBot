@@ -1184,6 +1184,10 @@ internal sealed class MarketStrip : Drawn
     private int _over = -1;
     public event Action<int>? Clicked;
 
+    /// <summary>The tile chosen, framed (-1: none).</summary>
+    public int Chosen { get => _chosen; set { if (_chosen == value) return; _chosen = value; Invalidate(); } }
+    private int _chosen = -1;
+
     /// <summary>The height its parts are drawn for; from 70 on the note stands under the number.</summary>
     public float Units { get; init; } = 62;
 
@@ -1245,7 +1249,7 @@ internal sealed class MarketStrip : Drawn
             var t = _tiles[i];
             var r = Of(i);
             using (var path = Theme.RoundRect(r, 10 * k))
-                Fx.Surface(g, path, r, _over == i ? Theme.Secondary : Theme.Surface, _over == i ? Theme.Gold : null);
+                Fx.Surface(g, path, r, _over == i ? Theme.Secondary : Theme.Surface, _over == i || _chosen == i ? Theme.Gold : null);
             float s = (tall ? 32 : 36) * k;
             var box = new RectangleF(r.X + 12 * k, r.Y + (r.Height - s) / 2, s, s);
             using (var path = Theme.RoundRect(box, 9 * k))

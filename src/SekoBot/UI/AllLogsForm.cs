@@ -361,6 +361,7 @@ internal sealed class AllLogsForm : Form
             x += Wide("TÜM BOTLAR", Value) + 18;
             int right = Width - 12;
             Push(g, ref right, "Videolar", "film", "Yanımızda uzun duran oyuncuların videoları", OpenVideos);
+            Push(g, ref right, "Analiz", "trend", "Kazanç geçmişi, hangi mob ne kazandırıyor, ne hızlı satılıyor", () => InsightForm.Open(InsightForm.Tab.Growth));
             Push(g, ref right, "Ekranlar", "screen", "Bütün botların oyun ekranı yan yana", () => Screens?.Invoke());
             foreach (var (label, value, color) in _chips)
             {
