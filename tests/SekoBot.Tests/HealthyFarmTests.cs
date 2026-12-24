@@ -195,3 +195,32 @@ public class WalkOnPickTests
         Assert.True(given); // really not getting nearer: left as before
     }
 }
+
+public class IdlePotionTests
+{
+    private static readonly Vec3 Me = new(20000, 18000, 900);
+    private static readonly GroundItem Potion = new(1, Me, 27002);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_potion_left_lying_is_neither_wanted_nor_junk_and_none_is_thrown(bool bySwitch)
+    {
+        var p = new BotProfile { PickUpDrops = true, LootYang = true };
+        var world = new WorldSnapshot(Me, null, [], 0, "c2") { Drops = [Potion] };
+        Assert.True(BotEngine.WantedLoot(Potion, p));
+        Assert.False(BotEngine.PicksNear(world, p, null)![0].Idle);
+        if (bySwitch)
+            p.LootPotions = false;
+        else
+            p.LootSkip = [27002];
+        Assert.False(BotEngine.WantedLoot(Potion, p));
+        Assert.False(BotEngine.IsJunk(Potion, world, p, null));
+        Assert.True(BotEngine.PicksNear(world, p, null)![0].Idle);
+        int slot = CharacterProgress.FirstBagSlot;
+        Assert.False(BotEngine.ShouldThrow(new InventoryItem(slot, 27002, 200), p, new HashSet<(int, int)> { (slot, 27002) }));
+        // Ticked "At" it is junk as before.
+        p.LootThrow = [27002];
+        Assert.True(BotEngine.IsJunk(Potion, world, p, null));
+    }
+}

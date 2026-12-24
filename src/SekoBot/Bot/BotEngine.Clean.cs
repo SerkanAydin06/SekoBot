@@ -206,7 +206,7 @@ internal sealed partial class BotEngine
 
     /// <summary>
     /// Whether to throw this bag item away: ticked "At"; or something the bot picked up that the
-    /// loot choices leave out (a potion with "İksir" off, other things with "Diğer" off); or — when weapons and armour are only
+    /// loot choices leave out (other things with "Diğer" off; never potions); or — when weapons and armour are only
     /// picked up from a price on (Silah / zırh off, "≥" set) — a weapon or armour worth less than
     /// that the bot picked up itself (<paramref name="botPicked"/>; the user's own things stay, also
     /// after a restart; not known: nothing is thrown this way). Ticked "Topla" or on the
@@ -232,7 +232,8 @@ internal sealed partial class BotEngine
                    (profile.LootEquipmentMinGold == 0 || info.Sell < profile.LootEquipmentMinGold);
         return kind switch
         {
-            LootKind.Potion => !profile.LootPotions,
+            // Never a potion: bought ones join the stack that began with one picked up, the whole of it would go.
+            LootKind.Potion => false,
             LootKind.Other => !profile.LootOther && ItemBook.Get(item.Vnum) != null,
             _ => false,
         };

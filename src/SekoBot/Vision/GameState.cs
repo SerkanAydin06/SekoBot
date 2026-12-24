@@ -56,7 +56,8 @@ internal sealed record TargetInfo(int Id, Point Spot, double Distance, double Re
 internal readonly record struct GroundSpot(long Id, Point Spot, bool Special = false, Vec3? At = null, bool Far = false, string Name = "", bool Valuable = false);
 
 /// <summary>An item on the ground as the pickup key sees it: its place in the game's list, and whether it is unwanted.</summary>
-internal readonly record struct GroundPick(long Id, Vec3 At, int Order, bool Junk);
+/// <param name="Idle">Neither wanted nor in the way (a potion with potions left lying): not pressed for, no harm when it comes along.</param>
+internal readonly record struct GroundPick(long Id, Vec3 At, int Order, bool Junk, bool Idle = false);
 
 /// <summary>Somebody standing or walking near the character that can't be walked through (from memory): a mob (wanted
 /// or not) or another player.</summary>

@@ -1252,7 +1252,7 @@ internal sealed partial class Brain
 
     /// <summary>The item the key takes here isn't one given up on.</summary>
     private bool WantedAtFeet(GameState state) =>
-        state.Picks is { } items && state.Position is Vec3 me && Takes(items, me, PickSure) is { Junk: false } first && !_ignoredDrops.ContainsKey(first.Id);
+        state.Picks is { } items && state.Position is Vec3 me && Takes(items, me, PickSure) is { Junk: false, Idle: false } first && !_ignoredDrops.ContainsKey(first.Id);
 
     /// <summary>A valuable item this near (world units, 3 m) is taken in a fight too.</summary>
     internal const double ValuableInFight = 300;
