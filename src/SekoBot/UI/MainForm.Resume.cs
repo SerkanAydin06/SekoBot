@@ -379,7 +379,7 @@ internal sealed partial class MainForm
         _ => e.StartBot(dryRun, background: true, out error)
     };
 
-    private bool StartWork(BotEngine e, int mode, string why = "Oyuna yeniden girildi")
+    private bool StartWork(BotEngine e, int mode, string why = "Oyuna yeniden girildi", bool updated = false)
     {
         // Going on by itself: the "how to play" question (shown on opening) answered with the last choice.
         if (_chooser.Visible)
@@ -391,7 +391,8 @@ internal sealed partial class MainForm
         string text = ok ? $"🟢 {why}; kaldığı yerden devam ediliyor ({ModeName(mode)})."
                          : $"{why} ama iş başlatılamadı: {error}";
         WriteLog(text);
-        e.Notify(text);
+        if (!ok || !updated || _profile.NotifyUpdates)
+            e.Notify(text);
         LetGoGameTurn();
         _launches = 0;
         UpdateControls();

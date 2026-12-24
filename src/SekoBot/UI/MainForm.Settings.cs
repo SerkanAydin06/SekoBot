@@ -844,7 +844,8 @@ internal sealed partial class MainForm
         Check(notify, "Şehre gidip eşya satınca", 478, 238, ColW, () => _profile.NotifySells, v => _profile.NotifySells = v);
         Check(notify, "Efsun listesindeki efsunlu eşya alınınca (✨ Efsun listesi'nde seçtiklerin)", 0, 272, 918,
             () => _profile.NotifyBonusItems, v => _profile.NotifyBonusItems = v);
-        Check(notify, "Her sabah 09:00'da dünün raporu (resim)", 0, 340, 918, () => _profile.TelegramReport, v => _profile.TelegramReport = v);
+        Check(notify, "PARDUS güncellenince", 478, 340, ColW, () => _profile.NotifyUpdates, v => _profile.NotifyUpdates = v);
+        Check(notify, "Her sabah 09:00'da dünün raporu (resim)", 0, 340, ColW, () => _profile.TelegramReport, v => _profile.TelegramReport = v);
         Check(notify, "Sistem ban mesajı (chat banları hariç)", 0, 306, ColW,
             () => _profile.NotifyBans, v => _profile.NotifyBans = v);
         Check(notify, "Karakter sıkışıp bot durunca", 478, 306, ColW,

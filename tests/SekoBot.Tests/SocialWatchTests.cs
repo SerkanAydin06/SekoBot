@@ -73,6 +73,71 @@ public class SocialWatchTests
     }
 
     [Fact]
+    public void An_old_message_coming_up_again_after_a_restart_is_only_written_in_the_log()
+    {
+        // 2026-12-24 12:37: nine minutes after an update a message of 11:12 came again as a new one.
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        try
+        {
+            var p = new BotProfile { NotifyWhispers = true };
+            var before = new SocialWatch();
+            before.Update(Social(), p, 20, Now);
+            Assert.True(Assert.Single(before.Update(Social([new("Ali", 1, [new("Ali", 51, "90 yazsan satarsın")])]), p, 20, Now)).Send);
+            before.Told.Save(path, Now);
+
+            var watch = new SocialWatch();
+            watch.Told.Load(path);
+            var later = Now.AddMinutes(85);
+            watch.Update(Social(), p, 20, later);
+            var told = Assert.Single(watch.Update(Social([new("Ali", 1, [new("Ali", 51, "90 yazsan satarsın")])]), p, 20, later));
+            Assert.False(told.Send);
+            Assert.StartsWith("↩", told.Text);
+            // Something else is told, a short word again too, and the same words the day after.
+            Assert.True(Assert.Single(watch.Update(Social([new("Ali", 2, [new("Ali", 51, "90 yazsan satarsın"), new("Ali", 51, "ok")])]), p, 20, later)).Send);
+            Assert.True(Assert.Single(watch.Update(Social([new("Ali", 3, [new("Ali", 51, "ok"), new("Ali", 51, "ok")])]), p, 20, later)).Send);
+            var tomorrow = later.AddHours(25);
+            watch.Update(Social([new("Ali", 3, [])]), p, 20, tomorrow);
+            Assert.True(Assert.Single(watch.Update(Social([new("Ali", 4, [new("Ali", 51, "90 yazsan satarsın")])]), p, 20, tomorrow)).Send);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void What_came_while_the_bot_stood_is_not_told_at_its_start()
+    {
+        // 2026-12-24 11:57: the market bot started after 42 minutes told three messages the user had answered long ago.
+        var watch = new SocialWatch();
+        var p = new BotProfile { NotifyWhispers = true };
+        watch.Update(Social([new("Ali", 1, [new("Ali", 44, "kaç tane var")])]), p, 20, Now);
+        Whisper[] all = [new("Ali", 44, "kaç tane var"), new("Ali", 44, "41 tane alayım knk"), new("Ali", 44, "geliyon mu")];
+        Assert.Empty(watch.Update(Social([new("Ali", 3, all), new("Veli", 1, [new("Veli", 5, "selam")])]), p, 20, Now.AddMinutes(42)));
+        Assert.Single(watch.Update(Social([new("Ali", 4, [.. all, new("Ali", 44, "?")])]), p, 20, Now.AddMinutes(42.1)));
+    }
+
+    [Fact]
+    public void A_level_up_is_only_in_the_log_and_told_once_ever()
+    {
+        var watch = new SocialWatch();
+        var p = new BotProfile { NotifyWhispers = true };
+        watch.Update(Social(), p, 26, Now);
+        Assert.False(Assert.Single(watch.Update(Social([new("SYSTEM", 1, [Level(26)])]), p, 26, Now)).Send);
+        watch.Update(Social([new("SYSTEM", 0, [])]), p, 26, Now.AddDays(2));
+        Assert.StartsWith("↩", Assert.Single(watch.Update(Social([new("SYSTEM", 1, [Level(26)])]), p, 26, Now.AddDays(2))).Text);
+        Assert.True(Assert.Single(watch.Update(Social([new("SYSTEM", 2, [Level(26), new("SYSTEM", 0, "Eşyan satıldı.")])]), p, 26, Now.AddDays(2))).Send);
+    }
+
+    [Fact]
+    public void That_someone_is_offline_goes_out_only_after_our_own_message()
+    {
+        var watch = new SocialWatch();
+        var p = new BotProfile { NotifyWhispers = true };
+        watch.Update(Social(), p, 20, Now);
+        Assert.False(Assert.Single(watch.Update(Social([new("Ali", 1, [new(" ", 0, "Ali çevrimiçi değil.")])]), p, 20, Now)).Send);
+        watch.ExpectOwn("Veli", Now);
+        Assert.True(Assert.Single(watch.Update(Social([new("Veli", 1, [new(" ", 0, "Veli çevrimiçi değil.")])]), p, 20, Now)).Send);
+    }
+
+    [Fact]
     public void A_message_not_readable_yet_is_read_again()
     {
         var watch = new SocialWatch();

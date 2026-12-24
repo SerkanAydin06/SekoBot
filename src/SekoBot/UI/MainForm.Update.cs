@@ -221,7 +221,7 @@ internal sealed partial class MainForm
         TryResume(AfterUpdateFile, character, DateTime.Now,
             work => Vision && e.VisionLoginButton() != null
                 ? VisionStillOut(e)
-                : StartWork(e, Math.Clamp(work.Mode, FarmMode, FishingMode), $"PARDUS {BuildInfo.Version} sürümüne güncellendi"));
+                : StartWork(e, Math.Clamp(work.Mode, FarmMode, FishingMode), $"PARDUS {BuildInfo.Version} sürümüne güncellendi", updated: true));
     }
 
     internal static void TryResume(string path, string character, DateTime now, Func<WorkBeforeUpdate, bool> start)

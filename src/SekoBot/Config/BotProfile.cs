@@ -425,6 +425,8 @@ internal sealed class BotProfile
     public bool NotifyDrops { get; set; } = false;
     /// <summary>Send "⭐ Seviye atladın" to Telegram.</summary>
     public bool NotifyLevelUp { get; set; } = false;
+    /// <summary>Send "🟢 … sürümüne güncellendi" to Telegram (always in the log; when the work could not go on it is always told).</summary>
+    public bool NotifyUpdates { get; set; } = false;
     /// <summary>Send "💰 … satıldı" to Telegram after a trip to a market NPC (the log always gets it).</summary>
     public bool NotifySells { get; set; } = false;
     /// <summary>The game's system lines about a player banned: sent to Telegram too (always written in the log).</summary>

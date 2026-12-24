@@ -13,6 +13,8 @@ namespace SekoBot.Bot;
 internal sealed partial class BotEngine
 {
     private readonly SocialWatch _social = new();
+    private bool _toldLoaded;
+    private static string ToldPath => Path.Combine(ProfileStore.Directory, ToldMessages.FileName);
 
     /// <summary>Every event reward ever seen (kept in a file: an event over or the game's list
     /// changed, its item still counts as an event item).</summary>
@@ -79,7 +81,11 @@ internal sealed partial class BotEngine
         List<SocialNotice> notices;
         lock (_social)
         {
+            if (!_toldLoaded)
+                _social.Told.Load(ToldPath);
+            _toldLoaded = true;
             notices = _social.Update(social, profile, world.Level, DateTime.Now);
+            _social.Told.Save(ToldPath, DateTime.Now);
             if (market)
                 goto Told;
             _brain.GameSaid(_social.NotOurs, _social.SkillWaits, _social.NoRooms);

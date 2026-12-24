@@ -36,6 +36,16 @@ internal sealed class SocialWatch
     private readonly HashSet<int> _events = [];
     private int _statPoints, _skillPoints;
     private bool _started;
+    private DateTime _lastLook;
+    /// <summary>Nothing looked at for this long (the bot stood still, the user played): what came meanwhile is old, as at the
+    /// start (2026-12-24 11:57: three messages of an hour before told when the market bot was started again).</summary>
+    internal static readonly TimeSpan AwayFor = TimeSpan.FromMinutes(2);
+    /// <summary>What was seen before, also by the PARDUS before this one.</summary>
+    public ToldMessages Told { get; } = new();
+
+    /// <summary>The game's congratulation for a level: "⭐ Seviye atladın" tells it on Telegram, when chosen.</summary>
+    internal static bool IsLevelUp(string text) =>
+        text.Contains("Seviye Atla", StringComparison.OrdinalIgnoreCase) || text.Contains("seviyeye ulaştı", StringComparison.OrdinalIgnoreCase);
     /// <summary>Players we just wrote to (from Telegram): our own message isn't told back.</summary>
     private readonly Dictionary<string, DateTime> _ownTo = new(StringComparer.OrdinalIgnoreCase);
 
@@ -147,8 +157,9 @@ internal sealed class SocialWatch
         var notices = new List<SocialNotice>();
         BotTalk = null;
         VideoTalk = null;
-        bool first = !_started;
+        bool first = !_started || now - _lastLook > AwayFor;
         _started = true;
+        _lastLook = now;
         string me = social.OwnName;
 
         // Private messages: the new ones in each conversation, not our own.
@@ -162,12 +173,15 @@ internal sealed class SocialWatch
             int before = met ? seen : first ? thread.Count : 0;
             if (game && thread.Count - before > 2)
                 before = thread.Count;
+            if (first && met)
+                before = thread.Count;
             _threads[thread.With] = thread.Count;
+            string with = game ? "SYSTEM" : thread.With;
             if (!_known.TryGetValue(thread.With, out var known))
                 _known[thread.With] = known = [];
             if (thread.Count <= before || !p.NotifyWhispers)
             {
-                known.UnionWith(thread.Last.Where(m => ReadableOf(m, game)).Select(m => m.Message));
+                KnowAll();
                 continue;
             }
             var came = thread.Last.TakeLast(Math.Min(thread.Count - before, thread.Last.Count)).ToList();
@@ -188,7 +202,13 @@ internal sealed class SocialWatch
             // game's counts as seen too.) One alone may well say the same again.
             if (came.Count > 1)
                 fresh.RemoveAll(m => known.Contains(m.Message) || game && known.Any(k => k.Contains(m.Message, StringComparison.Ordinal)));
-            known.UnionWith(thread.Last.Where(m => ReadableOf(m, game)).Select(m => m.Message));
+            var again = fresh.Where(m => !SameName(m.From, me) && Told.Again(me, with, m.Message, once: game && IsLevelUp(m.Message), now)).ToList();
+            fresh.RemoveAll(again.Contains);
+            KnowAll();
+            foreach (var message in fresh.Concat(again))
+                Told.Note(me, with, message.Message, now);
+            foreach (var message in again)
+                notices.Add(new($"↩ Eski mesaj yeniden geldi, Telegram'a gönderilmedi — {with}: {message.Message} ({(met ? $"{before} → {thread.Count}" : $"yeni konuşma, {thread.Count}")} mesaj)", false, Send: false));
             foreach (var message in fresh)
                 if (!game && !first && !SameName(message.From, me) && !OwnCharacters.Has(message.From.Length > 0 ? message.From : thread.With))
                 {
@@ -200,7 +220,9 @@ internal sealed class SocialWatch
                 }
             foreach (var message in fresh)
                 if (game || IsGame(message.From))
-                    notices.Add(new($"🎮 Oyun mesajı: {message.Message}", true)); // the game's own (a level up…): no one to answer
+                    notices.Add(new($"🎮 Oyun mesajı: {message.Message}", !IsLevelUp(message.Message) || p.NotifyLevelUp, Send: !IsLevelUp(message.Message))); // the game's own: no one to answer
+                else if (message.From.Length > 0 && message.From.Trim().Length == 0) // "X çevrimiçi değil.": the game about the one we wrote to
+                    notices.Add(new($"ℹ Mesaj penceresi — {thread.With}: {message.Message}", false, Send: _ownTo.TryGetValue(thread.With, out var wrote) && now - wrote < TimeSpan.FromMinutes(5)));
                 else if (!SameName(message.From, me))
                     notices.Add(new($"💬 Fısıltı — {Who(message.From.Length > 0 ? message.From : thread.With, message.Level)}: {message.Message}", true));
             // The message itself isn't always readable (the DM window keeps only how many there are):
@@ -211,6 +233,13 @@ internal sealed class SocialWatch
                     _ownTo.Remove(thread.With);
                 else
                     notices.Add(new($"💬 Fısıltı — {Who(thread.With, thread.Level)}: yeni mesaj yazdı (oyunda mesaj penceresinde).", true));
+            }
+
+            void KnowAll()
+            {
+                foreach (var m in thread.Last)
+                    if (ReadableOf(m, game) && known.Add(m.Message))
+                        Told.Note(me, with, m.Message, now);
             }
         }
 

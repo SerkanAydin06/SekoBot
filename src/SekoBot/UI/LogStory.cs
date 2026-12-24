@@ -197,7 +197,7 @@ internal sealed record LogStory(DateTime At, LogTopic Topic, string Title, strin
         ("ürün, en pahalısı", "Pazarda bir oyuncunun dükkânı okundu. Fiyatlar Pazar penceresine eklendi."),
         ("Satın alındı", "Aradığın ürün belirlediğin fiyattan alındı."),
         ("Fısıltı", "Bir oyuncu karakterine özel mesaj yazdı."),
-        ("Oyun mesajı", "Oyunun ekrana yazdığı mesaj."),
+        ("Oyun mesajı", "Oyunun ekrana yazdığı mesaj."), ("Eski mesaj yeniden geldi", "Oyun eski bir mesajı yeniden gösterdi; Telegram'a bir daha gönderilmedi."),
         ("Karakter öldü", "Karakter öldü; bot kendisi canlanıp devam eder."),
         ("Ölüm ekranı", "Ölüm anının resmi kaydedildi; sonradan ne olduğuna bakmak için."),
         ("video", "Yanında uzun duran oyuncu olduğu için oyunun videosu çekildi. \"Videolar\" düğmesinden izleyebilirsin."),
