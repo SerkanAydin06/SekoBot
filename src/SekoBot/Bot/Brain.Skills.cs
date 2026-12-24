@@ -45,6 +45,9 @@ internal sealed partial class Brain
 
     private Keys _lastSkillKey;
     private int _lastSkillSlot = -1;
+    /// <summary>"WAIT!" in a row for a skill whose slot was free: tried again after this much times how many (up to the most).</summary>
+    internal const int SkillEarlyRetryMs = 700, SkillEarlyRetryMostMs = 4000;
+    private readonly Dictionary<Keys, int> _skillEarly = [];
     /// <summary>Learnt from the game's "WAIT!": how much longer each skill key needs than thought.</summary>
     private readonly Dictionary<Keys, TimeSpan> _skillExtra = [];
     /// <summary>Pressed, and not yet seen cooling down on the quick slot bar.</summary>
@@ -79,6 +82,9 @@ internal sealed partial class Brain
         _skillPressed.Clear();
         _skillRetryAt.Clear();
         _skillMisses.Clear();
+        _skillEarly.Clear();
+        _skillCounts.Clear();
+        _skillCountSince = Never;
         _skillMissTold.Clear();
         _skillBefore.Clear();
         _skillBeforeName.Clear();
@@ -94,10 +100,25 @@ internal sealed partial class Brain
 
     /// <summary>The game said "WAIT!": the skill pressed last wasn't ready yet. It waits a little
     /// longer from now on (and from now), so its key isn't pressed for nothing again.</summary>
-    private void SkillTooSoon(TimeSpan now, List<BotAction> actions)
+    private void SkillTooSoon(GameState state, List<BotAction> actions)
     {
+        var now = state.Time;
         if (_lastAnySkill == Never || now - _lastAnySkill > Ms(3000))
             return;
+        // The game's own clock of that slot is known: it says when to press again. (Before, every "WAIT!" made the skill wait
+        // a second more after each cooldown, up to 20 s, for as long as the bot ran.)
+        if (state.Skills.FirstOrDefault(s => s.Key == _lastSkillKey) is { Wait: double left } slot)
+        {
+            if (left > 0)
+                return; // it took: the word was about something else
+            CountOf(slot.Key, slot.Name).Early++;
+            Lore.TooSoon(slot.Name);
+            _skillPressed.Remove(slot.Key);
+            _skillUsed.Remove(slot.Key);
+            int early = _skillEarly[slot.Key] = _skillEarly.GetValueOrDefault(slot.Key) + 1;
+            _skillRetryAt[slot.Key] = now + Ms(Math.Min(SkillEarlyRetryMs * early, SkillEarlyRetryMostMs));
+            return;
+        }
         var extra = _skillExtra.GetValueOrDefault(_lastSkillKey) + Ms(SkillExtraStepMs);
         if (extra > Ms(SkillExtraMaxMs))
             extra = Ms(SkillExtraMaxMs);
@@ -118,6 +139,7 @@ internal sealed partial class Brain
         var now = state.Time;
         if (p.AutoSkills)
             WatchSkillSlots(state, actions);
+        TellSkillCounts(now, actions);
         if (now - _lastAnySkill < GapAfterLast(p))
             return false;
         if (p.AutoSkills && state.Skills.Count > 0)
@@ -259,6 +281,8 @@ internal sealed partial class Brain
                 {
                     _skillPressed.Remove(skill.Key);
                     _skillMisses.Remove(skill.Key);
+                    _skillEarly.Remove(skill.Key);
+                    CountOf(skill.Key, skill.Name).Took++;
                     // Taken without "WAIT!": what was learned about it eases off a little (a wrong lesson wears off).
                     Lore.TookFine(skill.Name);
                     // And it took this soon after the skill before: that one's casting is shorter.
@@ -269,6 +293,7 @@ internal sealed partial class Brain
                 {
                     _skillPressed.Remove(skill.Key);
                     _skillUsed.Remove(skill.Key);
+                    CountOf(skill.Key, skill.Name).Missed++;
                     int misses = _skillMisses.GetValueOrDefault(skill.Key) + 1;
                     _skillMisses[skill.Key] = misses;
                     _skillRetryAt[skill.Key] = now + Ms(Math.Min(misses * 2000, 10000));
@@ -294,7 +319,7 @@ internal sealed partial class Brain
                         {
                             // Took at this gap before: something else (no MP, the mob gone); nothing learned.
                             if (_skillMissTold.Add(skill.Key))
-                                actions.Add(new NoteAction($"{KeyName(skill.Key)} {skill.Name} basıldı ama oyunda kullanılmadı (yarıda kesildi ya da o an olmuyordu); birazdan yeniden denenecek."));
+                                actions.Add(new NoteAction($"{KeyName(skill.Key)} {skill.Name} basıldı ama oyunda kullanılmadı (yarıda kesildi ya da o an olmuyordu); birazdan yeniden denenecek." + AtTheMiss(state, pressed, before)));
                         }
                         else
                         actions.Add(new NoteAction($"{KeyName(skill.Key)} {skill.Name} bir önceki becerinin hemen ardından basılınca tutmadı; " +
@@ -303,7 +328,7 @@ internal sealed partial class Brain
                                 : $"bu karakterde beceriler arası {(p.SkillGapMs + p.SkillGapLearnedMs) / 1000.0:0.#} sn beklenecek.")));
                     }
                     else if (_skillMissTold.Add(skill.Key))
-                        actions.Add(new NoteAction($"{KeyName(skill.Key)} {skill.Name} basıldı ama oyunda kullanılmadı (yarıda kesildi ya da o an olmuyordu); birazdan yeniden denenecek."));
+                        actions.Add(new NoteAction($"{KeyName(skill.Key)} {skill.Name} basıldı ama oyunda kullanılmadı (yarıda kesildi ya da o an olmuyordu); birazdan yeniden denenecek." + AtTheMiss(state, pressed, _skillBefore.GetValueOrDefault(skill.Key, Never))));
                 }
             }
             else if (_learnBuffs && skill.Kind == SkillKind.Buff && left > 0 && !_skillUsed.ContainsKey(skill.Key))
@@ -432,5 +457,6 @@ internal sealed partial class Brain
         _lastAnySkill = now;
         _lastSkillKey = key;
         _lastSkillName = SkillName(state, key);
+        CountOf(key, _lastSkillName).Pressed++;
     }
 }

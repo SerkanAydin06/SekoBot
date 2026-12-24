@@ -20,6 +20,8 @@ internal sealed class GrowthHour
     public int Level { get; set; }
     /// <summary>The yang the character had, at the hour's last look.</summary>
     public long? Money { get; set; }
+    /// <summary>Minutes by what they went on (<see cref="TimeUse.Names"/>); null: not told.</summary>
+    public double[]? Use { get; set; }
 }
 
 /// <summary>A bot's counters as last seen (they start again with every run).</summary>
@@ -39,6 +41,22 @@ internal sealed partial class Growth
     public GrowthMark? Last { get; set; }
     /// <summary>The run before a restart: PARDUS shows 0 for a moment, then goes on with that run's numbers.</summary>
     public GrowthMark? Before { get; set; }
+    /// <summary>The bot's minutes by what they went on, as last told (they start again with its PARDUS).</summary>
+    public double[]? LastUse { get; set; }
+
+    /// <summary>What was added to the minutes since the last look goes into the hour <paramref name="now"/> is in.</summary>
+    internal void NoteUse(double[] use, DateTime now)
+    {
+        if (use.Length != TimeUse.Names.Length)
+            return;
+        bool on = LastUse is { } l && l.Length == use.Length && use.Zip(l).All(v => v.First >= v.Second - 0.01);
+        double[] added = on ? [.. use.Zip(LastUse!, (a, b) => Math.Max(0, a - b))] : use;
+        LastUse = use;
+        if (added.Sum() < 0.005)
+            return;
+        var hour = Of(HourOf(now));
+        hour.Use = hour.Use is { } u && u.Length == added.Length ? [.. u.Zip(added, (a, b) => a + b)] : added;
+    }
 
     /// <summary>The counters now; <paramref name="farming"/>: the time counts as farming.</summary>
     public void Note(GrowthMark now, bool farming, int level)
@@ -159,7 +177,7 @@ internal sealed partial class Growth
     private static readonly Dictionary<string, (Growth Kept, DateTime SavedAt, DateTime Stamp)> Open = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A bot's counters came: put into its file, written once a minute.</summary>
-    public static void Took(string folder, string name, double run, int kills, long exp, long yang, int deaths, bool farming, int level, DateTime now, long? money = null)
+    public static void Took(string folder, string name, double run, int kills, long exp, long yang, int deaths, bool farming, int level, DateTime now, long? money = null, double[]? use = null)
     {
         lock (Gate)
         {
@@ -170,6 +188,8 @@ internal sealed partial class Growth
             at.Kept.Note(new GrowthMark(now, run, kills, exp, yang, deaths), farming, level);
             if (money != null && at.Kept.Hours.Count > 0)
                 at.Kept.Of(HourOf(now)).Money = money;
+            if (use != null)
+                at.Kept.NoteUse(use, now);
             if (now - at.SavedAt >= TimeSpan.FromMinutes(1))
             {
                 at.Kept.Hours.RemoveAll(h => h.At < now.AddDays(-KeepDays));
@@ -236,8 +256,10 @@ internal sealed partial class Growth
         _ => (now.Date.AddDays(-29), now.Date.AddDays(1), false),
     };
 
-    internal sealed record Sum(double Farm, double Other, int Kills, long Exp, long Yang, int Deaths, int Level)
+    internal sealed record Sum(double Farm, double Other, int Kills, long Exp, long Yang, int Deaths, int Level, double[]? Use = null)
     {
+        /// <summary>The share (0–1) of the time told that went on a kind; null: too little told.</summary>
+        public double? Share(TimeUse.Kind kind) => Use is { } u && u.Sum() is >= 5 and var all ? u[(int)kind] / all : null;
         public double? ExpHour => Farm >= 5 ? Exp / (Farm / 60) : null;
         public double? KillHour => Farm >= 5 ? Kills / (Farm / 60) : null;
         public double? YangHour => Farm >= 5 ? Yang / (Farm / 60) : null;
@@ -247,7 +269,9 @@ internal sealed partial class Growth
     {
         var all = hours.ToList();
         return new(all.Sum(h => h.Farm), all.Sum(h => h.Other), all.Sum(h => h.Kills), all.Sum(h => h.Exp), all.Sum(h => h.Yang), all.Sum(h => h.Deaths),
-            all.Select(h => h.Level).DefaultIfEmpty(0).Max());
+            all.Select(h => h.Level).DefaultIfEmpty(0).Max(),
+            all.Where(h => h.Use?.Length == TimeUse.Names.Length).Select(h => h.Use!).ToList() is { Count: > 0 } told
+                ? [.. Enumerable.Range(0, TimeUse.Names.Length).Select(i => told.Sum(u => u[i]))] : null);
     }
 
     public IEnumerable<GrowthHour> Within(DateTime from, DateTime to) => Hours.Where(h => h.At >= from && h.At < to);

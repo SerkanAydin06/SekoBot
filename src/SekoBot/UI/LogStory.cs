@@ -38,7 +38,7 @@ internal sealed record LogStory(DateTime At, LogTopic Topic, string Title, strin
     {
         string l = plain.ToLower(Turkish);
         bool Has(params string[] words) => words.Any(w => l.Contains(w, StringComparison.Ordinal));
-        if (Starts(full, "🔬", "📏"))
+        if (Starts(full, "🔬", "📏", "🎯", "⏱"))
             return LogTopic.Detail;
         if (Starts(full, "🛒", "🛍", "🔁") || Has("dükkân okunmadı", "pazar tara", "pazar takib", "kelepir"))
             return LogTopic.Market;
@@ -192,6 +192,9 @@ internal sealed record LogStory(DateTime At, LogTopic Topic, string Title, strin
         ("WAIT!", "Oyun çok sık tuşa basıldığını söyledi; bot biraz bekliyor."),
         ("oyunun belleği okunamıyor", "Oyun yükleniyor ya da giriş ekranında; bot oyunun bilgilerini o an okuyamıyor. Kısa sürerse sorun değil."),
         ("yeniden okunuyor", "Oyunun bilgileri yine okunabiliyor; sorun geçti."),
+        ("yolu kapattı", "Yeni bir mob grubuna giderken peşteki moblar önünü kesti. Önce onlar kesiliyor, gruba sonra gidilecek."),
+        ("Beceriler (yarım saatte)", "Beceri tuşlarına kaç kez basıldığı ve kaçını oyunun kullandığı."),
+        ("saatlik farm", "Son bir saatin neye gittiği: dövüş, yürüme, eşya alma, bekleme. Analiz → Gelişim → Farm süresi'nde de görünür."),
         ("basıldı ama oyunda kullanılmadı", "Beceri tuşuna basıldı ama oyun o an kullanmadı. Bot birazdan yeniden dener."),
         ("dükkân okunmadı", "Pazarda bir süredir yeni dükkân açılamadı; sebebi satırda yazar."),
         ("ürün, en pahalısı", "Pazarda bir oyuncunun dükkânı okundu. Fiyatlar Pazar penceresine eklendi."),

@@ -319,6 +319,7 @@ internal sealed partial class BotEngine : IDisposable
                         {
                             KeepDeathScreens(frame, world);
                             DeathNoteTick(state, world, now);
+                            TimeUseTick(now);
                         }
                         // Farming only: in the town and the market there is always someone.
                         _playerVideos ??= new(_log);

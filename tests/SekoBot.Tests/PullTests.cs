@@ -161,6 +161,31 @@ public class PullTests
         Assert.Contains(next, x => x is KeyDownAction d && d.Key == p.Keys.MoveRight);
     }
 
+    [Theory]
+    [InlineData(1.0, true)]
+    [InlineData(0.72, false)] // HP not that good: what is on us first
+    public void With_few_after_us_a_group_that_lay_down_again_is_gathered_from_9_m(double hp, bool gathered)
+    {
+        var (brain, p) = Ready(max: 9);
+        p.PullAreaMetres = 20;
+        TargetInfo[] a = [At(10, 10, 100, 0), At(11, 10, 300, 100), At(12, 10, 350, -100)];
+        TargetInfo onUs = At(1, 1, 80, 0, attacks: true);
+        Run(brain, 0, 1000, [onUs, .. a]);
+        Run(brain, 1000, 1500, [onUs, At(10, 10, 100, 0, attacks: true), a[1], a[2]]);
+        var next = Run(brain, 1500, 2500, [onUs, At(11, 10, 900, 0), At(12, 10, 920, 50)], hp: hp);
+        Assert.Equal(gathered, next.Any(x => x is KeyDownAction d && d.Key == p.Keys.MoveRight));
+    }
+
+    [Fact]
+    public void A_group_the_mobs_on_us_keep_us_from_is_not_called_unreachable()
+    {
+        var (brain, _) = Ready(max: 9);
+        TargetInfo[] all = [At(1, 1, 60, 0, attacks: true), At(20, 20, -500, 0), At(21, 20, -520, 50), At(22, 20, -540, -50)];
+        var actions = Run(brain, 0, 8000, all);
+        Assert.Contains(actions, x => x is NoteAction n && n.Text.Contains("yolu kapattı") && n.Text.Contains("peşte 1 mob"));
+        Assert.DoesNotContain(actions, x => x is NoteAction n && n.Text.Contains("ulaşılamadı"));
+    }
+
     [Fact]
     public void With_mobs_after_us_a_group_13_m_away_is_not_gone_for()
     {

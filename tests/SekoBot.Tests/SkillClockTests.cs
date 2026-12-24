@@ -78,6 +78,31 @@ public class SkillClockTests
     }
 
     [Fact]
+    public void Too_soon_is_tried_again_at_once_and_does_not_slow_the_skill_down()
+    {
+        var p = new BotProfile { LeashMeters = 0 };
+        var brain = new Brain(() => p) { Lore = new SkillLore() };
+        brain.Start(TimeSpan.Zero);
+        double castAt = double.NegativeInfinity;
+        var casts = new List<double>();
+        for (double t = 0; t < 300_000; t += 100)
+        {
+            // The game takes it 0.3 s after its clock says it is ready; pressed before that: "WAIT!".
+            double since = t - castAt;
+            var skill = new SkillSlot(Keys.F1, "Hava kılıcı", SkillKind.Buff, 168, 49, 0, Wait: Math.Max(0, 49 - since / 1000));
+            var actions = brain.Tick(new GameState(TimeSpan.FromMilliseconds(t), W, H, 1, 1, 0, 1) { Skills = [skill], MpPoints = 1000, Walking = true });
+            if (!actions.OfType<KeyTapAction>().Any(k => k.Key == Keys.F1))
+                continue;
+            if (since < 49_300)
+                brain.GameSaid(0, 1);
+            else
+                casts.Add(castAt = t);
+        }
+        Assert.True(casts.Count >= 6, string.Join(" ", casts));
+        Assert.All(casts.Zip(casts.Skip(1), (a, b) => b - a), gap => Assert.InRange(gap, 49_000, 52_000));
+    }
+
+    [Fact]
     public void A_buff_put_on_before_the_bot_started_is_left_alone_until_it_runs_out()
     {
         var brain = NewBrain();

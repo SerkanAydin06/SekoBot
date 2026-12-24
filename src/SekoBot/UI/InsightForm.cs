@@ -116,11 +116,12 @@ internal sealed partial class InsightForm : Form
         _whoCard = new Card();
         Controls.Add(_whoCard);
         _who = new ProTable { EmptyIcon = "user", EmptyTitle = "Henüz kayıt yok", EmptyText = "Botlar çalıştıkça kazançları burada toplanır." };
-        _who.SetColumns(new("KARAKTER", 170, Flex: true, Sorts: false), new("FARM SÜRESİ", 96, Right: true, Sorts: false), new("EXP", 92, Right: true, Sorts: false), new("EXP / SAAT", 96, Right: true, Sorts: false),
-            new("ÖNCEKİNE GÖRE", 112, Right: true, Drop: 1, Sorts: false), new("MOB / SAAT", 88, Right: true, Drop: 2, Sorts: false), new("YANG", 88, Right: true, Drop: 3, Sorts: false), new("ÖLÜM", 64, Right: true, Sorts: false));
+        GainColumns = [new("KARAKTER", 170, Flex: true, Sorts: false), new("FARM SÜRESİ", 96, Right: true, Sorts: false), new("EXP", 92, Right: true, Sorts: false), new("EXP / SAAT", 96, Right: true, Sorts: false),
+            new("ÖNCEKİNE GÖRE", 112, Right: true, Drop: 1, Sorts: false), new("MOB / SAAT", 88, Right: true, Drop: 2, Sorts: false), new("YANG", 88, Right: true, Drop: 3, Sorts: false), new("ÖLÜM", 64, Right: true, Sorts: false)];
+        _who.SetColumns(GainColumns);
         _who.Cell = DrawWho;
         _who.Mark = row => row < _whoRows.Count ? _whoRows[row].Color : null;
-        _who.Tip = (_, column) => column == 4 ? "Saatlik EXP, bir önceki aynı uzunluktaki süreye göre" : null;
+        _who.Tip = (row, column) => _metric == Metric.Hours ? UseTip(row, column) : column == 4 ? "Saatlik EXP, bir önceki aynı uzunluktaki süreye göre" : null;
         _whoCard.Controls.Add(_who);
 
         // ── Mobs ──
@@ -467,6 +468,7 @@ internal sealed partial class InsightForm : Form
         var pastFrom = from - (to - from);
         _whoRows = [.. _all.Select(a => new WhoRow(a.Key, ColorOf(a.Key), Growth.SumOf(a.Value.Within(from, to)), Growth.SumOf(a.Value.Within(pastFrom, pastTo))))
             .Where(r => r.Now.Farm + r.Now.Other + r.Now.Exp > 0).OrderByDescending(r => Value(_metric, r.Now)).ThenByDescending(r => r.Now.Exp)];
+        _who.SetColumns(_metric == Metric.Hours ? UseColumns : GainColumns);
         _who.SetCount(_whoRows.Count, _who.Selected);
 
         var all = Growth.SumOf(_all.Values.SelectMany(g => g.Within(from, to)));
@@ -496,12 +498,46 @@ internal sealed partial class InsightForm : Form
         }
         string what = _metric switch { Metric.Exp => "KAZANILAN EXP", Metric.Kills => "ÖLDÜRÜLEN MOB", Metric.Yang => "KAZANILAN YANG", Metric.Deaths => "ÖLÜM", _ => "FARM SÜRESİ" };
         _chartCard.Caption = what + (hourly ? " · SAAT SAAT" : " · GÜN GÜN");
-        _chartCard.CaptionRight = "üstteki kutulara tıkla: grafik değişir";
+        _chartCard.CaptionRight = _metric == Metric.Hours ? "altta: zamanın neye gittiği" : "üstteki kutulara tıkla: grafik değişir";
         _chartCard.Invalidate();
         _chart.Show(labels, titles, [.. series], v => Say(_metric, v), _span == Growth.Span.Yesterday ? -1 : hourly ? now.Hour : bars - 1,
             _metric == Metric.Deaths && all.Kills > 0 ? "Bu sürede hiç ölünmemiş." : "Bu süre için kayıt yok.", whole: _metric is Metric.Deaths or Metric.Kills);
         if (_tab == Tab.Growth)
             Arrange();
+    }
+
+    // ── What the time went on (the "FARM SÜRESİ" box chosen) ──
+
+    private ProTable.Column[] GainColumns = [];
+    private static readonly ProTable.Column[] UseColumns = [new("KARAKTER", 130, Flex: true, Sorts: false), new("FARM SÜRESİ", 92, Right: true, Sorts: false),
+        .. TimeUse.Names.Select((n, i) => new ProTable.Column(n.ToUpper(Tr), i == (int)TimeUse.Kind.Gather ? 100 : i == (int)TimeUse.Kind.Trip ? 88 : 78, Right: true, Sorts: false))];
+
+    private string? UseTip(int row, int column)
+    {
+        if (row >= _whoRows.Count || column < 2 || _whoRows[row].Now is not { Use: { } use } now || now.Share((TimeUse.Kind)(column - 2)) == null)
+            return column < 2 ? null : "PARDUS güncellendikten sonraki farmlardan ölçülür";
+        string what = (TimeUse.Kind)(column - 2) switch
+        {
+            TimeUse.Kind.Fight => "Moblara vururken", TimeUse.Kind.Gather => "Mob gruplarına yürüyüp peşe takarken", TimeUse.Kind.Walk => "Tek moba ya da alana yürürken",
+            TimeUse.Kind.Loot => "Yerdeki eşyaya giderken ve alırken", TimeUse.Kind.Wait => "Etrafta mob yokken", TimeUse.Kind.Trip => "Satıcıya gidiş, satış ve dönüş",
+            _ => "Can doldurma, kaçış, eşya atma, mola, ölüm",
+        };
+        return $"{what}: {Span(use[column - 2])}";
+    }
+
+    private void DrawUse(Graphics g, double? share, Rectangle r)
+    {
+        if (share is not double s)
+        {
+            Cells.Line(g, "—", _body, r, Theme.Faint, right: true);
+            return;
+        }
+        int bar = P(3), wide = Math.Min(r.Width, P(54)), y = r.Bottom - P(12);
+        Cells.Line(g, $"%{s * 100:0}", _body, new Rectangle(r.X, r.Y - P(3), r.Width, r.Height), s >= 0.005 ? Theme.Text : Theme.Faint, right: true);
+        using (var back = new SolidBrush(Theme.Border))
+            g.FillRectangle(back, r.Right - wide, y, wide, bar);
+        using var fill = new SolidBrush(Theme.Blue);
+        g.FillRectangle(fill, r.Right - wide, y, (int)Math.Round(wide * Math.Min(1, s)), bar);
     }
 
     private void DrawWho(Graphics g, int row, int column, Rectangle r)
@@ -515,6 +551,7 @@ internal sealed partial class InsightForm : Form
                 Cells.Two(g, r, w.Name, _name, Theme.Text, (w.Now.Level > 0 ? $"Sv {w.Now.Level}" : "") + (w.Now.Other >= 10 ? $" · pazarda {Span(w.Now.Other)}" : ""), _small, Theme.Muted);
                 break;
             case 1: Cells.Line(g, Span(w.Now.Farm), _body, r, Theme.Text, right: true); break;
+            case > 1 when _metric == Metric.Hours: DrawUse(g, w.Now.Share((TimeUse.Kind)(column - 2)), r); break;
             case 2: Cells.Line(g, Short(w.Now.Exp), _name, r, Theme.Text, right: true); break;
             case 3: Cells.Line(g, w.Now.ExpHour is double e ? Short(e) : "—", _body, r, Theme.Text, right: true); break;
             case 4:
