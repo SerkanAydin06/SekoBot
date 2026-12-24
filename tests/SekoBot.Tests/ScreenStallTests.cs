@@ -7,6 +7,18 @@ namespace SekoBot.Tests;
 public class ScreenStallTests
 {
     [Fact]
+    public void A_shop_gone_from_the_screen_is_seen()
+    {
+        // 2026-12-24: memory had the shop open for seconds after it was gone; a second Esc opened the game's menu.
+        using var shop = ScreenWindowTests.Screen(("pazar-dukkan.png", 0, 0));
+        using var market = ScreenWindowTests.Screen(("pazar-tezgahlar.png", 0, 0));
+        double open = ScreenStall.Dark(shop), closed = ScreenStall.Dark(market);
+        Assert.True(ScreenStall.Gone(open, closed), $"{open} {closed}");
+        Assert.False(ScreenStall.Gone(open, open));
+        Assert.False(ScreenStall.Gone(closed, closed));
+    }
+
+    [Fact]
     public void The_shop_window_is_known_and_the_market_without_it_is_not()
     {
         using var shop = ScreenWindowTests.Screen(("pazar-dukkan.png", 0, 0));
