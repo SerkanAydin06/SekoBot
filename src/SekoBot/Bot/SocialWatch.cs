@@ -35,6 +35,10 @@ internal sealed class SocialWatch
     private readonly HashSet<int> _questions = [];
     private readonly HashSet<int> _events = [];
     private int _statPoints, _skillPoints;
+    /// <summary>What the character has left to spend: "2 beceri, 6 statü puanı" ("" nothing).</summary>
+    public string PointsLeft => PointsText(_statPoints, _skillPoints);
+    internal static string PointsText(int stat, int skill) => stat <= 0 && skill <= 0 ? "" :
+        string.Join(", ", new[] { skill > 0 ? $"{skill} beceri" : "", stat > 0 ? $"{stat} statü" : "" }.Where(t => t.Length > 0)) + " puanı";
     private bool _started;
     private DateTime _lastLook;
     /// <summary>Nothing looked at for this long (the bot stood still, the user played): what came meanwhile is old, as at the

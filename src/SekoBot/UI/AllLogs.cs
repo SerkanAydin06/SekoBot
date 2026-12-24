@@ -10,7 +10,7 @@ internal sealed record BotCard(string Name, int Level, string Now, Tone Tone, bo
     int? BagFree, int? HpPotions, int? MpPotions, int Kills, long Exp, long Yang, int Deaths, string Run, string Alert = "",
     string Ip = "", string Machine = "", string Mode = "", string Via = "",
     long? Money = null, BagLot[]? Bag = null, DeathNote? Death = null, double[]? Use = null, int? Potions = null, PlaceNote? Place = null, DayGot? Got = null,
-    long? LevelExp = null, long? LevelLeft = null, int? Ping = null, string Vpn = "", LinkStep[]? Link = null);
+    long? LevelExp = null, long? LevelLeft = null, int? Ping = null, string Vpn = "", LinkStep[]? Link = null, string Points = "");
 
 /// <summary>
 /// Every bot's log in one folder (the user 2026-12-19: "tüm botları ve günlüklerini aynı anda görebilmenin bir yolu var

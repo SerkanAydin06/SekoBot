@@ -13,6 +13,8 @@ namespace SekoBot.Bot;
 internal sealed partial class BotEngine
 {
     private readonly SocialWatch _social = new();
+    /// <summary>Points the character has left to spend, in words ("" none).</summary>
+    public string PointsLeft => _social.PointsLeft;
     private bool _toldLoaded;
     private static string ToldPath => Path.Combine(ProfileStore.Directory, ToldMessages.FileName);
 
