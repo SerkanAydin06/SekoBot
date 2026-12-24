@@ -1301,10 +1301,25 @@ internal sealed partial class Brain
     private GroundSpot NextDrop(GameState state)
     {
         var first = state.Drops.FirstOrDefault(d => !_ignoredDrops.ContainsKey(d.Id));
-        if (first.Id == _dropId || state.Time - _dropTriedAt > Ms(1500))
+        if (first.Id == 0 || first.Id == _dropId)
             return first;
+        if (state.Time - _dropTriedAt > Ms(1500))
+            return StartOfTour(state, first);
         var now = state.Drops.FirstOrDefault(d => d.Id == _dropId && !_ignoredDrops.ContainsKey(d.Id));
-        return now.Id != 0 && now.Special == first.Special && now.Valuable == first.Valuable ? now : first;
+        return now.Id != 0 && now.Special == first.Special && now.Valuable == first.Valuable ? now : StartOfTour(state, first);
+    }
+
+    /// <summary>Of the items as good as this one, the one the shortest round starts with.</summary>
+    private GroundSpot StartOfTour(GameState state, GroundSpot first)
+    {
+        if (state.Position is not Vec3 me)
+            return first;
+        var same = state.Drops.Where(d => d.Special == first.Special && d.Valuable == first.Valuable && d.At != null && !_ignoredDrops.ContainsKey(d.Id))
+            .OrderBy(d => d.At!.Value.DistanceXY(me)).Take(TourMost).ToList();
+        if (same.Count < 2)
+            return first;
+        var next = state.Targets.Where(t => t.Position != null && t.Distance <= PullRange).MinBy(t => t.Distance)?.Position;
+        return same[TourStart(me, [.. same.Select(d => d.At!.Value)], Heading(state, _profile()), next)];
     }
 
     /// <summary>A player standing this near an item (world units) may be in the way of it.</summary>

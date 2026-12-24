@@ -132,6 +132,7 @@ internal sealed partial class GameWorldReader : IDisposable
         var mobs = new List<WorldMob>();
         var deadMobs = new List<DeadMob>();
         var players = new List<OtherPlayer>();
+        var playerActors = new Dictionary<long, string>();
         var townNpcs = new List<TownNpc>();
         var drops = new List<GroundItem>();
         if (DateTime.UtcNow - _otherActorsSince > TimeSpan.FromSeconds(10))
@@ -154,7 +155,7 @@ internal sealed partial class GameWorldReader : IDisposable
                 {
                     case WorldMob mob: mobs.Add(mob); break;
                     case DeadMob died: deadMobs.Add(died); break;
-                    case OtherPlayer other: players.Add(other); break;
+                    case OtherPlayer other: players.Add(other); playerActors[actor] = other.Name; break;
                     case TownNpc npc: townNpcs.Add(npc); break;
                 }
             }
@@ -176,6 +177,11 @@ internal sealed partial class GameWorldReader : IDisposable
             else
                 _otherActors.Add(actor);
         }
+
+        // Whose mob it is: only a player still here counts (what the game keeps of one gone means nothing).
+        for (int i = 0; i < mobs.Count; i++)
+            if (!mobs[i].AttacksMe && playerActors.TryGetValue(mobs[i].After, out string? hunter))
+                mobs[i] = mobs[i] with { AfterPlayer = hunter };
 
         WorldMob? target = null;
         long selected = Pointer(instance + Offset(instanceClass, "m2data_C", "selectedActor"));
@@ -977,7 +983,7 @@ internal sealed partial class GameWorldReader : IDisposable
         bool attacksMe = _pawn != 0 && after == _pawn;
         double radius = Float(root + Offset(Pointer(root + ObjClass), "CapsuleComponent", "CapsuleRadius")) is double r and > 0 and < 2000 ? r : 40;
         return new WorldMob(Int("ID"), vnum, name, Int("thismob.Level"), hp, maxHp, position, attacksMe, metin,
-            Int("thismob.Exp"), Int("thismob.damge_max"), radius, Int("thismob.ATTACK_RANGE"));
+            Int("thismob.Exp"), Int("thismob.damge_max"), radius, Int("thismob.ATTACK_RANGE")) { After = after };
     }
 
     private CameraView? ReadCamera(long pov)

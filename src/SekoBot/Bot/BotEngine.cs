@@ -275,7 +275,8 @@ internal sealed partial class BotEngine : IDisposable
                                 Typing = world?.OpenWindows?.Contains(GameWorldReader.MessageWindow) == true,
                             };
                         }
-                        var view = MemoryView(world, profile, frame.Width, frame.Height, DumpSpot(now), fit: !_fitRelaxed);
+                        var view = MemoryView(world, profile, frame.Width, frame.Height, DumpSpot(now), fit: !_fitRelaxed,
+                            others: world == null ? null : _othersMobs.Look(world, now, name => OwnCharacters.Has(name) || name == profile.FollowName));
                         var mobs = view?.Mobs ?? [];
                         if (!profile.NavigateMode)
                             mobs = mobs.Where(m => !RecentlyMissed(m, now)).ToList();

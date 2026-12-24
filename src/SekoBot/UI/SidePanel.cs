@@ -230,7 +230,9 @@ internal sealed partial class SidePanel : Form
 
     /// <summary>The notifications list is open (the "!" in the header clicked).</summary>
     private bool _notesOpen;
-    private RectangleF _bellArea, _notesBox;
+    private RectangleF _bellArea, _notesBox, _searchArea;
+    /// <summary>Opens the item search over the panel (none: no button; GÖRÜNTÜ).</summary>
+    public Action? FindItem { get; set; }
     private readonly List<(RectangleF Area, Action Do)> _noteClicks = [];
 
     /// <summary>How many notifications: the failures and the warnings.</summary>
@@ -710,7 +712,7 @@ internal sealed partial class SidePanel : Form
         else if (tip != null)
             _bagTip = tip;
         int hover = HitTest(e.Location);
-        bool clickable = _bellArea.Contains(e.Location) || _notesOpen && _noteClicks.Any(c => c.Area.Contains(e.Location))
+        bool clickable = _bellArea.Contains(e.Location) || _searchArea.Contains(e.Location) || _notesOpen && _noteClicks.Any(c => c.Area.Contains(e.Location))
                          || !_notesOpen && _clicks.Any(c => c.Area.Contains(e.Location));
         Cursor = hover >= 0 || clickable || _page == PageItems && _teachButton.Contains(e.Location) || OverPriceTab(e.Location) || _previousPage.Contains(e.Location) || _nextPage.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
         if (hover != _hover)
@@ -749,6 +751,11 @@ internal sealed partial class SidePanel : Form
         base.OnMouseClick(e);
         if (e.Button != MouseButtons.Left)
             return;
+        if (_searchArea.Contains(e.Location) && !_notesOpen)
+        {
+            FindItem?.Invoke();
+            return;
+        }
         if (_bellArea.Contains(e.Location) || _notesOpen)
         {
             if (_bellArea.Contains(e.Location))
@@ -929,7 +936,19 @@ internal sealed partial class SidePanel : Form
         var versionBounds = new RectangleF(Width - pad - versionWidth, y, versionWidth, 24 * s);
         _bellArea = new RectangleF(versionBounds.Left - 10 * s - 24 * s, y + 1 * s, 24 * s, 22 * s);
         DrawBell(g, _bellArea, tiny);
-        var nameBounds = new RectangleF(tx, y, Math.Max(0, _bellArea.Left - tx - 8 * s), versionBounds.Height);
+        _searchArea = FindItem == null ? RectangleF.Empty : _bellArea with { X = _bellArea.X - 30 * s };
+        if (!_searchArea.IsEmpty)
+        {
+            using (var path = Theme.RoundRect(_searchArea, _searchArea.Height / 2))
+            {
+                using var fill = new SolidBrush(Color.FromArgb(40, Theme.Gold));
+                g.FillPath(fill, path);
+                using var pen = new Pen(Color.FromArgb(150, Theme.Gold), 1.2f * s);
+                g.DrawPath(pen, path);
+            }
+            Icons.Draw(g, "search", RectangleF.Inflate(_searchArea, -5.5f * s, -5f * s), Theme.GoldLight, 1.7f);
+        }
+        var nameBounds = new RectangleF(tx, y, Math.Max(0, (_searchArea.IsEmpty ? _bellArea : _searchArea).Left - tx - 8 * s), versionBounds.Height);
         TextRenderer.DrawText(g, _info.Name.Length > 0 ? _info.Name : _info.GameWindow != 0 ? "Karakter okunuyor…" : "Oyun bağlı değil", title, Rectangle.Round(nameBounds), Theme.Text, left);
         TextRenderer.DrawText(g, version, small, Rectangle.Round(versionBounds), Theme.Muted, right);
         string sub = string.Join("  ·  ", new[] { _info.Place, _info.Elapsed }.Where(t => t.Length > 0));

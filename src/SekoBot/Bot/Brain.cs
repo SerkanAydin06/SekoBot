@@ -144,6 +144,7 @@ internal sealed partial class Brain
         LeaveBadDropSpots(state);
         HearGame(state, actions);
         NoteWalking(state);
+        MeterTick(state, p, actions);
         _mobDying = NearMobDying(state);
         CheckSecondPickup(state, p, actions);
 

@@ -62,6 +62,7 @@ internal sealed partial class MainForm
             };
             form.ShowDialog(this);
         };
+        _sidePanel.FindItem = Vision ? null : OpenItemSearch;
         _sidePanel.OpenSettings ??= OpenSettingsTab;
         _sidePanel.ClearFailures ??= _failures.Clear;
         // GÜNLÜK's "Önemliler": deaths, sales, warnings, levels, channels, the bot starting / stopping, goals, saved areas.

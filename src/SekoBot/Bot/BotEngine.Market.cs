@@ -534,7 +534,7 @@ internal sealed partial class BotEngine
         // With "skip fresh": shops read in the last two hours aren't opened again (new and old ones are).
         // The watch: one read a round at most (a round longer than the refresh time re-read the near shops
         // again and again while the far ones waited: seen 3414 reads for 1868 shops, 202 minutes).
-        bool Read(int id) => book.Fresh(id, continuous ? (DateTime.Now - roundStarted > refresh ? DateTime.Now - roundStarted : refresh)
+        bool Read(int id) => book.Fresh(id, continuous ? Longer(DateTime.Now - roundStarted, book.Holds(id, refresh))
             : profile.MarketResume ? MarketFreshFor : DateTime.Now - scanStarted, DateTime.Now);
         int toRead = shops.Count(s => !Read(s.Id));
         var tries = new Dictionary<int, int>();
@@ -548,7 +548,7 @@ internal sealed partial class BotEngine
         // nearest first (going after every never-read one across the market zigzags: seen 5 s a shop).
         var standing = shops.Select(s => s.Id).ToHashSet();
         if (continuous)
-            _log($"🔁 Sürekli pazar takibi başladı: yeni açılan dükkanlar hemen, diğerleri {refresh.TotalMinutes:0} dakikada bir yeniden okunur. Yalnız \"otomatik al\" yazılan aranan ürünler satın alınır.");
+            _log($"🔁 Sürekli pazar takibi başladı: yeni açılan dükkanlar hemen, diğerleri {refresh.TotalMinutes:0} dakikada bir, uzun süredir değişmeyenler daha seyrek yeniden okunur. Yalnız \"otomatik al\" yazılan aranan ürünler satın alınır.");
         _log($"🛒 Pazar taraması başladı: {shops.Count} dükkan var, {toRead} tanesi okunacak" +
              (book.Shops > 0 ? $" (listede {book.Shops} dükkan vardı{(gone > 0 ? $", {gone} kapanmış dükkan çıkarıldı" : "")}; " +
                                $"son {(continuous ? $"{refresh.TotalMinutes:0} dakikada" : "2 saatte")} okunanlar atlanıyor)" : "") +
@@ -562,6 +562,7 @@ internal sealed partial class BotEngine
         ResetShout();
         var quiet = new MarketQuiet();
         var nearest = new Dictionary<int, double>();
+        var missedClicks = new Dictionary<int, int>();
         try
         {
             // A window open from before: written down and closed first.
@@ -685,7 +686,8 @@ internal sealed partial class BotEngine
                          (neverRead > 0 ? $", {neverRead} dükkan açılamadı" : "") + ".");
                     tries.Clear();
                     nearest.Clear();
-                    var wait = (book.OldestRead() is DateTime oldest ? oldest + refresh - DateTime.Now : TimeSpan.Zero);
+                    // A good handful due at once: one walk for them, not one each.
+                    var wait = book.DueAt(refresh, DueAtOnce) is DateTime due ? due - DateTime.Now : TimeSpan.Zero;
                     wait = wait < TimeSpan.FromSeconds(20) ? TimeSpan.FromSeconds(20) : wait > TimeSpan.FromMinutes(10) ? TimeSpan.FromMinutes(10) : wait;
                     for (var until = DateTime.Now + wait; DateTime.Now < until && !token.IsCancellationRequested;)
                     {
@@ -715,10 +717,16 @@ internal sealed partial class BotEngine
                 if (ClickPoint(next, world, camera, state, cover) is Point p)
                 {
                     // A tap that couldn't be made (the window covered, the mouse in use) uses no try.
+                    _marketClickHeld = false;
                     if (!await OpenStallAsync(input, p, yieldMouse: true, token,
                             () => ClickPoint(next, world, camera, state, ScreenCoverNow()), at => StallStillAt(next.Id, at)))
                     {
                         quiet.Did("tezgâha tıklanamadı");
+                        // Its picture never holds still (the game walks us about): another shop first. (2026-12-24 14:41: one
+                        // such stall kept the watch from reading anything for two and a half minutes.) The mouse in use or
+                        // the window minimised isn't the stall's fault.
+                        if (!_marketClickHeld && (missedClicks[next.Id] = missedClicks.GetValueOrDefault(next.Id) + 1) % ClicksMissedMost == 0)
+                            tries[next.Id] = tries.GetValueOrDefault(next.Id) + 1;
                         await Task.Delay(150, token);
                         continue;
                     }
@@ -765,7 +773,7 @@ internal sealed partial class BotEngine
                     }
                     if (readNow > 0 && readNow % 25 == 0)
                         SaveMarket(book);
-                    await Task.Delay(random.Next(300, 900), token);
+                    await Task.Delay(random.Next(150, 450), token);
                     continue;
                 }
                 // Further, or near but not to be clicked on screen: walk towards it (it is drawn and
@@ -799,6 +807,11 @@ internal sealed partial class BotEngine
                (failed > 0 ? $", {failed} dükkan açılamadı" : "") + (left > 0 ? $", {left} dükkana sıra gelmedi (yeniden basınca sürer)" : "") +
                $". Listede {book.Shops} dükkan, {book.Items} ürün." + (report.Length > 0 ? " Pazar sekmesinde \"📊 Raporu aç\"." : "");
     }
+
+    /// <summary>So many shops due to be read again start a round; so many clicks on one stall that couldn't be made use up a try.</summary>
+    internal const int DueAtOnce = 25, ClicksMissedMost = 5;
+
+    private static TimeSpan Longer(TimeSpan a, TimeSpan b) => a > b ? a : b;
 
     /// <summary>A walk towards a shop counts as getting on when it brought us this much nearer than any before (1.5 m).</summary>
     internal const double ShopNearerBy = 150;
@@ -884,6 +897,8 @@ internal sealed partial class BotEngine
     }
 
     private bool _touchRefused;
+    /// <summary>The last click on a stall was held back by the user's mouse or the minimised window.</summary>
+    private bool _marketClickHeld;
     private DateTime _touchToldAt;
 
     /// <summary>
@@ -959,6 +974,7 @@ internal sealed partial class BotEngine
                     _touchToldAt = DateTime.Now;
                     _log(text);
                 }
+                _marketClickHeld = true;
                 await Task.Delay(1000, token);
                 return false;
             }
