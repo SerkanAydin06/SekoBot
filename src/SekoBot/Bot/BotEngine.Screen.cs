@@ -23,6 +23,9 @@ internal sealed partial class BotEngine
     /// </summary>
     private void KeepDeathScreens(Frame frame, WorldSnapshot world)
     {
+        // The picture comes with the next frame (see PlainFarm).
+        if (!frame.HasPixels)
+            return;
         if (world.Dead && !_screenDead || world.ReviveReady && !_screenReviveReady)
         {
             string what = world.ReviveReady ? "olum-dugme-hazir" : "olum-pencere";

@@ -14,6 +14,8 @@ internal sealed class GdiCapture : ICaptureSource
     private readonly WindowInfo _window;
     private volatile int _maxFps;
 
+    private volatile Func<bool>? _wantsPixels;
+    public Func<bool>? WantsPixels { set => _wantsPixels = value; }
     public int MaxFps { set => _maxFps = Math.Clamp(value, 1, 60); }
     private readonly CancellationTokenSource _cts = new();
     private Task? _loop;
@@ -49,6 +51,12 @@ internal sealed class GdiCapture : ICaptureSource
                 {
                     Failed?.Invoke(error);
                     return;
+                }
+                if (_wantsPixels?.Invoke() == false && area is { Width: > 0, Height: > 0 })
+                {
+                    output.TryWrite(Frame.Blind(area.Width, area.Height, ++sequence));
+                    await Task.Delay(Math.Max(1, (int)(1000.0 / _maxFps - step.Elapsed.TotalMilliseconds)), token);
+                    continue;
                 }
                 if (buffer == null || buffer.Width != area.Width || buffer.Height != area.Height)
                 {

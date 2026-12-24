@@ -174,11 +174,36 @@ internal sealed partial class BotEngine : IDisposable
             c.MaxFps = shown ? _previewFps : Math.Min(LookFps(Profile), _previewFps);
     }
 
+    // Memory mode farming sees nothing on the picture: it is copied only now and then (somebody may ask for it), not for
+    // every look. In a virtual machine that copying was most of what PARDUS cost.
+    private volatile bool _plainFarm;
+    private long _picturedAt, _picturesUntil;
+    internal static readonly TimeSpan PictureEvery = TimeSpan.FromMilliseconds(500);
+
+    private bool WantsPixels()
+    {
+        long now = Stopwatch.GetTimestamp();
+        if (_plainFarm && !_previewShown && now > Interlocked.Read(ref _picturesUntil)
+            && Stopwatch.GetElapsedTime(Interlocked.Read(ref _picturedAt), now) < PictureEvery)
+            return false;
+        Interlocked.Exchange(ref _picturedAt, now);
+        return true;
+    }
+
+    /// <summary>Killing mobs from memory, nothing of the screen looked at: not dead, not at the bag, the shop, a video…</summary>
+    private bool PlainFarm(WorldSnapshot? world, BotProfile profile) =>
+        !profile.ScreenPlay && world is { Dead: false, ReviveReady: false } && BotRunning && !ScanningMarket && !Fishing && !SellingNow && !_selling
+        && !_cleaner.Active && !_refill.Active && !_tidying && !_whisper.Active && _channelSince == null && _playerVideos?.Filming != true
+        && DateTime.Now > _noticeLookUntil && Volatile.Read(ref _recorder) == null;
+
+    private LoadMeter? _load;
+
     private void StartCapture(ICaptureSource capture)
     {
         _capture = capture;
         if (!_previewShown)
             capture.MaxFps = Math.Min(LookFps(Profile), _previewFps);
+        capture.WantsPixels = WantsPixels;
         capture.Failed += message => OnCaptureFailed(capture, message);
         _log("Yakalama yöntemi: " + capture.Name);
         capture.Start(_writer!);
@@ -369,14 +394,23 @@ internal sealed partial class BotEngine : IDisposable
                             if (Volatile.Read(ref _recorder) is { } recorder)
                                 Background.Step("Oturum kaydı", () => recorder.Record(frame, state, phase, actions, IsImportant(actions, profile)));
                         }
+                        _plainFarm = PlainFarm(world, profile);
+                        if (BotRunning && (_load ??= new((int)_window.ProcessId)).Tick(now, watch.Elapsed, frame.HasPixels) is { } load)
+                            _log(load);
                         if (_tickFaults.Succeeded(now) is string back) _log(back);
                     }
                     catch (Exception ex)
                     {
+                        _plainFarm = false;
                         TickFailed(ex, now);
                     }
                 }
 
+                if (!frame.HasPixels)
+                {
+                    frame.Dispose();
+                    continue;
+                }
                 lock (_frameGate)
                 {
                     _latest?.Dispose();
@@ -888,6 +922,7 @@ internal sealed partial class BotEngine : IDisposable
 
     internal Bitmap? CopyWindowFrameSince(long requestedAt)
     {
+        Interlocked.Exchange(ref _picturesUntil, Stopwatch.GetTimestamp() + Stopwatch.Frequency);
         lock (_frameGate)
         {
             if (!UsesWindowCapture || _latest == null || _latest.CreatedAt < requestedAt)

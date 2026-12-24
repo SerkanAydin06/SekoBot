@@ -46,6 +46,8 @@ internal sealed class WgcCapture : ICaptureSource
     private readonly WindowInfo _window;
     private long _minFrameTicks;
 
+    private volatile Func<bool>? _wantsPixels;
+    public Func<bool>? WantsPixels { set => _wantsPixels = value; }
     public int MaxFps { set => Interlocked.Exchange(ref _minFrameTicks, Stopwatch.Frequency / Math.Clamp(value, 1, 120)); }
     private readonly object _gate = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -205,6 +207,13 @@ internal sealed class WgcCapture : ICaptureSource
                 var crop = Rectangle.Intersect(_clientInCapture, new Rectangle(0, 0, size.Width, size.Height));
                 if (crop.Width < 32 || crop.Height < 32)
                     return;
+
+                if (_wantsPixels?.Invoke() == false)
+                {
+                    _lastFrameTicks = now;
+                    _output?.TryWrite(Frame.Blind(crop.Width, crop.Height, ++_sequence));
+                    return;
+                }
 
                 var access = captured.Surface.As<IDirect3DDxgiInterfaceAccess>();
                 var textureIid = Texture2DIid;

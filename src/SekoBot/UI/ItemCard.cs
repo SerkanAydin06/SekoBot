@@ -63,6 +63,8 @@ internal sealed class ItemCard : Form
         _shut.Click += (_, _) => Close();
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
         Load += (_, _) => Fx.Polish(this);
+        // The market's lists are big: not kept once the card is shut.
+        FormClosed += (_, _) => _market = default;
     }
 
     private int P(float units) => (int)MathF.Round(units * DeviceDpi / 96f);

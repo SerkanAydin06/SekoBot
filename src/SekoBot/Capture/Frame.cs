@@ -17,6 +17,9 @@ internal sealed class Frame : IDisposable
     public long CreatedAt { get; } = System.Diagnostics.Stopwatch.GetTimestamp();
     public long Sequence { get; init; }
 
+    /// <summary>False: only tells the game was drawn (its size); the picture wasn't copied, nobody looks at it.</summary>
+    public bool HasPixels { get; private init; } = true;
+
     public byte[] Data => _data ?? throw new ObjectDisposedException(nameof(Frame));
 
     private Frame(int width, int height, byte[] data, bool pooled)
@@ -30,6 +33,8 @@ internal sealed class Frame : IDisposable
 
     public static Frame Rent(int width, int height, long sequence) =>
         new(width, height, ArrayPool<byte>.Shared.Rent(width * height * 4), true) { Sequence = sequence };
+
+    public static Frame Blind(int width, int height, long sequence) => new(width, height, [], false) { Sequence = sequence, HasPixels = false };
 
     /// <summary>Test helper / small frames.</summary>
     public static Frame FromArray(int width, int height, byte[] data, long sequence = 0) =>

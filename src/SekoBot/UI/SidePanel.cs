@@ -154,7 +154,7 @@ internal sealed partial class SidePanel : Form
     private readonly Func<IReadOnlyList<Line>> _log;
     private readonly Action _start, _stop, _big, _close, _market;
     private readonly Control _map;
-    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 500 };
+    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 }; // drawing it all takes 10-25 ms: once a second
     private MiniInfo _info = new("", "", Theme.Muted, null, null, "—", "—", false, null);
     private Summary _now = new("", Tone.Neutral, []);
     private IReadOnlyList<Line> _lines = [];
