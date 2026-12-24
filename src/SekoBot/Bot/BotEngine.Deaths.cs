@@ -24,13 +24,22 @@ internal sealed partial class BotEngine
             _log(hour);
     }
 
+    /// <summary>Where the character lay down (it may stand up elsewhere before the death is written up).</summary>
+    private Memory.Vec3? _diedAt;
+
     private void DeathNoteTick(GameState state, WorldSnapshot world, TimeSpan now)
     {
         if (!BotRunning)
             return;
+        if (state.Dead)
+            _diedAt ??= world.Player;
         string doing = _tripWalking ? "satış yolunda" : _selling ? "satıcının yanında" : _cleaner.Active ? "çanta boşaltılırken" : _refill.Active ? "iksir yuvası doldurulurken" : "";
         var died = _deaths.Tick(now, state.Dead, state.Hp, Math.Max(state.Attackers.Count, state.Targets.Count(t => t.AttacksMe)), world.OtherPlayers, state.HpPotionsLeft,
             _brain.Fleeing, doing, world.MapName, world.Level, KillerNow);
+        if (died != null && _diedAt is { } spot)
+            MapEvents.Shared.Died(died.Map, spot.X, spot.Y, DeathStory.Of(died).Title, died.At);
+        if (died != null || !state.Dead && _deaths.Waiting == false)
+            _diedAt = null;
         if (died != null)
             _log("💀 Ölüm: " + DeathStory.Of(died).Title + " · " + string.Join(" ", DeathStory.Of(died).Facts));
     }

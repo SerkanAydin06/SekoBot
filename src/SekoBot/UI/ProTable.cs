@@ -47,6 +47,8 @@ internal sealed class ProTable : Drawn
     public HashSet<int> Buttons { get; } = [];
     public event Action<int>? Picked;
     public event Action<int>? Opened;
+    /// <summary>The item a row is about: its card opens with the right button (<see cref="ItemCard"/>).</summary>
+    public Func<int, (string Name, string Bonuses)?>? ItemOf { get; set; }
     public event Action<int, int>? ButtonClicked;
     public event Action<int>? HeaderClicked;
 
@@ -177,6 +179,8 @@ internal sealed class ProTable : Drawn
     {
         base.OnMouseDown(e);
         Focus();
+        if (e.Button == MouseButtons.Right && e.X < Width - BarW && RowAt(e.Y) is >= 0 and var asked && ItemOf?.Invoke(asked) is { } item)
+            ItemCard.Open(item.Name, item.Bonuses, FindForm()?.TopMost == true);
         if (e.Button != MouseButtons.Left)
             return;
         if (Most > 0 && e.X >= Width - BarW && e.Y > HeadH)
@@ -206,7 +210,10 @@ internal sealed class ProTable : Drawn
     {
         base.OnMouseDoubleClick(e);
         if (e.X < Width - BarW && RowAt(e.Y) is >= 0 and var row && !Buttons.Contains(ColumnAt(e.X)))
-            Opened?.Invoke(row);
+            if (Opened != null)
+                Opened(row);
+            else if (ItemOf?.Invoke(row) is { } item)
+                ItemCard.Open(item.Name, item.Bonuses, FindForm()?.TopMost == true);
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
@@ -246,6 +253,8 @@ internal sealed class ProTable : Drawn
         (_over, _overHead, _overColumn) = (row, head, column);
         Cursor = head >= 0 || row >= 0 ? Cursors.Hand : Cursors.Default;
         string tip = row >= 0 && column >= 0 ? Tip?.Invoke(row, column) ?? "" : "";
+        if (row >= 0 && column == 0 && ItemOf?.Invoke(row) != null)
+            tip += (tip.Length > 0 ? "\n" : "") + (Opened == null ? "Çift tık ya da sağ tık: eşya kartı" : "Sağ tık: eşya kartı");
         if (_tip.GetToolTip(this) != tip)
             _tip.SetToolTip(this, tip);
         Invalidate();

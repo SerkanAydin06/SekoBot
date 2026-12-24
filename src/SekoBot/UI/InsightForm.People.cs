@@ -81,6 +81,7 @@ internal sealed partial class InsightForm
         _lots = new ProTable { EmptyIcon = "bag", EmptyTitle = "Çanta boş", RowUnits = 42 };
         _lots.SetColumns(new("EŞYA", 170, Flex: true, Sorts: false), new("TANESİ", 78, Right: true, Drop: 1, Sorts: false), new("DEĞERİ", 84, Right: true, Sorts: false));
         _lots.Cell = DrawLot;
+        _lots.ItemOf = row => LotAt(row) is { } l ? (l.Name, l.Bonuses) : null;
         _lots.Tip = (row, column) => LotAt(row) is not { } l ? null : column == 0 ? (l.Bonuses.Length > 0 ? l.Name + "\n" + l.Bonuses.Replace(", ", "\n") : null) : l.From switch
         {
             Wealth.From.Sold => "Pazarda son 7 günde gerçekten satıldığı orta fiyat", Wealth.From.Asked => "Pazarda istenen fiyat (satış kaydı az)",

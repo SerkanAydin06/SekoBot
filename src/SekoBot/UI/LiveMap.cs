@@ -13,7 +13,7 @@ namespace SekoBot.UI;
 /// game's memory; GÖRÜNTÜ: from the screen alone (<see cref="BotEngine.VisionScene"/>). Light to draw (a few times a
 /// second).
 /// </summary>
-internal sealed class LiveMap : Drawn
+internal sealed partial class LiveMap : Drawn
 {
     /// <summary>The scene now, or why there is none (the text shown).</summary>
     private readonly Func<(MapScene? Scene, string Empty)> _scene;
@@ -263,7 +263,7 @@ internal sealed class LiveMap : Drawn
     private readonly Func<BotEngine?>? _engine;
     /// <summary>A route kept or taken away, the heat map cleared: the words for the log.</summary>
     public event Action<string>? RouteNote;
-    private bool OnButton(Point p) => !_centerButton.IsEmpty && _centerButton.Contains(p) || !_obstacleButton.IsEmpty && _obstacleButton.Contains(p)
+    private bool OnButton(Point p) => !_eventsButton.IsEmpty && _eventsButton.Contains(p) || !_centerButton.IsEmpty && _centerButton.Contains(p) || !_obstacleButton.IsEmpty && _obstacleButton.Contains(p)
                                       || !_heatButton.IsEmpty && _heatButton.Contains(p)
                                       || !_routesButton.IsEmpty && _routesButton.Contains(p) || !_heatClearButton.IsEmpty && _heatClearButton.Contains(p)
                                       || _routeButtons.Any(b => !b.IsEmpty && b.Contains(p))
@@ -352,6 +352,8 @@ internal sealed class LiveMap : Drawn
         var cursor = OnButton(e.Location) ? Cursors.Hand : _editObstacles || _routes ? Cursors.Cross : Cursors.Default;
         if (Cursor != cursor)
             Cursor = cursor;
+        if (EventsHover(e.Location))
+            Invalidate();
         if ((_editObstacles || _routes) && _scale > 0)
         {
             _mouseWorld = World(e.Location);
@@ -410,6 +412,7 @@ internal sealed class LiveMap : Drawn
                 EditObstacles = false;
             Invalidate();
         }
+        else if (click && EventsClick(e.Location)) { }
         else if (click && !_heatClearButton.IsEmpty && _heatClearButton.Contains(e.Location))
             ClearHeat();
         else if (click && _routes && e.Button == MouseButtons.Left && _routeMap.Length > 0 && _scale > 0)
@@ -1061,6 +1064,7 @@ internal sealed class LiveMap : Drawn
                 g.DrawPolygon(edge, arrowHead);
         }
 
+        DrawEvents(g, scene, At, scale, u);
         foreach (var draw in labels)
             draw();
 
@@ -1197,6 +1201,7 @@ internal sealed class LiveMap : Drawn
             _routesButton = b;
             buttonTop = b.Bottom + 6 * u;
         }
+        buttonTop = DrawEventsButton(g, scene, Glass, u, buttonTop);
         if (ShowCenterButton && !Following)
         {
             // Back to the character (under the compass).
@@ -1347,6 +1352,7 @@ internal sealed class LiveMap : Drawn
             }
             TextRenderer.DrawText(g, $"{metres:0} m", small, new Rectangle((int)sx, (int)(box.Y + 3 * u), (int)len, small.Height), Theme.Text, TextFormatFlags.HorizontalCenter);
         }
+        DrawEventTip(g, Glass, u);
         Counts = scene.Counts;
     }
 

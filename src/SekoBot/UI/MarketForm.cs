@@ -161,7 +161,7 @@ internal sealed partial class MarketForm : Form
         // ── Sales: the list ──
         _listCard = new Card();
         Controls.Add(_listCard);
-        _list = new ProTable { EmptyIcon = "search" };
+        _list = new ProTable { EmptyIcon = "search", ItemOf = row => row < _rows.Count ? (_rows[row].Sale.Name, _rows[row].Sale.Bonuses) : null };
         _listCard.Controls.Add(_list);
         _list.SetColumns(
             new("EŞYA", 210, Flex: true), new("ADET", 58, Right: true, Drop: 1), new("TANESİ", 118, Right: true),
@@ -185,7 +185,7 @@ internal sealed partial class MarketForm : Form
         _detailCard.Controls.Add(_detail);
         _sellerTitle = Note(_detailCard);
         _sellerTitle.Font = new Font("Segoe UI", 7.75f, FontStyle.Bold);
-        _sellerItems = new ProTable { Header = false, RowUnits = 27, Font = new Font("Segoe UI", 9f) };
+        _sellerItems = new ProTable { Header = false, RowUnits = 27, Font = new Font("Segoe UI", 9f), ItemOf = row => row < _sellerRows.Count ? (_sellerRows[row].Name, _sellerRows[row].Bonuses) : null };
         _sellerItems.SetColumns(new("", 150, Flex: true), new("", 90, Right: true));
         _sellerItems.Cell = (g, row, column, r) =>
         {
@@ -231,7 +231,7 @@ internal sealed partial class MarketForm : Form
         _priceCount = Note(_priceFilters);
         _priceCard = new Card();
         Controls.Add(_priceCard);
-        _prices = new ProTable { EmptyIcon = "trend" };
+        _prices = new ProTable { EmptyIcon = "trend", ItemOf = row => row < _priceRows.Count ? (_priceRows[row].Name, _priceRows[row].Bonuses) : null };
         _prices.SetColumns(new("EŞYA", 220, Flex: true), new("PİYASA", 118, Right: true), new("NORMAL ARALIK", 130, Right: true, Drop: 2, Sorts: false),
             new("EN UCUZ", 150, Right: true, Sorts: true), new("SATICI", 92, Right: true, Drop: 1), new("SON 30 GÜN", 130, Drop: 3, Sorts: false), new("7 GÜNDE", 92, Right: true));
         _prices.Cell = DrawPrice;
@@ -1070,7 +1070,7 @@ internal sealed partial class MarketForm : Form
             (_prices.EmptyTitle, _prices.EmptyText) = task.Result.Data == null ? ("Henüz fiyat yok", "Pazar taranınca her eşyanın piyasa fiyatı burada görünür.") : ("Bu ada uyan eşya yok", "Başka bir ad dene.");
             _prices.Sort = order switch { 1 => (1, true), 2 => (1, false), 3 => (6, false), 4 => (6, true), 5 => (0, false), _ => (4, true) };
             _prices.SetCount(_priceRows.Count, toTop: true);
-            _priceCount.Text = $"{_priceRows.Count:N0} eşya · çift tıkla: bütün satışları";
+            _priceCount.Text = $"{_priceRows.Count:N0} eşya · çift tıkla: bütün satışları · sağ tıkla: eşya kartı";
             ShowNumbers();
         }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.FromCurrentSynchronizationContext());
     }

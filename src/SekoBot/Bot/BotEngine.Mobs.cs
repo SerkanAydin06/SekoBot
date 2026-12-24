@@ -131,6 +131,7 @@ internal sealed partial class BotEngine
         }
         if (world?.Camera is not { } camera)
             return [];
+        _precious.Ended = (item, missed) => MapEvents.Shared.Item(world.MapName, item.Position.X, item.Position.Y, ItemBook.NameOf(item.Vnum), missed, DateTime.Now);
         _precious.See(world, profile, now, DumpSpot(now), _brain.FarWait);
         _brain.FarWait = "bot başka bir iş yapıyordu";
         foreach (string note in _precious.TakeNotes())

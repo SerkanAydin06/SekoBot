@@ -93,6 +93,7 @@ internal sealed partial class MainForm
         var map = new LiveMap(() => _engine, () => _profile, () => Vision) { Font = new Font("Segoe UI", 8.5f), ShowCenterButton = true };
         map.ObstacleEdited += ObstacleLog;
         map.RouteNote += WriteLog;
+        map.EventsToggled += SaveProfile;
         map.EditingChanged += EditingMaps;
         _smallMap = map;
         return map;

@@ -16,7 +16,7 @@ namespace SekoBot.UI;
 /// </summary>
 internal sealed partial class InsightForm : Form
 {
-    internal enum Tab { Growth, Wealth, Mobs, Sales, Players, Deaths }
+    internal enum Tab { Day, Growth, Wealth, Mobs, Sales, Players, Deaths }
     private enum Metric { Exp, Kills, Yang, Deaths, Hours }
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
 
@@ -104,10 +104,10 @@ internal sealed partial class InsightForm : Form
 
         _head = new HeadBar { BackColor = Theme.Rail };
         Controls.Add(_head);
-        (string Name, string Icon)[] tabs = [("Gelişim", "trend"), ("Servet", "coin"), ("Moblar", "skull"), ("Satış", "tag"), ("Oyuncular", "user"), ("Ölümler", "shield")];
+        (string Name, string Icon)[] tabs = [("Özet", "clock"), ("Gelişim", "trend"), ("Servet", "coin"), ("Moblar", "skull"), ("Satış", "tag"), ("Oyuncular", "user"), ("Ölümler", "shield")];
         _tabs = [.. tabs.Select((t, i) => Segment(_head, t.Name, t.Icon, () => Show((Tab)i)))];
         string[] spans = ["Bugün", "Dün", "7 gün", "30 gün"];
-        _spans = [.. spans.Select((t, i) => Segment(_head, t, "", () => { _span = (Growth.Span)i; ShowGrowth(); }))];
+        _spans = [.. spans.Select((t, i) => Segment(_head, t, "", () => { _span = (Growth.Span)i; ShowGrowth(); FillDay(); }))];
 
         _excel = Segment(_head, "Excel", "table", OpenRuns);
         _tips.SetToolTip(_excel, "Bu bilgisayardaki her çalışmanın satır satır listesi (oturumlar.csv)");
@@ -155,12 +155,14 @@ internal sealed partial class InsightForm : Form
         _drops = new ProTable { EmptyIcon = "bag", EmptyTitle = "Düşen eşya görülmedi", RowUnits = 40 };
         _drops.SetColumns(new("DÜŞEN EŞYA", 150, Flex: true, Sorts: false), new("İHTİMAL", 76, Right: true, Sorts: false), new("TANESİ", 72, Right: true, Sorts: false));
         _drops.Cell = DrawDrop;
+        _drops.ItemOf = row => _mob is { } m && row < m.Drops.Count ? (m.Drops[row].Name, "") : null;
         _drops.Tip = (row, column) => _mob is not { } m || row >= m.Drops.Count ? null
             : column == 1 ? $"{m.Kills:N0} öldürmede {m.Drops[row].Count:N0} kez görüldü"
             : column == 2 ? m.Drops[row].Market ? "Pazarda son 7 günde gerçekten satıldığı orta fiyat" : "Satıcının (NPC) verdiği fiyat" : null;
         _dropCard.Controls.Add(_drops);
 
         BuildPlaces();
+        BuildDay();
 
         // ── Sales ──
         _saleFilters = new Card();
@@ -179,6 +181,7 @@ internal sealed partial class InsightForm : Form
         _sales.SetColumns(new("EŞYA", 210, Flex: true, Sorts: false), new("SATILDIĞI FİYAT", 116, Right: true, Sorts: false), new("ŞU AN EN UCUZ", 112, Right: true, Drop: 1, Sorts: false), new("KOYULACAK FİYAT", 126, Right: true, Sorts: false),
             new("GÜNDE SATIŞ", 92, Right: true, Drop: 2, Sorts: false), new("İLAN", 60, Right: true, Drop: 3, Sorts: false), new("KAÇ GÜNLÜK İLAN", 126, Right: true, Sorts: false));
         _sales.Cell = DrawSale;
+        _sales.ItemOf = row => row < _saleRows.Count ? (_saleRows[row].Name, _saleRows[row].Bonuses) : null;
         _sales.Tip = (row, column) => row >= _saleRows.Count ? null : column switch
         {
             0 when _saleRows[row].Bonuses.Length > 0 => _saleRows[row].Name + "\n" + _saleRows[row].Bonuses.Replace(", ", "\n"),
@@ -289,11 +292,16 @@ internal sealed partial class InsightForm : Form
         int gap = P(10), headH = P(60);
         _head.SetBounds(0, 0, w, headH);
         // Narrow: the tabs closer together, without their signs.
-        int spanW = w < P(1000) ? P(63) : P(74), tabX = P(w < P(1000) ? 160 : 196), spansX = w - gap - _spans.Length * spanW;
+        int spanW = w < P(1000) ? P(63) : P(74), tabX = P(w < P(1000) ? 152 : 196), spansX = w - gap - _spans.Length * spanW;
         int tabW = Math.Min(P(124), (spansX - P(8) - tabX) / _tabs.Length);
+        int[] words = [.. _tabs.Select(t => TextRenderer.MeasureText(t.Text, t.Font).Width)];
+        int tabAt = tabX;
         for (int i = 0; i < _tabs.Length; i++)
         {
-            Place(_tabs[i], tabX + i * tabW, P(12), tabW - P(4), P(36));
+            // Too narrow for equal ones: each as wide as its word.
+            int tabWide = tabW >= P(96) ? tabW : words[i] + (spansX - P(8) - tabX - words.Sum()) / _tabs.Length;
+            Place(_tabs[i], tabAt, P(12), tabWide - P(2), P(36));
+            tabAt += tabWide;
             string icon = tabW >= P(112) ? (string)_tabs[i].Tag! : "";
             if (_tabs[i].Icon != icon)
                 _tabs[i].Icon = icon;
@@ -301,7 +309,7 @@ internal sealed partial class InsightForm : Form
         for (int i = 0; i < _spans.Length; i++)
         {
             Place(_spans[i], spansX + i * spanW, P(14), spanW - P(4), P(32));
-            _spans[i].Visible = _tab == Tab.Growth;
+            _spans[i].Visible = _tab is Tab.Growth or Tab.Day;
         }
         // The runs' file: where there is room for its button.
         int excelX = _spans[0].Left - P(16) - P(92);
@@ -359,6 +367,7 @@ internal sealed partial class InsightForm : Form
         }
         ArrangePeople(gap, y0, inner, bottom, w);
         ArrangeDeaths(gap, y0, inner, bottom, w);
+        ArrangeDay(gap, y0, inner, bottom, w);
         ResumeLayout(true);
     }
 
@@ -381,10 +390,12 @@ internal sealed partial class InsightForm : Form
         _reading = true;
         try
         {
-            (_all, _book, var deaths) = await Task.Run(() => (Growth.All(_folder), PlayerBook.Read(_folder), DeathBook.All(_folder)));
+            (_all, _book, var deaths, _got) = await Task.Run(() => (Growth.All(_folder), PlayerBook.Read(_folder), DeathBook.All(_folder), DayItems.All(_folder)));
+            _deathsAll = deaths;
             if (IsDisposed)
                 return;
             ShowGrowth();
+            FillDay();
             FillPlaces();
             FillPlayers();
             FillDeaths(deaths);
@@ -405,6 +416,7 @@ internal sealed partial class InsightForm : Form
             FillMobs(first: true);
             FillSales();
             FillWealth();
+            FillDay();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

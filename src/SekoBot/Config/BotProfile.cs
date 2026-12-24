@@ -320,6 +320,8 @@ internal sealed class BotProfile
     /// <summary>Send a Telegram message when something sold from a shop of the user's own characters.</summary>
     /// <summary>The colour of the windows (<see cref="UI.Accent"/>).</summary>
     public string AccentColor { get; set; } = "Altın";
+    /// <summary>The last day's deaths, dear items and stuck places on the live map.</summary>
+    public bool MapEvents { get; set; }
     public bool MarketOwnTell { get; set; } = true;
     /// <summary>Send a Telegram message when a shop read sells something that would bring at least <see cref="MarketFlipLeast"/> yang.</summary>
     public bool MarketFlipTell { get; set; } = true;
