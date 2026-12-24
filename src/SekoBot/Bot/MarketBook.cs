@@ -90,6 +90,43 @@ internal sealed class MarketBook
             return _shops.TryGetValue(shopId, out var s) && now - s.Seen < within;
     }
 
+    /// <summary>A shop found unchanged is looked at this many times more seldom at most.</summary>
+    internal const int CalmMost = 3;
+
+    /// <summary>How long a shop's reading holds: <paramref name="refresh"/>, and as long again for each reading in a row that
+    /// found nothing changed (2026-12-24: of 1.726 shops 144 changed in 3 hours, 977 in a day; all were read every hour).</summary>
+    public TimeSpan Holds(int shopId, TimeSpan refresh)
+    {
+        lock (_gate)
+            return _shops.TryGetValue(shopId, out var s) ? Holds(s, refresh) : TimeSpan.Zero;
+    }
+
+    private static TimeSpan Holds(Shop s, TimeSpan refresh) => refresh * (1 + Math.Clamp(s.Calm, 0, CalmMost));
+
+    /// <summary>When <paramref name="count"/> shops are due to be read again (all of them, with fewer); null: none known.</summary>
+    public DateTime? DueAt(TimeSpan refresh, int count)
+    {
+        lock (_gate)
+        {
+            var due = _shops.Values.Select(s => s.Seen + Holds(s, refresh)).Order().Take(count).ToList();
+            return due.Count == 0 ? null : due[^1];
+        }
+    }
+
+    private static bool Same(List<Item> a, List<Item> b)
+    {
+        static IEnumerable<(int, int, long, string)> Of(List<Item> items) => items.Select(i => (i.Vnum, i.Count, i.Price, i.Bonuses)).Order();
+        return a.Count == b.Count && Of(a).SequenceEqual(Of(b));
+    }
+
+    /// <summary>Every item for sale (for the quick item search).</summary>
+    public List<MarketListing> AllListings()
+    {
+        lock (_gate)
+            return [.. _shops.Values.SelectMany(s => s.Items.Select(i => new MarketListing(i.Name, i.Count, i.Price, i.UnitPrice, i.Bonuses,
+                s.Id, s.Owner, s.X, s.Y, s.Seen, i.Vnum, Level: s.Level, Title: s.Title, First: s.First)))];
+    }
+
     /// <summary>The game's skills by number (a skill book is named by the skill it teaches).</summary>
     public IReadOnlyDictionary<int, string> Skills { get; set; } = new Dictionary<int, string>();
 
@@ -161,6 +198,9 @@ internal sealed class MarketBook
                     Bonuses = i.Bonuses.Count == 0 ? "" : ItemBonuses.Describe(i.Bonuses),
                 })],
             };
+            // Unchanged since the last reading (one some time ago: opened twice in a row says nothing).
+            if (before != null && before.Owner == shop.Owner && Same(before.Items, made.Items))
+                made.Calm = seen - before.Seen >= TimeSpan.FromMinutes(20) ? Math.Min(before.Calm + 1, CalmMost) : before.Calm;
             // What sold and which prices changed since its last reading.
             if (before != null && Sales is { } sales)
                 sales.Add(MarketSales.Compare(before, shop.Owner, made.Items, seen));
@@ -564,6 +604,8 @@ internal sealed class MarketBook
         public DateTime Seen { get; set; }
         /// <summary>When it was read the first time (a shop new in the market).</summary>
         public DateTime First { get; set; }
+        /// <summary>So many readings in a row found nothing changed.</summary>
+        public int Calm { get; set; }
         public List<Item> Items { get; set; } = [];
     }
 

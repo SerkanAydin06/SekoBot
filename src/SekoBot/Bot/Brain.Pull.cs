@@ -127,7 +127,7 @@ internal sealed partial class Brain
                 _fightLowHp = Math.Min(_fightLowHp, hp);
             // Lowered at once: running away the fight looked over for a moment and the bad part was lost, the
             // rest then counted as an easy fight (seen: can %25 → "rahat geçti" → 4 mobs → can %23).
-            if (!_fightLowered && _fightLowHp < PullDangerHp && _fightMostAttackers >= PullMinMobs && p.PullGroups)
+            if (!_fightLowered && (_fightLowHp < PullDangerHp || _dropping && state.Hp < DropBelow) && _fightMostAttackers >= PullMinMobs && p.PullGroups)
             {
                 _dangerAt = state.Time;
                 _easyFights = 0;
@@ -330,7 +330,7 @@ internal sealed partial class Brain
             g.Sum(t => (t.Exp > 0 ? t.Exp : t.MaxHp * 0.3) / (t.Hp / dps + 1)) / (1 + g.Min(t => t.Distance) / PullNearWeight);
         // Keep the group being pulled; else the first one by worth, the next ones nearest to us.
         var group = fresh.FirstOrDefault(g => g.Key == _pullGroup)
-                    ?? (_pullAnchor == null ? fresh.MaxBy(Worth)! : fresh.MinBy(g => g.Min(t => t.Distance))!);
+                    ?? (_pullAnchor == null ? fresh.MaxBy(Worth)! : NextOfRound(state, p, fresh));
         if (group.Key != _pullGroup)
         {
             _pullGroup = group.Key;
@@ -412,6 +412,16 @@ internal sealed partial class Brain
             CheckBlocked(state, p, actions, mobClose: member.Distance <= member.Reach * 2);
         }
         return true;
+    }
+
+    /// <summary>The next group: the one the shortest round of those left starts with, setting out the way we are going
+    /// (always the nearest: in, hit, and back again past where we came from).</summary>
+    private IGrouping<int, TargetInfo> NextOfRound(GameState state, BotProfile p, List<IGrouping<int, TargetInfo>> fresh)
+    {
+        var near = fresh.OrderBy(g => g.Min(t => t.Distance)).Take(TourMost).ToList();
+        if (near.Count < 2 || state.Position is not Memory.Vec3 me || near.Any(g => Centre(g) == null))
+            return near[0];
+        return near[TourStart(me, [.. near.Select(g => g.MinBy(t => t.Distance)!.Position ?? Centre(g)!.Value)], Heading(state, p))];
     }
 
     /// <summary>Gathering is over (or not needed): the normal fight takes it from here.</summary>

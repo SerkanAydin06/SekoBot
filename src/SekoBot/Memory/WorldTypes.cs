@@ -28,6 +28,11 @@ internal readonly record struct CharacterStats(int Hp, int Mp, int MaxHp, int Ma
 internal sealed record WorldMob(int Id, int Vnum, string Name, int Level, int Hp, int MaxHp, Vec3 Position,
     bool AttacksMe = false, bool IsMetin = false, int Exp = 0, int DamageMax = 0, double Radius = 40, int AttackRange = 0)
 {
+    /// <summary>The other player it is after ("" none, or us).</summary>
+    public string AfterPlayer { get; init; } = "";
+    /// <summary>What it is after, as the game keeps it (0: nothing).</summary>
+    internal long After { get; init; }
+
     /// <summary>It shoots from afar (an archer): it doesn't come up to us.</summary>
     public bool Ranged => AttackRange >= RangedFrom;
 

@@ -15,8 +15,10 @@ internal sealed partial class BotEngine
     /// first), the ones to go for first, and the items close by. Null when the camera can't be read.</summary>
     /// <param name="avoid">Where items were just thrown away: its items aren't picked up and its
     /// mobs aren't gone for (only those attacking us), so the bot doesn't take the junk back.</param>
+    /// <param name="others">Mobs other players are fighting (see <see cref="OthersMobs"/>): only fought when after us.</param>
     internal static (List<Point> Mobs, List<Point> Priority, List<GroundSpot> Drops, List<Point> Attackers, List<TargetInfo> Targets, List<Point> Junk)? MemoryView(
-        WorldSnapshot? world, BotProfile profile, int width, int height, Vec3? avoid = null, bool fit = false)
+        WorldSnapshot? world, BotProfile profile, int width, int height, Vec3? avoid = null, bool fit = false,
+        IReadOnlySet<int>? others = null)
     {
         if (world?.Camera is not CameraView camera)
             return null;
@@ -31,7 +33,7 @@ internal sealed partial class BotEngine
             // never coming: the bot walked out of its area to it). Only one close by really attacks.
             var mob = seenMob.AttacksMe && seenMob.Position.DistanceXY(world.Player) > AttackerRange
                 ? seenMob with { AttacksMe = false } : seenMob;
-            if (!Wanted(mob, profile, world.Level, fit) || !mob.AttacksMe && AtDump(mob.Position))
+            if (!Wanted(mob, profile, world.Level, fit) || !mob.AttacksMe && (AtDump(mob.Position) || others?.Contains(mob.Id) == true))
                 continue;
             var onScreen = camera.ToScreen(mob.Position, width, height) is PointF p && OnPlayfield(p, width, height) ? p : (PointF?)null;
             if (onScreen is PointF seen)
@@ -115,6 +117,7 @@ internal sealed partial class BotEngine
                 .Select(p => new WorldBody(--i, p.Position, PlayerRadius, Player: true, Asleep: false))];
     }
 
+    private readonly OthersMobs _othersMobs = new();
     private readonly PreciousDrops _precious = new();
     private readonly PickProbe _pickProbe = new();
 

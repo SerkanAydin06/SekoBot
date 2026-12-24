@@ -65,7 +65,8 @@ internal sealed partial class Brain
     {
         _retreating = _potionsWereEnough = _potionWarned = false;
         _quietSince = Never;
-        _fleeing = _backPending = false;
+        _fleeing = _backPending = _dropping = false;
+        _hpSeen.Clear();
         _backAt = _revivedAt = Never;
         _fleeSince = _fleeQuietSince = Never;
         WantsClean = false;
@@ -77,6 +78,9 @@ internal sealed partial class Brain
     /// <summary>Running away at most this long at a time (then fight again: running forever loses the area).</summary>
     internal const int FleeMaxMs = 20_000;
     private bool _fleeing;
+    private double _fleeUntil;
+    /// <summary>The way walked away along last (kept while it is about as good: no wavering between two).</summary>
+    private (double X, double Y)? _awayWay;
 
     /// <summary>Back from a trip (the mobs met on the way are after us), or just revived among the mobs: for a while nothing
     /// new is gathered and we get away with more HP left. 2026-12-20 04:28: home from the sale with HP at 41 % and 8 mobs
@@ -92,9 +96,34 @@ internal sealed partial class Brain
 
     private bool JustBack(TimeSpan now) => _backAt != Never && now - _backAt < Ms(BackFromTripMs);
 
+    // Seen 2026-12-24 (45 times getting away in two days): it helped nearly every time (HP back in ~6 s), but began with HP
+    // at 5–25 % when it fell fast (15 mobs: 43 % → 0 in 8 s). So how fast it falls counts too.
+    private readonly Queue<(TimeSpan At, double Hp)> _hpSeen = [];
+    private bool _dropping;
+    /// <summary>This many on us, HP under this, and as it falls now this little left in this long: away at once.</summary>
+    internal const int DropFrom = 5, DropLookMs = 2500, DropAheadMs = 2500;
+    internal const double DropBelow = 0.6, DropLeft = 0.1;
+
+    private void SeeHp(TimeSpan now, double? hp)
+    {
+        if (hp is not double seen)
+            return;
+        _hpSeen.Enqueue((now, seen));
+        while (_hpSeen.Peek().At < now - Ms(DropLookMs))
+            _hpSeen.Dequeue();
+    }
+
+    private bool FallsFast(TimeSpan now, double hp)
+    {
+        if (hp >= DropBelow || _hpSeen.Count < 3 || now - _hpSeen.Peek().At is var over && over < Ms(DropLookMs * 0.6))
+            return false;
+        double perMs = (_hpSeen.Peek().Hp - hp) / over.TotalMilliseconds;
+        return hp - perMs * DropAheadMs < DropLeft;
+    }
+
     /// <summary>With this little HP and this many on us we get away.</summary>
     private bool InDanger(double hp, int attackers, BotProfile p, TimeSpan now) =>
-        hp < p.FleeAtHp && attackers >= 3
+        hp < p.FleeAtHp && attackers >= 3 || (_dropping = attackers >= DropFrom && FallsFast(now, hp))
         || hp < CarefulFleeAt && (JustBack(now) && attackers >= BackFleeFrom || _revivedAt != Never && now - _revivedAt < Ms(JustRevivedMs) && attackers >= 1);
     private TimeSpan _fleeSince = Never, _fleeQuietSince = Never;
 
@@ -105,12 +134,18 @@ internal sealed partial class Brain
     private bool FleeTick(GameState state, BotProfile p, List<BotAction> actions)
     {
         var now = state.Time;
+        SeeHp(now, state.Hp);
+        if (state.Hp is not < DropBelow)
+            _dropping = false;
         int attackers = Math.Max(state.Attackers.Count, state.Targets.Count(t => t.AttacksMe));
         if (!_fleeing)
         {
             if (p.FleeAtHp <= 0 || !p.NavigateMode || state.Hp is not double low || !InDanger(low, attackers, p, now))
                 return false;
             _fleeing = true;
+            // Begun early: not over again the next moment.
+            _fleeUntil = Math.Max(p.FleeUntilHp, Math.Min(0.8, low + 0.2));
+            _awayWay = null;
             _fleeSince = now;
             _fleeQuietSince = Never;
             actions.Add(new NoteAction($"Tehlike: can %{low * 100:0}, {attackers} mob saldırıyor; dövüş bırakılıp uzaklaşılıyor."));
@@ -122,7 +157,7 @@ internal sealed partial class Brain
         }
         else
             _fleeQuietSince = Never;
-        bool better = state.Hp is double hp && hp >= p.FleeUntilHp;
+        bool better = state.Hp is double hp && hp >= _fleeUntil;
         bool quiet = _fleeQuietSince != Never && now - _fleeQuietSince >= Ms(2000);
         if (better || quiet || now - _fleeSince >= Ms(FleeMaxMs))
         {
@@ -259,23 +294,29 @@ internal sealed partial class Brain
         ax /= al;
         ay /= al;
         (double X, double Y)? best = null;
-        double bestScore = double.MinValue;
+        double bestScore = double.MinValue, bestAway = -1;
+        var sleeping = state.Bodies.Where(b => b.Asleep && !b.Player).Select(b => (X: b.At.X - me.X, Y: b.At.Y - me.Y)).ToList();
         for (int i = 0; i < 16; i++)
         {
             double angle = i * Math.PI / 8, dx = Math.Cos(angle), dy = Math.Sin(angle);
             var to = new Vec3(me.X + dx * AwayAhead, me.Y + dy * AwayAhead, me.Z);
             if (!map.LineClear(me, to))
                 continue;
-            double score = dx * ax + dy * ay;
+            double away = dx * ax + dy * ay, score = away;
+            // Not through the sleeping ones: they'd come too (seen: 8 after us, 6 s later 15).
+            score -= Math.Min(1.2, 0.4 * sleeping.Count(s => s.X * dx + s.Y * dy is > 0 and < AwayAhead + 200 && Math.Abs(s.X * dy - s.Y * dx) < MobRoom));
+            if (_awayWay is var (lx, ly))
+                score += 0.2 * (dx * lx + dy * ly);
             if (_home is Vec3 home && _profile().LeashMeters > 0 && to.DistanceXY(home) > _profile().LeashMeters * 100)
                 score -= 0.5; // out of the area: only if nothing better
             if (score > bestScore)
             {
                 bestScore = score;
+                bestAway = away;
                 best = (dx, dy);
             }
         }
-        return bestScore > -0.2 ? best : null;
+        return _awayWay = bestAway > -0.2 ? best : null;
     }
 
     /// <returns>True when this tick was spent getting away.</returns>
