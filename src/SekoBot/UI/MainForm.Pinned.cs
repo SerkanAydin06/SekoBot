@@ -56,6 +56,44 @@ internal sealed partial class MainForm
                  " (Durdur / F11 bunu iptal eder.)");
     }
 
+    /// <summary>The market watch ended by an error (a shop window that never closed…): tried again like a pinned farm.</summary>
+    private void MarketFailed()
+    {
+        var now = DateTime.Now;
+        _pinnedStops.RemoveAll(t => now - t > PinnedCounts);
+        _pinnedStops.Add(now);
+        var (step, after) = PinnedNext(_pinnedStops.Count);
+        if (step == PinnedStep.GiveUp)
+        {
+            WriteLog($"🛒 Pazar takibi {_pinnedStops.Count}. kez hatayla bitti; kendiliğinden yeniden denenmeyecek.");
+            return;
+        }
+        _pinnedStep = step;
+        _pinnedMode = MarketMode;
+        _pinnedAgainAt = now + after;
+        string wait = after.TotalMinutes >= 1 ? $"{after.TotalMinutes:0} dakika" : $"{after.TotalSeconds:0} saniye";
+        WriteLog($"🛒 Pazar takibi hatayla bitti; {wait} sonra " + (step == PinnedStep.RestartGame ? "oyun yeniden başlatılıp devam edilecek." : "kendiliğinden yeniden denenecek.") +
+                 " (Durdur / F11 bunu iptal eder.)");
+    }
+
+    private readonly DateTime _openedAt = DateTime.Now;
+
+    /// <summary>
+    /// No game a minute after PARDUS updated itself, and the log says the market watch had ended by an error with the
+    /// game closing right after: the game is opened again and the watch gone on with.
+    /// </summary>
+    private void LostGameTick(DateTime now)
+    {
+        if (_pinnedLogRead || Vision || now - _openedAt < TimeSpan.FromMinutes(1))
+            return;
+        _pinnedLogRead = true;
+        if (_resume != null || _games.Count > 0 || _updating || _updatingAll || !LeftWithTheGame(LastLogLines(), now))
+            return;
+        WriteLog("🛒 Güncellemeden önce pazar takibi hatayla bitmiş, oyun da kapanmıştı; oyun açılıp devam edilecek.");
+        if (OpenGameCommand(true, "Kapanan oyun yeniden açıldı", MarketMode) is { } reply && _resume == null)
+            WriteLog(reply);
+    }
+
     /// <summary>The user's stop: nothing tried again.</summary>
     private void PinnedCancel()
     {
@@ -82,7 +120,7 @@ internal sealed partial class MainForm
                 _pinnedMode = MarketMode;
                 _pinnedStep = PinnedStep.StartAgain;
                 _pinnedAgainAt = now + TimeSpan.FromSeconds(15);
-                WriteLog("🛒 Güncellemeden önce pazar takibi dükkân açılmadığı için bitmişti; birazdan yeniden denenecek.");
+                WriteLog("🛒 Güncellemeden önce pazar takibi kendiliğinden bitmişti; birazdan yeniden denenecek.");
             }
         }
         if (_pinnedAgainAt is not DateTime at)
@@ -129,7 +167,27 @@ internal sealed partial class MainForm
     /// <summary>The same for the continuous market watch that ended because no shop opened.</summary>
     internal static bool LeftMarket(IReadOnlyList<string> lines, DateTime now) =>
         LeftBy(lines, now, ["] Bot başladı", "Sürekli pazar takibi başladı", "Pazar taraması başladı", "Balık tutma başladı"],
-            ["] Bot durdu:", "Sürekli pazar takibi bitti"], "bitti (" + BotEngine.ShopClicksWithoutOpen + " " + BotEngine.NoShopOpened);
+            ["] Bot durdu:", "Sürekli pazar takibi bitti", BotEngine.ScanFault], "bitti (" + BotEngine.ShopClicksWithoutOpen + " " + BotEngine.NoShopOpened)
+        || LeftByFault(lines, now);
+
+    private static bool LeftByFault(IReadOnlyList<string> lines, DateTime now) =>
+        LeftBy(lines, now, ["] Bot başladı", "Sürekli pazar takibi başladı", "Pazar taraması başladı", "Balık tutma başladı"],
+            ["] Bot durdu:", "Sürekli pazar takibi bitti", BotEngine.ScanFault], BotEngine.ScanFault);
+
+    /// <summary>The market watch ended by an error and the game closed within ten minutes after it.</summary>
+    internal static bool LeftWithTheGame(IReadOnlyList<string> lines, DateTime now)
+    {
+        if (!LeftByFault(lines, now))
+            return false;
+        int fault = lines.Count - 1;
+        while (!lines[fault].Contains(BotEngine.ScanFault, StringComparison.Ordinal))
+            fault--;
+        return At(lines[fault]) is DateTime ended && lines.Skip(fault + 1).Any(l =>
+            l.Contains("Seçilen pencere kapandı", StringComparison.Ordinal) && At(l) is DateTime closed && closed - ended <= TimeSpan.FromMinutes(10));
+    }
+
+    private static DateTime? At(string line) =>
+        line.Length >= 21 && DateTime.TryParseExact(line[..21], "yyyy-MM-dd '['HH:mm:ss']'", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at : null;
 
     private static bool LeftBy(IReadOnlyList<string> lines, DateTime now, string[] started, string[] stopped, string reason)
     {
@@ -141,9 +199,7 @@ internal sealed partial class MainForm
             if (stopped.Any(x => lines[i].Contains(x, StringComparison.Ordinal)))
                 stop = i;
         }
-        if (stop < 0 || !lines[stop].Contains(reason, StringComparison.Ordinal) || lines[stop].Length < 21
-            || !DateTime.TryParseExact(lines[stop][..21], "yyyy-MM-dd '['HH:mm:ss']'", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
-            || now - at > TimeSpan.FromHours(8))
+        if (stop < 0 || !lines[stop].Contains(reason, StringComparison.Ordinal) || At(lines[stop]) is not DateTime at || now - at > TimeSpan.FromHours(8))
             return false;
         int opened = 0, updated = 0;
         for (int i = stop + 1; i < lines.Count; i++)

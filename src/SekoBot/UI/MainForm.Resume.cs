@@ -359,12 +359,12 @@ internal sealed partial class MainForm
     }
 
     /// <summary>The work this SekoBot was doing, to go back to (the character last seen in the game).</summary>
-    private void Remember(BotEngine e)
+    private void Remember(BotEngine e, int? was = null)
     {
         string character = e.CharacterName.Length > 0 && e.World is { } w && !BotEngine.IsLoginScreen(w.MapName) ? e.CharacterName : _lastCharacter;
         if (character.Length == 0 || _resume != null)
             return;
-        int mode = e.Fishing || e.FishingPaused ? FishingMode : e.ScanningMarket ? MarketMode : _mode;
+        int mode = was ?? (e.Fishing || e.FishingPaused ? FishingMode : e.ScanningMarket ? MarketMode : _mode);
         _resume = new ResumeWork(character, mode, DateTime.Now);
         _wrongCharTold = false;
         WriteLog($"↩ {character} ile kaldığı yerden devam edilecek ({ModeName(mode)}), oyuna yeniden girilince.");
@@ -402,7 +402,15 @@ internal sealed partial class MainForm
     /// <summary>The game went away (closed, crashed, closed for an update): the work noted to go back to.</summary>
     private void GameGone(BotEngine e)
     {
-        if (e.BotRunning || e.Fishing || e.ScanningMarket || e.KickedWhileWorking || _closingPid == e.Window.ProcessId)
+        // A game getting stuck ends the market watch with an error moments before it closes (2026-12-24 04:38: not
+        // opened again, the bot no longer worked): gone back to as well.
+        if (_pinnedAgainAt != null && _pinnedMode == MarketMode)
+        {
+            Remember(e, MarketMode);
+            _pinnedAgainAt = null;
+            _pinnedMode = FarmMode;
+        }
+        else if (e.BotRunning || e.Fishing || e.ScanningMarket || e.KickedWhileWorking || _closingPid == e.Window.ProcessId)
             Remember(e);
         _gameFolder ??= GameFolderOf(e.Window.ProcessId);
         _gameGoneAt = DateTime.Now;
@@ -412,6 +420,7 @@ internal sealed partial class MainForm
     /// <summary>No game connected: this SekoBot's game is started again from its launcher when work is waiting.</summary>
     private void RestartGameTick(DateTime now)
     {
+        LostGameTick(now);
         if (_resume == null || _gameFolder == null || !_profile.AutoLogin || _gameGoneAt == DateTime.MinValue)
             return;
         // Our folder's launcher up (started by us, the user or the game itself): its "MOBILE2'Yİ BAŞLAT" pressed once

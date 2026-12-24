@@ -474,14 +474,20 @@ internal sealed partial class BotEngine
         _marketTask = Task.Run(async () =>
         {
             string message;
+            bool fault = false;
             try { using (input) message = await work(cts.Token); }
             catch (OperationCanceledException) { message = "Durduruldu."; }
-            catch (Exception ex) { message = failure + ex.Message; }
+            catch (Exception ex)
+            {
+                message = failure + ex.Message;
+                fault = true;
+            }
             if (input.FatalError is string detail)
             {
                 _driverUnavailable = input.UsesInterception;
                 message = failure + detail;
             }
+            MarketWatchFailed = fault && MarketWatching && input.FatalError == null;
             MarketWatching = false;
             _marketStatus = message;
             _log(message);
@@ -497,9 +503,13 @@ internal sealed partial class BotEngine
             return false;
         MarketWatching = continuous;
         MarketSince = DateTime.Now;
-        RunMarketTask(input, token => ScanMarketAsync(input, continuous, token), "Pazar taraması hatası: ");
+        RunMarketTask(input, token => ScanMarketAsync(input, continuous, token), ScanFault);
         return true;
     }
+
+    internal const string ScanFault = "Pazar taraması hatası: ";
+    /// <summary>The continuous watch ended by an error (not by the user, not by the keyboard/mouse way).</summary>
+    public bool MarketWatchFailed { get; private set; }
 
     /// <summary>The scan going on is the continuous watch.</summary>
     public bool MarketWatching { get; private set; }
