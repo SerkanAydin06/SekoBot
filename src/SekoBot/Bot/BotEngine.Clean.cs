@@ -213,7 +213,7 @@ internal sealed partial class BotEngine
             return false;
         if (profile.LootThrow.Contains(item.Vnum))
             return true;
-        if (botPicked == null || !botPicked.Contains((item.Slot, item.Vnum)))
+        if (botPicked == null || !botPicked.Contains((item.Slot, item.Vnum)) || GivenItem(item.Vnum))
             return false;
         // The pickup key takes the closest item, so something unwanted can come along with a wanted
         // one: what the bot picked that the loot choices don't want goes again (not yang; a
