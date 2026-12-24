@@ -718,6 +718,7 @@ internal sealed partial class BotEngine
                 {
                     // A tap that couldn't be made (the window covered, the mouse in use) uses no try.
                     _marketClickHeld = false;
+                    await WhileGameStillAsync(token);
                     if (!await OpenStallAsync(input, p, yieldMouse: true, token,
                             () => ClickPoint(next, world, camera, state, ScreenCoverNow()), at => StallStillAt(next.Id, at)))
                     {
@@ -984,6 +985,38 @@ internal sealed partial class BotEngine
         return await input.ClickAndWaitAsync(new ClickAction(p, Slow: true, Fast: true, Yield: yieldMouse, StillWanted: () => wanted(p)), token);
     }
 
+    /// <summary>The game gets heavier the more shops are opened in it (2026-12-25: 18 shops a minute, 3 two hours later, standing
+    /// still for most of each minute; the day before 211 an hour, 821 after it was started anew): from this share of
+    /// <see cref="HeavyOver"/> on it is worth starting it anew, not before it ran for <see cref="HeavyAfter"/>.</summary>
+    internal const double HeavyShare = 0.35;
+    internal static readonly TimeSpan HeavyOver = TimeSpan.FromMinutes(10), HeavyAfter = TimeSpan.FromMinutes(45);
+
+    internal static bool Heavy(double share, TimeSpan reading, TimeSpan gameOpen) => share >= HeavyShare && reading >= HeavyOver && gameOpen >= HeavyAfter;
+
+    /// <summary>The market watch goes on, but the game stands still so much of the time that it should be started anew: how much; null: it doesn't.</summary>
+    public double? GameHeavy(TimeSpan gameOpen) =>
+        ScanningMarket && MarketWatching && _freezes.Share(HeavyOver, System.Diagnostics.Stopwatch.GetTimestamp()) is var share && Heavy(share, DateTime.Now - (MarketSince ?? DateTime.Now), gameOpen) ? share : null;
+
+    /// <summary>Waits while the game draws nothing (up to <see cref="StillWaitMost"/>, then not again for a while: the picture may
+    /// have stopped for another reason).</summary>
+    private async Task WhileGameStillAsync(CancellationToken token)
+    {
+        if (GameStillMsNow < GameStillMs || DateTime.Now < _stillTrustedFrom)
+            return;
+        for (int waited = 0; GameStillMsNow >= GameStillMs; waited += 100)
+        {
+            if (waited >= StillWaitMost.TotalMilliseconds)
+            {
+                _stillTrustedFrom = DateTime.Now + TimeSpan.FromMinutes(5);
+                return;
+            }
+            await Task.Delay(100, token);
+        }
+    }
+
+    internal static readonly TimeSpan StillWaitMost = TimeSpan.FromSeconds(45);
+    private DateTime _stillTrustedFrom;
+
     /// <summary>Up to 5 s after a click: the character walks over and the server sends the shop.</summary>
     private async Task<OpenShop?> WaitForShop(CancellationToken token)
     {
@@ -992,6 +1025,8 @@ internal sealed partial class BotEngine
             await Task.Delay(200, token);
             if (ShopOpenNow() is { } opened)
                 return opened;
+            // A game standing still can't open it: that time doesn't count.
+            await WhileGameStillAsync(token);
         }
         return null;
     }
@@ -1128,7 +1163,7 @@ internal sealed partial class BotEngine
                         return;
                     }
                     // The game stands still (nothing drawn for a while): the Esc is on its way; a second one would open the menu after it.
-                    double drawn = WithLatestFrame(f => (double?)System.Diagnostics.Stopwatch.GetElapsedTime(f.CreatedAt).TotalMilliseconds) ?? 0;
+                    double drawn = GameStillMsNow;
                     if (pressed > 0 && sent && still < ShopStillHolds && drawn >= GameStillMs)
                     {
                         if (still++ == 0)
@@ -1265,7 +1300,7 @@ internal sealed partial class BotEngine
     /// <summary>Rounds without another Esc while the screen shows no shop but memory still has one.</summary>
     internal const int ShopGoneHolds = 2;
     /// <summary>The game drew nothing for this long: it stands still; so many rounds are waited for it.</summary>
-    internal const int GameStillMs = 900, ShopStillHolds = 3;
+    internal const int GameStillMs = 1800, ShopStillHolds = 10;
 
     /// <summary>
     /// After a close key, this long before the next one: with the game or the computer slow, a second Esc 1.5 s later

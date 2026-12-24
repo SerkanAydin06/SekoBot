@@ -331,6 +331,8 @@ internal sealed class BotProfile
 
     /// <summary>While the market is scanned: shout <see cref="MarketShoutText"/> in the global chat ("!" in front).</summary>
     public bool MarketShout { get; set; }
+    /// <summary>The market watch starts the game anew when it got so heavy that it mostly stands still.</summary>
+    public bool MarketFreshGame { get; set; } = true;
     public string MarketShoutText { get; set; } = "";
     /// <summary>Seconds between two shouts (15 at least).</summary>
     public int MarketShoutSeconds { get; set; } = 40;

@@ -413,6 +413,9 @@ internal sealed partial class MainForm
         OnOff(login, "Kendisi yeniden giriş yapsın", "Sunucu açılana kadar dener.", () => _profile.AutoLogin, v => _profile.AutoLogin = v,
             "Bot çalışırken oyun bakıma girer ya da oyundan atılırsan sunucu açılana kadar birkaç dakikada bir giriş denenir; oyunun kayıtlı " +
             "bilgileri kullanılır, şifreye dokunulmaz, açılınca haber verilir.");
+        OnOff(login, "Pazarda oyun ağırlaşınca yeniden açsın", "Oyun donup durunca kapatıp açar, takip sürer.", () => _profile.MarketFreshGame, v => _profile.MarketFreshGame = v,
+            "Sürekli pazar takibinde oyun, açılan dükkânlarla birlikte ağırlaşıp donmaya başlar. Son 10 dakikanın üçte birinden çoğunda donuk kaldıysa oyun kapatılıp " +
+            "açılır, aynı karakterle girilip takibe devam edilir. En sık 45 dakikada bir; \"Kendisi yeniden giriş yapsın\" açık olmalı.");
         var goal = Group(page, "Hedef", "target", 1);
         // The run's goal (the user: "Sv 20 olunca dur", "2 saat sonra dur"): stopped after the fight, told on Telegram too.
         const string Goal = "Hedefe gelince dövüş bitirilip bot durur, Telegram'a da haber verilir (süre bu çalışmadan sayılır; seviye hedefi bot başlarken " +

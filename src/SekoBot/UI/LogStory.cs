@@ -38,7 +38,7 @@ internal sealed record LogStory(DateTime At, LogTopic Topic, string Title, strin
     {
         string l = plain.ToLower(Turkish);
         bool Has(params string[] words) => words.Any(w => l.Contains(w, StringComparison.Ordinal));
-        if (Starts(full, "🔬", "📏", "🎯", "⏱", "🖥"))
+        if (Starts(full, "🔬", "📏", "🎯", "⏱", "🖥", "❄"))
             return LogTopic.Detail;
         if (Starts(full, "🛒", "🛍", "🔁", "💹", "🏪") || Has("dükkân okunmadı", "pazar tara", "pazar takib", "kelepir"))
             return LogTopic.Market;

@@ -197,9 +197,15 @@ internal sealed partial class BotEngine : IDisposable
         && DateTime.Now > _noticeLookUntil && Volatile.Read(ref _recorder) == null;
 
     private LoadMeter? _load;
+    private readonly FreezeMeter _freezes = new();
+    private DateTime _freezesToldAt;
+
+    /// <summary>The game drew nothing for this long, up to now.</summary>
+    private double GameStillMsNow => _freezes.StillMs(Stopwatch.GetTimestamp());
 
     private void StartCapture(ICaptureSource capture)
     {
+        _freezes.Restart();
         _capture = capture;
         if (!_previewShown)
             capture.MaxFps = Math.Min(LookFps(Profile), _previewFps);
@@ -253,6 +259,15 @@ internal sealed partial class BotEngine : IDisposable
             {
                 fpsFrames++;
                 Interlocked.Increment(ref _framesReceived);
+                if ((!frame.HasPixels || _freezes.Differs(frame.Data.AsSpan(0, frame.Stride * frame.Height), frame.Stride)) && _freezes.Drawn(frame.CreatedAt) is { } froze && (BotRunning || ScanningMarket || Fishing))
+                    _log($"❄ Oyun {froze / 1000:0} saniye dondu (hiçbir şey çizmedi); o sırada bir şey yapılamadı.");
+                // The load line is of the farm; at the market this is what a slow reading comes from.
+                if (ScanningMarket && DateTime.Now - _freezesToldAt >= TimeSpan.FromMinutes(10))
+                {
+                    if (_freezesToldAt != default && _freezes.Take() is { Length: > 0 } stood)
+                        _log($"❄ Son 10 dakikada {stood}.");
+                    _freezesToldAt = DateTime.Now;
+                }
                 if (fpsWindow.Elapsed.TotalSeconds >= 1)
                 {
                     _captureFps = fpsFrames / fpsWindow.Elapsed.TotalSeconds;
@@ -408,7 +423,7 @@ internal sealed partial class BotEngine : IDisposable
                         }
                         _plainFarm = PlainFarm(world, profile);
                         if (BotRunning && (_load ??= new((int)_window.ProcessId)).Tick(now, watch.Elapsed, frame.HasPixels) is { } load)
-                            _log(load);
+                            _log(load + (_freezes.Take() is { Length: > 0 } stood ? $" [❄ {stood}]" : ""));
                         if (_tickFaults.Succeeded(now) is string back) _log(back);
                     }
                     catch (Exception ex)
