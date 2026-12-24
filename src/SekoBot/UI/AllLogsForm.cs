@@ -586,7 +586,7 @@ internal sealed class AllLogsForm : Form
         }
     }
 
-    private static readonly Color[] BotColors = [Theme.GoldLight, Theme.Blue, Color.FromArgb(240, 140, 200), Theme.Green, Theme.Violet, Color.FromArgb(255, 150, 120), Color.FromArgb(94, 214, 214), Color.FromArgb(190, 210, 110)];
+    private static Color[] BotColors => [Theme.GoldLight, Theme.Blue, Color.FromArgb(240, 140, 200), Theme.Green, Theme.Violet, Color.FromArgb(255, 150, 120), Color.FromArgb(94, 214, 214), Color.FromArgb(190, 210, 110)];
 
     /// <summary>A bot's own colour in the list of all of them.</summary>
     private Color ColorOf(string bot) => BotColors[Math.Max(0, _columns.FindIndex(c => c.Reader.Key == bot)) % BotColors.Length];

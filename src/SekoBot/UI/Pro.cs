@@ -301,14 +301,14 @@ internal sealed class ProButton : Button
                 case ButtonKind.Gold:
                 {
                     // Gold: a deep gradient, a shine on top, a brighter rim under the mouse.
-                    var top = Fx.Mix(Color.FromArgb(245, 205, 110), Color.FromArgb(252, 222, 140), t);
-                    var bottom = _down ? Color.FromArgb(190, 132, 36) : Fx.Mix(Color.FromArgb(212, 152, 46), Color.FromArgb(226, 166, 58), t);
+                    var top = Fx.Mix(Accent.Tint(245, 205, 110), Accent.Tint(252, 222, 140), t);
+                    var bottom = _down ? Accent.Tint(190, 132, 36) : Fx.Mix(Accent.Tint(212, 152, 46), Accent.Tint(226, 166, 58), t);
                     using (var fill = new LinearGradientBrush(new RectangleF(0, -1, Width, Height + 2), top, bottom, 90f))
                         g.FillPath(fill, path);
                     Fx.Shine(g, path, r, 70 + (int)(40 * t));
                     using var pen = new Pen(Color.FromArgb(150 + (int)(80 * t), 255, 236, 180), 1f);
                     g.DrawPath(pen, path);
-                    text = Color.FromArgb(35, 20, 0);
+                    text = Accent.Tint(35, 20, 0);
                     break;
                 }
                 case ButtonKind.Danger:
@@ -568,8 +568,8 @@ internal sealed class Mark : Drawn
         using (var fill = new PathGradientBrush(path)
         {
             CenterPoint = new PointF(r.X + r.Width * 0.32f, r.Y + r.Height * 0.26f),
-            CenterColor = Color.FromArgb(255, 230, 168),
-            SurroundColors = [Color.FromArgb(170, 116, 24)],
+            CenterColor = Accent.Tint(255, 230, 168),
+            SurroundColors = [Accent.Tint(170, 116, 24)],
         })
             g.FillPath(fill, path);
         using var spot = new SolidBrush(Color.FromArgb(95, 60, 30, 0));
@@ -580,7 +580,7 @@ internal sealed class Mark : Drawn
         // Drawn with GDI+ (it follows the graphics' shift: the small bar draws itself lower with its item list open).
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
         using var font = new Font("Segoe UI", Math.Max(6f, r.Height * 0.5f), FontStyle.Bold, GraphicsUnit.Pixel);
-        using var ink = new SolidBrush(Color.FromArgb(42, 26, 2));
+        using var ink = new SolidBrush(Accent.Tint(42, 26, 2));
         using var centre = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         g.DrawString("P", font, ink, new RectangleF(r.X, r.Y + r.Height * 0.03f, r.Width, r.Height), centre);
         g.Restore(saved);
@@ -622,7 +622,7 @@ internal sealed class Avatar : Drawn
             g.FillPath(fill, path);
             using var pen = new Pen(Theme.Surface, 2);
             g.DrawPath(pen, path);
-            TextRenderer.DrawText(g, text, small, Rectangle.Round(tag), Color.FromArgb(36, 21, 0), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, text, small, Rectangle.Round(tag), Accent.Tint(36, 21, 0), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
     }
 }
@@ -983,8 +983,8 @@ internal sealed class Toggle : CheckBox
         using (var path = Theme.RoundRect(track, h / 2))
         {
             var off = _over ? Color.FromArgb(52, 62, 84) : Theme.BorderStrong;
-            var top = Fx.Mix(off, _over ? Color.FromArgb(252, 222, 140) : Color.FromArgb(245, 205, 110), on);
-            var bottom = Fx.Mix(Fx.Mix(off, Color.Black, 0.12f), Color.FromArgb(212, 152, 46), on);
+            var top = Fx.Mix(off, _over ? Accent.Tint(252, 222, 140) : Accent.Tint(245, 205, 110), on);
+            var bottom = Fx.Mix(Fx.Mix(off, Color.Black, 0.12f), Accent.Tint(212, 152, 46), on);
             using var fill = new LinearGradientBrush(new RectangleF(track.X, track.Y - 1, track.Width, track.Height + 2), top, bottom, 90f);
             g.FillPath(fill, path);
         }

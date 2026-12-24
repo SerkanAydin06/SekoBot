@@ -28,7 +28,7 @@ internal sealed class ItemTable : Drawn
         Invalidate();
     }
 
-    private int RowH => (int)Math.Ceiling(Font.Height * 1.55f);
+    private int RowH => (int)Math.Ceiling(Font.Height * 1.8f);
     private int HeadH => (int)Math.Ceiling(Font.Height * 1.7f);
     private int Fit => Math.Max(1, (Height - HeadH) / RowH);
 
@@ -114,7 +114,13 @@ internal sealed class ItemTable : Drawn
                     g.FillRectangle(odd, 2, y, Width - 4 - barW, RowH);
             var color = row.Faded ? Theme.Muted : Theme.Text;
             for (int c = 0; c < _columns.Length && c < row.Cells.Length; c++)
-                TextRenderer.DrawText(g, row.Cells[c], Font, new Rectangle(xs[c], y, widths[c], RowH), color, c == 0 ? LeftMid : RightMid);
+            {
+                // The item's picture in front of its name.
+                int art = c == 0 ? RowH : 0;
+                if (c == 0)
+                    Cells.Small(g, new RectangleF(xs[0] - 3 * U, y + 2 * U, RowH - 4 * U, RowH - 4 * U), row.Cells[0]);
+                TextRenderer.DrawText(g, row.Cells[c], Font, new Rectangle(xs[c] + art, y, widths[c] - art, RowH), color, c == 0 ? LeftMid : RightMid);
+            }
         }
         if (bar)
         {

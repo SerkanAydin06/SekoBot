@@ -1012,7 +1012,7 @@ internal sealed partial class SidePanel : Form
             string when = _info.ToLevel.Length > 0 ? $"Sv {_info.Level + 1}: {_info.ToLevel}" : "";
             if (_info.ExpLeft.Length > 0)
                 when += (when.Length > 0 ? "  ·  " : "") + $"{_info.ExpLeft} kaldı";
-            DrawBar(g, line3, _info.ExpPercent / 100, Color.FromArgb(178, 118, 22), Color.FromArgb(232, 178, 74),
+            DrawBar(g, line3, _info.ExpPercent / 100, Accent.Tint(178, 118, 22), Accent.Tint(232, 178, 74),
                 _info.ExpPercent is double ep ? $"EXP %{ep:0.00}" : "EXP —", when, tiny);
         }
         y += barH + 8 * s;
@@ -1144,7 +1144,7 @@ internal sealed partial class SidePanel : Form
                 {
                     // The main action: deep gold, a shine on top, a light rim (as the main window's).
                     using (var fill = new LinearGradientBrush(new RectangleF(r.X, r.Y - 1, r.Width, r.Height + 2),
-                               over ? Color.FromArgb(252, 222, 140) : Color.FromArgb(245, 205, 110), over ? Color.FromArgb(226, 166, 58) : Color.FromArgb(212, 152, 46), 90f))
+                               over ? Accent.Tint(252, 222, 140) : Accent.Tint(245, 205, 110), over ? Accent.Tint(226, 166, 58) : Accent.Tint(212, 152, 46), 90f))
                         g.FillPath(fill, path);
                     Fx.Shine(g, path, r, over ? 110 : 70);
                     using var pen = new Pen(Color.FromArgb(over ? 230 : 150, 255, 236, 180));
@@ -1328,6 +1328,11 @@ internal sealed partial class SidePanel : Form
             {
                 var (text, value, valueColor, textColor) = list[k];
                 var row = new RectangleF(x, card.Y + head + k * rowH, w, rowH);
+                if (value.Length > 0 && title != "SON OKUNAN DÜKKÂNLAR")
+                {
+                    Cells.Small(g, new RectangleF(x - 2 * s, row.Y + s, rowH - 2 * s, rowH - 2 * s), text.Split(" · ")[0]);
+                    row = row with { X = x + rowH + 2 * s, Width = w - rowH - 2 * s };
+                }
                 var valueSize = value.Length > 0 ? TextRenderer.MeasureText(value, small) : Size.Empty;
                 TextRenderer.DrawText(g, text, small, Rectangle.Round(row with { Width = row.Width - valueSize.Width - 8 * s }), textColor, left);
                 if (value.Length > 0)
@@ -2255,10 +2260,10 @@ internal sealed partial class SidePanel : Form
         }
         // The columns as wide as their captions ("ALINANSATILAN" ran together on a narrow panel).
         float num = Math.Max(46 * s, TextRenderer.MeasureText(g, "SATILAN", tiny, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + 8 * s), x = area.X + 10 * s, w = area.Width - 22 * s, nameW = w - 3 * num;
-        float rowH = 23 * s, top = area.Y + 5 * s;
+        float rowH = 25 * s, top = area.Y + 5 * s;
         void Row(float ry, string name, string a, string b, string c, Font font, Color color, Color ca, Color cb, Color cc)
         {
-            TextRenderer.DrawText(g, name, font, Rectangle.Round(new RectangleF(x + 12 * s, ry, nameW - 12 * s, rowH)), color, flagsL);
+            TextRenderer.DrawText(g, name, font, Rectangle.Round(new RectangleF(x + 32 * s, ry, nameW - 32 * s, rowH)), color, flagsL);
             TextRenderer.DrawText(g, a, font, Rectangle.Round(new RectangleF(x + nameW, ry, num, rowH)), ca, flagsR);
             TextRenderer.DrawText(g, b, font, Rectangle.Round(new RectangleF(x + nameW + num, ry, num, rowH)), cb, flagsR);
             TextRenderer.DrawText(g, c, font, Rectangle.Round(new RectangleF(x + nameW + 2 * num, ry, num, rowH)), cc, flagsR);
@@ -2288,7 +2293,8 @@ internal sealed partial class SidePanel : Form
             // A dot: what became of it (red thrown, gold sold, green still in the bag).
             var fateColor = it.Picked - it.Sold - it.Thrown > 0 ? Theme.Green : it.Sold >= it.Thrown ? Theme.Gold : Theme.Red;
             using (var dot = new SolidBrush(fateColor))
-                g.FillEllipse(dot, x, ry + (rowH - 6 * s) / 2, 6 * s, 6 * s);
+                g.FillRectangle(dot, x - 4 * s, ry + 5 * s, 2.5f * s, rowH - 10 * s);
+            Cells.Small(g, new RectangleF(x + 4 * s, ry + 2 * s, rowH - 4 * s, rowH - 4 * s), it.Name);
             static string N(int n) => n > 0 ? n.ToString("N0") : "·";
             Row(ry, it.Name, N(it.Picked), N(it.Sold), N(it.Thrown), small, Theme.Text, it.Picked > 0 ? Theme.Green : Theme.Faint, it.Sold > 0 ? Theme.GoldLight : Theme.Faint, it.Thrown > 0 ? Theme.Red : Theme.Faint);
         }

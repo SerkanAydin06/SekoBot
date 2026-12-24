@@ -12,12 +12,12 @@ internal static class Theme
     public static readonly Color Inset = Color.FromArgb(8, 11, 16);
     public static readonly Color Border = Color.FromArgb(30, 37, 50);
     public static readonly Color BorderStrong = Color.FromArgb(40, 49, 67);
-    public static readonly Color Gold = Color.FromArgb(232, 180, 76);
-    public static readonly Color GoldLight = Color.FromArgb(247, 214, 140);
-    public static readonly Color Primary = Gold;
-    public static readonly Color PrimaryHover = Color.FromArgb(243, 201, 104);
+    public static Color Gold => UI.Accent.Tint(232, 180, 76);
+    public static Color GoldLight => UI.Accent.Tint(247, 214, 140);
+    public static Color Primary => Gold;
+    public static Color PrimaryHover => UI.Accent.Tint(243, 201, 104);
     /// <summary>Text on gold.</summary>
-    public static readonly Color OnGold = Color.FromArgb(35, 20, 0);
+    public static Color OnGold => UI.Accent.Tint(35, 20, 0);
     public static readonly Color Secondary = Color.FromArgb(22, 27, 37);
     public static readonly Color SecondaryHover = Color.FromArgb(30, 36, 50);
     public static readonly Color Danger = Color.FromArgb(96, 34, 44);
@@ -26,7 +26,7 @@ internal static class Theme
     public static readonly Color Muted = Color.FromArgb(155, 165, 182);
     /// <summary>Quieter than <see cref="Muted"/>: captions, times.</summary>
     public static readonly Color Faint = Color.FromArgb(98, 108, 126);
-    public static readonly Color Accent = Gold;
+    public static Color Accent => Gold;
     public static readonly Color Blue = Color.FromArgb(90, 168, 255);
     public static readonly Color Violet = Color.FromArgb(169, 139, 255);
     public static readonly Color Green = Color.FromArgb(61, 220, 132);

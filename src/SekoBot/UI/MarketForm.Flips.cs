@@ -9,6 +9,9 @@ internal sealed partial class MarketForm
     private TextBox _budget = null!;
     private Field _budgetBox = null!;
     private Label _flipNote = null!;
+    private Toggle _flipTell = null!;
+    private TextBox _flipLeast = null!;
+    private Field _flipLeastBox = null!;
     private ProTable _flipList = null!, _buyList = null!;
     private ProButton _flipGo = null!, _flipAll = null!;
     private List<Flips.Row> _flipAllRows = [], _flipRows = [];
@@ -24,6 +27,18 @@ internal sealed partial class MarketForm
         Controls.AddRange([_flipBar, _flipCard, _buyCard]);
         (_budget, _budgetBox) = PriceBox(_flipBar, "Bütçen (ör. 20m)");
         _flipNote = Note(_flipBar);
+        _flipTell = Switch(_flipBar, "Telegram'a yaz, en az kâr", _profile.MarketFlipTell);
+        _tips.SetToolTip(_flipTell, "Pazar takibi, en az bu kadar kâr bırakacak bir ilan okuyunca hemen haber verir");
+        _flipTell.CheckedChanged += (_, _) => { _profile.MarketFlipTell = _flipTell.Checked; _save(); };
+        (_flipLeast, _flipLeastBox) = PriceBox(_flipBar, "300 bin");
+        _flipLeast.Text = MarketBoard.Short(_profile.MarketFlipLeast);
+        _flipLeast.TextChanged += (_, _) =>
+        {
+            if (YangText.Parse(_flipLeast.Text) is not (>= 1000 and var least))
+                return;
+            _profile.MarketFlipLeast = least;
+            _save();
+        };
         _budget.TextChanged += (_, _) => FillFlips();
         _flipList = new ProTable
         {
@@ -71,7 +86,9 @@ internal sealed partial class MarketForm
             return;
         _flipBar.SetBounds(gap, y, inner, P(54));
         Place(_budgetBox, P(12), P(10), P(170), P(34));
-        Place(_flipNote, P(196), P(10), inner - P(208), P(34));
+        Place(_flipLeastBox, inner - P(102), P(10), P(90), P(34));
+        Place(_flipTell, inner - P(102) - P(206), P(10), P(200), P(34));
+        Place(_flipNote, P(196), P(10), inner - P(196) - P(316), P(34));
         y += P(54) + gap;
         int right = Math.Clamp((int)(inner * 0.31f), P(290), P(420));
         _flipCard.SetBounds(gap, y, inner - right - gap, bottom - y);
@@ -90,9 +107,11 @@ internal sealed partial class MarketForm
         Task.Run(() =>
         {
             if (Read(engine, again: true) is not { } data)
-                return (Rows: new List<Flips.Row>(), Updated: default(DateTime));
+                return (Rows: new List<Flips.Row>(), Updated: default(DateTime), Card: (FlipCard.Result?)null);
             var junk = Junk();
-            return (Rows: Flips.Of(data.Book.AllListings(), data.Book.Sales?.All() ?? [], data.Book.Own, junk.Contains, DateTime.Now), data.Updated);
+            var sales = data.Book.Sales?.All() ?? [];
+            return (Rows: Flips.Of(data.Book.AllListings(), sales, data.Book.Own, junk.Contains, DateTime.Now), data.Updated,
+                Card: (FlipCard.Result?)FlipCard.Judge(FlipCard.Load(FlipCard.File(data.Book.Folder ?? BotEngine.MarketFolder, data.Book.Map)), sales, DateTime.Now));
         }).ContinueWith(done =>
         {
             if (IsDisposed || turn != _flipTurn)
@@ -102,7 +121,14 @@ internal sealed partial class MarketForm
                 Tell("Fırsatlar hesaplanamadı; birazdan yeniden dene.");
                 return;
             }
-            (_flipAllRows, _shownUpdate) = done.Result;
+            (_flipAllRows, _shownUpdate, var card) = done.Result;
+            _flipCard.CaptionRight = card switch
+            {
+                { Judged: >= 5 } => $"Karne: {card.Judged:N0} önerinin %{100.0 * card.Held / card.Judged:0}'i tuttu",
+                { Judged: > 0 } => $"Karne: {card.Judged} önerinin {card.Held} tanesi tuttu",
+                { First: DateTime first } => $"Karne: ilk sonuç {first.ToString("d MMM HH:mm", Tr)}",
+                _ => "Karne: pazar takibiyle başlar",
+            };
             FillFlips();
         }, TaskScheduler.FromCurrentSynchronizationContext());
     }
@@ -113,7 +139,7 @@ internal sealed partial class MarketForm
         double budget = YangText.Parse(_budget.Text) ?? 0;
         _flipRows = Flips.Within(_flipAllRows, budget);
         _flipNote.Text = _flipRows.Count == 0 ? (budget > 0 && _flipAllRows.Count > 0 ? "Bu bütçeye uygun fırsat yok" : "") :
-            $"{_flipRows.Count:N0} eşya · alımı {MarketBoard.Short(_flipRows.Sum(f => f.Cost))} · tahmini kâr {MarketBoard.Short(_flipRows.Sum(f => f.Profit))}  |  Tahmindir, garanti değil";
+            $"{_flipRows.Count:N0} eşya · alımı {MarketBoard.Short(_flipRows.Sum(f => f.Cost))} · tahmini kâr {MarketBoard.Short(_flipRows.Sum(f => f.Profit))}";
         int at = _flipRows.FindIndex(f => f.Name == picked);
         _flipList.SetCount(_flipRows.Count, at >= 0 ? at : _flipRows.Count > 0 ? 0 : -1);
         ShowBuy();

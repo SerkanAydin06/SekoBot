@@ -851,6 +851,11 @@ internal sealed partial class MainForm
             () => _profile.SingleGameWidth <= 0 ? 0 : Array.FindIndex(sizes, z => z.W == _profile.SingleGameWidth && z.H == _profile.SingleGameHeight) + 1,
             v => (_profile.SingleGameWidth, _profile.SingleGameHeight) = v == 0 ? (0, 0) : sizes[v - 1], when: () => _profile.SingleGame);
         Buttons(layout, "Pencereleri yerleştir", "", 172, ("⤢  Şimdi yerleştir", false, ArrangeAll));
+        var look = Group(page, "Görünüm", "spark", 0);
+        var colours = new AccentPicker { Font = new Font("Segoe UI", 9f) };
+        colours.Picked += name => { Accent.Use(name); _profile.AccentColor = name; SaveProfile(); };
+        look.Add(new() { Title = "Renk", Note = "Düğmeler, başlıklar ve yan panel.", Controls = [colours], Width = 206, Tall = 34,
+            Help = "Seçtiğin renk hemen bütün pencerelere uygulanır; yalnız bu bilgisayar için. Durum renkleri (yeşil iyi, turuncu uyarı, kırmızı sorun) değişmez." });
         var start = Group(page, "Bilgisayar açılınca", "play", 1);
         OnOff(start, "PARDUS kendisi başlasın", "Son karakterle kaldığı yerden devam eder.", () => _profile.AutoStart, v =>
         {

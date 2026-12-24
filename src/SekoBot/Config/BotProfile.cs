@@ -318,7 +318,12 @@ internal sealed class BotProfile
     /// <summary>Send a Telegram message when a wanted item is found at its price or cheaper.</summary>
     public bool MarketNotify { get; set; } = true;
     /// <summary>Send a Telegram message when something sold from a shop of the user's own characters.</summary>
+    /// <summary>The colour of the windows (<see cref="UI.Accent"/>).</summary>
+    public string AccentColor { get; set; } = "Altın";
     public bool MarketOwnTell { get; set; } = true;
+    /// <summary>Send a Telegram message when a shop read sells something that would bring at least <see cref="MarketFlipLeast"/> yang.</summary>
+    public bool MarketFlipTell { get; set; } = true;
+    public double MarketFlipLeast { get; set; } = 300_000;
     /// <summary>A scan stopped half way on the same map within a few hours goes on where it was.</summary>
     public bool MarketResume { get; set; } = true;
 

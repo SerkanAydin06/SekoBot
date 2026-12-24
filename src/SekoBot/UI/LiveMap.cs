@@ -1127,7 +1127,7 @@ internal sealed class LiveMap : Drawn
             }
             else
                 Glass(b);
-            TextRenderer.DrawText(g, text, bold, Rectangle.Round(b), _editObstacles ? Color.FromArgb(20, 16, 8) : Theme.Text,
+            TextRenderer.DrawText(g, text, bold, Rectangle.Round(b), _editObstacles ? Accent.Tint(20, 16, 8) : Theme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
             _obstacleButton = b;
             buttonTop = b.Bottom + 6 * u;
@@ -1148,7 +1148,7 @@ internal sealed class LiveMap : Drawn
             }
             else
                 Glass(b);
-            TextRenderer.DrawText(g, text, bold, Rectangle.Round(b), _heat ? Color.FromArgb(20, 16, 8) : Theme.Text,
+            TextRenderer.DrawText(g, text, bold, Rectangle.Round(b), _heat ? Accent.Tint(20, 16, 8) : Theme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
             _heatButton = b;
             buttonTop = b.Bottom + 6 * u;
@@ -1192,7 +1192,7 @@ internal sealed class LiveMap : Drawn
             }
             else
                 Glass(b);
-            TextRenderer.DrawText(g, text, bold, Rectangle.Round(b), _routes ? Color.FromArgb(20, 16, 8) : Theme.Text,
+            TextRenderer.DrawText(g, text, bold, Rectangle.Round(b), _routes ? Accent.Tint(20, 16, 8) : Theme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
             _routesButton = b;
             buttonTop = b.Bottom + 6 * u;
@@ -1248,7 +1248,7 @@ internal sealed class LiveMap : Drawn
                     }
                     else
                         Glass(r);
-                    TextRenderer.DrawText(g, names[i], bold, Rectangle.Round(r), on ? Color.FromArgb(20, 16, 8) : Theme.Text,
+                    TextRenderer.DrawText(g, names[i], bold, Rectangle.Round(r), on ? Accent.Tint(20, 16, 8) : Theme.Text,
                         TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
                     _toolButtons[i] = r;
                 }
@@ -1324,7 +1324,7 @@ internal sealed class LiveMap : Drawn
                     }
                     else
                         Glass(r);
-                    TextRenderer.DrawText(g, names[k], bold, Rectangle.Round(r), on[k] ? Color.FromArgb(20, 16, 8) : k == 3 ? Theme.Green : Theme.Text,
+                    TextRenderer.DrawText(g, names[k], bold, Rectangle.Round(r), on[k] ? Accent.Tint(20, 16, 8) : k == 3 ? Theme.Green : Theme.Text,
                         TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
                     _routeButtons[k] = r;
                 }

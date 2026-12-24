@@ -85,6 +85,9 @@ internal sealed partial class SidePanel
                 TextRenderer.DrawText(g, find.At.ToString("HH:mm"), small, Rectangle.Round(top2), Theme.Muted, RightText);
                 continue;
             }
+            Cells.Small(g, new RectangleF(row.X - 2 * s, row.Y + 6 * s, 28 * s, 28 * s), d.Name);
+            top1 = top1 with { X = top1.X + 32 * s, Width = top1.Width - 32 * s };
+            top2 = top2 with { X = top2.X + 32 * s, Width = top2.Width - 32 * s };
             // Line 1: the discount (or "aranan") as a badge on the right, the name (with its bonuses) on the left.
             string badge = d.Wanted ? "🎯 aranan" : d.Off;
             var badgeSize = TextRenderer.MeasureText(badge, bold);
@@ -195,6 +198,14 @@ internal sealed partial class SidePanel
 
     /// <summary>Right-aligned columns from the right edge of <paramref name="r"/>: each (text, width, colour, font);
     /// the name in what is left.</summary>
+    private void ItemColumns(Graphics g, RectangleF r, string item, string name, Font font, Color color, params (string Text, float Width, Color Color, Font Font)[] cols)
+    {
+        float s = S, art = Math.Min(r.Height - 2 * s, 21 * s);
+        Cells.Small(g, new RectangleF(r.X - 2 * s, r.Y + (r.Height - art) / 2, art, art), item);
+        Columns(g, r with { X = r.X + art + 3 * s, Width = r.Width - art - 3 * s }, name, font, color, cols);
+    }
+
+    /// <summary>Without a picture.</summary>
     private static void Columns(Graphics g, RectangleF r, string name, Font font, Color color, params (string Text, float Width, Color Color, Font Font)[] cols)
     {
         float right = r.Right;
@@ -209,7 +220,7 @@ internal sealed partial class SidePanel
     /// <summary>HAREKET: falling and rising most over about a week, then the items most sellers have.</summary>
     private void DrawMoves(Graphics g, RectangleF area, MarketBoard b, Font bold, Font small, Font tiny)
     {
-        float s = S, gap = 8 * s, head = 26 * s, padY = 6 * s, rowH = 19 * s;
+        float s = S, gap = 8 * s, head = 26 * s, padY = 6 * s, rowH = 22 * s;
         var down = b.Down.Select(m => (m.Name, $"▼ %{-m.Change * 100:0}", MarketBoard.Short(m.Price), Theme.Green)).ToList();
         var up = b.Up.Select(m => (m.Name, $"▲ %{m.Change * 100:0}", MarketBoard.Short(m.Price), Tones.Of(Tone.Amber))).ToList();
         var hot = b.Popular ?? [];
@@ -232,7 +243,7 @@ internal sealed partial class SidePanel
             for (int k = 0; k < count && k < rows.Count; k++)
             {
                 var (name, change, price, color) = rows[k];
-                Columns(g, new RectangleF(x, top + k * rowH, w, rowH), name, small, Theme.Text, (price, 52 * s, Theme.Text, small), (change, 62 * s, color, small));
+                ItemColumns(g, new RectangleF(x, top + k * rowH, w, rowH), name, name, small, Theme.Text, (price, 52 * s, Theme.Text, small), (change, 62 * s, color, small));
             }
             y = card.Bottom + gap;
         }
@@ -240,14 +251,14 @@ internal sealed partial class SidePanel
         Moving("EN ÇOK YÜKSELENLER", "bolt", up, upRows);
         ListCard(g, new RectangleF(area.X, y, area.Width, Math.Max(head + rowH + padY, area.Bottom - y)), "cart", "EN ÇOK SATIŞTA OLANLAR",
             hot.Count > 0 ? "satıcı · piyasa fiyatı" : "", hot.Count, rowH, "Pazar listesi dolunca burada", small, tiny,
-            (i, r) => Columns(g, r, hot[i].Name, small, Theme.Text, (MarketBoard.Short(hot[i].Price), 52 * s, Theme.GoldLight, bold), ($"{hot[i].Sellers}", 34 * s, Theme.Muted, small)));
+            (i, r) => ItemColumns(g, r, hot[i].Name, hot[i].Name, small, Theme.Text, (MarketBoard.Short(hot[i].Price), 52 * s, Theme.GoldLight, bold), ($"{hot[i].Sellers}", 34 * s, Theme.Muted, small)));
     }
 
     /// <summary>SATIŞLAR: what things really sold at over the week (against the asking price now), then the day's
     /// changes one by one (sold, price cut, price raised).</summary>
     private void DrawSales(Graphics g, RectangleF area, MarketBoard b, Font bold, Font small, Font tiny)
     {
-        float s = S, gap = 8 * s, rowH = 19 * s;
+        float s = S, gap = 8 * s, rowH = 22 * s;
         var sold = b.Sold ?? [];
         var changes = b.Changes ?? [];
         string waiting = "Satışlar, bir dükkân ikinci kez okununca anlaşılır:\nilk tur bitince (~1,5 saat) burada görünür.\n\nKaybolan ürün satıldı sayılır\n(satıcı geri çekmiş de olabilir).";
@@ -256,7 +267,7 @@ internal sealed partial class SidePanel
         {
             var x = sold[i];
             Color vs = x.Asked > 0 && x.Real < x.Asked * 0.85 ? Theme.Green : x.Asked > 0 && x.Real > x.Asked * 1.15 ? Tones.Of(Tone.Amber) : Theme.GoldLight;
-            Columns(g, r, x.Name, small, Theme.Text, ($"{x.Sales}×", 30 * s, Theme.Muted, small),
+            ItemColumns(g, r, x.Name, x.Name, small, Theme.Text, ($"{x.Sales}×", 30 * s, Theme.Muted, small),
                 (x.Asked > 0 ? MarketBoard.Short(x.Asked) : "—", 48 * s, Theme.Muted, small), (MarketBoard.Short(x.Real), 52 * s, vs, bold));
         });
         var bottom = new RectangleF(area.X, top.Bottom + gap, area.Width, area.Bottom - top.Bottom - gap);
@@ -270,8 +281,8 @@ internal sealed partial class SidePanel
                     SekoBot.Bot.MarketSale.Down => ("▼", Theme.Green, $"{MarketBoard.Short(c.Old)} → {MarketBoard.Short(c.Price)}"),
                     _ => ("▲", Tones.Of(Tone.Amber), $"{MarketBoard.Short(c.Old)} → {MarketBoard.Short(c.Price)}"),
                 };
-                TextRenderer.DrawText(g, mark, small, Rectangle.Round(r with { Width = 14 * s }), color, LeftText);
-                Columns(g, r with { X = r.X + 14 * s, Width = r.Width - 14 * s }, $"{c.Name} · {c.Seller}", small, Theme.Text,
+                TextRenderer.DrawText(g, mark, small, Rectangle.Round(r with { X = r.X - 3 * s, Width = 20 * s }), color, LeftText);
+                ItemColumns(g, r with { X = r.X + 18 * s, Width = r.Width - 18 * s }, c.Name, $"{c.Name} · {c.Seller}", small, Theme.Text,
                     ($"{c.At:HH:mm}", 38 * s, Theme.Faint, small), (right, 92 * s, color, small));
             }, scrolls: false);
     }
@@ -295,6 +306,8 @@ internal sealed partial class SidePanel
             "Çanta okunamadı (oyun açık ve karakter girişte olmalı)", small, tiny, (i, r) =>
             {
                 var x = bag[i];
+                Cells.Small(g, new RectangleF(r.X - 2 * s, r.Y + 5 * s, 28 * s, 28 * s), x.Name);
+                r = r with { X = r.X + 32 * s, Width = r.Width - 32 * s };
                 var r1 = r with { Y = r.Y + 2 * s, Height = 17 * s };
                 var r2 = r with { Y = r.Y + 19 * s, Height = 17 * s };
                 Columns(g, r1, x.Count > 1 ? $"{x.Name}  ×{x.Count}" : x.Name, bold, Theme.Text,
