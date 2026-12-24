@@ -606,7 +606,7 @@ internal sealed class AllLogsForm : Form
         private readonly BotLogReader _reader;
         private static readonly Font NameFont = new("Segoe UI Semibold", 12.5f), Small = new("Segoe UI", 8.25f), NowFont = new("Segoe UI Semibold", 9f),
             Tiny = new("Segoe UI Semibold", 7f), Stat = new("Segoe UI Semibold", 10.5f), Initial = new("Segoe UI Semibold", 13f), Mono = new("Consolas", 9f);
-        private Rectangle _ipBox, _screenBox;
+        private Rectangle _ipBox, _screenBox, _pingBox;
         private bool _overScreen;
         public event Action? ScreenAsked;
         private DateTime _copiedAt = DateTime.MinValue;
@@ -624,7 +624,7 @@ internal sealed class AllLogsForm : Form
         protected override void OnMouseMove(MouseEventArgs e)
         {
             bool screen = _screenBox.Contains(e.Location);
-            Cursor = screen || _ipBox.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+            Cursor = screen || _ipBox.Contains(e.Location) || _pingBox.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
             if (screen != _overScreen)
             {
                 _overScreen = screen;
@@ -644,6 +644,8 @@ internal sealed class AllLogsForm : Form
         {
             if (_screenBox.Contains(e.Location))
                 ScreenAsked?.Invoke();
+            if (_pingBox.Contains(e.Location))
+                InsightForm.Open(InsightForm.Tab.Ping);
             // The address copied with a click.
             if (_ipBox.Contains(e.Location) && _reader.Card is { Ip.Length: > 0 } card)
             {
@@ -750,7 +752,21 @@ internal sealed class AllLogsForm : Form
             Text(ipText, Mono, SameIp ? Theme.Red : Theme.Text, pad + 24, y, ipW - 26, 22);
             string where = (SameIp ? "⚠ AYNI IP  ·  " : "") + (card?.Machine is { Length: > 0 } m ? m : "") +
                            (card == null ? "" : card.Via == "havuz" ? "  ·  havuzdan" : card.Via == "anlık" ? "  ·  anlık" : "  ·  yerel ağ");
-            Text(where.TrimStart(' ', '·'), Small, SameIp ? Theme.Red : Theme.Faint, pad + ipW + 8, y, w - 2 * pad - ipW - 16 - sw, 22);
+            // The delay to the game's server (a click: over the weeks).
+            int whereX = pad + ipW + 8;
+            _pingBox = Rectangle.Empty;
+            if (!late && card?.Ping is int ping)
+            {
+                string ms = ping + " ms";
+                int msW = Measure(ms, NowFont) + 2;
+                _pingBox = new Rectangle(whereX, y, msW, 22);
+                Text(ms, NowFont, PingChart.Tint(ping), whereX, y, msW, 22);
+                whereX += msW + 8;
+            }
+            if (card is { Vpn.Length: > 0 } && !SameIp)
+                where = card.Vpn + "  ·  " + where;
+            if (_screenBox.X - 6 - whereX >= 34)
+                Text(where.TrimStart(' ', '·'), Small, SameIp ? Theme.Red : Theme.Faint, whereX, y, _screenBox.X - 6 - whereX, 22);
 
             // ── Row 3: what it does now ──
             y = 88;

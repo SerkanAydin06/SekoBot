@@ -24,6 +24,11 @@ internal sealed class ConnectionWatch : IDisposable
     /// <summary>The game's server and the delay to it (null: not measured / no answer).</summary>
     public string Server { get; private set; } = "";
     public int? PingMs { get; private set; }
+    /// <summary>The delays of the last minutes put together ("Analiz" → Ping).</summary>
+    internal Bot.LinkMeter Meter { get; } = new();
+    /// <summary>The VPN on this computer by its network card's name ("" none seen).</summary>
+    public string Vpn { get; private set; } = "";
+    private DateTime _vpnAt;
     /// <summary>The address this computer is seen with on the internet ("" until known).</summary>
     public string PublicIp { get; private set; } = "";
     /// <summary>The outside address changed (old, new): raised on the watch's own thread.</summary>
@@ -55,6 +60,29 @@ internal sealed class ConnectionWatch : IDisposable
         return "";
     }
 
+    private static string VpnHere()
+    {
+        try
+        {
+            return VpnOf(NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback).Select(n => n.Name + " " + n.Description));
+        }
+        catch (NetworkInformationException) { return ""; }
+    }
+
+    /// <summary>Which VPN made one of these network cards.</summary>
+    internal static string VpnOf(IEnumerable<string> cards)
+    {
+        (string Part, string Name)[] known = [("proton", "Proton"), ("windscribe", "Windscribe"), ("hotspot shield", "Hotspot Shield"), ("anchorfree", "Hotspot Shield"), ("hydra", "Hotspot Shield"),
+            ("nordlynx", "NordVPN"), ("nordvpn", "NordVPN"), ("expressvpn", "ExpressVPN"), ("surfshark", "Surfshark"), ("mullvad", "Mullvad"), ("cloudflare warp", "WARP")];
+        var all = cards.ToList();
+        foreach (var (part, name) in known)
+            if (all.Any(c => c.Contains(part, StringComparison.OrdinalIgnoreCase)))
+                return name;
+        return all.Any(c => c.Contains("wireguard", StringComparison.OrdinalIgnoreCase) || c.Contains("wintun", StringComparison.OrdinalIgnoreCase)
+            || c.Contains("TAP-", StringComparison.OrdinalIgnoreCase)) ? "VPN" : "";
+    }
+
     private async Task PingLoopAsync()
     {
         using var ping = new Ping();
@@ -64,11 +92,14 @@ internal sealed class ConnectionWatch : IDisposable
             {
                 uint pid = _gamePid();
                 string server = pid != 0 ? GameServer(pid) : "";
+                if (DateTime.UtcNow - _vpnAt > TimeSpan.FromMinutes(1))
+                    (_vpnAt, Vpn) = (DateTime.UtcNow, VpnHere());
                 Server = server;
                 if (server.Length > 0)
                 {
                     var reply = await ping.SendPingAsync(server, 2000);
                     PingMs = reply.Status == IPStatus.Success ? (int)reply.RoundtripTime : null;
+                    Meter.Add(DateTime.UtcNow, PingMs);
                 }
                 else
                     PingMs = null;

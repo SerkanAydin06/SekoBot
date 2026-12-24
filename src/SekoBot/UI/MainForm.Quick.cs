@@ -76,6 +76,7 @@ internal sealed partial class MainForm
         Window("Oyuncular", "Öldüren, saldıran, yazan oyuncular", "user", () => OpenInsight(InsightForm.Tab.Players), "kara liste", first: false);
         Window("Ne satayım?", "Çantalardaki eşyalar, koyulacak fiyat, satış hızı", "tag", () => OpenInsight(InsightForm.Tab.Sales), "fiyat satış hızı", first: false);
         Window("Hedefler", "Kaçıncı seviyeye, kaç yanga ne zaman varılır", "target", () => OpenInsight(InsightForm.Tab.Goals), "hedef seviye yang ne zaman", first: false);
+        Window("Ping geçmişi", "Botların bağlantısı ne kadar hızlı ve kararlı", "globe", () => OpenInsight(InsightForm.Tab.Ping), "bağlantı gecikme vpn kopma internet dalgalanma", first: false);
         Window("Etkinlik eşyaları", "Kaç tane alındı, kaçı kaçtı, ne ediyor", "spark", () => OpenInsight(InsightForm.Tab.Events), "etkinlik hamur çorap sandık defter", first: false);
         Window("Ölümler", "Karakterler neden öldü", "skull", () => OpenInsight(InsightForm.Tab.Deaths), "ölüm sebep", first: false);
         Window("Bilgisayar bilgileri", "Oyunun gördüğü bilgisayar", "screen", OpenMachineWindow, "donanim ip", first: false);

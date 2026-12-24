@@ -295,7 +295,8 @@ internal sealed partial class MainForm
             Money: e?.World?.Progress?.Yang, Bag: BagNow(e?.World?.Progress), Use: _profile.ScreenPlay ? null : e?.TimeUse.Minutes,
             Potions: _profile.ScreenPlay || session == null ? null : session.HpPotionsUsed + session.MpPotionsUsed, Place: e?.PlaceNow(), Death: e?.LastDeath is { } death && DateTime.Now - death.At < TimeSpan.FromMinutes(10) ? death : null,
             Got: _profile.ScreenPlay ? null : e?.DayItems.Today(name, DateTime.Now),
-            LevelExp: _profile.ScreenPlay ? null : e?.World?.Progress?.Exp, LevelLeft: _profile.ScreenPlay ? null : e?.World?.Progress?.NeedExp));
+            LevelExp: _profile.ScreenPlay ? null : e?.World?.Progress?.Exp, LevelLeft: _profile.ScreenPlay ? null : e?.World?.Progress?.NeedExp,
+            Ping: _link?.PingMs, Vpn: _link?.Vpn ?? "", Link: _link?.Meter.Recent()));
     }
 
     private (DateTime At, BagLot[]? Lots) _bagLots;

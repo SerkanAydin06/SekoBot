@@ -16,7 +16,7 @@ namespace SekoBot.UI;
 /// </summary>
 internal sealed partial class InsightForm : Form
 {
-    internal enum Tab { Day, Growth, Wealth, Mobs, Sales, Players, Deaths, Goals, Events }
+    internal enum Tab { Day, Growth, Wealth, Mobs, Sales, Players, Deaths, Goals, Events, Ping }
     private enum Metric { Exp, Kills, Yang, Deaths, Hours }
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
 
@@ -108,7 +108,7 @@ internal sealed partial class InsightForm : Form
 
         _head = new HeadBar { BackColor = Theme.Rail };
         Controls.Add(_head);
-        (string Name, string Icon)[] tabs = [("Özet", "clock"), ("Gelişim", "trend"), ("Servet", "coin"), ("Moblar", "skull"), ("Satış", "tag"), ("Oyuncular", "user"), ("Ölümler", "shield"), ("Hedefler", "target"), ("Etkinlik", "spark")];
+        (string Name, string Icon)[] tabs = [("Özet", "clock"), ("Gelişim", "trend"), ("Servet", "coin"), ("Moblar", "skull"), ("Satış", "tag"), ("Oyuncular", "user"), ("Ölümler", "shield"), ("Hedefler", "target"), ("Etkinlik", "spark"), ("Ping", "globe")];
         _tabs = [.. tabs.Select((t, i) => Segment(_head, t.Name, t.Icon, () => Show((Tab)i)))];
         string[] spans = ["Bugün", "Dün", "7 gün", "30 gün"];
         _spans = [.. spans.Select((t, i) => Segment(_head, t, "", () => { _span = (Growth.Span)i; ShowGrowth(); FillDay(); }))];
@@ -206,6 +206,7 @@ internal sealed partial class InsightForm : Form
         BuildSell();
         BuildGoals();
         BuildEvents();
+        BuildPing();
 
         void Later() { if (_filling) return; _typing.Stop(); _typing.Start(); }
         _typing.Tick += (_, _) => { _typing.Stop(); if (_tab == Tab.Mobs) FillMobs(); else if (_tab == Tab.Players) FillPlayers(); else FillSales(); };
@@ -303,9 +304,9 @@ internal sealed partial class InsightForm : Form
         int gap = P(10), headH = P(60);
         _head.SetBounds(0, 0, w, headH);
         // Narrow: the tabs closer together, without their signs.
-        int spanW = w < P(1120) ? P(64) : P(74), tabX = P(w < P(1120) ? 62 : 196), spansX = w - gap - _spans.Length * spanW;
+        int spanW = w < P(1120) ? P(58) : P(74), tabX = P(w < P(1120) ? 62 : 196), spansX = w - gap - _spans.Length * spanW;
         int tabW = Math.Min(P(124), (spansX - P(8) - tabX) / _tabs.Length);
-        int[] words = [.. _tabs.Select(t => TextRenderer.MeasureText(t.Text, t.Font).Width)];
+        int[] words = [.. _tabs.Select(t => Math.Max(P(40), TextRenderer.MeasureText(t.Text, t.Font).Width))];
         int tabAt = tabX;
         for (int i = 0; i < _tabs.Length; i++)
         {
@@ -383,6 +384,7 @@ internal sealed partial class InsightForm : Form
         ArrangeDeaths(gap, y0, inner, bottom, w);
         ArrangeDay(gap, y0, inner, bottom, w);
         ArrangeGoals(gap, y0, inner, bottom);
+        ArrangePing(gap, y0, inner, bottom);
         ResumeLayout(true);
     }
 
@@ -405,7 +407,7 @@ internal sealed partial class InsightForm : Form
         _reading = true;
         try
         {
-            (_all, _book, var deaths, _got, _eventBook) = await Task.Run(() => (Growth.All(_folder), PlayerBook.Read(_folder), DeathBook.All(_folder), DayItems.All(_folder), EventBook.Read(_folder)));
+            (_all, _book, var deaths, _got, _eventBook, _links, _pingNow) = await Task.Run(() => (Growth.All(_folder), PlayerBook.Read(_folder), DeathBook.All(_folder), DayItems.All(_folder), EventBook.Read(_folder), LinkBook.All(_folder), CardsNow(_folder)));
             _deathsAll = deaths;
             if (IsDisposed)
                 return;
@@ -416,6 +418,7 @@ internal sealed partial class InsightForm : Form
             FillDeaths(deaths);
             FillGoals();
             FillEvents();
+            FillPing();
             if (_marketRead)
             {
                 _holderRows = await Task.Run(() => Wealth.Of(_folder, _stats, _sold, _junk, DateTime.Now));
