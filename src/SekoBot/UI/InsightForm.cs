@@ -304,7 +304,10 @@ internal sealed partial class InsightForm : Form
         int gap = P(10), headH = P(60);
         _head.SetBounds(0, 0, w, headH);
         // Narrow: the tabs closer together, without their signs.
-        int spanW = w < P(1120) ? P(58) : P(74), tabX = P(w < P(1120) ? 62 : 196), spansX = w - gap - _spans.Length * spanW;
+        bool tight = w < P(1120);
+        int[] spanWs = [.. (tight ? new[] { 70, 50, 52, 58 } : [74, 74, 74, 74]).Select(x => P(x))];
+        (_spans[2].Text, _spans[3].Text) = tight ? ("7 g", "30 g") : ("7 gün", "30 gün");
+        int tabX = P(tight ? 62 : 196), spansX = w - gap - spanWs.Sum();
         int tabW = Math.Min(P(124), (spansX - P(8) - tabX) / _tabs.Length);
         int[] words = [.. _tabs.Select(t => Math.Max(P(40), TextRenderer.MeasureText(t.Text, t.Font).Width))];
         int tabAt = tabX;
@@ -320,7 +323,7 @@ internal sealed partial class InsightForm : Form
         }
         for (int i = 0; i < _spans.Length; i++)
         {
-            Place(_spans[i], spansX + i * spanW, P(14), spanW - P(4), P(32));
+            Place(_spans[i], spansX + spanWs[..i].Sum(), P(14), spanWs[i] - P(4), P(32));
             _spans[i].Visible = _tab is Tab.Growth or Tab.Day;
         }
         // The runs' file: where there is room for its button.

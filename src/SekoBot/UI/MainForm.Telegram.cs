@@ -36,6 +36,9 @@ internal sealed partial class MainForm
     private Task TelegramCommandsAsync(CancellationToken cancel) =>
         Background.SuperviseAsync(TelegramCommandLoopAsync, "Telegram komut dinleyicisi", cancel);
 
+    /// <summary>Other chats that wrote to the bot (told of once).</summary>
+    private readonly HashSet<string> _strangers = [];
+
     private async Task TelegramCommandLoopAsync(CancellationToken cancel)
     {
         string? lastError = null;
@@ -69,6 +72,13 @@ internal sealed partial class MainForm
                 var (id, from, text, replyTo, press, message) = said;
                 // Moved past first: a command that fails is not read (and failed) again and again.
                 _telegramOffset = Math.Max(_telegramOffset, id + 1);
+                if (!skipOld && from.Length > 0 && from != chat && text.Length > 0 && _strangers.Count < 50 && _strangers.Add(from))
+                {
+                    // Somebody found the bot: never answered, never obeyed; the owner is told once.
+                    string what = text.Length > 60 ? text[..60] + "…" : text;
+                    WriteLog($"🔒 Telegram botuna başka biri yazdı (sohbet {from}): \"{what}\". Komutu yapılmadı.");
+                    await TelegramNotifier.SendAsync(token, chat, $"🔒 Telegram botuna başka biri yazdı: \"{what}\"\nKomutu yapılmadı, cevap verilmedi. Tanımıyorsan ve tekrarlanıyorsa BotFather'dan yeni anahtar alabilirsin.");
+                }
                 if (skipOld || from != chat || text.Length == 0)
                     continue;
                 if (press.Length > 0)
@@ -183,6 +193,14 @@ internal sealed partial class MainForm
             return false;
         // Asked together: one that doesn't answer holds nobody.
         var answers = await Task.WhenAll(whom.Select(async n => (Name: n, Answer: await HubOrderAsync(n, what, mine))));
+        // The screens of several as one picture.
+        if (answers.Count(a => a.Answer.Picture != null) > 1
+            && ScreenGrid.Make([.. answers.Where(a => a.Answer.Picture != null).Select(a => (a.Name, bots.Find(b => b.Name == a.Name) is { } of ? TelegramHub.Brief(of) : "", a.Answer.Picture!))]) is { } together)
+        {
+            if (await TelegramNotifier.SendScreenshotAsync(token, chat, together, cancel, $"📸 {DateTime.Now:HH:mm}", [[new("🔄 Yenile", "ekran hepsi"), new("🤖 Botlar", "botlar")]]) is string error)
+                WriteLog(error);
+            answers = [.. answers.Where(a => a.Answer.Picture == null)];
+        }
         foreach (var (name, (words, picture)) in answers)
         {
             bool running = what switch { "dur" or "kapat" => false, "basla" or "restart" or "guncelle" => true, _ => bots.Find(b => b.Name == name)?.Card.Running ?? true };

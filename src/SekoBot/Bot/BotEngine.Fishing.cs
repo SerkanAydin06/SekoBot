@@ -23,6 +23,10 @@ internal sealed partial class BotEngine
     public (int Casts, int Pulled, int Hooked, int Missed, int Caught) FishCounts { get; private set; }
     public DateTime? FishingSince { get; private set; }
     private TimeSpan _fishedBefore;
+    /// <summary>What was caught, and what the market pays for it.</summary>
+    public FishCatch FishCatch { get; } = new();
+    private DateTime _fishPricedAt, _fishToldAt;
+    private (int Casts, int Caught, double Worth) _fishTold;
     /// <summary>Paused (not stopped): the next start goes on with the same counters and time.</summary>
     public bool FishingPaused { get; private set; }
 
@@ -78,13 +82,15 @@ internal sealed partial class BotEngine
         if (!FishingPaused)
         {
             FishCounts = (0, 0, 0, 0, 0);
+            FishCatch.Clear();
+            _fishTold = default;
             LastPullMs = 0;
             _fishedBefore = TimeSpan.Zero;
             lock (_fishLog)
                 _fishLog.Clear();
         }
         FishingPaused = false;
-        FishingSince = DateTime.Now;
+        FishingSince = _fishToldAt = DateTime.Now;
         _fishTask = Task.Run(async () =>
         {
             string message;
@@ -98,7 +104,7 @@ internal sealed partial class BotEngine
             }
             var (casts, pulled, hooked, missed, caught) = FishCounts;
             if (casts > 0)
-                message += $" ({caught}/{casts} atış yakalandı, %{100.0 * caught / casts:0} başarı, {missed} kaçtı)";
+                message += $" ({caught}/{casts} atış yakalandı, %{100.0 * caught / casts:0} başarı, {missed} kaçtı)" + (FishCatch.Words() is { Length: > 0 } worth ? " · pazar değeri " + worth : "");
             _fishStatus = message;
             _log(message);
             FishQuestion?.Invoke(false);
@@ -145,6 +151,7 @@ internal sealed partial class BotEngine
                 Notify("🎣 Oyundan atıldı (giriş ekranı: bakım ya da bağlantı koptu); balık tutma durdu.");
                 return "🎣 Oyundan atıldı, giriş ekranında (bakım ya da bağlantı koptu); balık tutma durdu.";
             }
+            FishWorthTick();
             if (state.Asking)
             {
                 if (!await WaitForAnswerAsync(input, state, profile, token))
@@ -231,6 +238,31 @@ internal sealed partial class BotEngine
         }
     }
 
+    /// <summary>The catch priced every few minutes, once an hour told what the hour brought.</summary>
+    private void FishWorthTick()
+    {
+        var now = DateTime.Now;
+        if (now - _fishPricedAt >= TimeSpan.FromMinutes(5) && FishCounts.Caught > 0)
+        {
+            _fishPricedAt = now;
+            Background.Run(() =>
+            {
+                FishCatch.Price(FishCatch.FromMarket(LatestMarketMap(), MarketJunk));
+                return Task.CompletedTask;
+            }, "Balık değeri");
+        }
+        if (now - _fishToldAt < TimeSpan.FromHours(1))
+            return;
+        _fishToldAt = now;
+        var (casts, _, _, _, caught) = FishCounts;
+        double worth = FishCatch.Worth;
+        var (castsThen, caughtThen, worthThen) = _fishTold;
+        _fishTold = (casts, caught, worth);
+        if (casts > castsThen)
+            _log($"🎣 Son 1 saat: {casts - castsThen} atış, {caught - caughtThen} yakalandı (%{100.0 * (caught - caughtThen) / (casts - castsThen):0})"
+                + (worth > worthThen ? $", pazar değeri ≈ {MarketYang(worth - worthThen)} yang." : "."));
+    }
+
     /// <summary>The line is out: waits for the bite and pulls (a human's reaction time), or lets it come back.</summary>
     /// <returns>True when a fish bit (pulled or the question came).</returns>
     private async Task<bool> WatchLineAsync(InputExecutor input, Random random, CancellationToken token)
@@ -304,7 +336,7 @@ internal sealed partial class BotEngine
         FishCounts = FishCounts with { Hooked = FishCounts.Hooked + 1 };
         string fish = state.FishId > 0 && ItemBook.Get(state.FishId) != null ? ItemBook.NameOf(state.FishId) : "balık";
         // The mini game: the upright picture (turned 0°) is clicked, after a look at the four.
-        if (profile.FishAutoPick && await PickUprightAsync(input, fish, token))
+        if (profile.FishAutoPick && await PickUprightAsync(input, fish, state.FishId, token))
             return true;
         var since = DateTime.Now;
         bool asked = false;
@@ -382,7 +414,7 @@ internal sealed partial class BotEngine
     }
 
     /// <summary>Clicks the upright picture of the mini game; false when it can't (then the user is asked).</summary>
-    private async Task<bool> PickUprightAsync(InputExecutor input, string fish, CancellationToken token)
+    private async Task<bool> PickUprightAsync(InputExecutor input, string fish, int vnum, CancellationToken token)
     {
         var random = new Random();
         _fishStatus = $"🎣 {fish} takıldı; düz resim seçiliyor…";
@@ -426,6 +458,7 @@ internal sealed partial class BotEngine
         if (result == 2)
         {
             FishCounts = FishCounts with { Caught = FishCounts.Caught + 1 };
+            FishCatch.Add(vnum);
             _fishStatus = $"🎣 {fish} yakalandı!{pull}";
             RecordPull(_pullPending, "yakalandı", fish);
         }
