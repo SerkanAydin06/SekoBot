@@ -26,7 +26,7 @@ internal sealed partial class MarketForm : Form
     private readonly Action<bool> _startScan;
     private readonly Action _stopScan;
 
-    internal enum Tab { Sales, Deals, Prices, Wanted, Own }
+    internal enum Tab { Sales, Deals, Prices, Wanted, Own, Flips }
     private enum Order { Suggested, Cheapest, Dearest, Gain, Profit, BonusValue, Score, NewShop, Name, Seller, Nearest, Count, Read }
     private static readonly string[] OrderNames =
         ["Önerilen sıra", "En ucuz", "En pahalı", "En kârlı", "En indirimli", "Efsun değeri", "Efsun puanı", "En yeni dükkân", "Ada göre", "Satıcıya göre", "En yakın", "Adedi çok", "Son okunan"];
@@ -104,10 +104,10 @@ internal sealed partial class MarketForm : Form
         // ── Header: the views and the watch ──
         _head = new HeadPanel { BackColor = Theme.Rail };
         Controls.Add(_head);
-        (string Name, string Icon)[] tabs = [("İlanlar", "list"), ("Kelepirler", "tag"), ("Fiyatlar", "trend"), ("Arananlar", "target"), ("Dükkânım", "store")];
+        (string Name, string Icon)[] tabs = [("İlanlar", "list"), ("Kelepirler", "tag"), ("Fiyatlar", "trend"), ("Arananlar", "target"), ("Dükkânım", "store"), ("Al-sat", "coin")];
         _tabs = [.. tabs.Select((t, i) =>
         {
-            var button = new NavButton { Text = t.Name, Icon = t.Icon, Segment = true, Selected = i == 0, Font = new Font("Segoe UI", 9.5f) };
+            var button = new NavButton { Text = t.Name, Icon = t.Icon, Tag = t.Icon, Segment = true, Selected = i == 0, Font = new Font("Segoe UI", 9.5f) };
             button.Click += (_, _) => Show((Tab)i);
             _head.Controls.Add(button);
             return button;
@@ -241,6 +241,7 @@ internal sealed partial class MarketForm : Form
 
         BuildWanted();
         BuildOwn();
+        BuildFlips();
 
         // Filters search while typing / picking.
         FillGroups();
@@ -266,7 +267,7 @@ internal sealed partial class MarketForm : Form
                     _priceFind.Focus();
                 else
                 {
-                    if (_tab is Tab.Wanted or Tab.Own)
+                    if (_tab is Tab.Wanted or Tab.Own or Tab.Flips)
                         Show(Tab.Sales);
                     _find.Focus();
                     _find.SelectAll();
@@ -394,7 +395,12 @@ internal sealed partial class MarketForm : Form
         Place(_watch, w - gap - P(4) - watchW, P(11), watchW, P(38));
         int tabsLeft = P(212), tabW = Math.Min(P(134), (w - watchW - tabsLeft - 4 * gap) / _tabs.Length - P(4));
         for (int i = 0; i < _tabs.Length; i++)
+        {
             Place(_tabs[i], tabsLeft + i * (tabW + P(4)), P(12), tabW, P(36));
+            string icon = tabW >= P(110) ? (string)_tabs[i].Tag! : "";
+            if (_tabs[i].Icon != icon)
+                _tabs[i].Icon = icon;
+        }
         Place(_once, w - gap - P(4) - P(132), P(7), P(132), P(30));
         Place(_excel, _once.Left - P(8) - P(32), P(7), P(32), P(30));
         Place(_report, _excel.Left - P(6) - P(32), P(7), P(32), P(30));
@@ -425,6 +431,7 @@ internal sealed partial class MarketForm : Form
         }
         ArrangeWanted(gap, y, inner, bottom);
         ArrangeOwn(gap, y, inner, bottom);
+        ArrangeFlips(gap, y, inner, bottom);
         ResumeLayout(true);
         _head.Invalidate();
         _foot.Invalidate();
@@ -583,6 +590,8 @@ internal sealed partial class MarketForm : Form
             ShowWanted();
         else if (tab == Tab.Own)
             ShowOwn();
+        else if (tab == Tab.Flips)
+            ShowFlips();
         else if (changed || !list)
         {
             if (changed)
@@ -971,15 +980,19 @@ internal sealed partial class MarketForm : Form
 
     private void GoToShop()
     {
-        if (_picked == null)
-            return;
+        if (_picked != null)
+            GoTo(_picked);
+    }
+
+    private void GoTo(MarketListing sale)
+    {
         if (_engine() is not { } engine)
         {
             Tell("Dükkâna gitmek için önce oyun bağlı olmalı.");
             return;
         }
-        if (engine.StartGoToShop(_picked.ShopId, _picked.Name, out string error))
-            Tell($"{_picked.Owner} dükkânına gidiliyor.");
+        if (engine.StartGoToShop(sale.ShopId, sale.Name, out string error))
+            Tell($"{sale.Owner} dükkânına gidiliyor.");
         else
             Tell(error, log: true);
     }

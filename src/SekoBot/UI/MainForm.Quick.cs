@@ -57,6 +57,8 @@ internal sealed partial class MainForm
             Window("Pazar penceresi", "İlanlar, kelepirler, fiyatlar", "cart", OpenMarketWindow, "dukkan liste");
         if (!Vision)
             Window("Dükkânım", "Satıştaki eşyaların, rakip fiyatlar, satılanlar", "store", () => OpenMarketWindow(MarketForm.Tab.Own), "pazar satilan rakip", first: false);
+        if (!Vision)
+            Window("Al-sat fırsatları", "Ucuza alınıp satılacak eşyalar", "coin", () => OpenMarketWindow(MarketForm.Tab.Flips), "pazar kar firsat ticaret", first: false);
         Window("Analiz", "Kazanç geçmişi, servet, moblar, satışlar", "trend", () => OpenInsight(InsightForm.Tab.Growth), "rapor grafik gelisim");
         Window("Tüm günlükler", "Bütün botlar yan yana, canlı", "list", () => AllLogsForm.Open(), "botlar makineler ekran");
         Window("Canlı harita", "Moblar, yollar, engeller", "map", OpenLiveMap, "rota engel isi");
