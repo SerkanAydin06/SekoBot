@@ -50,7 +50,7 @@ internal sealed partial class MainForm
             ReloadSettings();
             WriteLog($"👤 {name}: \"{_profile.ActiveProfile}\" profiliyle oynuyor" + (own
                 ? (_profile.PullLearned.Count > 0 ? "; kendi öğrendikleri: " + string.Join(", ", _profile.PullLearned.Select(l => $"{l.Key} haritasında en fazla {l.Value} mob")) : "") + "."
-                : $"; kaç mob kaldırabildiğini ve farm yerini kendisi öğrenecek ({Brain.PullStartMobs} mobla başlar)."));
+                : $"; kaç mob kaldırabildiğini ve farm yerini kendisi öğrenecek ({Brain.PullStartMobs} mobla başlar)." + (CharacterSettings.Problem.Length > 0 ? $" Karakter dosyası okunamadı: {CharacterSettings.Problem}" : "")));
             return;
         }
         bool known = CharacterSettings.Load(name, _profile);

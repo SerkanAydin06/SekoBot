@@ -86,7 +86,7 @@ internal sealed partial class BotEngine
             if (!_toldLoaded)
                 _social.Told.Load(ToldPath);
             _toldLoaded = true;
-            notices = _social.Update(social, profile, world.Level, DateTime.Now);
+            notices = _social.Update(social, profile, world.Level, DateTime.Now, farming: !market && BotRunning && !SellingNow && !_selling);
             _social.Told.Save(ToldPath, DateTime.Now);
             if (market)
                 goto Told;

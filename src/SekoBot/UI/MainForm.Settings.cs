@@ -732,7 +732,7 @@ internal sealed partial class MainForm
         OnOff(people, "Fısıltı (özel mesaj)", "", () => _profile.NotifyWhispers, v => _profile.NotifyWhispers = v,
             "Fısıltı, istek, adının geçmesi ve GM yazması uyarı sesiyle de bildirilir; hepsi günlüğe de yazılır.");
         OnOff(people, "Takas / grup / arkadaş isteği", "", () => _profile.NotifyRequests, v => _profile.NotifyRequests = v);
-        OnOff(people, "Sohbette adım ya da GM", "", () => _profile.NotifyMentions, v => _profile.NotifyMentions = v);
+        OnOff(people, "Sohbette adım, GM ya da yanımızda yazan", "Farmda yanımızdaki bir oyuncunun yazdığı da bildirilir (aynı oyuncudan 10 dakikada en çok 3 satır).", () => _profile.NotifyMentions, v => _profile.NotifyMentions = v);
         OnOff(people, "Ban mesajı", "Sohbet banları hariç.", () => _profile.NotifyBans, v => _profile.NotifyBans = v);
         var game = Group(page, "Oyundaki olaylar", "bell", 1);
         OnOff(game, "Karakter sıkışıp bot durunca", "", () => _profile.NotifyStuck, v => _profile.NotifyStuck = v);

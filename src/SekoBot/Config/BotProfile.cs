@@ -850,8 +850,28 @@ internal static class CharacterSettings
         nameof(BotProfile.FarmSpot), nameof(BotProfile.MySpot), nameof(BotProfile.PotionVnums),
     ];
 
+    /// <summary>Why the learned part could not be read the last time (empty: it could).</summary>
+    public static string Problem { get; private set; } = "";
+
     /// <summary>Set in a character's file once its learned part has been written there from a named profile.</summary>
     private const string LearnedMark = "LearnedOwn";
+
+    /// <summary>The character's file; null: there is none, or it can't be read (cut off when the computer was switched
+    /// off: put aside as ".bozuk"). Seen 2026-12-25: such a file was neither read nor ever written over again, so at every
+    /// start the character was said to have learned nothing.</summary>
+    private static System.Text.Json.Nodes.JsonObject? ReadFile(string path)
+    {
+        if (!File.Exists(path))
+            return null;
+        try
+        {
+            if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path)) is System.Text.Json.Nodes.JsonObject read)
+                return read;
+        }
+        catch (JsonException) { }
+        File.Move(path, path + ".bozuk", true);
+        return null;
+    }
 
     /// <summary>The learned part written into the character's file (its other settings there stay).</summary>
     public static void SaveLearned(string character, BotProfile profile)
@@ -861,7 +881,7 @@ internal static class CharacterSettings
         try
         {
             string path = PathOf(character);
-            var file = File.Exists(path) ? System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))?.AsObject() : null;
+            var file = ReadFile(path);
             file ??= [];
             var all = JsonSerializer.SerializeToNode(profile, ProfileStore.JsonOptions)!.AsObject();
             foreach (string name in Learned)
@@ -884,8 +904,9 @@ internal static class CharacterSettings
     {
         try
         {
+            Problem = "";
             string path = PathOf(character);
-            var file = File.Exists(path) ? System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))?.AsObject() : null;
+            var file = ReadFile(path);
             if (file != null && file.TryGetPropertyValue(LearnedMark, out var mark) && mark?.GetValue<bool>() == true)
             {
                 foreach (string name in Learned)
@@ -916,7 +937,11 @@ internal static class CharacterSettings
             SaveLearned(character, profile);
             return wasPlayingHere;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        {
+            Problem = ex.Message;
+            return false;
+        }
     }
 
     public static void Save(string character, BotProfile profile)

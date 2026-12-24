@@ -28,6 +28,22 @@ public class SocialWatchTests
         Assert.Empty(watch.Update(Social([new("Ali", 4, []), new("Veli", 1, [])]), p, 20, Now));   // nothing new
     }
 
+    [Fact]
+    public void What_a_player_beside_us_in_the_farm_writes_is_told()
+    {
+        var watch = new SocialWatch();
+        var p = new BotProfile { NotifyMentions = true };
+        ChatLine Line(string text, int sender = 7) => new(sender, "Veli", 30, text);
+        watch.Update(Social(), p, 20, Now, farming: true);
+        Assert.Equal("🗣 Yanımızda yazdı — Veli (Sv 30): KESME", Assert.Single(watch.Update(Social(chat: [Line("KESME")]), p, 20, Now, farming: true)).Text);
+        Assert.Equal("Veli", WhisperSender.WhisperFrom("🗣 Yanımızda yazdı — Veli (Sv 30): KESME"));
+        Assert.Empty(watch.Update(Social(chat: [Line("SATILIR", -5)]), p, 20, Now, farming: true)); // a shout
+        Assert.Empty(watch.Update(Social(chat: [Line("selam")]), p, 20, Now)); // in town
+        Assert.Equal(2, watch.Update(Social(chat: [Line("a"), Line("b"), Line("c")]), p, 20, Now, farming: true).Count);
+        watch.Update(Social(), p, 20, Now.AddMinutes(10), farming: true);
+        Assert.Single(watch.Update(Social(chat: [Line("d")]), p, 20, Now.AddMinutes(11), farming: true));
+    }
+
     private static Whisper Level(int n) => new("SYSTEM", 0, $"Seviye Atladın! Tebrikler! Karakterin {n}. seviyeye ulaştı.");
 
     [Fact]

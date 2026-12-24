@@ -165,6 +165,21 @@ internal sealed partial class MainForm
             await Say(await TelegramAnswerAsync(about, cancel), [[new("🔄 Yenile", about), new("🤖 Botlar", "botlar")]], true);
             return true;
         }
+        if (command is "izle" or "arananlar" or "birak")
+        {
+            var (words, buttons) = await TelegramWantsAsync(command, MarketAnswers.Words(text), cancel);
+            await Say(words, buttons, command != "izle");
+            return true;
+        }
+        if (command is "pano" or "kart" or "kartlar")
+        {
+            byte[]? board = await Task.Run(() => BoardPicture.Make(HubBots(), Growth.All(AllLogs.HostFolder), DateTime.Now), cancel);
+            if (board == null)
+                await Say(TelegramHub.List([], DateTime.Now), null, false);
+            else if (await TelegramNotifier.SendScreenshotAsync(token, chat, board, cancel, "", [[new("🔄 Yenile", "pano"), new("📸 Ekranlar", "ekran hepsi"), new("🤖 Botlar", "botlar")]]) is string wrong)
+                WriteLog(wrong);
+            return true;
+        }
         bool alone = !text.Trim().Contains(' ');
         if (command is not ("botlar" or "bot" or "hepsi") && !TelegramHub.Passed.Contains(command) && command is not ("d" or "status" or "stop" or "start" or "yenidenbaslat"))
             return false;
@@ -216,6 +231,48 @@ internal sealed partial class MainForm
         if (whom.Length > 1 && answers.Where(a => a.Answer.Picture == null).ToList() is { Count: > 0 } said)
             await Say(string.Join("\n\n", said.Select(a => $"👤 {a.Name}\n{a.Answer.Text}")), [[new("🤖 Botlar", "botlar")]], false);
         return true;
+    }
+
+    /// <summary>The market's wanted list, read and changed from Telegram. On the window's thread.</summary>
+    private async Task<(string Text, TelegramButton[][]? Buttons)> TelegramWantsAsync(string command, string words, CancellationToken cancel)
+    {
+        if (command == "izle" && words.Length == 0)
+            return (TelegramWants.Use, null);
+        var source = await Task.Run(ItemSearchSource, cancel);
+        List<MarketListing> sales = source.Book?.AllListings().ToList() ?? [];
+        string head = "";
+        if (command == "izle")
+        {
+            var (item, most) = TelegramWants.Read(words);
+            if (item.Length < 3)
+                return (TelegramWants.Use, null);
+            string? kind = await Task.Run(() => MarketAnswers.Pick(new ItemSearch(sales), item), cancel);
+            var want = TelegramWants.Want(item, most, kind, item.IndexOf('+'));
+            (head, bool changed) = TelegramWants.Add(_profile.MarketWanted, want);
+            if (changed)
+                Changed();
+            return (head + (kind == null && sales.Count > 0 ? "\n⚠ Okunan dükkânlarda bu adda satan yok; ad yazdığın gibi aranacak." : ""), [[new("🎯 Arananlar", "arananlar"), new("🗑 Vazgeç", TelegramWants.Buttons([want])[0][0].Command)]]);
+        }
+        if (command == "birak")
+        {
+            if (TelegramWants.Meant(_profile.MarketWanted, words) is { } gone)
+            {
+                _profile.MarketWanted.Remove(gone);
+                Changed();
+                head = $"🗑 Çıkarıldı: {gone.Label()}\n\n";
+            }
+            else
+                head = $"\"{words}\" listede bulunamadı.\n\n";
+        }
+        MarketWant[] list = [.. _profile.MarketWanted];
+        return (head + await Task.Run(() => TelegramWants.List(list, w => sales.Where(s => w.Matches(s.Name, s.Bonuses)).MinBy(s => s.UnitPrice)), cancel), TelegramWants.Buttons(list));
+
+        void Changed()
+        {
+            SaveProfile();
+            WriteLog("🎯 Aranan listesi Telegram'dan değişti: " + (_profile.MarketWanted.Count == 0 ? "boş" : string.Join(", ", _profile.MarketWanted.Select(w => w.Label()))) + ".");
+            ReloadSettings();
+        }
     }
 
     /// <summary>One bot does what was written: here, or on its own computer.</summary>

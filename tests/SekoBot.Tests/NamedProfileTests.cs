@@ -98,6 +98,13 @@ public class NamedProfileTests
                 // Back to the first: its 10, not the other's 4.
                 Assert.True(CharacterSettings.LoadLearned("Biri", here, wasPlayingHere: false));
                 Assert.Equal(10, here.PullLearned["c2"]);
+                // A file cut off (the computer switched off): put aside, what is learned is written again.
+                File.WriteAllText(Path.Combine(chars, "Biri.json"), "\0\0\0\0");
+                Assert.True(CharacterSettings.LoadLearned("Biri", here, wasPlayingHere: true));
+                Assert.True(File.Exists(Path.Combine(chars, "Biri.json.bozuk")));
+                here.PullLearned = [];
+                Assert.True(CharacterSettings.LoadLearned("Biri", here, wasPlayingHere: false));
+                Assert.Equal(10, here.PullLearned["c2"]);
                 // A profile file from elsewhere with learned values in it doesn't change them.
                 File.WriteAllText(NamedProfiles.PathOf(NamedProfiles.FirstName), "{\"PullLearned\":{\"c2\":3},\"PullMaxMobs\":12}");
                 NamedProfiles.Take(here);

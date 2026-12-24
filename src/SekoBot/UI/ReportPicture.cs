@@ -11,7 +11,7 @@ namespace SekoBot.UI;
 /// </summary>
 internal static class ReportPicture
 {
-    private const int W = 1080, Pad = 44;
+    internal const int W = 1080, Pad = 44;
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
 
     /// <summary>"dün", "hafta", "ay" behind the command; else today.</summary>
@@ -44,20 +44,12 @@ internal static class ReportPicture
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Theme.Background);
-            using var title = Px(46, true);
-            using var sub = Px(27);
             using var tiny = Px(20, true);
             using var big = Px(40, true);
             using var name = Px(31, true);
             using var body = Px(29);
 
-            var tile = new RectangleF(Pad, 34, 76, 76);
-            using (var path = Theme.RoundRect(tile, 18))
-            using (var fill = new LinearGradientBrush(RectangleF.Inflate(tile, 0, 1), Accent.Tint(245, 205, 110), Accent.Tint(212, 152, 46), 90f))
-                g.FillPath(fill, path);
-            Icons.Draw(g, "trend", RectangleF.Inflate(tile, -18, -18), Theme.OnGold, 4f);
-            Cells.Line(g, "PARDUS raporu", title, new Rectangle(Pad + 98, 28, W - 2 * Pad - 98, 54), Theme.Text);
-            Cells.Line(g, TitleOf(span, now), sub, new Rectangle(Pad + 98, 82, W - 2 * Pad - 98, 34), Theme.Muted);
+            Head(g, "trend", "PARDUS raporu", TitleOf(span, now));
 
             // Four numbers.
             (string, string, Color)[] tiles = [("EXP", InsightForm.Short(sum.Exp), Theme.Violet), ("MOB", sum.Kills.ToString("N0", Tr), Theme.Text), ("YANG", InsightForm.Short(sum.Yang), Theme.Gold),
@@ -121,6 +113,11 @@ internal static class ReportPicture
                 Cells.Line(g, "Öldüren: " + string.Join(", ", killers.Take(6).Select(k => k.Times > 1 ? $"{k.Name} ×{k.Times}" : k.Name)), body, new Rectangle(Pad + 70, y, W - 2 * Pad - 90, killersH - 16), Theme.Text);
             }
         }
+        return Jpeg(picture);
+    }
+
+    internal static byte[] Jpeg(Bitmap picture)
+    {
         using var file = new MemoryStream();
         using var quality = new EncoderParameters(1);
         quality.Param[0] = new EncoderParameter(Encoder.Quality, 92L);
@@ -128,9 +125,23 @@ internal static class ReportPicture
         return file.ToArray();
     }
 
-    private static Font Px(float px, bool bold = false) => new("Segoe UI", px, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
+    /// <summary>The head of a picture: the golden sign, the name, a line under it.</summary>
+    internal static void Head(Graphics g, string icon, string title, string under)
+    {
+        using var big = Px(46, true);
+        using var sub = Px(27);
+        var tile = new RectangleF(Pad, 34, 76, 76);
+        using (var path = Theme.RoundRect(tile, 18))
+        using (var fill = new LinearGradientBrush(RectangleF.Inflate(tile, 0, 1), Accent.Tint(245, 205, 110), Accent.Tint(212, 152, 46), 90f))
+            g.FillPath(fill, path);
+        Icons.Draw(g, icon, RectangleF.Inflate(tile, -18, -18), Theme.OnGold, 4f);
+        Cells.Line(g, title, big, new Rectangle(Pad + 98, 28, W - 2 * Pad - 98, 54), Theme.Text);
+        Cells.Line(g, under, sub, new Rectangle(Pad + 98, 82, W - 2 * Pad - 98, 34), Theme.Muted);
+    }
 
-    private static void Box(Graphics g, RectangleF r)
+    internal static Font Px(float px, bool bold = false) => new("Segoe UI", px, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
+
+    internal static void Box(Graphics g, RectangleF r)
     {
         using var path = Theme.RoundRect(r, 18);
         using (var fill = new SolidBrush(Color.FromArgb(16, 20, 28)))

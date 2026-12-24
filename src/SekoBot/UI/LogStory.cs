@@ -42,7 +42,7 @@ internal sealed record LogStory(DateTime At, LogTopic Topic, string Title, strin
             return LogTopic.Detail;
         if (Starts(full, "🛒", "🛍", "🔁", "💹", "🏪") || Has("dükkân okunmadı", "pazar tara", "pazar takib", "kelepir"))
             return LogTopic.Market;
-        if (Starts(full, "💬", "🎮", "📢") || Has("fısıltı", "ticaret isteği", "arkadaşlık isteği"))
+        if (Starts(full, "💬", "🗣", "🎮", "📢") || Has("fısıltı", "ticaret isteği", "arkadaşlık isteği"))
             return Has("seviye atla") ? LogTopic.Special : LogTopic.Message;
         if (Has("video"))
             return LogTopic.Message; // somebody stood by us

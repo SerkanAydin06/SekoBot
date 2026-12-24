@@ -89,7 +89,7 @@ internal static class TelegramHub
     internal static TelegramButton[][] ListButtons(IReadOnlyList<Bot> bots)
     {
         var rows = bots.Select(b => new TelegramButton($"{Light(b)} {b.Name}", "durum " + b.Name)).Chunk(2).ToList();
-        rows.Add([new("🔄 Yenile", "botlar"), new("📸 Ekranlar", "ekran hepsi"), new("📊 Rapor", "rapor")]);
+        rows.Add([new("🔄 Yenile", "botlar"), new("🖼 Pano", "pano"), new("📸 Ekranlar", "ekran hepsi"), new("📊 Rapor", "rapor")]);
         if (bots.Any(b => b.Card.Running && b.Age <= Late))
             rows.Add([new("⏹ Hepsini durdur", "sor dur hepsi")]);
         else if (bots.Count > 0)
@@ -115,9 +115,9 @@ internal static class TelegramHub
         string? ask = words[1] switch
         {
             "dur" => who + " durdurulsun mu?", "basla" => who + " başlatılsın mı?", "kapat" => who + ": oyun kapatılsın mı?", "kanal" => who + " başka kanala geçsin mi?",
-            "restart" => who + ": oyun kapatılıp yeniden açılsın mı? Bot kaldığı yerden sürer.", _ => null,
+            "birak" => who + " aranan listesinden çıkarılsın mı?", "restart" => who + ": oyun kapatılıp yeniden açılsın mı? Bot kaldığı yerden sürer.", _ => null,
         };
-        return ask == null ? null : ("❓ " + ask, [[new("✅ Evet", words[1] + " " + words[2]), new("✖ Vazgeç", words[2] == "hepsi" ? "botlar" : "durum " + words[2])]]);
+        return ask == null ? null : ("❓ " + ask, [[new("✅ Evet", words[1] + " " + words[2]), new("✖ Vazgeç", words[1] == "birak" ? "arananlar" : words[2] == "hepsi" ? "botlar" : "durum " + words[2])]]);
     }
 
     /// <summary>A notice about a bot ("⚠ Ali 12 dakikadır duruyor"): its buttons.</summary>
