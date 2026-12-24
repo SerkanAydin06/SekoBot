@@ -50,6 +50,29 @@ internal sealed partial class MainForm
         finally { _watchingBots = false; }
     }
 
+    private DateTime _goalsLookedAt;
+    private bool _lookingAtGoals;
+
+    /// <summary>Once a minute: a goal of "Analiz → Hedefler" reached is told (by the computer the logs come to).</summary>
+    private async void WatchGoals()
+    {
+        if (_lookingAtGoals || DateTime.UtcNow - _goalsLookedAt < TimeSpan.FromMinutes(1) || !Instance.IsFirst || !AllLogs.Listening)
+            return;
+        (_lookingAtGoals, _goalsLookedAt) = (true, DateTime.UtcNow);
+        try
+        {
+            foreach (string text in await Task.Run(() => Goals.Tick(AllLogs.HostFolder, DateTime.Now)))
+            {
+                WriteLog(text);
+                if (_profile is { TelegramEnabled: true, TelegramToken.Length: > 0, TelegramChatId.Length: > 0 }
+                    && await TelegramNotifier.SendSurelyAsync(_profile.TelegramToken, _profile.TelegramChatId, text) is string error)
+                    WriteLog(error);
+            }
+        }
+        catch (Exception ex) { Background.Fault("Hedeflerin takibi", ex); }
+        finally { _lookingAtGoals = false; }
+    }
+
     private async Task<string?> TelegramMarketAsync(string token, string chat, bool price, string words, CancellationToken cancel)
     {
         if (words.Length == 0)
