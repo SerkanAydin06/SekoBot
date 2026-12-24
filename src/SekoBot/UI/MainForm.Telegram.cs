@@ -96,6 +96,8 @@ internal sealed partial class MainForm
             }
             else if (TelegramNotifier.Command(text) == "ekran" && (text.TrimStart().StartsWith('/') || WhisperSender.WhisperFrom(replyTo) == null))
                 reply = await TelegramScreenshotAsync(token, chat, cancel);
+            else if (TelegramNotifier.Command(text) == "rapor" && (text.TrimStart().StartsWith('/') || WhisperSender.WhisperFrom(replyTo) == null))
+                reply = await TelegramReportAsync(token, chat, string.Join(' ', text.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1)), cancel);
             else
                 reply = TelegramMessage(text, replyTo);
         }
@@ -287,7 +289,20 @@ internal sealed partial class MainForm
             _profile.ScreenPlay ? e?.VisionKills ?? 0 : session?.Kills ?? 0, _profile.ScreenPlay ? e?.VisionExp?.Gained ?? 0 : session?.Exp ?? 0,
             _profile.ScreenPlay ? e?.VisionYang ?? 0 : session?.Yang ?? 0, _profile.ScreenPlay ? e?.VisionDeaths ?? 0 : e?.Stats.Deaths ?? 0,
             sum.RunTime, sum.Alerts.Count > 0 ? sum.Alerts[0].Text : "", _link?.PublicIp ?? "", Environment.MachineName,
-            e is { Fishing: true } or { FishingPaused: true } ? "Balık" : e is { ScanningMarket: true } ? "Pazar" : e is { BotRunning: true } ? "Farm" : ""));
+            e is { Fishing: true } or { FishingPaused: true } ? "Balık" : e is { ScanningMarket: true } ? "Pazar" : e is { BotRunning: true } ? "Farm" : "",
+            Money: e?.World?.Progress?.Yang, Bag: BagNow(e?.World?.Progress)));
+    }
+
+    private (DateTime At, BagLot[]? Lots) _bagLots;
+
+    /// <summary>The bag for "Servet" (put together again every half minute at most).</summary>
+    private BagLot[]? BagNow(SekoBot.Memory.CharacterProgress? progress)
+    {
+        if (progress is not { Inventory.Count: > 0 })
+            return null;
+        if (_bagLots.Lots == null || DateTime.UtcNow - _bagLots.At > TimeSpan.FromSeconds(30))
+            _bagLots = (DateTime.UtcNow, Wealth.Lots(progress.Inventory));
+        return _bagLots.Lots;
     }
 
     private static string StatusFile(int number) => Path.Combine(ProfileStore.Directory, $"durum-{number}.txt");

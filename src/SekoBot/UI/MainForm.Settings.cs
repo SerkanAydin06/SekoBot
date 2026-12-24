@@ -832,7 +832,7 @@ internal sealed partial class MainForm
         Hint(notify, "Kurulum: 1) Telegram'da @BotFather'a /newbot yaz, verdiği anahtarı \"Bot anahtarı\"na yapıştır. " +
             "2) Kendi botuna \"merhaba\" yaz, \"Sohbeti bul\"a bas. 3) \"Deneme mesajı\" ile dene. " +
             "Botta / yazınca komut menüsü açılır (/durum, /ekran, /basla, /dur…); /yardim hepsini anlatır. Yalnız bu sohbete cevap verilir. " +
-            "Fısıltı, istek, adının geçmesi ve GM yazması uyarı sesiyle de bildirilir; hepsi günlüğe de yazılır.", 320);
+            "Fısıltı, istek, adının geçmesi ve GM yazması uyarı sesiyle de bildirilir; hepsi günlüğe de yazılır.", 354);
         Section(notify, "NELER BİLDİRİLSİN", 112);
         Check(notify, "Fısıltı (özel mesaj)", 0, 136, ColW, () => _profile.NotifyWhispers, v => _profile.NotifyWhispers = v);
         Check(notify, "Takas / grup / arkadaş isteği", 478, 136, ColW, () => _profile.NotifyRequests, v => _profile.NotifyRequests = v);
@@ -844,6 +844,7 @@ internal sealed partial class MainForm
         Check(notify, "Şehre gidip eşya satınca", 478, 238, ColW, () => _profile.NotifySells, v => _profile.NotifySells = v);
         Check(notify, "Efsun listesindeki efsunlu eşya alınınca (✨ Efsun listesi'nde seçtiklerin)", 0, 272, 918,
             () => _profile.NotifyBonusItems, v => _profile.NotifyBonusItems = v);
+        Check(notify, "Her sabah 09:00'da dünün raporu (resim)", 0, 340, 918, () => _profile.TelegramReport, v => _profile.TelegramReport = v);
         Check(notify, "Sistem ban mesajı (chat banları hariç)", 0, 306, ColW,
             () => _profile.NotifyBans, v => _profile.NotifyBans = v);
         Check(notify, "Karakter sıkışıp bot durunca", 478, 306, ColW,

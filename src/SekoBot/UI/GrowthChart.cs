@@ -37,7 +37,9 @@ internal sealed class GrowthChart : Drawn
         Invalidate();
     }
 
-    private float K => DeviceDpi / 96f;
+    /// <summary>Drawn this much bigger (a picture for the phone).</summary>
+    public float Zoom { get; init; } = 1;
+    private float K => DeviceDpi / 96f * Zoom;
     private Rectangle Plot => Rectangle.FromLTRB((int)(62 * K), (int)(34 * K), Width - (int)(12 * K), Height - (int)(26 * K));
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -69,10 +71,13 @@ internal sealed class GrowthChart : Drawn
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        Clear(g);
+        if (Parent == null)
+            g.Clear(BackColor); // on a picture, not in a window
+        else
+            Clear(g);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        using var small = new Font("Segoe UI", 8.25f);
-        using var bold = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+        using var small = new Font("Segoe UI", 8.25f * Zoom);
+        using var bold = new Font("Segoe UI", 8.75f * Zoom, FontStyle.Bold);
         var p = Plot;
         int n = _labels.Length;
         double most = n == 0 ? 0 : Enumerable.Range(0, n).Max(i => _series.Sum(s => s.Values[i]));
@@ -107,7 +112,7 @@ internal sealed class GrowthChart : Drawn
             {
                 float y = (float)(p.Bottom - p.Height * v / top);
                 g.DrawLine(grid, p.Left, y, p.Right, y);
-                TextRenderer.DrawText(g, _format(v), small, new Rectangle(0, (int)y - 10, p.Left - (int)(8 * K), 20), Theme.Faint, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, _format(v), small, new Rectangle(0, (int)(y - 10 * K), p.Left - (int)(8 * K), (int)(20 * K)), Theme.Faint, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
 
         float slot = (float)p.Width / n, bar = Math.Min(34 * K, slot * 0.68f);

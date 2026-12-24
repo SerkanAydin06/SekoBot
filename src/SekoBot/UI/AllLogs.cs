@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using SekoBot.Bot;
 using SekoBot.Config;
 
 namespace SekoBot.UI;
@@ -7,7 +8,8 @@ namespace SekoBot.UI;
 /// <summary>What one bot shows on top of its column in "Tüm günlükler" (written beside its log every few seconds).</summary>
 internal sealed record BotCard(string Name, int Level, string Now, Tone Tone, bool Running, double? Hp, double? Mp,
     int? BagFree, int? HpPotions, int? MpPotions, int Kills, long Exp, long Yang, int Deaths, string Run, string Alert = "",
-    string Ip = "", string Machine = "", string Mode = "", string Via = "");
+    string Ip = "", string Machine = "", string Mode = "", string Via = "",
+    long? Money = null, BagLot[]? Bag = null);
 
 /// <summary>
 /// Every bot's log in one folder (the user 2026-12-19: "tüm botları ve günlüklerini aynı anda görebilmenin bir yolu var
@@ -66,6 +68,19 @@ internal static class AllLogs
         }
     }
 
+    private static DateTime _bagSentUtc, _bagLiveUtc;
+
+    /// <summary>The state as it is sent every few seconds: with the bag in it only once a minute.</summary>
+    private static BotCard? Light(ref DateTime bagAt)
+    {
+        if (_card?.Bag == null)
+            return _card;
+        if (DateTime.UtcNow - bagAt < TimeSpan.FromMinutes(1))
+            return _card with { Bag = null };
+        bagAt = DateTime.UtcNow;
+        return _card;
+    }
+
     /// <summary>The log hasn't reached the computer for a while (no line to it: a VPN, the computer's PARDUS closed).</summary>
     public static bool CutOff(DateTime nowUtc) => nowUtc - _reachedUtc > CutAfter;
 
@@ -93,7 +108,7 @@ internal static class AllLogs
                     break;
                 lines.Add(line);
             }
-            var card = withCard ? _card : null;
+            var card = withCard ? Light(ref _bagLiveUtc) : null;
             return lines.Count == 0 && card == null ? null
                 : new BotNews(_name, [.. lines], card, _liveName.Length > 0 && _liveName != _name ? _liveName : "");
         }
@@ -265,7 +280,7 @@ internal static class AllLogs
                     break;
                 lines.Add(line);
             }
-            (name, card) = (_name, withCard ? _card : null);
+            (name, card) = (_name, withCard ? Light(ref _bagSentUtc) : null);
         }
         if (lines.Count == 0 && card == null)
             return;
@@ -286,6 +301,7 @@ internal static class AllLogs
                 File.Delete(Path.Combine(folder, SafeName(news.Before) + StatusEnd)); // another character now: the old one's column goes
             if (news.Lines.Length > 0)
             {
+                PlayerBook.Took(folder, name, news.Lines);
                 string path = Path.Combine(folder, name + LogEnd);
                 var file = new FileInfo(path);
                 if (file.Exists && file.Length > MaxBytes)
@@ -295,7 +311,12 @@ internal static class AllLogs
             if (news.Card is { } card)
             {
                 if (news.Card.Run.Length > 0)
-                    Bot.Growth.Took(folder, name, Bot.Growth.Minutes(card.Run), card.Kills, card.Exp, card.Yang, card.Deaths, card.Mode is "Farm" or "", card.Level, DateTime.Now);
+                    Bot.Growth.Took(folder, name, Bot.Growth.Minutes(card.Run), card.Kills, card.Exp, card.Yang, card.Deaths, card.Mode is "Farm" or "", card.Level, DateTime.Now, card.Money);
+                if (card is { Bag: { } bag, Money: long money })
+                {
+                    Wealth.Save(folder, name, new BagNote(DateTime.Now, money, bag));
+                    card = card with { Bag = null };
+                }
                 File.WriteAllText(Path.Combine(folder, name + StatusEnd), JsonSerializer.Serialize(string.IsNullOrEmpty(card.Name) ? card with { Name = name } : card));
             }
         }

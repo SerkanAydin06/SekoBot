@@ -18,7 +18,7 @@ internal static class NamedProfiles
     internal static readonly string[] Local =
     [
         nameof(BotProfile.Version), nameof(BotProfile.ActiveProfile), nameof(BotProfile.GameWindowTitle),
-        nameof(BotProfile.TelegramEnabled), nameof(BotProfile.TelegramToken), nameof(BotProfile.TelegramChatId), nameof(BotProfile.TelegramCommands),
+        nameof(BotProfile.TelegramEnabled), nameof(BotProfile.TelegramToken), nameof(BotProfile.TelegramChatId), nameof(BotProfile.TelegramCommands), nameof(BotProfile.TelegramReport),
         nameof(BotProfile.SingleGame), nameof(BotProfile.SingleGameWidth), nameof(BotProfile.SingleGameHeight), nameof(BotProfile.KeepGameInFront),
         nameof(BotProfile.ScreenPlay), nameof(BotProfile.UiMode), nameof(BotProfile.MiniMode), nameof(BotProfile.MarketResume),
         nameof(BotProfile.AutoStart), nameof(BotProfile.LastCharacter), nameof(BotProfile.LastGameFolder),

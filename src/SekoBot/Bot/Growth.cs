@@ -18,6 +18,8 @@ internal sealed class GrowthHour
     public long Yang { get; set; }
     public int Deaths { get; set; }
     public int Level { get; set; }
+    /// <summary>The yang the character had, at the hour's last look.</summary>
+    public long? Money { get; set; }
 }
 
 /// <summary>A bot's counters as last seen (they start again with every run).</summary>
@@ -157,7 +159,7 @@ internal sealed partial class Growth
     private static readonly Dictionary<string, (Growth Kept, DateTime SavedAt, DateTime Stamp)> Open = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A bot's counters came: put into its file, written once a minute.</summary>
-    public static void Took(string folder, string name, double run, int kills, long exp, long yang, int deaths, bool farming, int level, DateTime now)
+    public static void Took(string folder, string name, double run, int kills, long exp, long yang, int deaths, bool farming, int level, DateTime now, long? money = null)
     {
         lock (Gate)
         {
@@ -166,6 +168,8 @@ internal sealed partial class Growth
             if (!Open.TryGetValue(path, out var at) || at.Stamp != stamp)
                 at = (Load(path) ?? FromLogs(folder, name, now.AddMinutes(2 - run)), DateTime.MinValue, stamp);
             at.Kept.Note(new GrowthMark(now, run, kills, exp, yang, deaths), farming, level);
+            if (money != null && at.Kept.Hours.Count > 0)
+                at.Kept.Of(HourOf(now)).Money = money;
             if (now - at.SavedAt >= TimeSpan.FromMinutes(1))
             {
                 at.Kept.Hours.RemoveAll(h => h.At < now.AddDays(-KeepDays));
@@ -183,7 +187,7 @@ internal sealed partial class Growth
         return growth;
     }
 
-    private static IEnumerable<string> ReadShared(string path)
+    internal static IEnumerable<string> ReadShared(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(stream);
