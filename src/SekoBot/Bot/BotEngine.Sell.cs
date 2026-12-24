@@ -625,6 +625,9 @@ internal sealed partial class BotEngine
 
     private bool _toldWalkedWay;
 
+    /// <summary>The game's menu open this long while walking to or from the shop: closed.</summary>
+    internal static readonly TimeSpan MenuOnWay = TimeSpan.FromSeconds(1.5);
+
     /// <summary>Mobs on the way are passed this far off (world units, 5,5 m; seen at 3 m: walked through a group on the
     /// road, all of them after us).</summary>
     internal const double PassMobsBy = 550;
@@ -677,6 +680,8 @@ internal sealed partial class BotEngine
         List<Vec3>? way = null, walked = null;
         var wayAt = TimeSpan.FromDays(-1);
         int stuck = 0;
+        TimeSpan? menuSince = null;
+        var menuEscAt = TimeSpan.FromDays(-1);
         // Every 30 s a line in the log (2026-12-21: the way back from the shop took 1 to 6 minutes, nothing said why).
         var toldAt = started;
         double toldLeft = double.NaN, startLeft = double.NaN;
@@ -761,6 +766,15 @@ internal sealed partial class BotEngine
                 }
                 var me = world.Player;
                 Progress(world, end: false);
+                // The game's menu left open by an Esc too many at the shop: it stayed up the whole way back (2026-12-24, twice).
+                if (world.OpenWindows?.Contains("EscMenu") != true)
+                    menuSince = null;
+                else if (_clock.Elapsed - (menuSince ??= _clock.Elapsed) >= MenuOnWay && _clock.Elapsed - menuEscAt >= TimeSpan.FromSeconds(3))
+                {
+                    menuEscAt = _clock.Elapsed;
+                    input.Enqueue(new KeyTapAction(keys.CloseWindow) { StillWanted = () => SamePopupOpen("EscMenu") });
+                    _log("Yolda oyunun menüsü açık kalmış; Esc ile kapatılıyor.");
+                }
                 if (me.DistanceXY(target) < near)
                     break;
                 if (TripDrop(world) is { } precious)
