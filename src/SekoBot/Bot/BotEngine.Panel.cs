@@ -46,6 +46,16 @@ internal sealed partial class BotEngine
             ? (home.DistanceXY(world.Player) / 100, Profile.LeashMeters)
             : null;
 
+    /// <summary>Where the bot farms and the mobs it sees there (memory mode; null: not farming).</summary>
+    public PlaceNote? PlaceNow()
+    {
+        if (!BotRunning || Profile.ScreenPlay || World is not { MapName.Length: > 0 } world || IsLoginScreen(world.MapName) || (_botHome ?? _farmSpot) is not Vec3 home)
+            return null;
+        // Named by its mobs only from there (on the way to the shop others are seen).
+        string mobs = home.DistanceXY(world.Player) > 3000 ? "" : FarmPlaces.Most(world.Mobs.Where(m => !m.IsMetin && m.Position.DistanceXY(home) <= 3000).Select(m => m.Name));
+        return new PlaceNote(world.MapName, (int)Math.Round(home.X / 100), (int)Math.Round(home.Y / 100), mobs);
+    }
+
     /// <summary>When the last market sale was done (null: not this run).</summary>
     public DateTime? LastShopVisit { get; private set; }
 

@@ -19,7 +19,9 @@ internal enum PoolKind
 
 /// <summary>One kind of file in the pool: where (a path under the data folder, * for any file name), how it is merged,
 /// and at least how long between two sendings (files the bot writes every minute aren't sent every minute).</summary>
-internal sealed record PoolRule(string Pattern, PoolKind Kind, TimeSpan Gap)
+/// <param name="Packed">Kept gzipped in the pool, under its name + ".gz" (the market's list: 14 MB, 1.3 MB packed). Under a name of its
+/// own: a PARDUS from before doesn't know it and leaves it alone, and what it wrote unpacked is left alone here.</param>
+internal sealed record PoolRule(string Pattern, PoolKind Kind, TimeSpan Gap, bool Packed = false)
 {
     public bool Matches(string path)
     {
@@ -69,9 +71,9 @@ internal static class PoolFiles
         // Market.
         new("pazar/gorunum-pazar.json", PoolKind.Json, TimeSpan.FromMinutes(2)),
         // The memory mode's market, a folder per game server (2026-12-18: every computer's reading in one list).
-        new("pazar/*/pazar-shop.json", PoolKind.Market, TimeSpan.FromMinutes(15)),
-        new("pazar/*/pazar-gecmis-shop.json", PoolKind.Market, TimeSpan.FromMinutes(30)),
-        new("pazar/*/pazar-satislar-shop.json", PoolKind.Json, TimeSpan.FromMinutes(30)),
+        new("pazar/*/pazar-shop.json", PoolKind.Market, TimeSpan.FromMinutes(15), Packed: true),
+        new("pazar/*/pazar-gecmis-shop.json", PoolKind.Market, TimeSpan.FromMinutes(30), Packed: true),
+        new("pazar/*/pazar-satislar-shop.json", PoolKind.Json, TimeSpan.FromMinutes(30), Packed: true),
         // What the memory mode learned on the maps: obstacles, places it couldn't reach, the ways it walked, the skills' timing.
         new("engeller.json", PoolKind.Json, TimeSpan.FromMinutes(5)),
         new("ulasilamaz.json", PoolKind.Json, TimeSpan.FromMinutes(5)),
@@ -96,6 +98,35 @@ internal static class PoolFiles
         if (path.EndsWith(".lock", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
             return null;
         return Rules.FirstOrDefault(r => r.Matches(path));
+    }
+
+    internal const string PackedEnd = ".gz";
+
+    /// <summary>The name a file has in the pool.</summary>
+    public static string NameInPool(string path) => RuleOf(path)?.Packed == true ? path + PackedEnd : path;
+
+    /// <summary>The file a name in the pool is for; null: none of ours, or the unpacked copy an older PARDUS keeps.</summary>
+    public static string? FromPool(string name)
+    {
+        if (name.EndsWith(PackedEnd, StringComparison.Ordinal) && name[..^PackedEnd.Length] is var path && RuleOf(path)?.Packed == true)
+            return path;
+        return RuleOf(name) is { Packed: false } ? name : null;
+    }
+
+    internal static byte[] Pack(byte[] content)
+    {
+        using var memory = new MemoryStream();
+        using (var gzip = new System.IO.Compression.GZipStream(memory, System.IO.Compression.CompressionLevel.Optimal))
+            gzip.Write(content);
+        return memory.ToArray();
+    }
+
+    internal static byte[] Unpack(byte[] content)
+    {
+        using var gzip = new System.IO.Compression.GZipStream(new MemoryStream(content), System.IO.Compression.CompressionMode.Decompress);
+        using var memory = new MemoryStream();
+        gzip.CopyTo(memory);
+        return memory.ToArray();
     }
 
     /// <summary>A folder of the rules as the folders there are ("pazar/*": a folder per game server).</summary>

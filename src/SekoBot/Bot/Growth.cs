@@ -25,7 +25,7 @@ internal sealed class GrowthHour
 }
 
 /// <summary>A bot's counters as last seen (they start again with every run).</summary>
-internal sealed record GrowthMark(DateTime At, double Run, int Kills, long Exp, long Yang, int Deaths);
+internal sealed record GrowthMark(DateTime At, double Run, int Kills, long Exp, long Yang, int Deaths, int? Potions = null);
 
 /// <summary>
 /// The hours of one character, kept 90 days beside its log on the computer that shows every bot (tum-gunlukler\NAME.gelisim.json):
@@ -39,6 +39,8 @@ internal sealed partial class Growth
 
     public List<GrowthHour> Hours { get; set; } = [];
     public GrowthMark? Last { get; set; }
+    /// <summary>The same by the place farmed at, a day at a time.</summary>
+    public List<PlaceDay> Places { get; set; } = [];
     /// <summary>The run before a restart: PARDUS shows 0 for a moment, then goes on with that run's numbers.</summary>
     public GrowthMark? Before { get; set; }
     /// <summary>The bot's minutes by what they went on, as last told (they start again with its PARDUS).</summary>
@@ -59,7 +61,7 @@ internal sealed partial class Growth
     }
 
     /// <summary>The counters now; <paramref name="farming"/>: the time counts as farming.</summary>
-    public void Note(GrowthMark now, bool farming, int level)
+    public void Note(GrowthMark now, bool farming, int level, PlaceNote? place = null)
     {
         if (Last is not { } last)
         {
@@ -74,7 +76,7 @@ internal sealed partial class Growth
         {
             if (last.Kills > 0 || last.Exp > 0 || last.Run > 2)
                 Before = last;
-            from = new GrowthMark(last.At, 0, 0, 0, 0, 0);
+            from = new GrowthMark(last.At, 0, 0, 0, 0, 0, 0);
         }
         if (now.Run - from.Run > clock + 3)
         {
@@ -83,6 +85,9 @@ internal sealed partial class Growth
             Before = null;
         }
         Add(now.Kills - from.Kills, now.Exp - from.Exp, now.Yang - from.Yang, now.Deaths - from.Deaths, now.Run - from.Run, now.At, farming, level);
+        if (farming && place != null)
+            FarmPlaces.Add(Places, place, now.At, now.Run - from.Run, now.Kills - from.Kills, now.Exp - from.Exp, now.Yang - from.Yang, now.Deaths - from.Deaths,
+                now.Potions - from.Potions, level);
         Last = now;
     }
 
@@ -177,7 +182,7 @@ internal sealed partial class Growth
     private static readonly Dictionary<string, (Growth Kept, DateTime SavedAt, DateTime Stamp)> Open = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A bot's counters came: put into its file, written once a minute.</summary>
-    public static void Took(string folder, string name, double run, int kills, long exp, long yang, int deaths, bool farming, int level, DateTime now, long? money = null, double[]? use = null)
+    public static void Took(string folder, string name, double run, int kills, long exp, long yang, int deaths, bool farming, int level, DateTime now, long? money = null, double[]? use = null, int? potions = null, PlaceNote? place = null)
     {
         lock (Gate)
         {
@@ -185,7 +190,7 @@ internal sealed partial class Growth
             var stamp = File.GetLastWriteTimeUtc(path);
             if (!Open.TryGetValue(path, out var at) || at.Stamp != stamp)
                 at = (Load(path) ?? FromLogs(folder, name, now.AddMinutes(2 - run)), DateTime.MinValue, stamp);
-            at.Kept.Note(new GrowthMark(now, run, kills, exp, yang, deaths), farming, level);
+            at.Kept.Note(new GrowthMark(now, run, kills, exp, yang, deaths, potions), farming, level, place);
             if (money != null && at.Kept.Hours.Count > 0)
                 at.Kept.Of(HourOf(now)).Money = money;
             if (use != null)
@@ -193,6 +198,7 @@ internal sealed partial class Growth
             if (now - at.SavedAt >= TimeSpan.FromMinutes(1))
             {
                 at.Kept.Hours.RemoveAll(h => h.At < now.AddDays(-KeepDays));
+                at.Kept.Places.RemoveAll(d => d.Day < now.AddDays(-KeepDays));
                 Trouble.WriteSafely(path, JsonSerializer.Serialize(at.Kept));
                 (at.SavedAt, at.Stamp) = (now, File.GetLastWriteTimeUtc(path));
             }

@@ -292,7 +292,8 @@ internal sealed partial class MainForm
             _profile.ScreenPlay ? e?.VisionYang ?? 0 : session?.Yang ?? 0, _profile.ScreenPlay ? e?.VisionDeaths ?? 0 : e?.Stats.Deaths ?? 0,
             sum.RunTime, sum.Alerts.Count > 0 ? sum.Alerts[0].Text : "", _link?.PublicIp ?? "", Environment.MachineName,
             e is { Fishing: true } or { FishingPaused: true } ? "Balık" : e is { ScanningMarket: true } ? "Pazar" : e is { BotRunning: true } ? "Farm" : "",
-            Money: e?.World?.Progress?.Yang, Bag: BagNow(e?.World?.Progress), Use: _profile.ScreenPlay ? null : e?.TimeUse.Minutes, Death: e?.LastDeath is { } death && DateTime.Now - death.At < TimeSpan.FromMinutes(10) ? death : null));
+            Money: e?.World?.Progress?.Yang, Bag: BagNow(e?.World?.Progress), Use: _profile.ScreenPlay ? null : e?.TimeUse.Minutes,
+            Potions: _profile.ScreenPlay || session == null ? null : session.HpPotionsUsed + session.MpPotionsUsed, Place: e?.PlaceNow(), Death: e?.LastDeath is { } death && DateTime.Now - death.At < TimeSpan.FromMinutes(10) ? death : null));
     }
 
     private (DateTime At, BagLot[]? Lots) _bagLots;
