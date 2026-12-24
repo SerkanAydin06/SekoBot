@@ -57,6 +57,10 @@ internal sealed class PickedItems
     {
         CameIn = [];
         Gained = [];
+        // The very list of the last read (memory gives the same one on while the bag doesn't change): nothing came or went.
+        if (_last != null && ReferenceEquals(inventory, _lastList))
+            return;
+        _lastList = null;
         var bag = inventory.Where(i => i.Slot >= CharacterProgress.FirstBagSlot && i.Count > 0)
             .GroupBy(i => (i.Slot, i.Vnum)).ToDictionary(g => g.Key, g => g.Sum(i => i.Count));
         // An empty bag while the bot's items are remembered: a read that failed (loading, character select) —
@@ -71,6 +75,7 @@ internal sealed class PickedItems
                 return;
             _shrunkSince = null;
             _last = bag;
+            _lastList = inventory;
             if (_picked.RemoveWhere(k => !bag.ContainsKey(k)) > 0)
                 Changed = true;
             return;
@@ -108,8 +113,11 @@ internal sealed class PickedItems
                 .Where(x => x.Item2 > 0)];
         }
         _last = bag;
+        _lastList = inventory;
         CameIn = cameIn;
     }
+
+    private IReadOnlyList<InventoryItem>? _lastList;
 
     /// <summary>A smaller bag has been read for <see cref="BelieveAfter"/>.</summary>
     private bool Believed()

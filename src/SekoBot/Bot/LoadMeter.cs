@@ -41,7 +41,7 @@ internal sealed class LoadMeter(int gamePid)
         string line = Line((mine - _mine) / (now - from), mineMb, _game > TimeSpan.Zero && game > _game ? (game - _game) / (now - from) : null, gameMb,
             Environment.ProcessorCount, memory.MemoryLoadBytes / 1048576d, memory.TotalAvailableMemoryBytes / 1048576d,
             others, _lookMs / _looks, _looks / (now - from).TotalSeconds, _pictures / (now - from).TotalSeconds)
-            + $" [saniyede ms: {WorkShare.Line(WorkShare.Take(), now - from)}; bellek okuması {(double)(Memory.ProcessMemory.Reads - _reads) / _looks:0}/bakış; "
+            + $" [saniyede ms/MB: {WorkShare.Line(WorkShare.Take(), now - from)}; bellek okuması {(double)(Memory.ProcessMemory.Reads - _reads) / _looks:0}/bakış; "
             + $"yığın {GC.GetTotalMemory(false) / 1048576d:0} MB, ayrılan {(GC.GetTotalAllocatedBytes() - _allocated) / 1048576d / (now - from).TotalSeconds:0.0} MB/sn, temizlik {GC.CollectionCount(0) - _cleanups}+{GC.CollectionCount(2) - _bigCleanups}]";
         _lastTold = now;
         Begin(now);

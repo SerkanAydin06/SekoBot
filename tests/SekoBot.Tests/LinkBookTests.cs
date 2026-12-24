@@ -82,6 +82,6 @@ public class LinkBookTests
     [InlineData("Ethernet0 Intel(R) 82574L", "")]
     [InlineData("ProtonVPN WireGuard Tunnel", "Proton")]
     [InlineData("Yerel Ağ Windscribe Windtun420", "Windscribe")]
-    [InlineData("Ethernet 3 TAP-Windows Adapter V9", "VPN")]
+    [InlineData("Ethernet 3 TAP-Windows Adapter V9", "VPN (Ethernet 3 TAP-Windows Adapter V9)")]
     public void The_vpn_is_known_by_its_network_card(string card, string vpn) => Assert.Equal(vpn, ConnectionWatch.VpnOf(["Ethernet Realtek", card]));
 }

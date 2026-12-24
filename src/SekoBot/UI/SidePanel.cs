@@ -821,7 +821,7 @@ internal sealed partial class SidePanel : Form
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        long from = System.Diagnostics.Stopwatch.GetTimestamp();
+        var from = Bot.WorkShare.Begin();
         _bagCells.Clear();
         PaintAll(e);
         if (_notesOpen)

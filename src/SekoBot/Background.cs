@@ -119,7 +119,7 @@ internal static class Background
     /// <returns>Whether the step ran through.</returns>
     public static bool Step(string what, Action step)
     {
-        long from = System.Diagnostics.Stopwatch.GetTimestamp();
+        var from = Bot.WorkShare.Begin();
         try
         {
             step();
@@ -139,7 +139,7 @@ internal static class Background
         try
         {
             // (Only until its first wait: what comes after is the jobs' own.)
-            long from = System.Diagnostics.Stopwatch.GetTimestamp();
+            var from = Bot.WorkShare.Begin();
             var running = step();
             Bot.WorkShare.Add(what, from);
             await running;

@@ -271,10 +271,10 @@ internal sealed partial class BotEngine : IDisposable
                         var watch = Stopwatch.StartNew();
                         // GÖRÜNTÜ mode: the game's memory not read at all (the user: "bellekten hiç bi bilgi almaması lazım").
                         bool vision = profile.ScreenPlay;
-                        long readFrom = Stopwatch.GetTimestamp();
+                        var readFrom = WorkShare.Begin();
                         var world = vision ? NoMemory() : ReadWorld(now);
                         WorkShare.Add("bellek", readFrom);
-                        long viewFrom = Stopwatch.GetTimestamp();
+                        var viewFrom = WorkShare.Begin();
                         bool memoryReady = TrackMemory(vision || world != null, now);
                         var state = new GameState(now, frame.Width, frame.Height,
                             world?.Stats?.HpFraction, world?.Stats?.MpFraction, world?.TargetHp, 0)
@@ -341,7 +341,7 @@ internal sealed partial class BotEngine : IDisposable
                             AnalysisMs = watch.Elapsed.TotalMilliseconds,
                         };
                         WorkShare.Add("görünüm", viewFrom);
-                        long restFrom = Stopwatch.GetTimestamp();
+                        var restFrom = WorkShare.Begin();
                         // GÖRÜNTÜ: the state is the screen's (written by VisionTick); this one has no HP / MP (the panel
                         // showed them empty a moment now and then).
                         if (!vision)
@@ -373,7 +373,9 @@ internal sealed partial class BotEngine : IDisposable
                                     _log(took);
                                 if (profile.Attack)
                                     FitTick(world, profile, now);
+                                var socialFrom = WorkShare.Begin();
                                 SocialTick(world, profile, now);
+                                WorkShare.Add("(mesajlar)", socialFrom);
                                 NotifyEvents(world);
                             }
                             // In the market (the bot not farming): messages, requests and our name in the chat are
@@ -383,7 +385,9 @@ internal sealed partial class BotEngine : IDisposable
                                 SocialTick(world, profile, now, market: true);
                             if (world != null)
                             {
+                                var bagFrom = WorkShare.Begin();
                                 TrackPicked(world, now);
+                                WorkShare.Add("(çanta)", bagFrom);
                                 NoticeTownNpcs(world, now);
                                 WatchMapNpcs(world, now);
                                 RouteRecordWorld(world, now);
@@ -394,7 +398,7 @@ internal sealed partial class BotEngine : IDisposable
                             LookForNotice(frame);
                             ReadDmForWhisper();
                             WorkShare.Add("izleme", restFrom);
-                            long brainFrom = Stopwatch.GetTimestamp();
+                            var brainFrom = WorkShare.Begin();
                             var (phase, actions) = TickBot(state);
                             WorkShare.Add("karar", brainFrom);
                             // Recording is a side job: its error must not count as a failed tick (that would release
