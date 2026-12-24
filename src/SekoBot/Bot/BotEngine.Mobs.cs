@@ -312,12 +312,20 @@ internal sealed partial class BotEngine
         bonuses.Any(b => profile.LootBonuses.Any(w => ItemBonuses.Same(w.Type, b.Type) && b.Value >= w.Min && w.Applies(item.Vnum)));
 
     /// <summary>
+    /// A costume or a pet: given by the game (a gift at the login, an event), not dropped by the mobs here. It coming into the
+    /// bag was taken for a wrong pickup, to be thrown (2026-12-24, a costume given right at the login).
+    /// </summary>
+    internal static bool GivenItem(int vnum) => ItemBook.Get(vnum)?.Type is "ITEM_COSTUME" or "ITEM_PET";
+
+    /// <summary>
     /// Whether an item that just came into the bag is one the loot choices want (else the bot took
     /// it by accident and it can go): a weapon or armour by its price or bonuses, the rest as on the ground.
     /// </summary>
     internal static bool KeepPicked(InventoryItem item, BotProfile profile)
     {
         if (AlwaysLoot(item.Vnum, profile) || Array.IndexOf(Loot.AllEventItems, item.Vnum) >= 0)
+            return true;
+        if (GivenItem(item.Vnum) && !profile.LootThrow.Contains(item.Vnum))
             return true;
         if (Loot.KindOf(item.Vnum) != LootKind.Equipment)
             return WantedLoot(new GroundItem(0, default, item.Vnum), profile);
