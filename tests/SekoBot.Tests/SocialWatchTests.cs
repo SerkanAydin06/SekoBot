@@ -63,6 +63,16 @@ public class SocialWatchTests
     }
 
     [Fact]
+    public void The_games_old_messages_are_known_with_its_name_read_half()
+    {
+        // 2026-12-24 04:14: the conversation came up as "SYS", its first message too; all five were told.
+        var watch = new SocialWatch();
+        var p = new BotProfile { NotifyWhispers = true };
+        watch.Update(Social(), p, 27, Now);
+        Assert.Empty(watch.Update(Social([new("SYS", 5, [Level(23) with { From = "SYS" }, Level(24), Level(25), Level(26), Level(27)])]), p, 27, Now));
+    }
+
+    [Fact]
     public void A_message_not_readable_yet_is_read_again()
     {
         var watch = new SocialWatch();
