@@ -40,6 +40,26 @@ internal static class ScreenStall
         return Math.Max(f.Data[i], Math.Max(f.Data[i + 1], f.Data[i + 2]));
     }
 
+    /// <summary>The share (0–1) of the window's own dark just above both grids: near 1 with the window open, whatever its size.</summary>
+    public static double Dark(Frame f)
+    {
+        double s = Scale(f.Height);
+        int y = (int)Math.Round(f.Height / 2.0 + TopY * s) - 4, dark = 0, n = 0;
+        if (f.Width < 400 || y < 0)
+            return 0;
+        foreach (double gx in new[] { LeftX, RightX })
+        {
+            int x0 = Math.Max(0, (int)Math.Round(f.Width / 2.0 + gx * s)), x1 = Math.Min(f.Width, (int)Math.Round(f.Width / 2.0 + (gx + Columns * Pitch) * s));
+            for (int x = x0; x < x1; x++, n++)
+                if (Light(f, x, y) <= 40)
+                    dark++;
+        }
+        return n == 0 ? 0 : (double)dark / n;
+    }
+
+    /// <summary>The window seen before is no longer drawn. Not seen for sure before (a dark place, another look): not told.</summary>
+    internal static bool Gone(double before, double now) => before >= 0.8 && now <= 0.4;
+
     /// <summary>The shop window is open: both grids' top edges are thin light lines on the window's dark (seen ~41 on ~24).</summary>
     public static bool Open(Frame f)
     {

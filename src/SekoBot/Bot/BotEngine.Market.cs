@@ -1084,12 +1084,20 @@ internal sealed partial class BotEngine
         await BuyWantedAsync(input, book, shop, token);
         // Closed with Esc, tried again and again (3 presses and one failed memory read ended the whole watch:
         // "Pazar taraması hatası: … dükkanı kapanmadı", 2026-11-30); only a window that stays open ~45 s stops it.
-        int pressed = 0;
+        int pressed = 0, held = 0;
+        double shown = WithLatestFrame(ScreenStall.Dark);
         if (close && !await CloseShopUntilGone(() => { var w = MarketWindowNow(); return (w.Readable, w.Shop); }, shop.Id,
                 () =>
                 {
-                    // Why a second Esc is needed on about every tenth shop of a slow game isn't known: what is seen then.
                     var seen = MarketWindowNow();
+                    // Gone from the screen while memory still has it (every tenth shop of a slow game, 2026-12-24): the
+                    // second Esc opened the game's menu. Memory is waited for a while first.
+                    if (pressed > 0 && held < ShopGoneHolds && ScreenStall.Gone(shown, WithLatestFrame(f => (double?)ScreenStall.Dark(f)) ?? 1))
+                    {
+                        if (held++ == 0)
+                            _log("🔬 Dükkân ekranda kapandı, bellekte hâlâ açık görünüyor; ikinci Esc basılmadan bekleniyor.");
+                        return Task.CompletedTask;
+                    }
                     if (pressed++ == 1)
                         _log($"🔬 Dükkân ilk Esc ile kapanmadı (açık görünen: {seen.Window ?? "yalnız dükkân"}).");
                     return CloseMarketWindowAsync(input, Profile.Keys, seen, token, shop.Id);
@@ -1198,6 +1206,9 @@ internal sealed partial class BotEngine
 
     /// <summary>Rounds of one Esc and <see cref="PressGapMs"/> of looking before a shop window that stays open stops the scan.</summary>
     internal const int ShopCloseRounds = 15;
+
+    /// <summary>Rounds without another Esc while the screen shows no shop but memory still has one.</summary>
+    internal const int ShopGoneHolds = 2;
 
     /// <summary>
     /// After a close key, this long before the next one: with the game or the computer slow, a second Esc 1.5 s later
