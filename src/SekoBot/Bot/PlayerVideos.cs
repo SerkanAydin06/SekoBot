@@ -29,14 +29,14 @@ internal sealed class PlayerVideos(Action<string> log)
 
     public bool Filming => _video != null;
 
-    /// <summary>Who has stood by us long enough and wasn't filmed lately; null: no one. Kept up at each look.</summary>
+    /// <summary>Who has stood by us long enough, is here now and wasn't filmed lately; null: no one. Kept up at each look.</summary>
     internal string? Staying(IEnumerable<string> near, TimeSpan now)
     {
         foreach (string name in near)
             _near[name] = _near.TryGetValue(name, out var n) && now - n.Seen <= TimeSpan.FromSeconds(3) ? (n.Since, now) : (now, now);
         foreach (string gone in _near.Where(n => now - n.Value.Seen > TimeSpan.FromSeconds(3)).Select(n => n.Key).ToList())
             _near.Remove(gone);
-        return _near.Where(n => now - n.Value.Since >= StaysFor && !(_filmed.TryGetValue(n.Key, out var at) && now - at < SameAgain))
+        return _near.Where(n => n.Value.Seen == now && now - n.Value.Since >= StaysFor && !(_filmed.TryGetValue(n.Key, out var at) && now - at < SameAgain))
             .OrderBy(n => n.Value.Since).Select(n => n.Key).FirstOrDefault();
     }
 

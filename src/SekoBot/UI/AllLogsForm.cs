@@ -807,8 +807,11 @@ internal sealed class AllLogsForm : Form
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
             }
             y = 172;
-            Text($"🎒 Çanta {(card.BagFree is int free ? free + " boş" : "—")}    🧪 İksir {Count(card.HpPotions)} / {Count(card.MpPotions)}", Small,
-                card.BagFree is <= 4 ? Theme.Yellow : Theme.Muted, pad, y, w - 2 * pad - 92, 14);
+            string bag = $"🎒 Çanta {(card.BagFree is int free ? free + " boş" : "—")}    🧪 İksir {Count(card.HpPotions)} / {Count(card.MpPotions)}";
+            Text(bag, Small, card.BagFree is <= 4 ? Theme.Yellow : Theme.Muted, pad, y, w - 2 * pad - 92, 14);
+            // Points nobody spent: strength left lying (only the user spends them).
+            if (card.Points is { Length: > 0 } points && Measure(bag, Small) + 14 is var bagW && w - 2 * pad - 92 - bagW >= 40)
+                Text("⬆ " + points, Small, Theme.GoldLight, pad + bagW, y, w - 2 * pad - 92 - bagW, 14);
             // How well it does, on the right: the first thing compared between the bots.
             if (PerHour(card.Exp, card.Run) is long hourly)
                 Text(Big(hourly) + " EXP/sa", Small, Theme.Violet, w - pad - 90, y, 90, 14, TextFormatFlags.Right);

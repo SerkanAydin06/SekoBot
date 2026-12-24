@@ -30,6 +30,21 @@ public sealed class PlayerVideoTests : IDisposable
     }
 
     [Fact]
+    public void Someone_who_left_just_before_the_ten_seconds_isnt_filmed()
+    {
+        var videos = new PlayerVideos(_ => { });
+        for (double t = 0; t < 9.5; t++)
+            videos.Staying(["Biri"], S(t));
+        Assert.Null(videos.Staying([], S(10.5))); // seen a moment ago, but not here now
+    }
+
+    [Theory]
+    [InlineData(0, 0, "")]
+    [InlineData(0, 2, "2 beceri puanı")]
+    [InlineData(6, 1, "1 beceri, 6 statü puanı")]
+    public void Points_left_are_told_in_words(int stat, int skill, string text) => Assert.Equal(text, SocialWatch.PointsText(stat, skill));
+
+    [Fact]
     public async Task The_video_is_whole_and_upright()
     {
         // The upper half red, the lower half blue.
