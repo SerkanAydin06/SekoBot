@@ -1112,9 +1112,10 @@ internal sealed partial class BotEngine
         await BuyWantedAsync(input, book, shop, token);
         // Closed with Esc, tried again and again (3 presses and one failed memory read ended the whole watch:
         // "Pazar taraması hatası: … dükkanı kapanmadı", 2026-11-30); only a window that stays open ~45 s stops it.
-        int pressed = 0, held = 0;
+        int pressed = 0, held = 0, still = 0;
+        bool sent = true;
         if (close && !await CloseShopUntilGone(() => { var w = MarketWindowNow(); return (w.Readable, w.Shop); }, shop.Id,
-                () =>
+                async () =>
                 {
                     var seen = MarketWindowNow();
                     // Gone from the screen while memory still has it (every tenth shop of a slow game, 2026-12-24): the
@@ -1124,11 +1125,25 @@ internal sealed partial class BotEngine
                     {
                         if (held++ == 0)
                             _log("🔬 Dükkân ekranda kapandı, bellekte hâlâ açık görünüyor; ikinci Esc basılmadan bekleniyor.");
-                        return Task.CompletedTask;
+                        return;
+                    }
+                    // The game stands still (nothing drawn for a while): the Esc is on its way; a second one would open the menu after it.
+                    double drawn = WithLatestFrame(f => (double?)System.Diagnostics.Stopwatch.GetElapsedTime(f.CreatedAt).TotalMilliseconds) ?? 0;
+                    if (pressed > 0 && sent && still < ShopStillHolds && drawn >= GameStillMs)
+                    {
+                        if (still++ == 0)
+                            _log($"🔬 Oyun {drawn / 1000:0.0} sn'dir donuk; dükkânı kapatmak için ikinci Esc basılmadan bekleniyor.");
+                        return;
                     }
                     if (pressed++ == 1)
-                        _log($"🔬 Dükkân ilk Esc ile kapanmadı (açık görünen: {seen.Window ?? "yalnız dükkân"}; ekranda {(ScreenStall.Gone(dark) ? "yok" : "duruyor")}, {held} kez beklendi).");
-                    return CloseMarketWindowAsync(input, Profile.Keys, seen, token, shop.Id);
+                        _log($"🔬 Dükkân ilk Esc ile kapanmadı (açık görünen: {seen.Window ?? "yalnız dükkân"}; ekranda {(ScreenStall.Gone(dark) ? "yok" : "duruyor")}, {held + still} kez beklendi, ilk Esc {(sent ? "basıldı" : "basılamadı")}, son çizim {drawn:0} ms önce).");
+                    // What it looked at changed just before the key (a hint window came or went): once more at once, not a round later.
+                    for (int again = 0; again < 4 && !(sent = await CloseMarketWindowAsync(input, Profile.Keys, seen, token, shop.Id)); again++)
+                    {
+                        await Task.Delay(120, token);
+                        if ((seen = MarketWindowNow()) is { Readable: true } now && now.Shop != shop.Id)
+                            return;
+                    }
                 },
                 ms => Task.Delay(ms, token),
                 () => _log($"{shop.Owner} dükkanı hemen kapanmadı; Esc ile yeniden deneniyor.")))
@@ -1249,6 +1264,8 @@ internal sealed partial class BotEngine
 
     /// <summary>Rounds without another Esc while the screen shows no shop but memory still has one.</summary>
     internal const int ShopGoneHolds = 2;
+    /// <summary>The game drew nothing for this long: it stands still; so many rounds are waited for it.</summary>
+    internal const int GameStillMs = 900, ShopStillHolds = 3;
 
     /// <summary>
     /// After a close key, this long before the next one: with the game or the computer slow, a second Esc 1.5 s later
@@ -1342,14 +1359,15 @@ internal sealed partial class BotEngine
         }
     }
 
-    private async Task CloseMarketWindowAsync(InputExecutor input, KeyBindings keys,
+    /// <returns>False: the key wasn't pressed, what was open changed meanwhile.</returns>
+    private async Task<bool> CloseMarketWindowAsync(InputExecutor input, KeyBindings keys,
         (bool Readable, string? Window, int? Shop) expected, CancellationToken token, int? requiredShop = null)
     {
         var action = MarketCloseAction(keys, expected, MarketWindowNow, token, requiredShop);
-        if (action == null) return;
+        if (action == null) return false;
         var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         input.Enqueue(action with { Completion = done });
-        await done.Task.WaitAsync(token);
+        return await done.Task.WaitAsync(token);
     }
 
     internal static KeyTapAction? MarketCloseAction(KeyBindings keys,

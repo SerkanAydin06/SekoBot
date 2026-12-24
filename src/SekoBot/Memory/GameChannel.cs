@@ -3,7 +3,12 @@ using System.Drawing;
 namespace SekoBot.Memory;
 
 /// <summary>One channel in the game's channel window: its number, how full it is (%), where its box is drawn.</summary>
-internal readonly record struct ChannelBox(int Channel, int Full, Rectangle At);
+internal readonly record struct ChannelBox(int Channel, int Full, Rectangle At)
+{
+    /// <summary>A channel's number. The list may hold one more box with a senseless number (always 1140244872, 2026-12-24 and 25):
+    /// choosing it put the character on any channel, also back on its own ("Kanal değiştirilemedi").</summary>
+    internal static bool Real(int channel) => channel is > 0 and < 100;
+}
 
 /// <summary>
 /// Changing channel (seen 2026-11-21): the Esc menu (UI_C.EscMenu, WBP_EscMenu_C) has a "Kanal değiştir"
@@ -76,7 +81,7 @@ internal sealed partial class GameWorldReader
                         string boxName = ClassName(boxClass);
                         int id = Int32(box + Offset(boxClass, boxName, "chid")) ?? 0;
                         int full = Int32(box + Offset(boxClass, boxName, "yuzde")) ?? 0;
-                        if (id > 0 && DrawnAt(box) is { Width: > 4, Height: > 4 } at)
+                        if (ChannelBox.Real(id) && DrawnAt(box) is { Width: > 4, Height: > 4 } at)
                             boxes.Add(new ChannelBox(id, full, at));
                     }
                 }

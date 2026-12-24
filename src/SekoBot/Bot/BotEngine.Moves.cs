@@ -29,6 +29,8 @@ internal sealed partial class BotEngine
     private volatile bool _townRevive;
     /// <summary>Up in the town: once on another channel, to the market NPC and back to the farm.</summary>
     private volatile bool _townErrand;
+    /// <summary>The last channel change worked.</summary>
+    private bool _channelMoved;
     /// <summary>The trip to the market NPC was asked for by the user (Telegram), not after a channel change.</summary>
     private volatile bool _errandAsked;
     private string? _channelWhy;
@@ -108,7 +110,7 @@ internal sealed partial class BotEngine
             _townErrand = _errandAsked = false;
             if (TryStartSellTrip(p, townVisit: true) is { } trip)
             {
-                _log(asked ? "💰 İstendiği için satıcıya gidiliyor; sonra farm alanına dönülecek." : "🏙 Kanal değişti; satıcıya gidilip satılacaklar satılacak, iksirler alınacak, sonra farm alanına dönülecek.");
+                _log(asked ? "💰 İstendiği için satıcıya gidiliyor; sonra farm alanına dönülecek." : (_channelMoved ? "🏙 Kanal değişti" : "🏙 Kanal değişmedi, aynı kanalda kalındı") + "; satıcıya gidilip satılacaklar satılacak, iksirler alınacak, sonra farm alanına dönülecek.");
                 return trip;
             }
             LetGoTurn();

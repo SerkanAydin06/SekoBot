@@ -58,6 +58,21 @@ internal sealed class DeathRecorder
     }
 }
 
+/// <summary>The potions left with those just pressed taken off: the bag's own count comes down a while later
+/// (2026-12-25: "iksir içilmedi" of a death in which HP had gone up again).</summary>
+internal sealed class PotionTally
+{
+    private int? _read;
+    private int _pressedThen;
+
+    public int? Left(int? read, int pressed)
+    {
+        if (read != _read || pressed < _pressedThen)
+            (_read, _pressedThen) = (read, pressed);
+        return read is int left ? Math.Max(Math.Min(left, 1), left - (pressed - _pressedThen)) : null;
+    }
+}
+
 /// <summary>What a death's last half minute says.</summary>
 internal static class DeathStory
 {
@@ -70,15 +85,20 @@ internal static class DeathStory
 
     /// <summary>A crowd: this many mobs on us. Fast: from 60 % to nothing within this many seconds.</summary>
     internal const int CrowdFrom = 8;
+    /// <summary>Mobs on us this long before the death still count (tenths of a second).</summary>
+    internal const int CrowdAgo = 50;
     internal const double FastWithin = 5, LateAwayHp = 20;
 
     public static Told Of(DeathNote d)
     {
         var m = d.Marks;
-        int most = m.Length > 0 ? m.Max(x => x[DeathNote.Mobs]) : 0;
         int well = Array.FindLastIndex(m, x => x[DeathNote.Hp] >= 60);
         double? fell = well >= 0 ? m[well][DeathNote.Ago] / 10.0 : null;
         var since = m.Skip(Math.Max(0, well)).ToArray();
+        // The mobs that had to do with it: a crowd killed off twenty seconds before had not (2026-12-25 01:43).
+        int most = m.Where((x, i) => i >= well && well >= 0 || x[DeathNote.Ago] <= CrowdAgo).Select(x => x[DeathNote.Mobs]).DefaultIfEmpty().Max();
+        // Hardly a mob on us, someone beside us, and gone in a moment: a player, though the game didn't name one.
+        bool byPlayer = d.Killer.Length > 0 || fell is < FastWithin && most <= 2 && m[^1][DeathNote.Players] > 0;
         int drunk = 0;
         for (int i = 1; i < since.Length; i++)
             if (since[i][DeathNote.Potions] >= 0 && since[i - 1][DeathNote.Potions] > since[i][DeathNote.Potions])
@@ -90,11 +110,11 @@ internal static class DeathStory
                 away = m[i][DeathNote.Hp];
         int? left = m.LastOrDefault(x => x[DeathNote.Potions] >= 0) is { } last ? last[DeathNote.Potions] : null;
 
-        var cause = d.Killer.Length > 0 ? Cause.Player : left == 0 ? Cause.NoPotions : m.Length == 0 ? Cause.Mobs : most >= CrowdFrom ? Cause.Crowd
+        var cause = byPlayer ? Cause.Player : left == 0 ? Cause.NoPotions : m.Length == 0 ? Cause.Mobs : most >= CrowdFrom ? Cause.Crowd
             : fell is < FastWithin ? Cause.Fast : left > 0 && drunk == 0 && since.Length > 3 ? Cause.NoDrink : away is < (int)LateAwayHp ? Cause.LateAway : d.Doing.Length > 0 ? Cause.Trip : Cause.Mobs;
         string title = cause switch
         {
-            Cause.Player => $"Oyuncu öldürdü: {d.Killer}", Cause.NoPotions => "Can iksiri bitmişti", Cause.Crowd => $"{most} mob birden saldırdı", Cause.Fast => "Can çok hızlı düştü",
+            Cause.Player => d.Killer.Length > 0 ? $"Oyuncu öldürdü: {d.Killer}" : "Büyük ihtimalle yanımızdaki oyuncu öldürdü", Cause.NoPotions => "Can iksiri bitmişti", Cause.Crowd => $"{most} mob birden saldırdı", Cause.Fast => "Can çok hızlı düştü",
             Cause.NoDrink => "Can düşerken iksir içilmedi", Cause.LateAway => "Kaçmaya geç başlandı", Cause.Trip => char.ToUpper(d.Doing[0], Turkish) + d.Doing[1..] + " öldü", _ => "Moblar öldürdü",
         };
         var facts = new List<string>();

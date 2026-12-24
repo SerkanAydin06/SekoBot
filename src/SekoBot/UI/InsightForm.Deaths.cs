@@ -56,9 +56,9 @@ internal sealed partial class InsightForm
     {
         _deathRows = [.. all.Select(d => (d.Name, d.Of, DeathStory.Of(d.Of)))];
         var week = _deathRows.Where(d => d.Of.At >= DateTime.Now.AddDays(-7)).ToList();
-        int players = week.Count(d => d.Of.Killer.Length > 0);
+        int players = week.Count(d => d.Told.Cause == DeathStory.Cause.Player);
         var killer = week.Where(d => d.Of.Killer.Length > 0).GroupBy(d => d.Of.Killer).OrderByDescending(g => g.Count()).FirstOrDefault();
-        var cause = week.Where(d => d.Of.Killer.Length == 0 && d.Of.Marks.Length > 0).GroupBy(d => d.Told.Cause).OrderByDescending(g => g.Count()).FirstOrDefault();
+        var cause = week.Where(d => d.Told.Cause != DeathStory.Cause.Player && d.Of.Marks.Length > 0).GroupBy(d => d.Told.Cause).OrderByDescending(g => g.Count()).FirstOrDefault();
         _deathStrip.Show(new("skull", "SON 7 GÜN", $"{week.Count} ölüm", $"bugün {week.Count(d => d.Of.At.Date == DateTime.Now.Date)}", week.Count > 0 ? Theme.Red : Theme.Green),
             new("user", "OYUNCU", players.ToString("N0", Tr), killer != null ? $"en çok {killer.Key} ({killer.Count()})" : "", Theme.Yellow),
             new("sword", "MOB", (week.Count - players).ToString("N0", Tr), "", Theme.Text),
@@ -107,7 +107,7 @@ internal sealed partial class InsightForm
             case 0: Cells.Line(g, name, _name, r, Theme.Text); break;
             case 1:
                 float s = P(17);
-                bool player = d.Killer.Length > 0;
+                bool player = told.Cause == DeathStory.Cause.Player;
                 Icons.Draw(g, player ? "user" : told.Cause == DeathStory.Cause.NoPotions ? "flask" : "sword", new RectangleF(r.X, r.Y + (r.Height - s) / 2, s, s), player ? Theme.Yellow : Theme.Red, 1.7f);
                 Cells.Two(g, new Rectangle(r.X + P(26), r.Y, r.Width - P(26), r.Height), told.Title, _body, Theme.Text,
                     d.Marks.Length == 0 ? "ayrıntısı tutulmamış" : string.Join(" · ", new[] { told.FellIn is double f ? $"{f.ToString("0.#", Tr)} sn'de" : "", told.MostMobs > 0 ? $"{told.MostMobs} mob" : "", d.Doing }.Where(t => t.Length > 0)),
