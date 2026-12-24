@@ -37,9 +37,10 @@ internal sealed partial class MarketForm
             _ownRows[row].Market > 0 ? $"Piyasa: {BotEngine.MarketYang(_ownRows[row].Market)}" : "",
             _ownRows[row].Advice > 0 ? $"En ucuz olmak için: {Each(_ownRows[row].Advice)}" : "", "Çift tıkla: bütün satıcıları göster",
         }.Where(t => t.Length > 0));
+        _ownList.ItemOf = row => row < _ownRows.Count ? (_ownRows[row].Sale.Name, _ownRows[row].Sale.Bonuses) : null;
         _ownList.Opened += row => { if (row < _ownRows.Count) ShowSalesOf(_ownRows[row].Sale.Name); };
         _ownCard.Controls.Add(_ownList);
-        _soldList = new ProTable { EmptyIcon = "coin", EmptyTitle = "Henüz satış görülmedi", EmptyText = "Dükkânın yeniden okununca eksilen ürünler burada yazar. Dükkândan geri aldığın da satılmış görünür." };
+        _soldList = new ProTable { ItemOf = row => row < _soldRows.Count ? (_soldRows[row].Name, _soldRows[row].Bonuses) : null, EmptyIcon = "coin", EmptyTitle = "Henüz satış görülmedi", EmptyText = "Dükkânın yeniden okununca eksilen ürünler burada yazar. Dükkândan geri aldığın da satılmış görünür." };
         _soldList.SetColumns(new("EŞYA", 130, Flex: true, Sorts: false), new("TUTAR", 90, Right: true, Sorts: false));
         _soldList.Cell = (g, row, column, r) =>
         {

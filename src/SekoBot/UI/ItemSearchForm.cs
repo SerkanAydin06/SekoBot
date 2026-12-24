@@ -56,6 +56,7 @@ internal sealed class ItemSearchForm : Form
         _list.SetColumns(new("", 190, Flex: true), new("", 104, Right: true));
         _list.Picked += _ => { _told = ""; Buttons(); _box.Focus(); };
         _list.Opened += _ => Act(OpenChosen);
+        _list.ItemOf = row => row < _found.Count ? (_found[row].Name, _found[row].Bonuses) : null;
         Controls.AddRange([_box, _list, _go, _want, _open]);
         _box.Text = _last;
         _box.SelectAll();

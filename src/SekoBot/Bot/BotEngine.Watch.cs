@@ -12,7 +12,13 @@ internal sealed partial class BotEngine
 {
     private readonly RespawnTracker _respawn = RespawnTracker.Load();
     /// <summary>Trees and rocks run into, per map (kept between sessions, see <see cref="ObstacleMap"/>).</summary>
-    private readonly ObstacleMap _obstacles = ObstacleMap.Load();
+    private readonly ObstacleMap _obstacles = WithEvents(ObstacleMap.Load());
+
+    private static ObstacleMap WithEvents(ObstacleMap map)
+    {
+        map.Told = (name, x, y, now) => MapEvents.Shared.Stuck(name, x, y, now);
+        return map;
+    }
     private readonly NoGoMap _noGo = NoGoMap.Load();
     private TimeSpan _obstaclesSavedAt;
     private readonly PlayerWatch _players = new();

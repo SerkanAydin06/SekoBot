@@ -372,7 +372,7 @@ internal sealed partial class MainForm : Form
         }
         (string Name, string Icon, Action Open)[] windows =
         [
-            ("Pazar listesi", "cart", () => OpenMarketWindow()), ("Analiz", "trend", () => OpenInsight(InsightForm.Tab.Growth)),
+            ("Pazar listesi", "cart", () => OpenMarketWindow()), ("Analiz", "trend", () => OpenInsight(InsightForm.Tab.Day)),
             ("Tüm günlükler", "list", () => AllLogsForm.Open()), ("Canlı harita", "map", OpenLiveMap),
         ];
         foreach (var (name, icon, open) in windows)
@@ -529,6 +529,7 @@ internal sealed partial class MainForm : Form
         _mFinds.SetColumns(new("", 170, Flex: true), new("", 122, Right: true));
         _mFinds.Cell = DrawMarketFind;
         _mFinds.Tip = (row, _) => row < _mFindRows.Count ? _mFindRows[row].Tip : null;
+        _mFinds.ItemOf = row => row < _mFindRows.Count && _mFindRows[row].Vnum > 0 ? (_mFindRows[row].Name, "") : null;
         _mFinds.Opened += row => { if (row < _mFindRows.Count && _mFindRows[row].Name is { Length: > 0 } name) { OpenMarketWindow(); _marketWindow?.ShowItem(name); } };
         findsCard.Controls.Add(_mFinds);
 

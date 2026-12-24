@@ -73,6 +73,9 @@ internal sealed class PreciousDrops
             _notes.Add(text);
     }
 
+    /// <summary>An item seen is gone from the ground: got (false) or not (true); null: nobody asks.</summary>
+    public Action<GroundItem, bool>? Ended { get; set; }
+
     public void Clear() => _kept.Clear();
 
     public void See(WorldSnapshot world, BotProfile p, TimeSpan now, Vec3? dump = null, string why = "")
@@ -130,12 +133,17 @@ internal sealed class PreciousDrops
                 _kept.Remove(id); // picked up, or gone
                 if (kept.LastAway > TakenRange)
                     Missed(kept, "artık yerde yok");
+                else
+                    Ended?.Invoke(kept.Item, false);
             }
         }
     }
 
     private void Missed(Kept kept, string what)
     {
+        // Someone else's isn't one we lost.
+        if (!kept.NotOurs)
+            Ended?.Invoke(kept.Item, true);
         // The important ones too (2026-12-20: a chest 26 m away was never mentioned again: someone else's, or missed?).
         string why = kept.NotOurs ? " (başkasınındı)"
             : $" ({PickProbe.Words(kept.Item)}; son görüldüğünde {kept.LastAway / 100:0} m{(kept.Why.Length > 0 ? $"; son sebep: {kept.Why}" : "")})";

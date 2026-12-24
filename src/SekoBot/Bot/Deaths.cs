@@ -24,6 +24,9 @@ internal sealed class DeathRecorder
     private TimeSpan _diedAt;
     private bool _wasDead;
 
+    /// <summary>A death is being written up (who did it is still asked for).</summary>
+    public bool Waiting => _dead != null;
+
     /// <summary>The last death, kept a while for the computer to take.</summary>
     public DeathNote? Last { get; private set; }
 

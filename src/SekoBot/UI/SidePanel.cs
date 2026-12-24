@@ -2274,6 +2274,8 @@ internal sealed partial class SidePanel : Form
             if (empty)
                 continue;
             _bagCells.Add((RectangleF.Intersect(r, view), i));
+            if (item.Name is { Length: > 0 } called)
+                CardClick(RectangleF.Intersect(r, view), called);
             Cells.Small(g, RectangleF.Inflate(r, -2 * s, -2 * s), item.Name ?? "");
             if (item.Count > 1 && cell >= 17 * s)
             {
@@ -2394,6 +2396,7 @@ internal sealed partial class SidePanel : Form
             using (var dot = new SolidBrush(fateColor))
                 g.FillRectangle(dot, x - 4 * s, ry + 5 * s, 2.5f * s, rowH - 10 * s);
             Cells.Small(g, new RectangleF(x + 4 * s, ry + 2 * s, rowH - 4 * s, rowH - 4 * s), it.Name);
+            CardClick(new RectangleF(area.X, ry, area.Width, rowH), it.Name);
             static string N(int n) => n > 0 ? n.ToString("N0") : "·";
             Row(ry, it.Name, N(it.Picked), N(it.Sold), N(it.Thrown), small, Theme.Text, it.Picked > 0 ? Theme.Green : Theme.Faint, it.Sold > 0 ? Theme.GoldLight : Theme.Faint, it.Thrown > 0 ? Theme.Red : Theme.Faint);
         }
@@ -2405,6 +2408,9 @@ internal sealed partial class SidePanel : Form
             g.FillRectangle(bar, area.Right - 5 * s, barY, 2.5f * s, barH);
         }
     }
+
+    /// <summary>A click there opens the item's card (<see cref="ItemCard"/>).</summary>
+    private void CardClick(RectangleF area, string item) => _clicks.Add((area, () => ItemCard.Open(item, onTop: FindForm()?.TopMost == true)));
 
     /// <summary>
     /// GÜNLÜK as in the game's chat: the older lines above, the newest at the bottom (the user: "eski mesajlar üstte

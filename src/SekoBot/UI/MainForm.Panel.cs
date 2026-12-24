@@ -241,6 +241,7 @@ internal sealed partial class MainForm
 _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows EditingChanged
             _liveMap.ObstacleEdited += ObstacleLog;
             _liveMap.RouteNote += WriteLog;
+            _liveMap.EventsToggled += SaveProfile;
             _liveMap.EditingChanged += () =>
             {
                 obstacles.Text = _liveMap.EditObstacles ? "Düzenlemeyi bitir" : "Engel düzenle";

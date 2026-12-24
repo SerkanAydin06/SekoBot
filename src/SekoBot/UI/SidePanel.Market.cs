@@ -86,6 +86,7 @@ internal sealed partial class SidePanel
                 continue;
             }
             Cells.Small(g, new RectangleF(row.X - 2 * s, row.Y + 6 * s, 28 * s, 28 * s), d.Name);
+            CardClick(row, d.Name);
             top1 = top1 with { X = top1.X + 32 * s, Width = top1.Width - 32 * s };
             top2 = top2 with { X = top2.X + 32 * s, Width = top2.Width - 32 * s };
             // Line 1: the discount (or "aranan") as a badge on the right, the name (with its bonuses) on the left.
@@ -202,6 +203,7 @@ internal sealed partial class SidePanel
     {
         float s = S, art = Math.Min(r.Height - 2 * s, 21 * s);
         Cells.Small(g, new RectangleF(r.X - 2 * s, r.Y + (r.Height - art) / 2, art, art), item);
+        CardClick(r, item);
         Columns(g, r with { X = r.X + art + 3 * s, Width = r.Width - art - 3 * s }, name, font, color, cols);
     }
 
@@ -312,6 +314,7 @@ internal sealed partial class SidePanel
             {
                 var x = bag[i];
                 Cells.Small(g, new RectangleF(r.X - 2 * s, r.Y + 5 * s, 28 * s, 28 * s), x.Name);
+                CardClick(r, x.Name);
                 r = r with { X = r.X + 32 * s, Width = r.Width - 32 * s };
                 var r1 = r with { Y = r.Y + 2 * s, Height = 17 * s };
                 var r2 = r with { Y = r.Y + 19 * s, Height = 17 * s };

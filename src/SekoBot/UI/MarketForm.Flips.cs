@@ -54,6 +54,7 @@ internal sealed partial class MarketForm
             ? $"{f.Sales:N0} gerçek satıştan hesaplandı; satışların dörtte üçü {Each(f.Price)} ya da üstüneydi.\nAlınacak kadarı ~{f.SellDays.ToString("0.#", Tr)} günde satılır." +
               (f.Left > 0 ? $"\nDikkat: {f.Left} ucuz ilan daha var, onlar da rakip olur." : "") : null;
         _flipList.Picked += _ => ShowBuy();
+        _flipList.ItemOf = row => row < _flipRows.Count ? (_flipRows[row].Name, "") : null;
         _flipList.Opened += _ => { if (FlipPicked is { } f) ShowSalesOf(f.Name); };
         _flipCard.Controls.Add(_flipList);
         _buyList = new ProTable { EmptyIcon = "store", EmptyTitle = "Soldan bir eşya seç", EmptyText = "Alınacak ilanlar ve dükkânları burada görünür." };

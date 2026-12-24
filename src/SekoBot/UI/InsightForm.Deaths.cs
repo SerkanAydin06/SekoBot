@@ -269,6 +269,7 @@ internal sealed partial class InsightForm
         _saleView.SelectedIndexChanged += (_, _) => { Arrange(); FillSales(); };
         _sell = new ProTable { EmptyIcon = "bag" };
         _sell.Cell = DrawSell;
+        _sell.ItemOf = row => row < _sellRows.Count ? (_sellRows[row].Name, _sellRows[row].Bonuses) : null;
         _sell.Tip = (row, column) => row >= _sellRows.Count ? null : _sellRows[row] is var s && column switch
         {
             0 when s.Bonuses.Length > 0 => s.Name + "\n" + s.Bonuses.Replace(", ", "\n"),

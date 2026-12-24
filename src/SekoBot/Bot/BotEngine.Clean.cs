@@ -36,6 +36,8 @@ internal sealed partial class BotEngine
     /// <summary>What came into the bag and was thrown away during this run (window and tur-esyalari.txt).</summary>
     private readonly SessionItems _sessionItems = new();
     public SessionItems SessionItems => _sessionItems;
+    /// <summary>What came in today, for the day's summary.</summary>
+    internal DayItems DayItems { get; } = new(DayItems.FilePath);
 
     /// <summary>A break empties the bag only with this many items to throw (or a tight bag): not for one or two
     /// (seen: the bot stepping aside for 1 item, then again a minute later).</summary>
@@ -117,8 +119,12 @@ internal sealed partial class BotEngine
             _lootedItems.UseCharacter(_world?.CharacterName ?? "");
             _lootedItems.Update(progress.Inventory, BotRunning, (Func<InventoryItem, bool>?)null);
             foreach (var (vnum, count) in _pickedItems.Gained)
+            {
                 _sessionItems.Picked(vnum, count);
+                DayItems.Note(_world?.CharacterName ?? "", vnum, count, DateTime.Now);
+            }
             _sessionItems.Save();
+            DayItems.Save(DateTime.Now);
             // What the character carries teaches the bonus book too (not only the shops).
             string me = _world?.CharacterName ?? "";
             if (me.Length > 0 && (_bagBonusesAt is not { } last || now - last > TimeSpan.FromSeconds(10)))
@@ -546,7 +552,10 @@ internal sealed partial class BotEngine
             ? AbortCleaning(p)
             : _cleaner.Tick(state.Time, _bagLayout, i => ShouldThrow(full.GetValueOrDefault((i.Slot, i.Vnum), new InventoryItem(i.Slot, i.Vnum, i.Count)), p, picked), p, new Size(state.Width, state.Height));
         foreach (var (vnum, count) in _cleaner.ThrownItems)
+        {
             _sessionItems.Thrown(vnum, count);
+            DayItems.Note(_world?.CharacterName ?? "", vnum, -count, DateTime.Now);
+        }
         _cleaner.ThrownItems.Clear();
         _sessionItems.Save();
         if (!_cleaner.Active)

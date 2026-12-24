@@ -695,6 +695,7 @@ internal sealed partial class BotEngine : IDisposable
         _sellCts?.Cancel(); // a sale trip stops with the bot
         ItemBook.SaveIfChanged();
         _sessionItems.Save(force: true);
+        DayItems.Save(DateTime.Now, force: true);
         // What the bot picked (to throw / sell) is never lost: written at once when it stops.
         lock (_pickedItems)
         {

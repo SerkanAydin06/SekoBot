@@ -48,6 +48,8 @@ internal sealed class ObstacleMap
     public ObstacleMap(Dictionary<string, List<Spot>>? maps = null) => _maps = maps ?? [];
 
     public bool Changed { get; private set; }
+    /// <summary>Told of every place the character was held up at.</summary>
+    public Action<string, double, double, DateTime>? Told { get; set; }
 
     /// <summary>
     /// The character was held up right in front of <paramref name="at"/> on <paramref name="map"/>. <paramref name="sure"/>:
@@ -58,6 +60,7 @@ internal sealed class ObstacleMap
     {
         if (map.Length == 0)
             return false;
+        Told?.Invoke(map, x, y, now);
         lock (_gate)
         {
             bool wasSure = IsSure(_maps, map, x, y);

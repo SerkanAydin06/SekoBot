@@ -9,6 +9,15 @@ namespace SekoBot.UI;
 internal sealed partial class MainForm
 {
     private readonly BotWatch _botWatch = new();
+
+    /// <summary>The bag of the character here, for an item's card.</summary>
+    private (string Who, IEnumerable<(int Vnum, int Count)> Lots)? BagHere()
+    {
+        if (_engine is not { CharacterName: { Length: > 0 } who } || _engine.World?.Progress?.Inventory is not { Count: > 0 } bag)
+            return null;
+        return (who, bag.Where(i => i.Vnum > 0).Select(i => (i.Vnum, Math.Max(1, i.Count))).ToList());
+    }
+
     private bool _watchingBots;
     private DateTime _botsWatchedAt;
 
@@ -16,6 +25,9 @@ internal sealed partial class MainForm
     private async void WatchBots()
     {
         InsightForm.SoldToNpc ??= vnum => BotEngine.MaySellToNpc(vnum, _profile);
+        ItemCard.BookNow ??= () => _engine?.CurrentMarket();
+        ItemCard.BagNow ??= BagHere;
+        ItemCard.OpenMarket ??= name => { OpenMarketWindow(); _marketWindow?.ShowItem(name); };
         if (_watchingBots || DateTime.UtcNow - _botsWatchedAt < TimeSpan.FromMinutes(1) || !Instance.IsFirst || !AllLogs.Listening || !_profile.TelegramWatch
             || !_profile.TelegramEnabled || _profile.TelegramToken.Length == 0 || _profile.TelegramChatId.Length == 0)
             return;

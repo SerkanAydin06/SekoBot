@@ -32,6 +32,21 @@ internal sealed class ItemTable : Drawn
     private int HeadH => (int)Math.Ceiling(Font.Height * 1.7f);
     private int Fit => Math.Max(1, (Height - HeadH) / RowH);
 
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (RowAt(e.Y) is >= 0 and var row)
+            ItemCard.Open(_rows[row].Cells[0]);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        Cursor = RowAt(e.Y) >= 0 ? Cursors.Hand : Cursors.Default;
+    }
+
+    private int RowAt(int y) => y > HeadH && _first + (y - HeadH - 1) / RowH is var row && row < _rows.Count && y < HeadH + 1 + Fit * RowH ? row : -1;
+
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);

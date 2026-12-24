@@ -9,7 +9,7 @@ namespace SekoBot.UI;
 internal sealed record BotCard(string Name, int Level, string Now, Tone Tone, bool Running, double? Hp, double? Mp,
     int? BagFree, int? HpPotions, int? MpPotions, int Kills, long Exp, long Yang, int Deaths, string Run, string Alert = "",
     string Ip = "", string Machine = "", string Mode = "", string Via = "",
-    long? Money = null, BagLot[]? Bag = null, DeathNote? Death = null, double[]? Use = null, int? Potions = null, PlaceNote? Place = null);
+    long? Money = null, BagLot[]? Bag = null, DeathNote? Death = null, double[]? Use = null, int? Potions = null, PlaceNote? Place = null, DayGot? Got = null);
 
 /// <summary>
 /// Every bot's log in one folder (the user 2026-12-19: "tüm botları ve günlüklerini aynı anda görebilmenin bir yolu var
@@ -73,10 +73,10 @@ internal static class AllLogs
     /// <summary>The state as it is sent every few seconds: with the bag in it only once a minute.</summary>
     private static BotCard? Light(ref DateTime bagAt)
     {
-        if (_card?.Bag == null)
+        if (_card is not { } all || all.Bag == null && all.Got == null)
             return _card;
         if (DateTime.UtcNow - bagAt < TimeSpan.FromMinutes(1))
-            return _card with { Bag = null };
+            return _card with { Bag = null, Got = null };
         bagAt = DateTime.UtcNow;
         return _card;
     }
@@ -316,6 +316,11 @@ internal static class AllLogs
                 {
                     DeathBook.Took(folder, name, death);
                     card = card with { Death = null };
+                }
+                if (card.Got is { } got)
+                {
+                    DayItems.Took(folder, name, got);
+                    card = card with { Got = null };
                 }
                 if (card is { Bag: { } bag, Money: long money })
                 {
