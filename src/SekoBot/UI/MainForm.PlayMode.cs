@@ -104,6 +104,7 @@ internal sealed partial class MainForm
         {
             _logCard.Bounds = _logCardFarm;
             _log.Bounds = _logFarm;
+            PlaceLogFilters();
         }
         LayoutRail(null);
     }

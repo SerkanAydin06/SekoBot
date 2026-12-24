@@ -166,7 +166,8 @@ internal sealed partial class MainForm
         var others = page.Controls.Cast<Control>().Where(c => !hints.Contains(c)).ToList();
         // Room kept for a scroll bar: a long page's bar mustn't make the page scroll sideways too. Measured a little
         // narrower than drawn, and a little taller (a word wrapping differently left the last line cut at some sizes).
-        int width = Math.Max(40, page.Width - SystemInformation.VerticalScrollBarWidth - 2);
+        // Without a scroll bar (nearly always) as wide as the page: its edge ended short of the buttons over it.
+        int width = Math.Max(40, page.Width - 2);
         var heights = hints.Select(h => h.HeightFor(width)).ToList();
         int line = (hints.FirstOrDefault() ?? others.FirstOrDefault() ?? page).Font.Height;
         int hintsH = heights.Sum() + (int)(line * 0.6f) * Math.Max(0, hints.Count - 1);
@@ -182,13 +183,24 @@ internal sealed partial class MainForm
         int space = (int)(18 * line / 15f);
         while (close > 0.84f && BottomAt(close) + space + hintsH > page.Height - 6)
             close -= 0.02f;
+        if (BottomAt(close) + (int)(8 * line / 15f) + hintsH > page.Height)
+        {
+            width = Math.Max(40, page.Width - SystemInformation.VerticalScrollBarWidth - 2);
+            heights = [.. hints.Select(h => h.HeightFor(width))];
+            hintsH = heights.Sum() + (int)(line * 0.6f) * Math.Max(0, hints.Count - 1);
+        }
         // Room to spare: the rows a little further apart (half a page stood empty under cramped rows).
         while (close is >= 1f and < 1.3f && BottomAt(close + 0.02f) + space + hintsH <= page.Height - 6)
             close += 0.02f;
         if (BottomAt(close) + space + hintsH > page.Height - 6)
             space = (int)(8 * line / 15f);
         foreach (var c in others)
+        {
             c.Top = (int)Math.Round(NaturalTop[c] * pageH * close);
+            // Scaled, a button at the page's edge ended on its last pixel: its right side was cut off.
+            if (c.Right > page.Width - 2 && c.Right < page.Width + line)
+                c.Width = page.Width - 2 - c.Left;
+        }
         int y = BottomAt(close) + space;
         for (int i = 0; i < hints.Count; i++)
         {

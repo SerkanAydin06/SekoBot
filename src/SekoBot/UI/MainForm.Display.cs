@@ -171,6 +171,7 @@ internal sealed partial class MainForm
         _attackInPreview = Across(_attackInPreview, 0);
         ResumeLayout(true);
         RestackHints();
+        PlaceLogFilters();
         Invalidate(true);
     }
 
@@ -186,6 +187,7 @@ internal sealed partial class MainForm
         _beforeStretch = null;
         ResumeLayout(true);
         RestackHints();
+        PlaceLogFilters();
     }
 
     /// <summary>The pages' explanations measured again for the new size (scaled, a line could be cut or a gap left).</summary>
@@ -226,6 +228,7 @@ internal sealed partial class MainForm
         _zoom = zoom;
         ResumeLayout(true);
         RestackHints();
+        PlaceLogFilters();
         Invalidate(true);
     }
 
@@ -233,6 +236,8 @@ internal sealed partial class MainForm
     {
         base.OnLoad(e);
         AutoFit();
+        // At the plain size too: the pages were laid out before the whole window was drawn smaller.
+        RestackHints();
         FitToScreen();
     }
 

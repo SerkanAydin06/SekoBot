@@ -526,7 +526,7 @@ internal sealed class NavButton : Button
         if (Segment)
         {
             int textW = TextRenderer.MeasureText(Text, font, Size.Empty, TextFormatFlags.NoPrefix).Width;
-            x = (Width - (s + Height * 0.2f + textW)) / 2;
+            x = Math.Max(2, (Width - ((Icon.Length > 0 ? s + Height * 0.2f : 0) + textW)) / 2);
         }
         if (Icon.Length > 0)
         {
@@ -1211,12 +1211,12 @@ internal sealed class Slider : Control
     }
 }
 
-/// <summary>A rounded dark box round a text box (the native border is light and square).</summary>
+/// <summary>A rounded dark box round a text or number box (the native border is light and square), its text in the middle.</summary>
 internal sealed class Field : Panel
 {
-    private readonly TextBox _box;
+    private readonly Control _box;
 
-    public Field(TextBox box)
+    public Field(Control box)
     {
         _box = box;
         DoubleBuffered = true;
@@ -1225,6 +1225,8 @@ internal sealed class Field : Panel
         Controls.Add(box);
         box.GotFocus += (_, _) => Invalidate();
         box.LostFocus += (_, _) => Invalidate();
+        box.Enter += (_, _) => Invalidate();
+        box.Leave += (_, _) => Invalidate();
         Cursor = Cursors.IBeam;
         Click += (_, _) => box.Focus();
     }
@@ -1232,13 +1234,23 @@ internal sealed class Field : Panel
     protected override void OnLayout(LayoutEventArgs levent)
     {
         base.OnLayout(levent);
-        if (_box.Multiline)
+        if (_box is TextBox { Multiline: true })
         {
             _box.Bounds = new Rectangle(8, 6, Width - 14, Height - 12);
             return;
         }
+        if (_box is NumericUpDown number)
+        {
+            int side = Math.Max(3, Height / 7);
+            int tall = number.PreferredHeight;
+            // Its number (at the top of Windows' own box) in the middle of this one.
+            int down = number.Controls.Count > 1 ? number.Controls[1].Top : 0;
+            number.Bounds = new Rectangle(side + 1, Math.Clamp((Height - number.Font.Height + 1) / 2 - down, 1, Math.Max(1, Height - tall - 1)), Width - 2 * side - 2, tall);
+            return;
+        }
+        var text = (TextBoxBase)_box;
         int pad = Math.Max(4, Height / 4);
-        _box.Bounds = new Rectangle(pad + 2, (Height - _box.PreferredHeight) / 2, Width - 2 * pad - 4, _box.PreferredHeight);
+        _box.Bounds = new Rectangle(pad + 2, (Height - text.PreferredHeight) / 2, Width - 2 * pad - 4, text.PreferredHeight);
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
@@ -1246,10 +1258,11 @@ internal sealed class Field : Panel
         var g = e.Graphics;
         Fx.Behind(g, this);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        using var path = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Height * 0.22f);
+        // A box of several lines no rounder than a one-line one.
+        using var path = Theme.RoundRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Math.Min(Height * 0.22f, _box.Font.Height * 0.45f));
         using var fill = new SolidBrush(Theme.Inset);
         g.FillPath(fill, path);
-        using var pen = new Pen(_box.Focused ? Tones.Soft(Theme.Gold, 160) : Theme.BorderStrong);
+        using var pen = new Pen(_box.ContainsFocus ? Tones.Soft(Theme.Gold, 160) : Theme.BorderStrong);
         g.DrawPath(pen, path);
     }
 }
@@ -1273,8 +1286,14 @@ internal sealed class PullChart : Drawn
         var g = e.Graphics;
         Clear(g);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        if (_bins.Count == 0)
+        if (_bins.All(b => b.Pulls == 0))
+        {
+            // Nothing pulled yet: said, instead of a row of dashes.
+            using var words = Sized(1f);
+            TextRenderer.DrawText(g, "Henüz çekiş kaydı yok. Balık tutuldukça hangi sürenin en iyi olduğu burada çizilir.", words, ClientRectangle, Theme.Faint,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
             return;
+        }
         using var small = Sized(0.86f);
         using var bold = Sized(0.9f, FontStyle.Bold);
         int labelH = TextRenderer.MeasureText("0", small).Height;

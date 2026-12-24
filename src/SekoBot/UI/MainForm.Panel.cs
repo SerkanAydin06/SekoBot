@@ -330,6 +330,43 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
     /// <summary>What failed lately (the side panel's red card), kept in a file over restarts.</summary>
     private readonly FailureList _failures = new(Path.Combine(SekoBot.Config.ProfileStore.Directory, "hatalar.json"));
 
+    /// <summary>
+    /// The log's filters at the right end of its caption line, each as wide as its word needs: on the narrow card of the
+    /// PAZAR and BALIKÇILIK pages they ran over "GÜNLÜK" (the user saw it). A card too narrow for both gives them a line
+    /// of their own under the caption, the lines under that.
+    /// </summary>
+    private void PlaceLogFilters()
+    {
+        if (_logFilters is not { Length: > 0 } filters || filters.Any(f => f is null) || _log is null || _logCard.Width < 60 || _logFarm.Width == 0)
+            return;
+        var row = _logCard.CaptionRow;
+        int line = _logCard.Font.Height;
+        int captionEnd;
+        using (var caption = new Font("Segoe UI", Math.Max(6f, _logCard.Font.Size * 0.82f), FontStyle.Bold))
+            captionEnd = row.X + caption.Height + TextRenderer.MeasureText(_logCard.Caption, caption).Width;
+        int[] words;
+        using (var bold = new Font(filters[0].Font, FontStyle.Bold))
+            words = [.. filters.Select(f => TextRenderer.MeasureText(f.Text, bold, Size.Empty, TextFormatFlags.NoPrefix).Width)];
+        int gap = Math.Max(2, line / 6), end = _logCard.Width - Math.Max(6, line * 2 / 3);
+        int height = (int)(filters[0].Font.Height * 1.75f);
+        int Wide(int pad) => words.Sum() + words.Length * pad + (words.Length - 1) * gap;
+        int roomy = (int)(line * 1.35f), least = line / 3, beside = end - captionEnd - line / 2;
+        bool under = Wide(least) > beside;
+        int top = under ? row.Bottom - line / 4 : Math.Max(2, (row.Height - height) / 2);
+        int space = under ? 2 * end - _logCard.Width : beside;
+        // A line of their own: shared out evenly over the card's width.
+        int pad = under ? (space - words.Sum() - (words.Length - 1) * gap) / words.Length : Math.Min(roomy, (space - words.Sum() - (words.Length - 1) * gap) / words.Length);
+        int left = under ? _logCard.Width - end : end - Wide(pad);
+        for (int i = 0; i < filters.Length; i++)
+        {
+            filters[i].Bounds = new Rectangle(left, top, words[i] + pad, height);
+            left += words[i] + pad + gap;
+        }
+        int bottom = _logCard.Height - (_logCardFarm.Height - _logFarm.Bottom);
+        int from = under ? top + height + gap : _logFarm.Top;
+        _log.Bounds = new Rectangle(_log.Left, from, _log.Width, Math.Max(20, bottom - from));
+    }
+
     private void FilterLog(string name)
     {
         foreach (var button in _logFilters)
