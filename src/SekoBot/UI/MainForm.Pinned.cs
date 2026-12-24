@@ -145,6 +145,32 @@ internal sealed partial class MainForm
         _pinnedMode = FarmMode;
     }
 
+    private DateTime _heavyLookedAt, _heavyNotBefore;
+
+    /// <summary>The market watch in a game that mostly stands still: the game closed and opened anew, the watch gone on with.</summary>
+    private void HeavyGameTick(BotEngine e, DateTime now)
+    {
+        if (now - _heavyLookedAt < TimeSpan.FromSeconds(30) || !_profile.MarketFreshGame || !_profile.AutoLogin || now < _heavyNotBefore)
+            return;
+        _heavyLookedAt = now;
+        if (!e.ScanningMarket || _updating || _updatingAll || _pendingUpdate != null || _restart != RestartStage.None)
+            return;
+        TimeSpan open;
+        try
+        {
+            using var game = System.Diagnostics.Process.GetProcessById((int)e.Window.ProcessId);
+            open = now - game.StartTime;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return; }
+        if (e.GameHeavy(open) is not double share)
+            return;
+        _heavyNotBefore = now + BotEngine.HeavyAfter;
+        WriteLog($"🔄 Oyun ağırlaştı: son 10 dakikanın %{share * 100:0}'inde donup kaldı ({open.TotalHours:0.0} saattir açık). Pazar yeniden hızlansın diye oyun kapatılıp açılacak.");
+        string said = RestartGameCommand(work: true);
+        if (_restart == RestartStage.None && _resume == null)
+            WriteLog("🔄 Oyun yeniden açılamadı: " + said);
+    }
+
     private static IReadOnlyList<string> LastLogLines()
     {
         try

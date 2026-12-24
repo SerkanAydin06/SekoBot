@@ -351,7 +351,7 @@ internal sealed partial class MainForm
     /// <summary>The work noted (by character) and the game asked to close.</summary>
     private void CloseForRestart(BotEngine e, string character)
     {
-        _resume = new ResumeWork(character, _mode, DateTime.Now, _restartWork, "Oyun yeniden başlatıldı");
+        _resume = new ResumeWork(character, e.ScanningMarket ? MarketMode : _mode, DateTime.Now, _restartWork, "Oyun yeniden başlatıldı");
         _wrongCharTold = _selectStuckTold = false;
         _pickTries = 0;
         _closingPid = e.Window.ProcessId;
