@@ -14,9 +14,9 @@ namespace SekoBot.UI;
 /// </list>
 /// Only shows: nothing here changes what the bot does. Read on a worker, placed by hand for every size (<see cref="Arrange"/>).
 /// </summary>
-internal sealed class InsightForm : Form
+internal sealed partial class InsightForm : Form
 {
-    internal enum Tab { Growth, Mobs, Sales }
+    internal enum Tab { Growth, Wealth, Mobs, Sales, Players }
     private enum Metric { Exp, Kills, Yang, Deaths, Hours }
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
 
@@ -46,7 +46,7 @@ internal sealed class InsightForm : Form
     private readonly ComboBox _mobMap, _mobSort;
     private readonly Label _mobCount;
     private readonly ProTable _mobs, _drops;
-    private readonly MobHead _mobHead;
+    private readonly FactHead _mobHead;
     private List<MobWorth.Mob> _mobAll = [], _mobRows = [];
     private MobWorth.Mob? _mob;
 
@@ -61,6 +61,8 @@ internal sealed class InsightForm : Form
     private readonly Func<string, bool> _junk;
 
     private Tab _tab;
+    private IReadOnlyDictionary<string, ItemStats> _stats = new Dictionary<string, ItemStats>();
+    private IReadOnlyDictionary<string, MarketSales.SoldItem> _sold = new Dictionary<string, MarketSales.SoldItem>();
     private bool _reading, _marketRead, _filling;
 
     private static InsightForm? _open;
@@ -95,7 +97,7 @@ internal sealed class InsightForm : Form
 
         _head = new HeadBar { BackColor = Theme.Rail };
         Controls.Add(_head);
-        (string Name, string Icon)[] tabs = [("Gelişim", "trend"), ("Moblar", "skull"), ("Satış hızı", "tag")];
+        (string Name, string Icon)[] tabs = [("Gelişim", "trend"), ("Servet", "coin"), ("Moblar", "skull"), ("Satış hızı", "tag"), ("Oyuncular", "user")];
         _tabs = [.. tabs.Select((t, i) => Segment(_head, t.Name, t.Icon, () => Show((Tab)i)))];
         string[] spans = ["Bugün", "Dün", "7 gün", "30 gün"];
         _spans = [.. spans.Select((t, i) => Segment(_head, t, "", () => { _span = (Growth.Span)i; ShowGrowth(); }))];
@@ -140,7 +142,7 @@ internal sealed class InsightForm : Form
         _mobCard.Controls.Add(_mobs);
         _dropCard = new Card();
         Controls.Add(_dropCard);
-        _mobHead = new MobHead();
+        _mobHead = new FactHead();
         _dropCard.Controls.Add(_mobHead);
         _drops = new ProTable { EmptyIcon = "bag", EmptyTitle = "Düşen eşya görülmedi", RowUnits = 40 };
         _drops.SetColumns(new("DÜŞEN EŞYA", 150, Flex: true, Sorts: false), new("İHTİMAL", 76, Right: true, Sorts: false), new("TANESİ", 72, Right: true, Sorts: false));
@@ -177,8 +179,10 @@ internal sealed class InsightForm : Form
         };
         _saleCard.Controls.Add(_sales);
 
+        BuildPeople();
+
         void Later() { if (_filling) return; _typing.Stop(); _typing.Start(); }
-        _typing.Tick += (_, _) => { _typing.Stop(); if (_tab == Tab.Mobs) FillMobs(); else FillSales(); };
+        _typing.Tick += (_, _) => { _typing.Stop(); if (_tab == Tab.Mobs) FillMobs(); else if (_tab == Tab.Players) FillPlayers(); else FillSales(); };
         _mobFind.TextChanged += (_, _) => Later();
         _saleFind.TextChanged += (_, _) => Later();
         foreach (var box in new[] { _mobMap, _mobSort })
@@ -192,8 +196,8 @@ internal sealed class InsightForm : Form
                 _marketRead = false;
                 _ = ReadAsync();
             }
-            else if (e.Control && e.KeyCode == Keys.F && _tab != Tab.Growth)
-                (_tab == Tab.Mobs ? _mobFind : _saleFind).Focus();
+            else if (e.Control && e.KeyCode == Keys.F && _tab is Tab.Mobs or Tab.Sales or Tab.Players)
+                (_tab == Tab.Mobs ? _mobFind : _tab == Tab.Players ? _playerFind : _saleFind).Focus();
         };
 
         _tick.Tick += async (_, _) => await ReadAsync();
@@ -220,7 +224,7 @@ internal sealed class InsightForm : Form
 
     private static NavButton Segment(Control parent, string text, string icon, Action click)
     {
-        var button = new NavButton { Text = text, Icon = icon, Segment = true, Font = new Font("Segoe UI", 9.5f) };
+        var button = new NavButton { Text = text, Icon = icon, Tag = icon, Segment = true, Font = new Font("Segoe UI", 9.5f) };
         button.Click += (_, _) => click();
         parent.Controls.Add(button);
         return button;
@@ -272,18 +276,26 @@ internal sealed class InsightForm : Form
         SuspendLayout();
         int gap = P(10), headH = P(60);
         _head.SetBounds(0, 0, w, headH);
+        // Narrow: the tabs closer together, without their signs.
+        int spanW = w < P(1000) ? P(66) : P(74), tabX = P(w < P(1000) ? 180 : 196), spansX = w - gap - _spans.Length * spanW;
+        int tabW = Math.Min(P(124), (spansX - P(8) - tabX) / _tabs.Length);
         for (int i = 0; i < _tabs.Length; i++)
-            Place(_tabs[i], P(196) + i * P(124), P(12), P(120), P(36));
+        {
+            Place(_tabs[i], tabX + i * tabW, P(12), tabW - P(4), P(36));
+            string icon = tabW >= P(112) ? (string)_tabs[i].Tag! : "";
+            if (_tabs[i].Icon != icon)
+                _tabs[i].Icon = icon;
+        }
         for (int i = 0; i < _spans.Length; i++)
         {
-            Place(_spans[i], w - gap - P(4) - (_spans.Length - i) * P(74), P(14), P(70), P(32));
+            Place(_spans[i], spansX + i * spanW, P(14), spanW - P(4), P(32));
             _spans[i].Visible = _tab == Tab.Growth;
         }
         // The runs' file: where there is room for its button.
         int excelX = _spans[0].Left - P(16) - P(92);
         Place(_excel, excelX, P(14), P(92), P(32));
         _excel.Visible = _tab == Tab.Growth && excelX > _tabs[^1].Right + P(10) && File.Exists(SessionLog.FilePath);
-        int y = headH + gap, inner = w - 2 * gap, bottom = h - gap;
+        int y = headH + gap, inner = w - 2 * gap, bottom = h - gap, y0 = y;
         bool growth = _tab == Tab.Growth, mobs = _tab == Tab.Mobs, sales = _tab == Tab.Sales;
         _strip.Visible = _chartCard.Visible = _whoCard.Visible = growth;
         _mobFilters.Visible = _mobCard.Visible = _dropCard.Visible = mobs;
@@ -315,7 +327,7 @@ internal sealed class InsightForm : Form
             Place(_mobHead, P(14), P(12), right - P(28), P(112));
             Place(_drops, P(6), P(130), right - P(12), _dropCard.Height - P(136));
         }
-        else
+        else if (sales)
         {
             _saleFilters.SetBounds(gap, y, inner, P(54));
             Place(_saleFindBox, P(12), P(10), P(270), P(34));
@@ -326,6 +338,7 @@ internal sealed class InsightForm : Form
             _saleCard.SetBounds(gap, y, inner, bottom - y);
             Place(_sales, P(6), P(6), inner - P(12), _saleCard.Height - P(12));
         }
+        ArrangePeople(gap, y0, inner, bottom, w);
         ResumeLayout(true);
     }
 
@@ -348,12 +361,18 @@ internal sealed class InsightForm : Form
         _reading = true;
         try
         {
-            _all = await Task.Run(() => Growth.All(_folder));
+            (_all, _book) = await Task.Run(() => (Growth.All(_folder), PlayerBook.Read(_folder)));
             if (IsDisposed)
                 return;
             ShowGrowth();
+            FillPlayers();
             if (_marketRead)
+            {
+                _holderRows = await Task.Run(() => Wealth.Of(_folder, _stats, _sold, _junk, DateTime.Now));
+                if (!IsDisposed)
+                    FillWealth();
                 return;
+            }
             if (_mobAll.Count == 0)
                 _mobCount.Text = _saleCount.Text = "okunuyor…";
             (_mobAll, _saleAll) = await Task.Run(ReadMarket);
@@ -363,6 +382,7 @@ internal sealed class InsightForm : Form
             FillMaps();
             FillMobs(first: true);
             FillSales();
+            FillWealth();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -387,6 +407,8 @@ internal sealed class InsightForm : Form
             days = sales.All().Select(s => s.At).DefaultIfEmpty(now).Min() is var first ? (now - first).TotalDays : 1;
         }
         var journal = DropJournal.Load(Path.Combine(Config.ProfileStore.Directory, "dusme-kaydi.json"));
+        (_stats, _sold) = (stats, sold);
+        _holderRows = Wealth.Of(_folder, stats, sold, _junk, now);
         return (MobWorth.Of(journal.Maps, MobBook.Load(), MobWorth.Prices(sold)), SaleGuide.Of(sold.Values.Where(s => !_junk(s.Key)), stats, days));
     }
 
@@ -532,7 +554,11 @@ internal sealed class InsightForm : Form
     private void Pick(MobWorth.Mob? mob)
     {
         _mob = mob;
-        _mobHead.Show(mob);
+        _mobHead.Show(mob is not { } m ? null : new(m.Name, MapNames.Name(m.Map) + (m.Level > 0 ? $" · Sv {m.Level}" : "") + $" · {m.Kills.ToString("N0", Tr)} öldürme",
+        [
+            ("100 MOBDA", Short(m.Worth * 100), Theme.GoldLight), ("YANG / MOB", Short(m.Yang), Theme.Text),
+            m.Exp > 0 ? ("EXP", m.Exp.ToString("N0", Tr), Theme.Text) : ("ÇEŞİT", m.Drops.Count.ToString(), Theme.Text),
+        ]));
         _drops.SetCount(mob?.Drops.Count ?? 0, toTop: true);
     }
 
@@ -554,8 +580,8 @@ internal sealed class InsightForm : Form
         }
     }
 
-    /// <summary>A chance as people say it: "%12", "%0,8", or "1.250 mobda 1".</summary>
-    internal static string Odds(double chance) => chance >= 0.005 ? "%" + (chance * 100).ToString(chance < 0.1 ? "0.#" : "0", Tr) : chance > 0 ? $"{(1 / chance).ToString("N0", Tr)} mobda 1" : "—";
+    /// <summary>A chance as people say it: "%12", "%0,8", or "1 / 1.250".</summary>
+    internal static string Odds(double chance) => chance >= 0.005 ? "%" + (chance * 100).ToString(chance < 0.1 ? "0.#" : "0", Tr) : chance > 0 ? $"1 / {(1 / chance).ToString("N0", Tr)}" : "—";
 
     private void DrawDrop(Graphics g, int row, int column, Rectangle r)
     {
@@ -651,43 +677,6 @@ internal sealed class InsightForm : Form
             Cells.Line(g, "kazanç ve değer", sub, new Rectangle(x + 1, (int)(33 * k), (int)(130 * k), sub.Height + 2), Theme.Muted);
             using var line = new Pen(Theme.Border);
             g.DrawLine(line, 0, Height - 1, Width, Height - 1);
-        }
-    }
-
-    /// <summary>The mob picked: its name, and what it gives in three numbers.</summary>
-    private sealed class MobHead : Drawn
-    {
-        private MobWorth.Mob? _mob;
-        public void Show(MobWorth.Mob? mob) { _mob = mob; Invalidate(); }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            Clear(g);
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            if (_mob is not { } m)
-                return;
-            float k = DeviceDpi / 96f;
-            using var title = new Font("Segoe UI", 12.5f, FontStyle.Bold);
-            using var small = new Font("Segoe UI", 8.25f);
-            using var tiny = new Font("Segoe UI", 7.25f, FontStyle.Bold);
-            using var value = new Font("Segoe UI", 11f, FontStyle.Bold);
-            Cells.Line(g, m.Name, title, new Rectangle(0, 0, Width, title.Height), Theme.Text);
-            Cells.Line(g, MapNames.Name(m.Map) + (m.Level > 0 ? $" · Sv {m.Level}" : "") + $" · {m.Kills.ToString("N0", Tr)} öldürme", small, new Rectangle(0, title.Height, Width, small.Height + 2), Theme.Muted);
-            (string, string, Color)[] boxes =
-            [
-                ("100 MOBDA", Short(m.Worth * 100), Theme.GoldLight), ("YANG / MOB", Short(m.Yang), Theme.Text),
-                m.Exp > 0 ? ("EXP", m.Exp.ToString("N0", Tr), Theme.Text) : ("ÇEŞİT", m.Drops.Count.ToString(), Theme.Text),
-            ];
-            float gap = 8 * k, w = (Width - 2 * gap) / 3, y = title.Height + small.Height + 10 * k, h = Height - y - 2;
-            for (int i = 0; i < boxes.Length; i++)
-            {
-                var r = new RectangleF(i * (w + gap) + 0.5f, y, w - 1, h);
-                using (var path = Theme.RoundRect(r, 8 * k))
-                    Fx.Surface(g, path, r, Theme.Secondary);
-                var inner = Rectangle.Inflate(Rectangle.Round(r), -(int)(9 * k), 0);
-                Cells.Two(g, inner, boxes[i].Item1, tiny, Theme.Faint, boxes[i].Item2, value, boxes[i].Item3);
-            }
         }
     }
 }

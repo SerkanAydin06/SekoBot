@@ -407,6 +407,8 @@ internal sealed class BotProfile
     public double AvoidPlayerExpDrop { get; set; } = 40;
     /// <summary>Answer "durum", "dur", "başla" written to the Telegram bot.</summary>
     public bool TelegramCommands { get; set; } = true;
+    /// <summary>Every morning yesterday's report picture (only from the computer that keeps all the bots' logs).</summary>
+    public bool TelegramReport { get; set; } = true;
     /// <summary>Tell (log, Telegram, sound) when someone writes a private message.</summary>
     public bool NotifyWhispers { get; set; } = false;
     /// <summary>Tell about trade / party / friend requests and the game's yes-no questions.</summary>

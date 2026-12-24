@@ -61,7 +61,7 @@ internal sealed class PlayerVideos(Action<string> log)
             (_from, _lastNear) = (now, now);
             string file = Path.Combine(Folder, UI.AllLogs.SafeName($"{DateTime.Now:yyyy-MM-dd HH.mm.ss} - {(me.Length > 0 ? me : "bot")} - {who}.mp4"));
             _video = new VideoFile(file, frame.Width, frame.Height);
-            log($"🎬 {who} {StaysFor.TotalSeconds:0} sn'dir yanımızda; video kaydı başladı.");
+            log($"🎬 {who} {StaysFor.TotalSeconds:0} sn'dir yanımızda; video kaydı başladı{About(world.Players!.First(p => string.Equals(p.Name, who, StringComparison.OrdinalIgnoreCase)))}.");
         }
         if (_video == null)
             return;
@@ -69,6 +69,10 @@ internal sealed class PlayerVideos(Action<string> log)
         if (now - _lastNear > GoneFor || now - _from > Longest)
             End();
     }
+
+    /// <summary>" (Sv 61, Ninja, Lonca)": who that is, for the log and "Oyuncular".</summary>
+    internal static string About(OtherPlayer p) => p.Level is <= 0 or > 999 ? ""
+        : $" (Sv {p.Level}{(p.Class.Length > 0 ? ", " + p.Class : "")}{(p.Guild.Length > 0 ? ", " + p.Guild : "")})";
 
     public void End()
     {

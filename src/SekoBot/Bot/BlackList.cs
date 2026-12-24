@@ -29,6 +29,23 @@ internal static class BlackList
         }
     }
 
+    private static string FilePath => Path.Combine(ProfileStore.Directory, FileName);
+
+    public static bool Has(string name) => Names().Contains(name.Trim());
+
+    /// <summary>Put on the list, or taken off it, by the user ("Oyuncular").</summary>
+    public static void Set(string name, bool listed)
+    {
+        SharedFile.Update<List<string>>(FilePath, list =>
+        {
+            list.RemoveAll(n => string.Equals(n.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (listed)
+                list.Add(name.Trim());
+        });
+        lock (Gate)
+            _lookedAt = default;
+    }
+
     /// <summary>The first listed player in sight, or null.</summary>
     public static OtherPlayer? Seen(IReadOnlyList<OtherPlayer>? players) => SeenOf(players, Names());
 

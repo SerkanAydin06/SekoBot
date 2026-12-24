@@ -125,7 +125,7 @@ public class InsightTests
     public void NumbersAreSaidShort()
     {
         Assert.Equal(["1 Mn", "999", "12,3 Mn"], new[] { 999_999.0, 999, 12_300_000 }.Select(InsightForm.Short));
-        Assert.Equal(["%12", "%0,8", "1.000 mobda 1"], new[] { 0.12, 0.008, 0.001 }.Select(InsightForm.Odds));
+        Assert.Equal(["%12", "%0,8", "1 / 1.000"], new[] { 0.12, 0.008, 0.001 }.Select(InsightForm.Odds));
         Assert.Equal([1, 2.5, 50], new[] { 0.9, 2.1, 41 }.Select(GrowthChart.Round));
     }
 }
