@@ -755,7 +755,7 @@ internal sealed class AllLogsForm : Form
             // The delay to the game's server (a click: over the weeks).
             int whereX = pad + ipW + 8;
             _pingBox = Rectangle.Empty;
-            if (!late && card?.Ping is int ping)
+            if (!late && card?.Ping is int ping && whereX + Measure(ping + " ms", NowFont) + 2 <= _screenBox.X - 6)
             {
                 string ms = ping + " ms";
                 int msW = Measure(ms, NowFont) + 2;
@@ -783,14 +783,19 @@ internal sealed class AllLogsForm : Form
 
             if (Tight)
             {
-                Text($"{card.Kills:N0} mob  ·  {Big(card.Exp)} EXP  ·  {Big(card.Yang)} yang  ·  {card.Deaths} ölüm", Small, card.Deaths > 0 ? Theme.Text : Theme.Muted, pad, 135, w - 2 * pad, 15);
+                Text(card.Shops is { } read ? $"{read.Read:N0} dükkân  ·  dakikada {read.Pace}  ·  {read.Deals} kelepir  ·  {read.Wanted} aranan" : $"{card.Kills:N0} mob  ·  {Big(card.Exp)} EXP  ·  {Big(card.Yang)} yang  ·  {card.Deaths} ölüm", Small, card.Deaths > 0 ? Theme.Text : Theme.Muted, pad, 135, w - 2 * pad, 15);
                 using var line = new Pen(Theme.Border);
                 g.DrawLine(line, 0, Height - 1, w, Height - 1);
                 return;
             }
             // ── Row 5: numbers ──
             y = 136;
-            var stats = new (string Label, string Value, Color Color)[]
+            // At the market no mobs are fought: what it reads instead of four zeros.
+            var stats = card.Shops is { } shops ? new (string Label, string Value, Color Color)[]
+            {
+                ("DÜKKÂN", shops.Read.ToString("N0"), Theme.Text), ("DAKİKADA", shops.Pace, shops.IsSlow ? Theme.Yellow : Theme.Green),
+                ("KELEPİR", shops.Deals.ToString("N0"), shops.Deals > 0 ? Theme.Gold : Theme.Text), ("ARANAN", shops.Wanted.ToString("N0"), shops.Wanted > 0 ? Theme.GoldLight : Theme.Text),
+            } : new (string Label, string Value, Color Color)[]
             {
                 ("MOB", card.Kills.ToString("N0"), Theme.Text), ("EXP", Big(card.Exp), Theme.Violet), ("YANG", Big(card.Yang), Theme.Gold),
                 ("ÖLÜM", card.Deaths.ToString(), card.Deaths > 0 ? Theme.Red : Theme.Text),
@@ -813,7 +818,9 @@ internal sealed class AllLogsForm : Form
             if (card.Points is { Length: > 0 } points && Measure(bag, Small) + 14 is var bagW && w - 2 * pad - 92 - bagW >= 40)
                 Text("⬆ " + points, Small, Theme.GoldLight, pad + bagW, y, w - 2 * pad - 92 - bagW, 14);
             // How well it does, on the right: the first thing compared between the bots.
-            if (PerHour(card.Exp, card.Run) is long hourly)
+            if (card.Shops != null)
+                Text($"{card.Shops.Round}. tur", Small, Theme.Gold, w - pad - 90, y, 90, 14, TextFormatFlags.Right);
+            else if (PerHour(card.Exp, card.Run) is long hourly)
                 Text(Big(hourly) + " EXP/sa", Small, Theme.Violet, w - pad - 90, y, 90, 14, TextFormatFlags.Right);
             using var under = new Pen(Theme.Border);
             g.DrawLine(under, 0, Height - 1, w, Height - 1);

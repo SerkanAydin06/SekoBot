@@ -68,7 +68,9 @@ internal static class BoardPicture
 
         // The run's numbers, on the right the last hours.
         int chartW = 250, numbers = right - chartW - 24 - x, ny = box.Y + 172;
-        List<(string, string, Color)> tiles = c.Mode == "Farm" || c.Kills > 0
+        List<(string, string, Color)> tiles = c.Shops is { } shops
+            ? [("DÜKKÂN", shops.Read.ToString("N0", Tr), Theme.Text), ("DAKİKADA", shops.Pace, shops.IsSlow ? Theme.Yellow : Theme.Green), ("KELEPİR", shops.Deals.ToString("N0", Tr), Theme.Gold), ("ARANAN", shops.Wanted.ToString("N0", Tr), Theme.GoldLight)]
+            : c.Mode == "Farm" || c.Kills > 0
             ? [("MOB", c.Kills.ToString("N0", Tr), Theme.Text), ("EXP/SAAT", AllLogsForm.PerHour(c.Exp, c.Run) is long r ? Small(r) : "—", Theme.Violet), ("YANG", Small(c.Yang), Theme.Gold), ("ÖLÜM", c.Deaths.ToString(), c.Deaths > 0 ? Theme.Red : Theme.Green)]
             : [("YANGI", c.Money is long money ? Small(money) : "—", Theme.Gold)];
         tiles.Add(("ÇANTA", c.BagFree is int free ? free + " boş" : "—", c.BagFree is <= 4 ? Theme.Yellow : Theme.Text));

@@ -74,6 +74,8 @@ internal static class TelegramHub
             }
             if (c.Now.Length > 0)
                 lines.Add("   " + c.Now);
+            if (c.Shops != null)
+                lines.Add("   " + c.Shops.Line);
             if (c.Mode == "Farm")
                 lines.Add($"   {(c.Hp is { } hp ? $"❤ %{hp * 100:0} · " : "")}⚔ {c.Kills:N0} mob · ⭐ {Short(c.Exp)}"
                     + (AllLogsForm.PerHour(c.Exp, c.Run) is long rate ? $" ({Short(rate)}/sa)" : "") + (c.Deaths > 0 ? $" · 💀 {c.Deaths}" : ""));
