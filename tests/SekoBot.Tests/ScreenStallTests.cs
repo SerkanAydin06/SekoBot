@@ -12,10 +12,8 @@ public class ScreenStallTests
         // 2026-12-24: memory had the shop open for seconds after it was gone; a second Esc opened the game's menu.
         using var shop = ScreenWindowTests.Screen(("pazar-dukkan.png", 0, 0));
         using var market = ScreenWindowTests.Screen(("pazar-tezgahlar.png", 0, 0));
-        double open = ScreenStall.Dark(shop), closed = ScreenStall.Dark(market);
-        Assert.True(ScreenStall.Gone(open, closed), $"{open} {closed}");
-        Assert.False(ScreenStall.Gone(open, open));
-        Assert.False(ScreenStall.Gone(closed, closed));
+        Assert.False(ScreenStall.Gone(ScreenStall.Dark(shop)));
+        Assert.True(ScreenStall.Gone(ScreenStall.Dark(market)));
     }
 
     [Fact]

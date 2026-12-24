@@ -154,7 +154,8 @@ internal sealed class SocialWatch
         // Private messages: the new ones in each conversation, not our own.
         foreach (var thread in social.Whispers)
         {
-            bool game = IsGame(thread.With);
+            // The conversation's name is at times read half ("SYS", 2026-12-24 04:14): its messages tell who writes too.
+            bool game = IsGame(thread.With) || thread.Last.Any(m => IsGame(m.From));
             bool met = _threads.TryGetValue(thread.With, out int seen);
             // The game's own messages come one at a time: several at first sight are old ones, loaded now.
             // (Also when the conversation was there empty before: 2026-12-24 03:22, five old "Seviye Atladın" told at night.)
@@ -198,7 +199,7 @@ internal sealed class SocialWatch
                         VideoTalk = said;
                 }
             foreach (var message in fresh)
-                if (IsGame(message.From.Length > 0 ? message.From : thread.With))
+                if (game || IsGame(message.From))
                     notices.Add(new($"🎮 Oyun mesajı: {message.Message}", true)); // the game's own (a level up…): no one to answer
                 else if (!SameName(message.From, me))
                     notices.Add(new($"💬 Fısıltı — {Who(message.From.Length > 0 ? message.From : thread.With, message.Level)}: {message.Message}", true));

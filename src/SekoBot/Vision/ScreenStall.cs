@@ -57,8 +57,8 @@ internal static class ScreenStall
         return n == 0 ? 0 : (double)dark / n;
     }
 
-    /// <summary>The window seen before is no longer drawn. Not seen for sure before (a dark place, another look): not told.</summary>
-    internal static bool Gone(double before, double now) => before >= 0.8 && now <= 0.4;
+    /// <summary>The window isn't drawn (<see cref="Dark"/>: 1.0 with it, 0–0.04 without, measured 2026-12-24 at 1076×688).</summary>
+    internal static bool Gone(double dark) => dark <= 0.4;
 
     /// <summary>The shop window is open: both grids' top edges are thin light lines on the window's dark (seen ~41 on ~24).</summary>
     public static bool Open(Frame f)
