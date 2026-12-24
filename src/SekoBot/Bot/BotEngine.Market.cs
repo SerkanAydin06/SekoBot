@@ -1084,8 +1084,16 @@ internal sealed partial class BotEngine
         await BuyWantedAsync(input, book, shop, token);
         // Closed with Esc, tried again and again (3 presses and one failed memory read ended the whole watch:
         // "Pazar taraması hatası: … dükkanı kapanmadı", 2026-11-30); only a window that stays open ~45 s stops it.
+        int pressed = 0;
         if (close && !await CloseShopUntilGone(() => { var w = MarketWindowNow(); return (w.Readable, w.Shop); }, shop.Id,
-                () => CloseMarketWindowAsync(input, Profile.Keys, MarketWindowNow(), token, shop.Id),
+                () =>
+                {
+                    // Why a second Esc is needed on about every tenth shop of a slow game isn't known: what is seen then.
+                    var seen = MarketWindowNow();
+                    if (pressed++ == 1)
+                        _log($"🔬 Dükkân ilk Esc ile kapanmadı (açık görünen: {seen.Window ?? "yalnız dükkân"}).");
+                    return CloseMarketWindowAsync(input, Profile.Keys, seen, token, shop.Id);
+                },
                 ms => Task.Delay(ms, token),
                 () => _log($"{shop.Owner} dükkanı hemen kapanmadı; Esc ile yeniden deneniyor.")))
             throw new InvalidOperationException($"{shop.Owner} dükkanı {ShopCloseRounds * PressGapMs / 1000} sn içinde kapanmadı; oyunda elle kapatıp yeniden başlat.");

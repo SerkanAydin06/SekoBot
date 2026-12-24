@@ -157,7 +157,10 @@ internal sealed class SocialWatch
             bool game = IsGame(thread.With);
             bool met = _threads.TryGetValue(thread.With, out int seen);
             // The game's own messages come one at a time: several at first sight are old ones, loaded now.
-            int before = met ? seen : first || game && thread.Count > 2 ? thread.Count : 0;
+            // (Also when the conversation was there empty before: 2026-12-24 03:22, five old "Seviye Atladın" told at night.)
+            int before = met ? seen : first ? thread.Count : 0;
+            if (game && thread.Count - before > 2)
+                before = thread.Count;
             _threads[thread.With] = thread.Count;
             if (!_known.TryGetValue(thread.With, out var known))
                 _known[thread.With] = known = [];
