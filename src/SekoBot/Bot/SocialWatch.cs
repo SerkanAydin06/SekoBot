@@ -156,7 +156,14 @@ internal sealed class SocialWatch
         _ownTo.Clear();
     }
 
-    public List<SocialNotice> Update(SocialSnapshot social, BotProfile p, int level, DateTime now)
+    /// <summary>What a player next to us in the farm wrote is told, this many lines of one player in <see cref="AroundFor"/>
+    /// (2026-12-25 01:16: "KESME" written to a bot at its side; nobody was told).</summary>
+    internal const int AroundMost = 3;
+    internal static readonly TimeSpan AroundFor = TimeSpan.FromMinutes(10);
+    private readonly List<(string Name, DateTime At)> _around = [];
+
+    /// <param name="farming">In the farm, no town or market around: a line in the chat is most likely meant for us.</param>
+    public List<SocialNotice> Update(SocialSnapshot social, BotProfile p, int level, DateTime now, bool farming = false)
     {
         var notices = new List<SocialNotice>();
         BotTalk = null;
@@ -304,6 +311,14 @@ internal sealed class SocialWatch
                     notices.Add(new($"⚠ GM sohbette yazdı — {line.Name}: {line.Message}", true));
                 else if (Mentions(line.Message, me))
                     notices.Add(new($"📣 Sohbette adın geçti — {Who(line.Name, line.Level)}: {line.Message}", true));
+                else if (farming && !first && NearbyChat(line) && line.Message.Trim().Length > 0 && !OwnCharacters.Has(line.Name) && !SaysBot(line.Message) && !SaysVideo(line.Message))
+                {
+                    _around.RemoveAll(a => now - a.At > AroundFor);
+                    if (_around.Count(a => SameName(a.Name, line.Name)) >= AroundMost)
+                        continue;
+                    _around.Add((line.Name, now));
+                    notices.Add(new($"🗣 Yanımızda yazdı — {Who(line.Name, line.Level)}: {line.Message}", true));
+                }
             }
 
         // Drop events: the items of those going on now (level allowing) are picked up.

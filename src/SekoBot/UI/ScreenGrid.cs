@@ -46,7 +46,7 @@ internal static class ScreenGrid
                     float w = g.MeasureString(name, bold).Width;
                     g.DrawString(name, bold, bright, new RectangleF(x + 4, y, w + 10, Head - 4), line);
                     // The font has no little pictures ("🛒").
-                    note = string.Concat(note.Where(c => !char.IsSurrogate(c) && c != '\uFE0F')).Replace("·  ", "· ");
+                    note = BoardPicture.Plain(note).Replace("·  ", "· ");
                     g.DrawString(note, plain, muted, new RectangleF(x + w + 14, y + 2, Math.Max(10, Wide - w - 20), Head - 4), line);
                     g.DrawImage(picture, new Rectangle(x, y + Head, Wide, h));
                 }

@@ -277,7 +277,7 @@ internal sealed class WhisperSender(Func<DmLayout?>? readNow = null)
     /// <summary>The player a whisper notice was about ("💬 Fısıltı — Ali (Sv 40): …" → Ali).</summary>
     internal static string? WhisperFrom(string notice)
     {
-        const string mark = "Fısıltı — ";
+        string mark = notice.Contains("🗣 Yanımızda yazdı — ", StringComparison.Ordinal) ? "Yanımızda yazdı — " : "Fısıltı — ";
         int at = notice.IndexOf(mark, StringComparison.Ordinal);
         if (at < 0)
             return null;

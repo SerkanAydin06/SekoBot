@@ -12,9 +12,12 @@ internal static class TelegramText
         ("botlar", "Bütün botlar tek listede, düğmelerle: durum, ekran, durdur, başlat"),
         ("durum", "Bot ne yapıyor: can, EXP, çanta, iksir, kazanç"),
         ("ekran", "Oyun ekranının fotoğrafı"),
+        ("pano", "Bütün botların şu anki durumu, tek resimde"),
         ("rapor", "Bütün botların kazancı, grafikli resim (rapor dün / hafta / ay)"),
         ("ara", "Pazarda eşya ara: /ara dolunay +8"),
         ("fiyat", "Eşyanın fiyatı gün gün, grafikli resim: /fiyat kutsama"),
+        ("izle", "Ucuza çıkınca haber ver: /izle dolunay +8 5m"),
+        ("arananlar", "İzlenen eşyalar ve şu anki en ucuzları"),
         ("oneri", "Kayıtlardan çıkan öneriler: farm yeri, satılacaklar, puanlar"),
         ("firsat", "Pazarda ucuza duran, kâr bırakacak eşyalar"),
         ("servet", "Her karakterin yangı ve çantasının değeri"),
@@ -41,6 +44,7 @@ internal static class TelegramText
         "📊 Bilgi\n" +
         "/durum — bot ne yapıyor; can, mana, EXP, çanta, iksir, kazanılan yang, kesilen mob, ölüm\n" +
         "/ekran — oyun ekranının o anki fotoğrafı\n" +
+        "/pano — bütün botların şu anki durumu tek resimde: can, EXP, mob, yang, çanta, son 12 saat.\n" +
         "/rapor — bütün botların bugünkü kazancı, grafikli resim. \"/rapor dün\", \"/rapor hafta\", \"/rapor ay\" da olur.\n" +
         "/oneri — kayıtlardan çıkan öneriler: daha verimli farm yeri, satılacak değerli eşya, dağıtılmamış puan, yavaş bağlantı.\n" +
         "/servet — her karakterin yangı, çantasının ve üstündekilerin değeri.\n" +
@@ -50,6 +54,7 @@ internal static class TelegramText
         "/firsat — satıldığı fiyattan belirgin ucuza duran eşyalar ve tahmini kârları.\n" +
         "/ara dolunay +8 — en ucuz satıcılar. Efsunla da (\"/ara küpe max hp\"), fiyat sınırıyla da (\"/ara kutsama <5m\") aranır.\n" +
         "/fiyat kutsama — eşyanın fiyatı gün gün, grafikli resim.\n" +
+        "/izle dolunay +8 5m — o fiyata ya da daha ucuza çıkınca haber verir (satın almaz).  /arananlar — izlenenler, çıkarma düğmeleriyle.\n" +
         "\n" +
         "🎮 Kontrol\n" +
         "/basla — farmı başlatır. Oyun kapalıysa açar, giriş ekranındaysa girer, sonra başlar.\n" +

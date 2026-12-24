@@ -28,4 +28,16 @@ public class ScreenGridTests
         Assert.True(picture.GetPixel(400, picture.Height - 200) is { G: > 200, R: < 60 });
         Assert.Null(ScreenGrid.Make([("Bozuk", "", [1, 2, 3])]));
     }
+
+    [Fact]
+    public void TheBotsStandInOnePicture()
+    {
+        BotCard card = new("Ali", 20, "🛒 1. tur", Tone.Green, true, 0.5, 1, 3, 40, 40, 100, 5000, 700, 1, "30 dk", Mode: "Farm");
+        byte[] made = BoardPicture.Make([new("Ali", card, TimeSpan.Zero), new("Can", card with { Name = "Can", Mode = "Pazar", Kills = 0, Hp = null }, TimeSpan.FromMinutes(9))], new Dictionary<string, SekoBot.Bot.Growth>(), new DateTime(2026, 1, 2, 3, 4, 5))!;
+        using var picture = new Bitmap(new MemoryStream(made));
+        Assert.Equal(ReportPicture.W, picture.Width);
+        Assert.True(picture.Height > 600);
+        Assert.Null(BoardPicture.Make([], new Dictionary<string, SekoBot.Bot.Growth>(), DateTime.Now));
+        Assert.Equal("1. tur", BoardPicture.Plain("🛒 1. tur"));
+    }
 }
