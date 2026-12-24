@@ -257,8 +257,13 @@ internal sealed partial class BotEngine
     /// </summary>
     /// <summary>An item on the ground the bot doesn't want (or one lying where items were thrown away).</summary>
     internal static bool IsJunk(GroundItem item, WorldSnapshot world, BotProfile profile, Vec3? dump) =>
-        !(WantedLoot(item, profile, world.Progress?.FreeSlots()) && item.Takeable != false && world.Progress?.Fits(item.Vnum) != false) ||
+        !IdlePotion(item, profile) && !(WantedLoot(item, profile, world.Progress?.FreeSlots()) && item.Takeable != false && world.Progress?.Fits(item.Vnum) != false) ||
         Dumped(item, profile, dump);
+
+    /// <summary>A potion the user doesn't want gone for (2026-12-24: "boşuna zaman kaybetmeyelim"): walked round or left yang lying
+    /// for it cost the time all the same; one that comes along joins the stack.</summary>
+    internal static bool IdlePotion(GroundItem item, BotProfile profile) =>
+        item.Kind == LootKind.Potion && !profile.LootThrow.Contains(item.Vnum) && !WantedLoot(item, profile);
 
     /// <summary>Lying where the bot just threw items away: one of them, most likely. Never so an important item or a weapon
     /// worth its price: those aren't thrown away (2026-12-20 08:10: no room for a Büyük Balta 2 m off, the junk thrown away
@@ -272,14 +277,14 @@ internal sealed partial class BotEngine
         // Several and all at place 0: the game's list couldn't be read.
         world?.Drops is not { } drops || drops.Count > 1 && drops.All(d => d.Order == 0) ? null
             : [.. drops.Where(d => d.Takeable != false && d.Position.DistanceXY(world.Player) <= 600)
-                .Select(d => new GroundPick(d.Id, d.Position, d.Order, IsJunk(d, world, profile, dump)))];
+                .Select(d => new GroundPick(d.Id, d.Position, d.Order, IsJunk(d, world, profile, dump), IdlePotion(d, profile)))];
 
     private static long? NearbyPickup(WorldSnapshot? world, BotProfile profile, Vec3? dump)
     {
         if (world?.Drops is not { Count: > 0 } drops) return null;
         var nearest = drops.MinBy(item => item.Position.DistanceXY(world.Player));
         return nearest.Position.DistanceXY(world.Player) <= Brain.JunkClearMetres * 100
-            && !IsJunk(nearest, world, profile, dump) ? nearest.Id : null;
+            && !IsJunk(nearest, world, profile, dump) && !IdlePotion(nearest, profile) ? nearest.Id : null;
     }
 
     /// <summary>How far the closest unwanted item lies from the character (metres), or null with none around.</summary>
