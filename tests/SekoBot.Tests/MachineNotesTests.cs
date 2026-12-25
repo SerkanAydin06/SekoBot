@@ -47,6 +47,22 @@ public class MachineNotesTests
     }
 
     [Fact]
+    public void TheCenterAloneShowsWhatCameThroughThePool()
+    {
+        string root = Directory.CreateTempSubdirectory().FullName, folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var card = new BotCard("Ali", 20, "", Tone.Neutral, true, 1, 1, 1, 1, 1, 0, 0, 0, 0, "");
+            Directory.CreateDirectory(MachineNotes.Dir(root));
+            File.WriteAllText(Path.Combine(MachineNotes.Dir(root), MachineNotes.FileName("KLON#1")),
+                JsonSerializer.Serialize(new MachineNotes.Paper(Note("KLON#1"), DateTime.UtcNow, card, ["2026-12-25 [19:00:01] b\r\n"])));
+            MachineNotes.ForCenter(root, folder, DateTime.Now);
+            Assert.Single(File.ReadAllLines(Path.Combine(folder, "Ali.gunluk.txt")));
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(folder, true); }
+    }
+
+    [Fact]
     public void ARunWithNoDeathIsNotRed()
     {
         Assert.NotEqual(Tone.Red, MainForm.LogLine.Of(DateTime.Now, "Oturum: 97 dk · 1.327 mob · 0 ölüm").Tone);

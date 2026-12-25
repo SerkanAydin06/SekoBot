@@ -98,7 +98,7 @@ internal sealed class RemoteCare(string root, string run, Func<string> name, Act
         {
             switch (ask.Do)
             {
-                case "kimler": return Said(true, Application.ProductVersion.Split('+')[0]);
+                case "kimler": return Said(true, BuildInfo.Version);
                 case "durum": return Said(true, await StateAsync());
                 case "liste": return Said(true, List(Full(ask.Path)));
                 case "oku":
@@ -331,7 +331,7 @@ internal sealed class RemoteCare(string root, string run, Func<string> name, Act
     private async Task<string> StateAsync()
     {
         var text = new StringBuilder();
-        text.Append(CultureInfo.InvariantCulture, $"{Environment.MachineName} · {name()} · PARDUS {Application.ProductVersion.Split('+')[0]} · {RuntimeInformation.OSDescription} · {Environment.ProcessorCount} çekirdek\n");
+        text.Append(CultureInfo.InvariantCulture, $"{Environment.MachineName} · {name()} · PARDUS {BuildInfo.Version} · {RuntimeInformation.OSDescription} · {Environment.ProcessorCount} çekirdek\n");
         text.Append(CultureInfo.InvariantCulture, $"Saat {DateTime.Now:yyyy-MM-dd HH:mm:ss} · Windows {TimeSpan.FromMilliseconds(Environment.TickCount64):d\\.hh\\:mm} açık · yönetici: {(Environment.IsPrivilegedProcess ? "evet" : "hayır")}\n");
         var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
         if (GlobalMemoryStatusEx(ref memory))
