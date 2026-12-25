@@ -296,6 +296,15 @@ public class MemoryTripTests
     }
 
     [Fact]
+    public void Right_on_the_seller_a_step_aside_before_the_second_click()
+    {
+        Assert.False(BotEngine.StepsRound(0, 70));
+        Assert.True(BotEngine.StepsRound(1, 70));
+        Assert.False(BotEngine.StepsRound(1, 220));
+        Assert.True(BotEngine.StepsRound(3, 220));
+    }
+
+    [Fact]
     public void Attacked_by_several_close_to_home_the_walk_ends()
     {
         Assert.True(BotEngine.HomeFoughtFor(3000, 3));
