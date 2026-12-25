@@ -92,6 +92,20 @@ internal static class MachineNotes
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>
+    /// The center alone (no game on this computer, so no IP check going round): says that it takes the logs and shows what
+    /// came. Without it the laptop's log stayed away whenever the message server's address was new (the user 2026-12-25).
+    /// </summary>
+    public static void ForCenter(string root, string folder, DateTime now)
+    {
+        HostBeat(root, now);
+        if (now - _centerAt < TimeSpan.FromSeconds(20))
+            return;
+        _centerAt = now;
+        IntoAllLogs(Others(root, ""), folder);
+    }
+    private static DateTime _centerAt = DateTime.MinValue;
+
     /// <summary>The computers that said lately that they take the logs (not this one).</summary>
     internal static List<Paper> Hosts(string root)
     {

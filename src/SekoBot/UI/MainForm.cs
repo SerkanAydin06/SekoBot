@@ -615,6 +615,7 @@ internal sealed partial class MainForm : Form
         _statsTimer = new System.Windows.Forms.Timer { Interval = 400 };
         _statsTimer.Tick += async (_, _) => await Background.StepAsync("Panel güncellemesi", async () =>
         {
+            if (CenterOnly) Background.Step("Havuzdan gelen günlükler", () => MachineNotes.ForCenter(Config.ProfileStore.Directory, AllLogs.HostFolder, DateTime.Now));
             if (_engine?.FarmInputError is string error) InputFailed(error);
             if (_sidePanel is { Visible: true } && _engine is { } active)
             {
