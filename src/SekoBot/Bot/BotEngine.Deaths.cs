@@ -28,6 +28,7 @@ internal sealed partial class BotEngine
 
     /// <summary>Where the character lay down (it may stand up elsewhere before the death is written up).</summary>
     private Memory.Vec3? _diedAt;
+    private (TimeSpan At, WorldSnapshot? World) _attackedIn;
 
     private void DeathNoteTick(GameState state, WorldSnapshot world, TimeSpan now)
     {
@@ -35,9 +36,13 @@ internal sealed partial class BotEngine
             return;
         if (state.Dead)
             _diedAt ??= world.Player;
+        // Dead, nothing attacks any more: the last look with mobs on us counts.
+        if (!state.Dead && world.Mobs.Any(m => m.AttacksMe))
+            _attackedIn = (now, world);
         string doing = _tripWalking ? "satış yolunda" : _selling ? "satıcının yanında" : _cleaner.Active ? "çanta boşaltılırken" : _refill.Active ? "iksir yuvası doldurulurken" : "";
         var died = _deaths.Tick(now, state.Dead, state.Hp, Math.Max(state.Attackers.Count, state.Targets.Count(t => t.AttacksMe)), world.OtherPlayers, _deathPotions.Left(state.HpPotionsLeft, _brain.HpPotionsPressed),
-            _brain.Fleeing, doing, world.MapName, world.Level, KillerNow);
+            _brain.Fleeing, doing, world.MapName, world.Level, KillerNow,
+            () => _attackedIn is { World: { } last } at && now - at.At < TimeSpan.FromSeconds(5) ? DangerNote.Attackers(last, 3) : "");
         if (died != null && _diedAt is { } spot)
             MapEvents.Shared.Died(died.Map, spot.X, spot.Y, DeathStory.Of(died).Title, died.At);
         if (died != null || !state.Dead && _deaths.Waiting == false)

@@ -18,6 +18,8 @@ public class DangerNoteTests
         Assert.DoesNotContain("Ayı", text);
         Assert.Contains("Güçlü beden Savunma +20 90 sn", text);
         Assert.Contains("12 kırmızı iksir", text);
+        Assert.Equal("Komutan ve 2 mob daha", DangerNote.Attackers(world, 1));
+        Assert.Equal("Komutan, 2× Kurt", DangerNote.Attackers(world, 3));
         Assert.Contains("etkiler: yok", DangerNote.Of(world with { Effects = [] }, 0.27, -3, TimeSpan.Zero));
     }
 }

@@ -10,7 +10,8 @@ namespace SekoBot.Bot;
 /// <param name="Doing">What was going on besides the farming ("satış yolunda"…); empty: farming.</param>
 /// <param name="Marks">The last half minute, two a second, oldest first: tenths of a second before the death, HP %, mobs on us,
 /// players near, HP potions left (-1: not known), 1 while getting away.</param>
-internal sealed record DeathNote(DateTime At, string Map, int Level, string Killer, string Doing, int[][] Marks)
+/// <param name="By">The mobs that were on us (<see cref="DangerNote.Attackers"/>).</param>
+internal sealed record DeathNote(DateTime At, string Map, int Level, string Killer, string Doing, int[][] Marks, string? By = null)
 {
     internal const int Ago = 0, Hp = 1, Mobs = 2, Players = 3, Potions = 4, Away = 5;
 }
@@ -32,13 +33,13 @@ internal sealed class DeathRecorder
 
     /// <param name="killer">Who the game (or our own watching) says did it; asked for a few seconds after the death.</param>
     /// <returns>The death just written up.</returns>
-    public DeathNote? Tick(TimeSpan now, bool dead, double? hp, int mobs, int players, int? potions, bool away, string doing, string map, int level, Func<string> killer)
+    public DeathNote? Tick(TimeSpan now, bool dead, double? hp, int mobs, int players, int? potions, bool away, string doing, string map, int level, Func<string> killer, Func<string>? by = null)
     {
         if (dead && !_wasDead && _seen.Count > 0)
         {
             _diedAt = now;
             _dead = new DeathNote(DateTime.Now, map, level, "", doing, [.. _seen.Append((At: now, Mark: [0, 0, mobs, players, potions ?? -1, away ? 1 : 0]))
-                .Select(m => { m.Mark[0] = (int)Math.Round((now - m.At).TotalMilliseconds / 100); return m.Mark; })]);
+                .Select(m => { m.Mark[0] = (int)Math.Round((now - m.At).TotalMilliseconds / 100); return m.Mark; })], by?.Invoke() is { Length: > 0 } on ? on : null);
             _seen.Clear();
         }
         _wasDead = dead;
@@ -126,6 +127,8 @@ internal static class DeathStory
             facts.Add($"Can son {m[0][DeathNote.Ago] / 10} saniye boyunca %60'ın altındaydı.");
         if (most > 0)
             facts.Add($"En çok {most} mob birden saldırıyordu.");
+        if (most > 0 && d.By is { Length: > 0 } by)
+            facts.Add($"Saldıranlar: {by}.");
         if (m.Length > 0)
             facts.Add(left is null ? "İksir sayısı okunamadı." : left == 0 ? "Çantada can iksiri kalmamıştı." : drunk == 0 ? $"Bu sürede iksir içilmedi (çantada {left} vardı)." : $"Bu sürede {drunk} iksir içildi, {left} kaldı.");
         if (m.Length > 0)

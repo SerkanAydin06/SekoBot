@@ -78,6 +78,21 @@ public class BotWatchTests
 
 public class DeathNoteTests
 {
+    [Fact]
+    public void Which_mobs_were_on_us_is_told_and_an_old_note_without_them_still_reads()
+    {
+        var r = new DeathRecorder();
+        for (int i = 0; i < 10; i++)
+            r.Tick(TimeSpan.FromSeconds(i), false, 1 - i * 0.1, 6, 0, 50, false, "", "c3", 30, () => "", () => "6× Kurt");
+        r.Tick(TimeSpan.FromSeconds(10), true, 0, 0, 0, 50, false, "", "c3", 30, () => "", () => "6× Kurt");
+        var died = r.Tick(TimeSpan.FromSeconds(20), true, 0, 0, 0, 50, false, "", "c3", 30, () => "");
+        Assert.Equal("6× Kurt", died!.By);
+        Assert.Contains("Saldıranlar: 6× Kurt.", DeathStory.Of(died).Facts);
+        var old = System.Text.Json.JsonSerializer.Deserialize<DeathNote>("{\"At\":\"2026-12-24T01:00:00\",\"Map\":\"c3\",\"Level\":3,\"Killer\":\"\",\"Doing\":\"\",\"Marks\":[[0,0,3,0,5,0]]}");
+        Assert.Null(old!.By);
+        Assert.DoesNotContain(DeathStory.Of(old).Facts, f => f.StartsWith("Saldıranlar", StringComparison.Ordinal));
+    }
+
     private static DeathNote? Die(DeathRecorder r, Func<double, double> hp, Func<double, int> mobs, Func<double, int> potions, double away = 99, string killer = "", string doing = "")
     {
         DeathNote? note = null;

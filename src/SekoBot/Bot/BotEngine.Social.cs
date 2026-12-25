@@ -45,8 +45,9 @@ internal sealed partial class BotEngine
     /// <returns>The items not known before.</returns>
     private static List<int> KeepEventItems(IEnumerable<int> items)
     {
-        var fresh = items.Where(_knownEventItems.Add).ToList();
-        bool added = fresh.Count > 0;
+        var fresh = items.Where(Loot.CanBeEvent).Where(_knownEventItems.Add).ToList();
+        // Those that got in before this was looked at go, once the items are known.
+        bool added = _knownEventItems.RemoveWhere(v => !Loot.CanBeEvent(v)) > 0 | fresh.Count > 0;
         if (added)
             try { Trouble.WriteSafely(EventItemsFile, System.Text.Json.JsonSerializer.Serialize(_knownEventItems.Order().ToArray())); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -65,7 +66,10 @@ internal sealed partial class BotEngine
     {
         var items = profile.EventPickVersion >= BotProfile.EventPickUpgrade ? fresh : known.Concat(fresh);
         var add = items.Distinct().Where(v => !profile.LootPick.Contains(v) && !profile.LootThrow.Contains(v) && !profile.LootSkip.Contains(v)).ToList();
-        bool changed = add.Count > 0 || profile.EventPickVersion < BotProfile.EventPickUpgrade;
+        int[] none = [.. profile.LootPick.Where(v => !Loot.IsVnum(v))]; // no items at all (see Loot.CanBeEvent)
+        if (none.Length > 0)
+            profile.LootPick = [.. profile.LootPick.Except(none)];
+        bool changed = add.Count > 0 || none.Length > 0 || profile.EventPickVersion < BotProfile.EventPickUpgrade;
         if (add.Count > 0)
             profile.LootPick = [.. profile.LootPick, .. add]; // replaced, not changed: read elsewhere
         profile.EventPickVersion = BotProfile.EventPickUpgrade;
