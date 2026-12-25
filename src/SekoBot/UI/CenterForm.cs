@@ -11,7 +11,7 @@ namespace SekoBot.UI;
 internal sealed class CenterForm : Form
 {
     public const string Arg = "--merkez";
-    internal enum Page { Bots, Talks, Logs, Market, Insight, Settings }
+    internal enum Page { Bots, Talks, Logs, Market, Insight, Plans, Settings }
 
     /// <param name="Order">A bot told something ("dur", "basla", "ekran"…): what it answered.</param>
     /// <param name="Market">The market window made anew, to be shown in here.</param>
@@ -34,6 +34,7 @@ internal sealed class CenterForm : Form
     private readonly Panel _stage;
     private readonly BotsPage _bots;
     private readonly TalksPage _talks;
+    private readonly PlansPage _plans;
     private CenterSettings? _settings;
     private int _unread;
     private readonly Dictionary<Page, Form> _forms = [];
@@ -59,7 +60,7 @@ internal sealed class CenterForm : Form
 
         _rail = new RailPanel { BackColor = Theme.Rail };
         Controls.Add(_rail);
-        (string Name, string Icon)[] pages = [("Botlar", "grid"), ("Mesajlar", "chat"), ("Günlükler", "list"), ("Pazar", "cart"), ("Analiz", "trend"), ("Ayarlar", "cog")];
+        (string Name, string Icon)[] pages = [("Botlar", "grid"), ("Mesajlar", "chat"), ("Günlükler", "list"), ("Pazar", "cart"), ("Analiz", "trend"), ("Planlar", "clock"), ("Ayarlar", "cog")];
         _nav = [.. pages.Select((p, i) =>
         {
             var button = new NavButton { Text = p.Name, Icon = p.Icon, Selected = i == 0, Font = new Font("Segoe UI", 10f) };
@@ -78,13 +79,15 @@ internal sealed class CenterForm : Form
         _stage.Controls.Add(_bots);
         _talks = new TalksPage(_folder, links, Unread) { Dock = DockStyle.Fill, Visible = false };
         _stage.Controls.Add(_talks);
+        _plans = new PlansPage(_folder, links, _folder == AllLogs.HostFolder ? null : Path.Combine(_folder, "planlar.json")) { Dock = DockStyle.Fill, Visible = false };
+        _stage.Controls.Add(_plans);
 
         Load += (_, _) => { Fx.Polish(this); Arrange(); _talks.Begin(); };
         Resize += (_, _) => Arrange();
         DpiChanged += (_, _) => BeginInvoke(Arrange);
         KeyDown += (_, e) =>
         {
-            if (!e.Control || e.KeyCode is < Keys.D1 or > Keys.D6)
+            if (!e.Control || e.KeyCode is < Keys.D1 or > Keys.D7)
                 return;
             Go((Page)(e.KeyCode - Keys.D1));
             e.SuppressKeyPress = e.Handled = true;
@@ -122,7 +125,7 @@ internal sealed class CenterForm : Form
         _rail.Invalidate();
     }
 
-    private static readonly string[] Names = ["Botlar", "Mesajlar", "Günlükler", "Pazar", "Analiz", "Ayarlar"];
+    private static readonly string[] Names = ["Botlar", "Mesajlar", "Günlükler", "Pazar", "Analiz", "Planlar", "Ayarlar"];
 
     /// <summary>So many people wrote something not read yet: beside the page's name and in the window's title (the taskbar).</summary>
     private void Unread(int people)
@@ -188,6 +191,7 @@ internal sealed class CenterForm : Form
                 other.Hide();
         _bots.Visible = page == Page.Bots;
         _talks.Visible = page == Page.Talks;
+        _plans.Visible = page == Page.Plans;
         if (_settings != null)
         {
             _settings.Visible = page == Page.Settings;

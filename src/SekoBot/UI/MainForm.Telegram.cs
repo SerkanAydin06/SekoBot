@@ -165,6 +165,12 @@ internal sealed partial class MainForm
             await Say(await TelegramAnswerAsync(about, cancel), [[new("🔄 Yenile", about), new("🤖 Botlar", "botlar")]], true);
             return true;
         }
+        if (command is "planlar" or "plan" or "plansil" && AllLogs.Listening)
+        {
+            var (words, buttons) = await TelegramPlansAsync(command, MarketAnswers.Words(text));
+            await Say(words, buttons, command != "plan");
+            return true;
+        }
         if (command is "izle" or "arananlar" or "birak")
         {
             var (words, buttons) = await TelegramWantsAsync(command, MarketAnswers.Words(text), cancel);

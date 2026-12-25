@@ -11,6 +11,7 @@ internal static class TelegramText
     [
         ("botlar", "Bütün botlar tek listede, düğmelerle: durum, ekran, durdur, başlat"),
         ("makineler", "Sanal makineler: aç, kapat"),
+        ("planlar", "Saati gelince kendiliğinden yapılacaklar"),
         ("durum", "Bot ne yapıyor: can, EXP, çanta, iksir, kazanç"),
         ("ekran", "Oyun ekranının fotoğrafı"),
         ("pano", "Bütün botların şu anki durumu, tek resimde"),
@@ -46,6 +47,7 @@ internal static class TelegramText
         "Komutun yanına botun adını yaz: /ekran ali, /dur ali, /basla ali, /durum ali. Adın başı da yeter; \"hepsi\" de olur (/dur hepsi).\n" +
         "/basla ali pazar — işi de seçer: farm, pazar ya da balık.\n" +
         "/makineler — ana bilgisayardaki sanal makineler; düğmelerle açılır, kapatılır.\n" +
+        "/plan 09:00 her gün makine kapat hepsi — saati gelince kendisi yapar (farm, pazar, balık, dur, sat).  /planlar — liste.\n" +
         "\n" +
         "📊 Bilgi\n" +
         "/durum — bot ne yapıyor; can, mana, EXP, çanta, iksir, kazanılan yang, kesilen mob, ölüm\n" +

@@ -124,6 +124,7 @@ internal sealed partial class MainForm
         ShareStatus(name);
         MorningReport();
         WatchBots();
+        PlansTick();
         WatchGoals();
         WatchDisk();
         CheckWhisperInbox();
