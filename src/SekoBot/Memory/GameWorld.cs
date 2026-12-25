@@ -26,6 +26,11 @@ internal sealed partial class GameWorldReader : IDisposable
     /// <summary>Actors that are not NPCs (trees, lights, …): their class isn't read again for a while.</summary>
     private readonly HashSet<long> _otherActors = [];
     private DateTime _otherActorsSince = DateTime.UtcNow;
+    /// <summary>Players without a name (what closed stalls leave behind: hundreds on the market): looked at again once a second,
+    /// not at every look (2026-12-25: three quarters of all memory reads there).</summary>
+    private readonly HashSet<long> _nameless = [];
+    private DateTime _namelessSince = DateTime.UtcNow;
+    private bool _wasNameless;
     private byte[] _npc = [];
     private long _namePool = NamePoolOffset, _gameInstance = GameInstanceOffset;
     private bool _located;
@@ -143,9 +148,14 @@ internal sealed partial class GameWorldReader : IDisposable
             _otherActors.Clear();
             _otherActorsSince = DateTime.UtcNow;
         }
+        if (DateTime.UtcNow - _namelessSince > TimeSpan.FromSeconds(1))
+        {
+            _nameless.Clear();
+            _namelessSince = DateTime.UtcNow;
+        }
         foreach (long actor in actors)
         {
-            if (!MemoryReads.IsPointer(actor) || _otherActors.Contains(actor))
+            if (!MemoryReads.IsPointer(actor) || _otherActors.Contains(actor) || _nameless.Contains(actor))
                 continue;
             long cls = Pointer(actor + ObjClass);
             if (!MemoryReads.IsPointer(cls))
@@ -159,6 +169,7 @@ internal sealed partial class GameWorldReader : IDisposable
                     case DeadMob died: deadMobs.Add(died); break;
                     case OtherPlayer other: players.Add(other); playerActors[actor] = other.Name; break;
                     case TownNpc npc: townNpcs.Add(npc); break;
+                    case null when _wasNameless: _nameless.Add(actor); break;
                 }
             }
             else if (className == "PlayerCameraManager")
@@ -949,6 +960,7 @@ internal sealed partial class GameWorldReader : IDisposable
                     span = Math.Max(span, Offset(cls, "NPC", f.Field));
             _npcSpans[cls] = span = Math.Max(span + 0x10, ActorRoot + 8);
         }
+        _wasNameless = false;
         if (_npc.Length != span)
             _npc = new byte[span];
         if (!_memory.Read(actor, _npc, span))
@@ -965,7 +977,10 @@ internal sealed partial class GameWorldReader : IDisposable
             // A player gone (left, or a stall closed) stays behind empty: not a player (2026-12-18 in the market: "389
             // oyuncu", every one of them nameless and dead).
             if (playerName.Length == 0)
+            {
+                _wasNameless = true;
                 return null;
+            }
             long target = BitConverter.ToInt64(data, Offset(cls, "NPC", "targetActorMe"));
             long anim = BitConverter.ToInt64(data, Offset(cls, "NPC", "anim"));
             string animClass = MemoryReads.IsPointer(anim) ? ClassName(Pointer(anim + ObjClass)) : "";

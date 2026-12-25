@@ -208,6 +208,21 @@ public class GameWorldTests
     }
 
     [Fact]
+    public void A_nameless_player_is_looked_at_again_after_a_second()
+    {
+        var (game, level, actors, npc) = World();
+        long left = Npc(game, npc, "", 0, 1, 1, 19900, 18000, player: true, attackable: false);
+        actors.Add(left);
+        actors.Add(Npc(game, npc, "Can", 0, 1, 1, 19950, 18000, player: true, attackable: false));
+        SetActors(game, level, actors);
+        using var reader = new GameWorldReader(game.Memory, Module);
+        Assert.Equal(["Can"], reader.Read()!.Players!.Select(p => p.Name));
+        game.FString(left + 0x640, "Ali");
+        Thread.Sleep(1100);
+        Assert.Equal(["Ali", "Can"], reader.Read()!.Players!.Select(p => p.Name));
+    }
+
+    [Fact]
     public void Reads_the_selected_mob_and_its_health()
     {
         var (game, level, actors, npc) = World(out long gameData);
