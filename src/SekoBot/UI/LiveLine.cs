@@ -48,6 +48,7 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
     private string ShotTopic => link.Place + "/s";
     private string TakenTopic(string run) => link.Place + "/a/" + run;
     private string OrderTopic => link.Place + "/c";
+    private string MarketTopic => link.Place + "/d";
     private string AnswerTopic(string run) => link.Place + "/r/" + run;
 
     // ── Commands for another PARDUS ──
@@ -133,12 +134,12 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
         }
         if (wrong != null)
             throw wrong;
-        foreach (string topic in new[] { HostTopic, NewsTopic, LookTopic, TakenTopic(_run), OrderTopic, AnswerTopic(_run) })
+        foreach (string topic in new[] { HostTopic, NewsTopic, LookTopic, TakenTopic(_run), OrderTopic, AnswerTopic(_run), MarketTopic })
             await client.SubscribeAsync(topic, cancellationToken: stop);
         _client = client;
         connected();
         using var end = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        var screens = Task.WhenAll(LookAsync(client, end.Token), ShowAsync(client, end.Token));
+        var screens = Task.WhenAll(LookAsync(client, end.Token), ShowAsync(client, end.Token), MarketAsync(client, end.Token));
         try { await NewsAsync(client, stop); }
         finally
         {
@@ -207,6 +208,20 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
             catch (Exception ex) when (Broken(ex) && !stop.IsCancellationRequested) { }
     }
 
+    /// <summary>The market one bot read, for the others that read it (<see cref="Bot.MarketTogether"/>).</summary>
+    internal sealed record MarketSaid(string Run, Bot.MarketTogether.Said Said);
+
+    private async Task MarketAsync(IMqttClient client, CancellationToken stop)
+    {
+        for (; client.IsConnected; await Task.Delay(300, stop))
+            try
+            {
+                if (Bot.MarketTogether.Take(DateTime.Now) is { } said)
+                    await PublishAsync(client, MarketTopic, new MarketSaid(_run, said), stop);
+            }
+            catch (Exception ex) when (Broken(ex) && !stop.IsCancellationRequested) { }
+    }
+
     private static string Me() => AllLogs.CardNow()?.Name is { Length: > 0 } name ? AllLogs.SafeName(name) : "";
 
     private static bool Broken(Exception ex) => ex is IOException or UnauthorizedAccessException or OperationCanceledException or MQTTnet.Exceptions.MqttCommunicationException or InvalidOperationException;
@@ -259,6 +274,11 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
             {
                 if (listens() && link.Open<Shot>(bytes, topic) is { Name: not null } shot && ScreenAsk.Wanted(folder, shot.Name))
                     ScreenAsk.Save(ScreenAsk.LocalShot(folder, shot.Name), shot.Jpeg);
+            }
+            else if (topic == MarketTopic)
+            {
+                if (link.Open<MarketSaid>(bytes, topic) is { Said.Market.Length: > 0 } read && read.Run != _run)
+                    Bot.MarketTogether.Heard(read.Said, DateTime.UtcNow);
             }
             else if (topic == OrderTopic)
             {

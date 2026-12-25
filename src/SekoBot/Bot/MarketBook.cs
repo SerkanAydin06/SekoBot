@@ -237,6 +237,37 @@ internal sealed class MarketBook
         }
     }
 
+    /// <summary>The reading of a shop as it is now, for another bot; null: not read.</summary>
+    internal Shop? Reading(int shopId)
+    {
+        lock (_gate)
+            return _shops.TryGetValue(shopId, out var s) ? new Shop
+            {
+                Id = s.Id, Owner = s.Owner, Level = s.Level, Title = s.Title, X = s.X, Y = s.Y, Seen = s.Seen, First = s.First, Calm = s.Calm, Items = s.Items,
+            } : null;
+    }
+
+    /// <summary>A shop another bot read just now: kept if it is the later reading and the shop stands here in the same place
+    /// (a number can mean another shop on another channel). What sold in it that bot writes down.</summary>
+    internal bool TakeReading(Shop shop, double age, DateTime now)
+    {
+        if (shop.Items == null || shop.Owner is not { Length: > 0 } || age is < 0 or > 3600)
+            return false;
+        lock (_gate)
+        {
+            if (!_all.TryGetValue(shop.Id, out var at) || Math.Abs(at.Item1 - shop.X) > 300 || Math.Abs(at.Item2 - shop.Y) > 300)
+                return false;
+            var seen = now - TimeSpan.FromSeconds(age);
+            if (_shops.TryGetValue(shop.Id, out var mine) && mine.Seen >= seen)
+                return false;
+            shop.First = shop.First == default ? seen : shop.First + (seen - shop.Seen);
+            shop.Seen = seen;
+            _shops[shop.Id] = shop;
+            Touch();
+            return true;
+        }
+    }
+
     private void Touch()
     {
         _version++;
