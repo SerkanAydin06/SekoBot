@@ -117,6 +117,8 @@ internal static class NamedProfiles
                 Directory.CreateDirectory(Folder);
                 Trouble.WriteSafely(path, json);
                 Applied[name] = json;
+                if (now != null)
+                    SettingHistory.Record(name, now, json, Environment.MachineName, ProfileStore.Character, DateTime.UtcNow);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
         }
@@ -136,8 +138,12 @@ internal static class NamedProfiles
     }
 
     /// <summary>The profile in use read into the settings. True when a setting changed.</summary>
-    public static bool Take(BotProfile profile)
+    public static bool Take(BotProfile profile) => Take(profile, out _);
+
+    /// <param name="changes">What changed, for the log (empty: only what PARDUS counts by itself).</param>
+    public static bool Take(BotProfile profile, out List<SettingChange> changes)
     {
+        changes = [];
         string name = profile.ActiveProfile.Trim();
         if (name.Length == 0)
             return false;
@@ -152,7 +158,9 @@ internal static class NamedProfiles
                 string before = ToJson(profile);
                 Apply(text, profile);
                 Applied[name] = text;
-                return !JsonNode.DeepEquals(JsonNode.Parse(before), JsonNode.Parse(ToJson(profile)));
+                string after = ToJson(profile);
+                changes = SettingHistory.Differences(before, after);
+                return !JsonNode.DeepEquals(JsonNode.Parse(before), JsonNode.Parse(after));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return false; }
         }

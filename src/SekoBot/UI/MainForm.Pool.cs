@@ -61,12 +61,30 @@ internal sealed partial class MainForm
         _profileLookedAt = DateTime.UtcNow;
         if (!NamedProfiles.Waiting(_profile))
             return;
-        if (NamedProfiles.Take(_profile))
+        if (NamedProfiles.Take(_profile, out var changes))
         {
             ReloadSettings();
-            WriteLog($"🔄 \"{_profile.ActiveProfile}\" profili başka bir yerde değiştirildi; bu PARDUS da artık o ayarlarla oynuyor.");
+            if (changes.Count > 0) // else only what was bought grew
+                WriteLog($"🔄 \"{_profile.ActiveProfile}\" profili başka bir yerde değiştirildi: {SettingHistory.Line(changes)}");
         }
         SaveProfile();
+    }
+
+    /// <summary>One change of the profile taken back, for every PARDUS that plays with it; the answer for the window.</summary>
+    private string UndoSetting(string profile, SettingChange change)
+    {
+        if (!profile.Equals(_profile.ActiveProfile, StringComparison.OrdinalIgnoreCase))
+            return $"Bu değişiklik \"{profile}\" profilinde; önce o profile geç.";
+        TakeProfile(); // what came from elsewhere first
+        string before = NamedProfiles.ToJson(_profile);
+        NamedProfiles.Apply(SettingHistory.Undone(before, change), _profile);
+        var done = SettingHistory.Differences(before, NamedProfiles.ToJson(_profile));
+        if (done.Count == 0)
+            return "Bu ayar zaten eski halinde.";
+        SaveProfile();
+        ReloadSettings();
+        WriteLog($"↩ Ayar geri alındı: {SettingHistory.Line(done)}");
+        return $"Geri alındı: {SettingHistory.Line(done)}";
     }
 
     private ComboBox? _profileBox;
@@ -83,6 +101,9 @@ internal sealed partial class MainForm
         var newName = NewText("yeni profilin adı");
         var saveAs = Theme.Button(card, "💾  Kaydet", Rectangle.Empty, Theme.Secondary, Theme.SecondaryHover);
         card.Add(new() { Title = "Yeni profil", Note = "Şu anki ayarlarla.", Controls = [new Field(newName), saveAs], Width = 226, Tall = 28 });
+        var history = Theme.Button(card, "🕘  Değişiklik geçmişi", Rectangle.Empty, Theme.Secondary, Theme.SecondaryHover);
+        history.Click += (_, _) => HistoryForm.Open(history.FindForm() ?? this, UndoSetting);
+        card.Add(new() { Title = "Ne değişti?", Note = "Kim, ne zaman; geri alınabilir.", Controls = [history], Width = 226, Tall = 28 });
         var note = Live(card, "", 1);
         void Fill()
         {
