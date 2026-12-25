@@ -119,7 +119,8 @@ internal sealed partial class GameWorldReader
                 if (!_memory.Read(eventData + (long)i * EventSize, eventBytes, EventSize))
                     continue;
                 long start = BitConverter.ToInt64(eventBytes, 0x18), end = BitConverter.ToInt64(eventBytes, 0x20);
-                if (start <= 0 || end <= start || end > DateTime.MaxValue.Ticks)
+                // Read while the game fills the list: anything.
+                if (!EventTimes(start, end, DateTime.Now))
                     continue;
                 events.Add(new GameEvent(BitConverter.ToInt32(eventBytes, 0), BitConverter.ToInt32(eventBytes, 8), BitConverter.ToInt32(eventBytes, 0xC),
                     BitConverter.ToInt32(eventBytes, 0x10), eventBytes[0x14] != 0, new DateTime(start), new DateTime(end)));
@@ -149,6 +150,10 @@ internal sealed partial class GameWorldReader
             return null;
         }
     }
+
+    /// <summary>Times an event can have: within two years of now, no longer than a year.</summary>
+    internal static bool EventTimes(long start, long end, DateTime now) => start < end && end - start <= TimeSpan.FromDays(370).Ticks
+        && start > now.AddYears(-2).Ticks && end < now.AddYears(2).Ticks;
 
     // ── The private message (DM) window, for answering from Telegram ──
 

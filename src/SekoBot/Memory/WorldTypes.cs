@@ -213,6 +213,15 @@ internal static class Loot
     /// <summary>Every event reward ever seen, whatever the settings: never thrown away.</summary>
     public static volatile int[] AllEventItems = [];
 
+    /// <summary>
+    /// Whether the number can be an event's item: a real one, and no weapon or armour (the game's event list read while it
+    /// was being filled gave the numbers of 26 swords and seven like 1288875312, which were then "event items" for good:
+    /// picked up always, never sold; 2026-12-21 and 2026-12-25 07:29).
+    /// </summary>
+    public static bool CanBeEvent(int vnum) => IsVnum(vnum) && KindOf(vnum) is not (LootKind.Unknown or LootKind.Yang or LootKind.Equipment);
+    /// <summary>The game's numbers end at about 100,000.</summary>
+    public static bool IsVnum(int vnum) => vnum is > 0 and < 1_000_000;
+
     public static LootKind KindOf(int vnum) => vnum > 1 && ItemBook.Get(vnum) is { } info ? info switch
     {
         { SubType: "USE_POTION" } => LootKind.Potion,
