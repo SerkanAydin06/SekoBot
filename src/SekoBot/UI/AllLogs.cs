@@ -10,7 +10,7 @@ internal sealed record BotCard(string Name, int Level, string Now, Tone Tone, bo
     int? BagFree, int? HpPotions, int? MpPotions, int Kills, long Exp, long Yang, int Deaths, string Run, string Alert = "",
     string Ip = "", string Machine = "", string Mode = "", string Via = "",
     long? Money = null, BagLot[]? Bag = null, DeathNote? Death = null, double[]? Use = null, int? Potions = null, PlaceNote? Place = null, DayGot? Got = null,
-    long? LevelExp = null, long? LevelLeft = null, int? Ping = null, string Vpn = "", LinkStep[]? Link = null, string Points = "", ShopNote? Shops = null);
+    long? LevelExp = null, long? LevelLeft = null, int? Ping = null, string Vpn = "", LinkStep[]? Link = null, string Points = "", ShopNote? Shops = null, int? Bonus = null);
 
 /// <summary>
 /// Every bot's log in one folder (the user 2026-12-19: "tüm botları ve günlüklerini aynı anda görebilmenin bir yolu var
@@ -315,7 +315,7 @@ internal static class AllLogs
             if (news.Card is { } card)
             {
                 if (news.Card.Run.Length > 0)
-                    Bot.Growth.Took(folder, name, Bot.Growth.Minutes(card.Run), card.Kills, card.Exp, card.Yang, card.Deaths, card.Mode is "Farm" or "", card.Level, DateTime.Now, card.Money, card.Use, card.Potions, card.Place);
+                    Bot.Growth.Took(folder, name, Bot.Growth.Minutes(card.Run), card.Kills, card.Exp, card.Yang, card.Deaths, card.Mode is "Farm" or "", card.Level, DateTime.Now, card.Money, card.Use, card.Potions, card.Place, card.Bonus);
                 if (card is { LevelExp: long exp, LevelLeft: long left })
                     Goals.Learn(folder, card.Level, exp, left);
                 if (card.Death is { } death)

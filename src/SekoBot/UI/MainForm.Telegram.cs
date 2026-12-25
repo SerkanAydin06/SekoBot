@@ -512,7 +512,7 @@ internal sealed partial class MainForm
             Potions: _profile.ScreenPlay || session == null ? null : session.HpPotionsUsed + session.MpPotionsUsed, Place: e?.PlaceNow(), Death: e?.LastDeath is { } death && DateTime.Now - death.At < TimeSpan.FromMinutes(10) ? death : null,
             Got: _profile.ScreenPlay ? null : e?.DayItems.Today(name, DateTime.Now),
             LevelExp: _profile.ScreenPlay ? null : e?.World?.Progress?.Exp, LevelLeft: _profile.ScreenPlay ? null : e?.World?.Progress?.NeedExp,
-            Ping: _link?.PingMs, Vpn: _link?.Vpn ?? "", Link: _link?.Meter.Recent(), Points: _profile.ScreenPlay ? "" : e?.PointsLeft ?? "", Shops: e?.MarketNote));
+            Ping: _link?.PingMs, Vpn: _link?.Vpn ?? "", Link: _link?.Meter.Recent(), Points: _profile.ScreenPlay ? "" : e?.PointsLeft ?? "", Shops: e?.MarketNote, Bonus: e?.Bonus?.Exp));
     }
 
     private (DateTime At, BagLot[]? Lots) _bagLots;

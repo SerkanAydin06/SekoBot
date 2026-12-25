@@ -535,6 +535,9 @@ internal sealed partial class InsightForm : Form
         return i >= 0 && i < GrowthChart.Colors.Length ? GrowthChart.Colors[i] : GrowthChart.OthersColor;
     }
 
+    /// <summary>From here on an hour's EXP bonus stands over its bar.</summary>
+    private const double BonusShown = 20;
+
     private void ShowGrowth()
     {
         for (int i = 0; i < _spans.Length; i++)
@@ -567,8 +570,13 @@ internal sealed partial class InsightForm : Form
         var labels = Enumerable.Range(0, bars).Select(i => At(i).ToString(hourly ? "HH" : bars > 10 ? "d MMM" : "ddd d", Tr)).ToArray();
         var titles = Enumerable.Range(0, bars).Select(i => hourly ? $"{At(i):HH:mm} – {At(i + 1):HH:mm}" : At(i).ToString("d MMMM dddd", Tr)).ToArray();
         double[] ValuesOf(Growth g) => [.. Enumerable.Range(0, bars).Select(i => Value(_metric, Growth.SumOf(g.Within(At(i), At(i + 1)))))];
+        // The EXP bonus of each hour: why one hour gave more than another.
+        double? BonusAt(Growth g, int i) => g.Within(At(i), At(i + 1)).FirstOrDefault(h => h.Bonus != null)?.Bonus;
+        string?[]? BonusOf(Growth g) => hourly && _metric == Metric.Exp ? [.. Enumerable.Range(0, bars).Select(i => BonusAt(g, i) is double b ? $"bonus %{b:0}" : null)] : null;
+        string?[]? marks = hourly && _metric == Metric.Exp
+            ? [.. Enumerable.Range(0, bars).Select(i => _all.Values.Max(g => BonusAt(g, i)) is >= BonusShown and var b ? $"+%{b:0}" : null)] : null;
         var names = _all.Keys.ToList();
-        var series = names.Take(GrowthChart.Colors.Length).Select(n => new GrowthChart.Series(n, ColorOf(n), ValuesOf(_all[n]))).ToList();
+        var series = names.Take(GrowthChart.Colors.Length).Select(n => new GrowthChart.Series(n, ColorOf(n), ValuesOf(_all[n]), BonusOf(_all[n]))).ToList();
         if (names.Count > GrowthChart.Colors.Length)
         {
             var rest = names.Skip(GrowthChart.Colors.Length).Select(n => ValuesOf(_all[n])).ToList();
@@ -588,7 +596,7 @@ internal sealed partial class InsightForm : Form
         }
         _chartCard.Invalidate();
         _chart.Show(labels, titles, [.. series], v => Say(_metric, v), _span == Growth.Span.Yesterday ? -1 : hourly ? now.Hour : bars - 1,
-            _metric == Metric.Deaths && all.Kills > 0 ? "Bu sürede hiç ölünmemiş." : "Bu süre için kayıt yok.", whole: _metric is Metric.Deaths or Metric.Kills);
+            _metric == Metric.Deaths && all.Kills > 0 ? "Bu sürede hiç ölünmemiş." : "Bu süre için kayıt yok.", whole: _metric is Metric.Deaths or Metric.Kills, marks: marks);
         if (_tab == Tab.Growth)
             Arrange();
     }

@@ -33,6 +33,8 @@ internal sealed partial class SidePanel : Form
         internal IReadOnlyList<FailureList.Entry> Failures { get; init; } = [];
         /// <summary>EXP gained in each 5 minutes of the last hour, oldest first (the run card's little chart).</summary>
         internal IReadOnlyList<long> ExpHistory { get; init; } = [];
+        /// <summary>The EXP bonus and the item that gives one (null: not shown).</summary>
+        internal StatusSummary.Tile? Bonus { get; init; }
         /// <summary>The quick controls' values: the most mobs to gather, attack on.</summary>
         internal int PullMax { get; init; }
         internal bool Attack { get; init; } = true;
@@ -134,7 +136,7 @@ internal sealed partial class SidePanel : Form
     /// <summary>The settings page a tile opens: İksir · Beceri, Alan, Güvenlik · Mola.</summary>
     private static int TabOf(string caption) => caption switch
     {
-        "İKSİR YETER" => 3,
+        "İKSİR YETER" or "BONUS" => 3,
         "KONUM" => 4,
         "ÇIKIŞ MOLASI" or "HEDEF" or "YAKINDA" => 5,
         _ => -1,
@@ -1587,7 +1589,9 @@ internal sealed partial class SidePanel : Form
                 continue;
             }
             bool withBar = t.Bar != null, narrow = cols == 3;
-            float iy = cell.Y + (ch - 46 * s) / 2 - (withBar ? 2 * s : 0);
+            // Too low for three lines: the caption and the value (the caption stood on the card's edge).
+            bool noted = t.Note.Length > 0 && ch >= 50 * s, low = ch < 50 * s;
+            float iy = cell.Y + (ch - (low ? 33 : 46) * s) / 2 - (withBar ? 2 * s : 0);
             // The icon in a round badge on the left (three a row: a small one beside the caption), the words beside it.
             float bd = narrow ? 14 * s : 26 * s, tx = ix + (narrow ? 0 : bd + 8 * s), tw = cell.Right - 7 * s - tx;
             var badge = new RectangleF(ix, narrow ? iy : cell.Y + (ch - bd) / 2, bd, bd);
@@ -1600,8 +1604,9 @@ internal sealed partial class SidePanel : Form
             TextRenderer.DrawText(g, t.Caption, tiny, Rectangle.Round(new RectangleF(capX, iy, cell.Right - 5 * s - capX, 14 * s)), Theme.Faint, flags);
             float by = iy + 46 * s;
             var valueFont = TextRenderer.MeasureText(g, t.Value, value, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width > tw ? bold : value;
-            TextRenderer.DrawText(g, t.Value, valueFont, Rectangle.Round(new RectangleF(tx, iy + (t.Note.Length > 0 ? 13 : 18) * s, tw, 19 * s)), t.Tone == Tone.Neutral ? Theme.Text : tone, flags);
-            TextRenderer.DrawText(g, t.Note, small, Rectangle.Round(new RectangleF(tx, iy + 32 * s, tw, 14 * s)), Theme.Muted, flags);
+            TextRenderer.DrawText(g, t.Value, valueFont, Rectangle.Round(new RectangleF(tx, iy + (noted || low ? 13 : 18) * s, tw, 19 * s)), t.Tone == Tone.Neutral ? Theme.Text : tone, flags);
+            if (noted)
+                TextRenderer.DrawText(g, t.Note, small, Rectangle.Round(new RectangleF(tx, iy + 32 * s, tw, 14 * s)), Theme.Muted, flags);
             if (withBar && t.Bar is double share)
             {
                 var track = new RectangleF(tx, Math.Min(by + 1 * s, cell.Bottom - 6 * s), tw - 4 * s, 3 * s);
@@ -1803,6 +1808,8 @@ internal sealed partial class SidePanel : Form
         var slim = tiles.Where(t => t.Caption is "BAĞLANTI" or "HEDEF" || t.Caption == "ÇIKIŞ MOLASI" && t.Value == "Kapalı")
             .OrderBy(t => t.Caption == "HEDEF" ? 0 : 1).ToList();
         tiles.RemoveAll(slim.Contains);
+        if (_now.Bonus is { } bonus)
+            slim.Insert(slim.FindIndex(t => t.Caption == "HEDEF") + 1, bonus);
         return (tiles, slim);
     }
 
