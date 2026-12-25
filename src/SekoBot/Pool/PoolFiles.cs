@@ -50,6 +50,7 @@ internal static class PoolFiles
         new(SettingsFile, PoolKind.PoolFirst, TimeSpan.Zero),
         new("esya-ayarlari/*.json", PoolKind.Json, TimeSpan.Zero),
         new("profiller/*.json", PoolKind.Settings, TimeSpan.Zero),
+        new(Config.SettingHistory.FileName, PoolKind.Json, TimeSpan.FromMinutes(1)),
         // Maps: obstacles, roads put on or taken off by hand, the farm areas, the heat map, the NPCs.
         new("gorunum-engeller.json", PoolKind.Json, TimeSpan.Zero),
         new("haritalar/*.yollar-eklenen.json", PoolKind.Json, TimeSpan.Zero),
