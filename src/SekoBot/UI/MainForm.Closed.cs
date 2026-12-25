@@ -1,0 +1,51 @@
+using SekoBot.Bot;
+using SekoBot.Vision;
+
+namespace SekoBot.UI;
+
+/// <summary>"Bu hesap engellendi." after a login try: tried no more, told at once (the user, 2026-12-25).</summary>
+internal sealed partial class MainForm
+{
+    private Task<string>? _closedReading;
+    private DateTime _closedLookAt;
+    private int _closedSeen;
+
+    /// <summary>Looked at from 2 s after a try until 40 s after it; read so twice, the going on is given up. True: it was.</summary>
+    private bool AccountClosedTick(BotEngine e, DateTime pressedAt, DateTime now)
+    {
+        if (_closedReading is { IsCompleted: true } read)
+        {
+            _closedReading = null;
+            // The reader busy: looked at again.
+            bool closed = read.IsCompletedSuccessfully && ScreenLoginSays.Closed(read.Result);
+            _closedSeen = closed ? _closedSeen + 1 : 0;
+            if (_closedSeen >= 2)
+            {
+                _closedSeen = 0;
+                AccountClosed(e);
+                return true;
+            }
+        }
+        var since = now - pressedAt;
+        if (since < TimeSpan.FromSeconds(2) || since > TimeSpan.FromSeconds(40))
+            _closedSeen = 0;
+        else if (_closedReading == null && now >= _closedLookAt && e.LoginSays() is { } piece)
+        {
+            _closedLookAt = now + TimeSpan.FromSeconds(2);
+            _closedReading = Task.Run(() => ScreenLoginSays.Read(piece));
+        }
+        return false;
+    }
+
+    private void AccountClosed(BotEngine e)
+    {
+        string name = _resume?.Character is { Length: > 0 } meant ? meant : e.CharacterName ?? "";
+        PutGameBack(e);
+        _visionOut = _loginSeen = false;
+        e.KickedWhileWorking = false;
+        CancelGoingOn("hesap engellendi");
+        string text = $"⛔ {(name.Length > 0 ? name + ": o" : "O")}yun \"Bu hesap engellendi.\" diyor. Giriş denemesi bırakıldı, bot durdu; hesabı yalnız oyunun yönetimi açabilir.";
+        WriteLog(text);
+        e.Notify(text);
+    }
+}

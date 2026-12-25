@@ -56,6 +56,8 @@ internal sealed partial class MainForm
         }
         if (!s.Showing)
             return;
+        if (_loginSeen && AccountClosedTick(e, _pressedAt, now))
+            return;
         if (!_loginSeen)
         {
             _loginSeen = true;

@@ -70,6 +70,6 @@ internal static class ScreenNotice
         return plain.Contains("ticaret") && new[] { "denk", "denetlen", "engellen", "hesap", "transfer", "guvenli" }.Count(plain.Contains) >= 2;
     }
 
-    private static string Plain(string text) => new([.. text.ToLower(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))
+    internal static string Plain(string text) => new([.. text.ToLower(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))
         .Select(c => c switch { 'ı' => 'i', 'ş' => 's', 'ğ' => 'g', 'ü' => 'u', 'ö' => 'o', 'ç' => 'c', _ => c }).Where(char.IsLetterOrDigit)]);
 }
