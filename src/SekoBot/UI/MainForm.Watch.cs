@@ -93,6 +93,8 @@ internal sealed partial class MainForm
                 return TelegramAnswers.Deaths(DeathBook.All(folder), now);
             if (command == "hedef")
                 return TelegramAnswers.GoalsOf(Goals.Of(Goals.Load(folder), Goals.Now(folder), Growth.All(folder), Goals.Levels(folder), now), now);
+            if (command == "alislar")
+                return TelegramAnswers.BoughtOf(BuyBook.Read(folder).All, now);
             if (command == "oneri")
                 return TelegramAnswers.Tips(Advice.Read(folder, InsightForm.SellNow(folder, Junk), now));
             var source = ItemSearchSource();

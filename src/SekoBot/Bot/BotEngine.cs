@@ -422,7 +422,7 @@ internal sealed partial class BotEngine : IDisposable
                                 Background.Step("Oturum kaydı", () => recorder.Record(frame, state, phase, actions, IsImportant(actions, profile)));
                         }
                         _plainFarm = PlainFarm(world, profile);
-                        if (BotRunning && (_load ??= new((int)_window.ProcessId)).Tick(now, watch.Elapsed, frame.HasPixels) is { } load)
+                        if ((BotRunning || ScanningMarket || Fishing) && (_load ??= new((int)_window.ProcessId)).Tick(now, watch.Elapsed, frame.HasPixels, often: ScanningMarket) is { } load)
                             _log(load + (_freezes.Take() is { Length: > 0 } stood ? $" [❄ {stood}]" : ""));
                         if (_tickFaults.Succeeded(now) is string back) _log(back);
                     }

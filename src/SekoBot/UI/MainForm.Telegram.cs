@@ -159,9 +159,9 @@ internal sealed partial class MainForm
             return true;
         }
         string command = TelegramNotifier.Command(text);
-        if (TelegramAnswers.Commands.Contains(command switch { "firsatlar" or "alsat" => "firsat", "olumler" => "olum", "hedefler" => "hedef", "oneriler" => "oneri", var w => w }))
+        if (TelegramAnswers.Commands.Contains(command switch { "firsatlar" or "alsat" => "firsat", "olumler" => "olum", "hedefler" => "hedef", "oneriler" => "oneri", "alinanlar" => "alislar", var w => w }))
         {
-            string about = command.StartsWith("firsat", StringComparison.Ordinal) || command == "alsat" ? "firsat" : command.StartsWith("olum", StringComparison.Ordinal) ? "olum" : command.StartsWith("hedef", StringComparison.Ordinal) ? "hedef" : command.StartsWith("oneri", StringComparison.Ordinal) ? "oneri" : command;
+            string about = command.StartsWith("firsat", StringComparison.Ordinal) || command == "alsat" ? "firsat" : command.StartsWith("olum", StringComparison.Ordinal) ? "olum" : command.StartsWith("hedef", StringComparison.Ordinal) ? "hedef" : command.StartsWith("oneri", StringComparison.Ordinal) ? "oneri" : command == "alinanlar" ? "alislar" : command;
             await Say(await TelegramAnswerAsync(about, cancel), [[new("🔄 Yenile", about), new("🤖 Botlar", "botlar")]], true);
             return true;
         }

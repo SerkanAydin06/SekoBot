@@ -9,7 +9,7 @@ namespace SekoBot.Bot;
 /// </summary>
 internal sealed class LoadMeter(int gamePid)
 {
-    internal static readonly TimeSpan First = TimeSpan.FromMinutes(3), Every = TimeSpan.FromMinutes(30);
+    internal static readonly TimeSpan First = TimeSpan.FromMinutes(3), Every = TimeSpan.FromMinutes(30), Often = TimeSpan.FromMinutes(10);
     private TimeSpan? _from, _lastTold;
     private TimeSpan _mine, _game;
     private int _looks, _pictures;
@@ -21,8 +21,9 @@ internal sealed class LoadMeter(int gamePid)
 
     /// <param name="look">How long this look at the game took.</param>
     /// <param name="picture">The game's picture was copied for it.</param>
+    /// <param name="often">In the market, where the game gets heavy within an hour or two: what grows with it.</param>
     /// <returns>The line to log, when it is time.</returns>
-    public string? Tick(TimeSpan now, TimeSpan look, bool picture)
+    public string? Tick(TimeSpan now, TimeSpan look, bool picture, bool often = false)
     {
         _looks++;
         _lookMs += look.TotalMilliseconds;
@@ -33,7 +34,7 @@ internal sealed class LoadMeter(int gamePid)
             Begin(now);
             return null;
         }
-        if (now - from < (_lastTold == null ? First : Every))
+        if (now - from < (_lastTold == null ? First : often ? Often : Every))
             return null;
         var (mine, mineMb) = Of(Environment.ProcessId);
         var (game, gameMb) = Of(gamePid);
@@ -43,12 +44,24 @@ internal sealed class LoadMeter(int gamePid)
         string line = Line((mine - _mine) / (now - from), mineMb, _game > TimeSpan.Zero && game > _game ? (game - _game) / (now - from) : null, gameMb,
             Environment.ProcessorCount, memory.MemoryLoadBytes / 1048576d, memory.TotalAvailableMemoryBytes / 1048576d,
             others, _lookMs / _looks, _looks / (now - from).TotalSeconds, _pictures / (now - from).TotalSeconds)
+            + Taken(gamePid)
             + $" [saniyede ms/MB: {WorkShare.Line(WorkShare.Take(), now - from)}; bellek okuması {(double)(Memory.ProcessMemory.Reads - _reads) / _looks:0}/bakış; "
             + $"yığın {GC.GetTotalMemory(false) / 1048576d:0} MB, ayrılan {(GC.GetTotalAllocatedBytes() - _allocated) / 1048576d / (now - from).TotalSeconds:0.0} MB/sn, temizlik {GC.CollectionCount(0) - _cleanups}+{GC.CollectionCount(2) - _bigCleanups}, {(GC.GetTotalPauseDuration() - _paused).TotalMilliseconds / (now - from).TotalSeconds:0.0} ms/sn durdurdu]"
             + $" [iş parçacıkları, saniyede ms: {ThreadShare.Line(_threads, now - from)}]";
         _lastTold = now;
         Begin(now);
         return line;
+    }
+
+    /// <summary>What the game has asked for in all (the RAM it holds is cut by Windows when short) and its open handles.</summary>
+    private static string Taken(int pid)
+    {
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            return $" [oyunun ayırdığı bellek {p.PrivateMemorySize64 / 1048576d:0} MB, {p.HandleCount} tutamaç, {p.Threads.Count} iş parçacığı]";
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException) { return ""; }
     }
 
     private void Begin(TimeSpan now)
