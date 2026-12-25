@@ -24,6 +24,9 @@ internal sealed partial class MainForm
     /// <summary>A break out of the game going on (the login and the resume wait for it).</summary>
     private bool Resting => _rest != RestStage.None;
 
+    /// <summary>When a break noted before PARDUS restarted ends; null: none, over, or a time no break lasts (the clock was set).</summary>
+    internal static DateTime? StillResting(DateTime? noted, DateTime now) => noted is { } until && until > now && until - now <= TimeSpan.FromHours(3) ? until : null;
+
     private void RestTick()
     {
         if (_engine is not { } e)
@@ -99,6 +102,8 @@ internal sealed partial class MainForm
                 {
                     _rest = RestStage.Resting;
                     _restUntil = now + TimeSpan.FromMinutes(Math.Max(1, _profile.LogoutRestMin));
+                    if (_resume is { } later)
+                        _resume = later with { Rest = _restUntil }; // on disk: an update in the break goes on waiting
                     string text = $"☕ Oyundan çıkıldı; {_profile.LogoutRestMin} dakika giriş ekranında beklenecek, {_restUntil:HH:mm}'de yeniden girilecek.";
                     WriteLog(text);
                     e.Notify(text);

@@ -30,7 +30,7 @@ internal sealed partial class MainForm
         if (_engine is not { } e || !Win32.IsWindow(e.Window.Handle))
             return;
         // Only for a game kicked out while its bot was working; a bot left standing doesn't log in.
-        var s = _profile.AutoLogin && (e.KickedWhileWorking || _loginEnlarged) && !e.BotRunning && !e.Fishing && !e.ScanningMarket ? e.LoginNow() : null;
+        var s = _profile.AutoLogin && (e.KickedWhileWorking && !Resting || _loginEnlarged) && !e.BotRunning && !e.Fishing && !e.ScanningMarket ? e.LoginNow() : null;
         var now = DateTime.Now;
         // Made big for a try: put back as soon as the try is answered (the button back), at the latest after 30 s —
         // whatever else happens (seen: windows left big).

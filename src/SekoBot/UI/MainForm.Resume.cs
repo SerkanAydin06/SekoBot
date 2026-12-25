@@ -23,7 +23,8 @@ internal sealed partial class MainForm
     /// <summary>What to go back to: the character and the work (farm, market, fishing).</summary>
     /// <param name="Work">False: only logged in again with the character (the bot wasn't working; "restart" from Telegram).</param>
     /// <param name="Why">What the message says happened ("Oyuna yeniden girildi" when null).</param>
-    private sealed record ResumeWork(string Character, int Mode, DateTime Since, bool Work = true, string? Why = null);
+    /// <param name="Rest">Out of the game on purpose until then (the break, someone recording): not logged in before.</param>
+    private sealed record ResumeWork(string Character, int Mode, DateTime Since, bool Work = true, string? Why = null, DateTime? Rest = null);
 
     /// <summary>The work to go back to — kept on disk too (devam-N.json): a PARDUS that restarts (an update of its own)
     /// still knows it (seen 2026-11-26: restarted while its game was stuck after an update, it forgot to go back).</summary>
@@ -38,14 +39,14 @@ internal sealed partial class MainForm
                 if (value == null)
                     File.Delete(ResumeFile);
                 else
-                    File.WriteAllText(ResumeFile, JsonSerializer.Serialize(new SavedResume(value.Character, value.Mode, value.Since, _gameFolder)));
+                    File.WriteAllText(ResumeFile, JsonSerializer.Serialize(new SavedResume(value.Character, value.Mode, value.Since, _gameFolder, value.Rest)));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Trouble.Tell("Devam notu yazılamadı", ex); }
         }
     }
     private ResumeWork? _resumeNote;
 
-    private sealed record SavedResume(string Character, int Mode, DateTime Since, string? Folder);
+    private sealed record SavedResume(string Character, int Mode, DateTime Since, string? Folder, DateTime? Rest = null);
     private static string ResumeFile => Path.Combine(ProfileStore.Directory, $"devam-{Instance.Number}.json");
     /// <summary>A note older than this is not gone back to (the user will have done something else).</summary>
     internal static readonly TimeSpan ResumeNoteFor = TimeSpan.FromHours(3);
@@ -63,10 +64,17 @@ internal sealed partial class MainForm
                 File.Delete(ResumeFile);
                 return;
             }
-            _resumeNote = new ResumeWork(saved.Character, saved.Mode, saved.Since);
+            _resumeNote = new ResumeWork(saved.Character, saved.Mode, saved.Since, Rest: saved.Rest);
             _gameFolder ??= saved.Folder;
             _gameGoneAt = DateTime.Now;
             WriteLog($"↩ Yarım kalan iş hatırlandı: {saved.Character} ile {ModeName(saved.Mode)} devam edecek (oyun açık değilse başlatılacak).");
+            // Updated in the middle of a break (2026-12-25 05:46: logged in again after 2 of its 15 minutes): the rest of it waited.
+            if (StillResting(saved.Rest, DateTime.Now) is { } until)
+            {
+                _rest = RestStage.Resting;
+                _restUntil = until;
+                WriteLog($"☕ Çıkış molası sürüyor: {until:HH:mm}'de yeniden girilecek.");
+            }
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
     }
