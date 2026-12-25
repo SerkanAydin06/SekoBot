@@ -125,6 +125,7 @@ internal sealed partial class MainForm
         MorningReport();
         WatchBots();
         WatchGoals();
+        WatchDisk();
         CheckWhisperInbox();
         if (!shown)
             return;
