@@ -93,6 +93,11 @@ internal sealed class PlayerVideos(Action<string> log)
     {
         try
         {
+            // The short ones of getting stuck come often: they never push out the others.
+            long stuck = 0;
+            foreach (var file in new DirectoryInfo(folder).GetFiles($"* - {StuckVideos.Mark}*.mp4").OrderByDescending(f => f.LastWriteTimeUtc))
+                if ((stuck += file.Length) > StuckVideos.MostBytes)
+                    file.Delete();
             long total = 0;
             foreach (var file in new DirectoryInfo(folder).GetFiles("*.mp4").OrderByDescending(f => f.LastWriteTimeUtc))
                 if ((total += file.Length) > most || DateTime.UtcNow - file.LastWriteTimeUtc > KeepFor)

@@ -12,10 +12,21 @@ internal sealed partial class Brain
     private int _meterWay = -1, _meterBack, _meterStops;
     private bool _meterStanding = true;
     private double _meterWalked, _meterStuck;
+    /// <summary>What the character pushes against without moving, in words (<see cref="StuckVideos"/>); null: it isn't held up.</summary>
+    private string? _blockedBy;
+
+    /// <summary>Taken once: a look the brain didn't think in (at the bag, say) counts for nothing.</summary>
+    internal string? TakeBlockedBy()
+    {
+        string? by = _blockedBy;
+        _blockedBy = null;
+        return by;
+    }
 
     private void MeterTick(GameState state, BotProfile p, List<BotAction> actions)
     {
         var now = state.Time;
+        _blockedBy = null;
         if (!p.NavigateMode || state.Position == null)
             return;
         double step = _meterLast == Never || now - _meterLast > Ms(1000) ? 0 : (now - _meterLast).TotalSeconds;
@@ -27,7 +38,10 @@ internal sealed partial class Brain
         {
             _meterWalked += step;
             if (state.Walking == false && now - _attackReleasedAt >= Ms(700))
+            {
                 _meterStuck += step;
+                _blockedBy = StuckVideos.InFront(state.Position.Value, HeldDirection(state), state.Bodies, KnownObstacles(state));
+            }
             if (_meterWay >= 0 && Steering.Apart(way, _meterWay) >= 3 && now - _meterWalkedAt < Ms(MeterQuickMs))
                 _meterBack++;
             _meterWay = way;

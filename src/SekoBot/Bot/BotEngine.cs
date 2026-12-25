@@ -159,6 +159,7 @@ internal sealed partial class BotEngine : IDisposable
 
     private bool _previewShown = true;
     private PlayerVideos? _playerVideos;
+    private StuckVideos? _stuckVideos;
 
     /// <summary>How often the bot looks: as set; playing from the picture as often as it can (30 a second).</summary>
     private static int LookFps(BotProfile p) => p.ScreenPlay ? 30 : Math.Clamp(p.PerceptionFps, 1, 30);
@@ -193,7 +194,7 @@ internal sealed partial class BotEngine : IDisposable
     /// <summary>Killing mobs from memory, nothing of the screen looked at: not dead, not at the bag, the shop, a video…</summary>
     private bool PlainFarm(WorldSnapshot? world, BotProfile profile) =>
         !profile.ScreenPlay && world is { Dead: false, ReviveReady: false } && BotRunning && !ScanningMarket && !Fishing && !SellingNow && !_selling
-        && !_cleaner.Active && !_refill.Active && !_tidying && !_whisper.Active && _channelSince == null && _playerVideos?.Filming != true
+        && !_cleaner.Active && !_refill.Active && !_tidying && !_whisper.Active && _channelSince == null && _playerVideos?.Filming != true && _stuckVideos?.Filming != true
         && DateTime.Now > _noticeLookUntil && Volatile.Read(ref _recorder) == null;
 
     private LoadMeter? _load;
@@ -370,6 +371,9 @@ internal sealed partial class BotEngine : IDisposable
                         // Farming only: in the town and the market there is always someone.
                         _playerVideos ??= new(_log);
                         _playerVideos.Tick(frame, !vision && BotRunning && !ScanningMarket && !SellingNow ? world : null, CharacterName, now);
+                        _stuckVideos ??= new(_log);
+                        _stuckVideos.Tick(frame, !vision && BotRunning && !ScanningMarket && !Fishing && world is { Dead: false },
+                            _brain.TakeBlockedBy() is { } by && !SellingNow ? by : null, SellingNow ? "satış yolu" : _brain.Doing ?? "", !_playerVideos.Filming, CharacterName, now);
                         // Playing from the picture: memory does nothing for the bot (it is only compared with).
                         if (profile.ScreenPlay)
                             VisionTick(frame, now, profile);
@@ -1064,6 +1068,7 @@ internal sealed partial class BotEngine : IDisposable
         StopBot("bağlantı kapandı");
         StopRecording();
         _playerVideos?.End();
+        _stuckVideos?.End(_clock.Elapsed);
         lock (_marketGate)
             if (_market is { Changed: true } market)
                 SaveMarket(market, last: true);

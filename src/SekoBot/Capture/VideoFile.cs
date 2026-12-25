@@ -24,14 +24,19 @@ internal sealed class VideoFile
     private readonly Channel<(Frame Frame, TimeSpan At)> _frames = Channel.CreateBounded<(Frame, TimeSpan)>(
         new BoundedChannelOptions(4) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
     private readonly int _width, _height;
+    private readonly Queue<(Frame Frame, TimeSpan At)> _before;
     private TimeSpan? _start, _last;
 
     /// <summary>Done when the file is whole; false: it couldn't be written (told through <c>Background.Quiet</c>).</summary>
     public Task<bool> Done { get; }
     public string Path { get; }
 
-    public VideoFile(string path, int width, int height)
+    /// <param name="before">Pictures from before the start (oldest first, any size of the same shape); the video disposes them.</param>
+    public VideoFile(string path, int width, int height, IReadOnlyList<(Frame Frame, TimeSpan At)>? before = null)
     {
+        _before = new(before ?? []);
+        if (_before.TryPeek(out var first))
+            _start = first.At;
         Path = path;
         (_width, _height) = SizeOf(width, height);
         Done = Task.Run(WriteAsync);
@@ -74,7 +79,10 @@ internal sealed class VideoFile
                 var wait = e.Request.GetDeferral();
                 try
                 {
-                    if (await _frames.Reader.WaitToReadAsync() && _frames.Reader.TryRead(out var next))
+                    bool early = _before.TryDequeue(out var next);
+                    if (early)
+                        next.At -= _start!.Value;
+                    if (early || await _frames.Reader.WaitToReadAsync() && _frames.Reader.TryRead(out next))
                         using (next.Frame)
                         {
                             var sample = MediaStreamSample.CreateFromBuffer(Nv12(Scaled(next.Frame, _width, _height), _width, _height).AsBuffer(), next.At);
@@ -142,9 +150,10 @@ internal sealed class VideoFile
     }
 
     /// <summary>The picture in the video's size, BGRA rows one under another (a fresh array: the encoder keeps it a while).</summary>
-    internal static byte[] Scaled(Frame frame, int width, int height)
+    /// <param name="into">An array nobody needs any more, used again when it is the right size.</param>
+    internal static byte[] Scaled(Frame frame, int width, int height, byte[]? into = null)
     {
-        var data = new byte[width * height * 4];
+        var data = into?.Length == width * height * 4 ? into : new byte[width * height * 4];
         var from = GCHandle.Alloc(frame.Data, GCHandleType.Pinned);
         var to = GCHandle.Alloc(data, GCHandleType.Pinned);
         try
