@@ -199,6 +199,8 @@ internal sealed partial class MainForm
             }
         }
         AccountTick(e, inGame, world != null && BotEngine.IsLoginScreen(world.MapName));
+        if (inGame && !Vision && e.CharacterName.Length > 0)
+            ChannelTick(e, world!.Channel);
         bool working = e.BotRunning || e.Fishing || e.ScanningMarket;
 
         // An update is out (the game sent us to its login screen and says its version is old): the work noted, the game

@@ -10,7 +10,91 @@ internal sealed partial class BotEngine
     /// The chosen account written into the game's login screen: the name's box clicked, emptied and written, then the
     /// password's (none given: the one the game keeps in that box is left). Null: done; else why not (never with the name or the password in it).
     /// </summary>
-    public async Task<string?> WriteAccountAsync(string name, string password)
+    /// <param name="others">The names of the other accounts (null: written whatever stands there).</param>
+    /// <returns>Already: the name stood there with a password, nothing written (the user, 2026-12-25: "boşuna tekrar yazmamalı").</returns>
+    public async Task<(string? Wrong, bool Already)> SignInAsync(string name, string password, IReadOnlyList<string>? others)
+    {
+        if (others != null && WithLatestFrame(frame => ScreenLogin.Boxes(frame) is { } b && ScreenLoginText.Filled(frame, b.Password)
+                ? ScreenLoginText.Cut(frame, ScreenLoginText.Inside(b.Name)) : null) is { } piece
+            && ScreenLoginText.SameName(string.Concat((await ScreenLoginText.Read(piece)).Select(l => l.Text)), name, others))
+            return (null, true);
+        return (await WriteAccountAsync(name, password), false);
+    }
+
+    /// <summary>
+    /// The channel chosen in the login screen's list (the game always shows the one chosen there last, not the one the
+    /// character went to in the game). What came of it, for the log; Done: it stands in the box.
+    /// </summary>
+    public async Task<(bool Done, string Text)> ChooseLoginChannelAsync(int channel)
+    {
+        async Task<int> InBox(Rectangle box)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                if (WithLatestFrame(frame => ScreenLoginText.Cut(frame, ScreenLoginText.Inside(box))) is { } piece
+                    && (await ScreenLoginText.Read(piece)).Select(l => ScreenLoginText.Channel(l.Text)).FirstOrDefault(n => n > 0) is > 0 and var n)
+                    return n;
+                await Task.Delay(300, _cts.Token);
+            }
+            return 0;
+        }
+        if (WithLatestFrame(ScreenLogin.AllBoxes) is not { } boxes)
+            return (false, "kanal kutusu bulunamadı");
+        var box = boxes.Channel;
+        var input = LoginInput();
+        bool Login() => LoginNow() is { Showing: true, Waiting: false, LoggedIn: false };
+        // Nothing there to press: right above the name's box.
+        var aside = new Point(box.Right - box.Width / 8, Math.Max(4, boxes.Name.Top - box.Height / 2));
+        int first = await InBox(box);
+        if (first == 0)
+        {
+            // The game's mouse may stand on the writing.
+            await RunAsync(input, new HoverAction(aside), _cts.Token);
+            await Task.Delay(300, _cts.Token);
+            first = await InBox(box);
+        }
+        if (first == channel)
+            return (true, $"kanal {channel} zaten seçili");
+        if (first == 0)
+            return (false, "kanal kutusundaki yazı okunamadı");
+        if (!await RunAsync(input, new ClickAction(BagCleaner.ClickPoint(box), Slow: true, Fast: true, StillWanted: Login), _cts.Token))
+            return (false, "kanal kutusuna tıklanamadı");
+        // The list may open under the box or over it: looked for in the whole column.
+        List<ScreenLoginText.Line> lines = [];
+        Rectangle? row = null;
+        for (int i = 0; i < 4 && row == null; i++)
+        {
+            await Task.Delay(500, _cts.Token);
+            if (WithLatestFrame(frame => ScreenLoginText.Cut(frame, Rectangle.FromLTRB(box.Left - box.Width / 10, boxes.Password.Bottom, box.Right + box.Width / 10, frame.Height))) is { } piece)
+                row = ScreenLoginText.Row(lines = await ScreenLoginText.Read(piece), channel, box);
+        }
+        if (row is { } at && await RunAsync(input, new ClickAction(BagCleaner.ClickPoint(at), Slow: true, Fast: true, StillWanted: Login), _cts.Token))
+        {
+            await RunAsync(input, new HoverAction(aside), _cts.Token);
+            await Task.Delay(600, _cts.Token);
+            int now = await InBox(box);
+            if (now == channel)
+                return (true, $"kanal {first} seçiliydi, kanal {channel} seçildi");
+        }
+        // Kept to see how the list looks (from under the password down: no name in it).
+        try
+        {
+            WithLatestFrame(frame =>
+            {
+                RoadMap.SavePicture(frame, Rectangle.FromLTRB(Math.Max(0, box.Left - box.Width / 4), boxes.Password.Bottom, frame.Width, frame.Height),
+                    Path.Combine(Config.ProfileStore.Directory, "pencere-ornek", $"giris-kanal-{DateTime.Now:MMdd-HHmmss}.png"));
+                return true;
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException) { }
+        // A list left open would take the click meant for "Giriş Yap": closed by a click on nothing, above the name's box.
+        await RunAsync(input, new ClickAction(aside, Slow: true, Fast: true, StillWanted: Login), _cts.Token);
+        await Task.Delay(300, _cts.Token);
+        var seen = lines.Where(l => !box.IntersectsWith(l.At)).Select(l => ScreenLoginText.Channel(l.Text)).Where(n => n > 0).Distinct().Order().ToList();
+        return (false, row != null ? $"kanal {channel} listeden seçilemedi" : seen.Count > 0 ? $"listede kanal {channel} bulunamadı (okunanlar: {string.Join(", ", seen)})" : "kanal listesi okunamadı");
+    }
+
+    private async Task<string?> WriteAccountAsync(string name, string password)
     {
         if (WithLatestFrame(ScreenLogin.Boxes) is not { } boxes)
             return "giriş ekranındaki kutular bulunamadı";

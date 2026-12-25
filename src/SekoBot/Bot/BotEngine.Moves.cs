@@ -34,6 +34,12 @@ internal sealed partial class BotEngine
     /// <summary>The trip to the market NPC was asked for by the user (Telegram), not after a channel change.</summary>
     private volatile bool _errandAsked;
     private string? _channelWhy;
+    /// <summary>The one channel to go to (0: the emptiest other one).</summary>
+    private int _channelTo;
+
+    /// <summary>In the game on another channel than before it was lost: back to that one on the next calm moment.</summary>
+    public void BackToChannel(int channel) =>
+        AskChannel($"🔀 Oyundan çıkmadan önceki kanala ({channel}) geri dönülüyor.", channel);
     private readonly Dictionary<(string Map, int Channel), DateTime> _ownSeen = [];
     private DateTime _ownSince = DateTime.MinValue, _botTalkAt = DateTime.MinValue;
 
@@ -46,8 +52,9 @@ internal sealed partial class BotEngine
     public string? TakeLeave() => Interlocked.Exchange(ref _leaveWhy, null);
 
     /// <summary>A channel change wanted on the next calm moment, with the line the log gets then.</summary>
-    private void AskChannel(string why)
+    private void AskChannel(string why, int to = 0)
     {
+        _channelTo = to;
         _channelWhy = why;
         _channelAsked = true;
     }

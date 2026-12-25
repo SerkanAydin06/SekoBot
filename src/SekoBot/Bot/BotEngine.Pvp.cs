@@ -379,10 +379,10 @@ internal sealed partial class BotEngine
         if (screen is { WindowOpen: true } window)
         {
             // The emptiest other channel — one none of our bots is on here when there is such (see CrowdTick).
-            var target = window.Boxes.Where(b => b.Channel != window.Current).OrderBy(b => _channelAvoid.Contains(b.Channel)).ThenBy(b => b.Full).FirstOrDefault();
+            var target = window.Boxes.Where(b => b.Channel != window.Current && (_channelTo == 0 || b.Channel == _channelTo)).OrderBy(b => _channelAvoid.Contains(b.Channel)).ThenBy(b => b.Full).FirstOrDefault();
             if (target.Channel == 0)
             {
-                EndChannelChange("🔀 Geçilecek başka kanal yok.", notify: false);
+                EndChannelChange(_channelTo > 0 ? $"🔀 Kanal {_channelTo} listede yok; bu kanalda kalınıyor." : "🔀 Geçilecek başka kanal yok.", notify: false);
                 return [new KeyTapAction(p.Keys.CloseWindow)];
             }
             if (window.Selected != target.Channel)
@@ -433,6 +433,7 @@ internal sealed partial class BotEngine
     {
         _changePending = null;
         _channelSince = null;
+        _channelTo = 0;
         _channelAfterRevive = false;
         if (_input != null && !_cleaner.Active)
             _input.HoldFront = false;
