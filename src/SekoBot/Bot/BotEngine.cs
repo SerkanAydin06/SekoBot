@@ -181,20 +181,11 @@ internal sealed partial class BotEngine : IDisposable
     private long _picturedAt, _picturesUntil;
     internal static readonly TimeSpan PictureEvery = TimeSpan.FromMilliseconds(500);
 
-    /// <summary>In the market between the click on a stall and its shop opening: the way there is followed in memory, the picture
-    /// only shows whether the game still draws. Five a second say that as well; with a shop open every picture comes, as before.</summary>
-    private volatile bool _awaitingShop;
-    internal static readonly TimeSpan PictureEveryOnWay = TimeSpan.FromMilliseconds(200);
-
-    /// <summary>How long a picture does for the next looks too; null: every one is copied.</summary>
-    internal static TimeSpan? PicturePause(bool plainFarm, bool awaitingShop, bool vision) =>
-        vision ? null : plainFarm ? PictureEvery : awaitingShop ? PictureEveryOnWay : null;
-
     private bool WantsPixels()
     {
         long now = Stopwatch.GetTimestamp();
-        if (!_previewShown && PicturePause(_plainFarm, _awaitingShop, Profile.ScreenPlay) is { } pause && now > Interlocked.Read(ref _picturesUntil)
-            && Stopwatch.GetElapsedTime(Interlocked.Read(ref _picturedAt), now) < pause)
+        if (_plainFarm && !_previewShown && now > Interlocked.Read(ref _picturesUntil)
+            && Stopwatch.GetElapsedTime(Interlocked.Read(ref _picturedAt), now) < PictureEvery)
             return false;
         Interlocked.Exchange(ref _picturedAt, now);
         return true;
@@ -269,8 +260,7 @@ internal sealed partial class BotEngine : IDisposable
             {
                 fpsFrames++;
                 Interlocked.Increment(ref _framesReceived);
-                // A look without its picture says nothing of the game in the market: a machine hands on the same picture while it stands still.
-                if ((!frame.HasPixels ? !ScanningMarket : _freezes.Differs(frame.Data.AsSpan(0, frame.Stride * frame.Height), frame.Stride)) && _freezes.Drawn(frame.CreatedAt) is { } froze && (BotRunning || ScanningMarket || Fishing))
+                if ((!frame.HasPixels || _freezes.Differs(frame.Data.AsSpan(0, frame.Stride * frame.Height), frame.Stride)) && _freezes.Drawn(frame.CreatedAt) is { } froze && (BotRunning || ScanningMarket || Fishing))
                     _log($"❄ Oyun {froze / 1000:0} saniye dondu (hiçbir şey çizmedi); o sırada bir şey yapılamadı.");
                 // The load line is of the farm; at the market this is what a slow reading comes from.
                 if (ScanningMarket && DateTime.Now - _freezesToldAt >= TimeSpan.FromMinutes(10))

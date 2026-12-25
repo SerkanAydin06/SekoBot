@@ -62,6 +62,7 @@ internal sealed partial class MainForm
         Window("Analiz", "Kazanç geçmişi, servet, moblar, satışlar", "trend", () => OpenInsight(InsightForm.Tab.Growth), "rapor grafik gelisim");
         Window("Gün özeti", "Bütün botların bugünkü kazancı, en değerli eşyalar, düne göre fark", "clock", () => OpenInsight(InsightForm.Tab.Day), "bugun rapor ozet", first: false);
         Window("Tüm günlükler", "Bütün botlar yan yana, canlı", "list", () => AllLogsForm.Open(), "botlar makineler ekran");
+        Window("PARDUS Merkez", "Bütün botlar tek pencerede: ekran, düğmeler, günlük, pazar", "grid", OpenCenter, "panel kontrol botlar yonet");
         Window("Canlı harita", "Moblar, yollar, engeller", "map", OpenLiveMap, "rota engel isi");
         Window("Oyun görüntüsü", "Oyunun canlı resmi", "eye", OpenGameView, "ekran", first: false);
         if (!Vision)

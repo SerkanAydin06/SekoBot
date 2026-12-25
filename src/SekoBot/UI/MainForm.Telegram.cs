@@ -204,6 +204,12 @@ internal sealed partial class MainForm
                 [.. names.Select(n => new TelegramButton(n, command + " " + n)).Append(new TelegramButton("Hepsi", command + " hepsi")).Chunk(2)], false);
             return true;
         }
+        // The center alone: nothing here to start or stop, and no bot is heard of.
+        if (alone && CenterOnly && names.Count == 0)
+        {
+            await Say(TelegramHub.List([], DateTime.Now), null, true);
+            return true;
+        }
         if (TelegramHub.Parse(text, names) is not var (what, whom))
             return false;
         // Asked together: one that doesn't answer holds nobody.
@@ -292,7 +298,7 @@ internal sealed partial class MainForm
         if (!TelegramHub.Passed.Contains(command))
             return ("⚠ Bu komut uzaktan yapılmaz.", null);
         if (command is not ("durum" or "ekran"))
-            WriteLog($"Telegram'dan komut geldi: {(command == "yaz" ? "yaz" : text.Trim())}");
+            WriteLog($"Uzaktan komut geldi: {(command == "yaz" ? "yaz" : text.Trim())}");
         switch (command)
         {
             case "ekran":

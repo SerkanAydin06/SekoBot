@@ -32,9 +32,14 @@ internal sealed partial class MainForm
             Background.Forget(UpdateAndResumeAsync(), "Toplu güncelleme");
             return;
         }
+        if (what == WindowLayout.ShowCenter)
+        {
+            OpenCenter();
+            return;
+        }
         if (what == WindowLayout.ShowYourself)
         {
-            ShowThisOne();
+            BecomeBot(); // the window alone, when it already is the bot
             return;
         }
         if (_engine == null)
@@ -235,6 +240,12 @@ internal sealed partial class MainForm
 
     private void OpenMarketWindow(MarketForm.Tab? tab)
     {
+        if (ShowInCenter(CenterForm.Page.Market) is MarketForm page)
+        {
+            if (tab is { } chosen)
+                page.Show(chosen);
+            return;
+        }
         if (_marketWindow is { IsDisposed: false })
         {
             if (_marketWindow.WindowState == FormWindowState.Minimized)

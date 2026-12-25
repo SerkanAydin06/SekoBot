@@ -68,6 +68,19 @@ internal static class BoardPicture
 
         // The run's numbers, on the right the last hours.
         int chartW = 250, numbers = right - chartW - 24 - x, ny = box.Y + 172;
+        var tiles = TilesOf(c);
+        int tileW = numbers / Math.Max(tiles.Count, 4);
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            Cells.Line(g, tiles[i].Item1, tiny, new Rectangle(x + i * tileW, ny, tileW, 26), Theme.Faint);
+            Cells.Line(g, tiles[i].Item2, bold, new Rectangle(x + i * tileW, ny + 28, tileW, 40), tiles[i].Item3);
+        }
+        Last(g, new RectangleF(right - chartW, ny, chartW, 70), history, now, tiny);
+    }
+
+    /// <summary>The numbers of a bot's card, by what it does.</summary>
+    internal static List<(string, string, Color)> TilesOf(BotCard c)
+    {
         List<(string, string, Color)> tiles = c.Shops is { } shops
             ? [("DÜKKÂN", shops.Read.ToString("N0", Tr), Theme.Text), ("DAKİKADA", shops.Pace, shops.IsSlow ? Theme.Yellow : Theme.Green), ("KELEPİR", shops.Deals.ToString("N0", Tr), Theme.Gold), ("ARANAN", shops.Wanted.ToString("N0", Tr), Theme.GoldLight)]
             : c.Mode == "Farm" || c.Kills > 0
@@ -76,13 +89,7 @@ internal static class BoardPicture
         tiles.Add(("ÇANTA", c.BagFree is int free ? free + " boş" : "—", c.BagFree is <= 4 ? Theme.Yellow : Theme.Text));
         if (c.HpPotions is int red)
             tiles.Add(("İKSİR", red.ToString("N0", Tr), red < 50 ? Theme.Yellow : Theme.Text));
-        int tileW = numbers / Math.Max(tiles.Count, 4);
-        for (int i = 0; i < tiles.Count; i++)
-        {
-            Cells.Line(g, tiles[i].Item1, tiny, new Rectangle(x + i * tileW, ny, tileW, 26), Theme.Faint);
-            Cells.Line(g, tiles[i].Item2, bold, new Rectangle(x + i * tileW, ny + 28, tileW, 40), tiles[i].Item3);
-        }
-        Last(g, new RectangleF(right - chartW, ny, chartW, 70), history, now, tiny);
+        return tiles;
     }
 
     /// <summary>The EXP of each of the last hours as thin bars.</summary>
@@ -102,7 +109,7 @@ internal static class BoardPicture
         }
     }
 
-    private static void Bar(Graphics g, RectangleF r, double share, Color color)
+    internal static void Bar(Graphics g, RectangleF r, double share, Color color)
     {
         using (var path = Theme.RoundRect(r, r.Height / 2))
         using (var back = new SolidBrush(Theme.Border))

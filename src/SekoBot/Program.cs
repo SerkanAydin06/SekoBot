@@ -20,10 +20,12 @@ internal static class Program
         }
         // One PARDUS at a time: opened again, the one running is shown instead (after a crash or an update the one
         // before may still be closing: waited for).
+        // "PARDUS Merkez": the panel for all bots, no game here (also after an update or a crash of one opened so).
+        bool center = args.Length > 0 && args[0] == UI.CenterForm.Arg;
         bool restarted = UI.Watchdog.Restarted || Environment.GetEnvironmentVariable("SEKOBOT_UPDATED_VERSION") != null;
         if (!Instance.ClaimOnly(TimeSpan.FromSeconds(restarted ? 20 : 2)))
         {
-            UI.WindowLayout.TellAll(UI.WindowLayout.ShowYourself);
+            UI.WindowLayout.TellAll(center ? UI.WindowLayout.ShowCenter : UI.WindowLayout.ShowYourself);
             return;
         }
         // The item list changes asked for in chat, put in before the settings are read.
@@ -40,7 +42,7 @@ internal static class Program
         };
         Bot.OldPictures.KeepClean(Config.ProfileStore.Directory);
         UI.Watchdog.StartWatching();
-        Application.Run(new UI.MainForm());
+        Application.Run(new UI.MainForm(center || UI.MainForm.CenterWasAlone(restarted)));
         UI.Watchdog.ClosedOnPurpose();
     }
 }
