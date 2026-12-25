@@ -18,7 +18,11 @@ internal static class ScreenLogin
     public static Rectangle? Button(Frame frame) => Find(frame, frame.Width / 2, frame.Height / 4)?.Button;
 
     /// <summary>The name box and the password box, each where it is written in; null when they can't be told.</summary>
-    public static (Rectangle Name, Rectangle Password)? Boxes(Frame frame)
+    public static (Rectangle Name, Rectangle Password)? Boxes(Frame frame) =>
+        AllBoxes(frame) is { } all ? (all.Name, all.Password) : null;
+
+    /// <summary>The same with the channel's box, the lowest.</summary>
+    public static (Rectangle Name, Rectangle Password, Rectangle Channel)? AllBoxes(Frame frame)
     {
         if (Find(frame, frame.Width / 2, frame.Height / 4) is not { } found || found.Lines.Length < 4)
             return null;
@@ -30,7 +34,7 @@ internal static class ScreenLogin
             return null;
         Rectangle At(double up) => new(found.Fields.Left, server - (int)Math.Round(pitch * up), found.Fields.Width, height);
         var (name, password) = (At(3.40), At(2.43));
-        return name.Top < 0 || password.Top < name.Bottom ? null : (name, password);
+        return name.Top < 0 || password.Top < name.Bottom ? null : (name, password, At(-1));
     }
 
     /// <summary>The name and password boxes on a picture of the game or of a whole desktop (a smaller game somewhere on it): covered before the picture leaves the computer.</summary>

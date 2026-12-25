@@ -100,7 +100,7 @@ internal sealed partial class MainForm
             PutGameBack(e);
             return;
         }
-        if (!AccountWritten(e, now))
+        if (_choosing == null && !AccountWritten(e, now) || !ChannelChosen(e, now))
             return;
         e.PressLogin(s.Button!.Value);
         _loginTries++;

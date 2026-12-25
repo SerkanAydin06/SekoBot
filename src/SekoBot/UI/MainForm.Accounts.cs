@@ -7,7 +7,9 @@ namespace SekoBot.UI;
 internal sealed partial class MainForm
 {
     private AccountBook _accounts = AccountBook.Load();
-    private Task<string?>? _signing;
+    private Task<(string? Wrong, bool Already)>? _signing;
+    /// <summary>Written whatever the box holds: the last try with what stood there failed, or the account was changed in the list.</summary>
+    private bool _writeAnyway;
     /// <summary>Written into the login screen now showing: which account, into which game.</summary>
     private (string Name, uint Game)? _typed;
     private string _signingName = "";
@@ -24,10 +26,11 @@ internal sealed partial class MainForm
             if (!job.IsCompleted)
                 return false;
             _signing = null;
-            string? wrong = job.IsCompletedSuccessfully ? job.Result : "yazma yarıda kaldı";
+            var (wrong, already) = job.IsCompletedSuccessfully ? job.Result : ("yazma yarıda kaldı", false);
             if (wrong == null)
             {
                 _signFails = 0;
+                _writeAnyway = false;
                 _typed = (_signingName, e.Window.ProcessId);
                 // With its own character, whichever was played before.
                 if (_resume is { } resume)
@@ -37,7 +40,7 @@ internal sealed partial class MainForm
                     _accounts.SignedIn = _signingName;
                     SaveAccounts();
                 }
-                WriteLog("🔑 Seçili hesap giriş ekranına yazıldı; 'Giriş Yap'a basılacak.");
+                WriteLog(already ? "🔑 Seçili hesabın adı giriş ekranında zaten yazılı; yeniden yazılmadı." : "🔑 Seçili hesap giriş ekranına yazıldı; 'Giriş Yap'a basılacak.");
                 return true;
             }
             _signAgainAt = now + TimeSpan.FromSeconds(10);
@@ -59,7 +62,8 @@ internal sealed partial class MainForm
         }
         _signingName = account.Name;
         _enlargedAt = now; // not put back small in the middle of the writing
-        _signing = Task.Run(() => e.WriteAccountAsync(account.Name, password));
+        string[]? others = _writeAnyway ? null : [.. _accounts.Accounts.Select(a => a.Name)];
+        _signing = Task.Run(() => e.SignInAsync(account.Name, password, others));
         // Pressed as soon as it is written, not on the next look 2 s later.
         _ = _signing.ContinueWith(_ =>
         {
@@ -83,6 +87,7 @@ internal sealed partial class MainForm
         }
         _signFails = 0;
         _typed = null;
+        _writeAnyway = true;
         PutGameBack(e);
         _visionOut = _loginSeen = false;
         e.KickedWhileWorking = false;
@@ -119,5 +124,6 @@ internal sealed partial class MainForm
         _signFails = 0;
         _signAgainAt = default;
         _typed = null; // the password may be a new one
+        _writeAnyway = true;
     });
 }
