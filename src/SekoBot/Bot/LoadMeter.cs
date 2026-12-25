@@ -13,6 +13,8 @@ internal sealed class LoadMeter(int gamePid)
     private TimeSpan? _from, _lastTold;
     private TimeSpan _mine, _game;
     private int _looks, _pictures;
+    private static readonly TimeSpan Listen = TimeSpan.FromSeconds(15);
+    private AllocShare? _kinds;
     private double _lookMs;
     private long _reads, _allocated;
     private int _cleanups, _bigCleanups;
@@ -34,8 +36,14 @@ internal sealed class LoadMeter(int gamePid)
             Begin(now);
             return null;
         }
-        if (now - from < (_lastTold == null ? First : often ? Often : Every))
+        var every = _lastTold == null ? First : often ? Often : Every;
+        if (often && now - from >= every - Listen)
+            _kinds ??= new AllocShare();
+        if (now - from < every)
             return null;
+        string kinds = _kinds is { } heard ? $" [en çok harcanan veri, MB/sn: {heard.Line()}]" : "";
+        _kinds?.Dispose();
+        _kinds = null;
         var (mine, mineMb) = Of(Environment.ProcessId);
         var (game, gameMb) = Of(gamePid);
         var memory = GC.GetGCMemoryInfo();
@@ -47,7 +55,8 @@ internal sealed class LoadMeter(int gamePid)
             + Taken(gamePid)
             + $" [saniyede ms/MB: {WorkShare.Line(WorkShare.Take(), now - from)}; bellek okuması {(double)(Memory.ProcessMemory.Reads - _reads) / _looks:0}/bakış; "
             + $"yığın {GC.GetTotalMemory(false) / 1048576d:0} MB, ayrılan {(GC.GetTotalAllocatedBytes() - _allocated) / 1048576d / (now - from).TotalSeconds:0.0} MB/sn, temizlik {GC.CollectionCount(0) - _cleanups}+{GC.CollectionCount(2) - _bigCleanups}, {(GC.GetTotalPauseDuration() - _paused).TotalMilliseconds / (now - from).TotalSeconds:0.0} ms/sn durdurdu]"
-            + $" [iş parçacıkları, saniyede ms: {ThreadShare.Line(_threads, now - from)}]";
+            + $" [iş parçacıkları, saniyede ms: {ThreadShare.Line(_threads, now - from)}]"
+            + kinds;
         _lastTold = now;
         Begin(now);
         return line;
