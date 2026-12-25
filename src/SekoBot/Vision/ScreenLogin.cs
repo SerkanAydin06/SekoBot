@@ -29,12 +29,27 @@ internal static class ScreenLogin
         if (height < 8 || Math.Abs(y[^1] - y[^2] - height) > 3 || pitch < height * 1.5 || pitch > height * 3.2)
             return null;
         Rectangle At(double up) => new(found.Fields.Left, server - (int)Math.Round(pitch * up), found.Fields.Width, height);
-        var (name, password) = (At(3.32), At(2.36));
+        var (name, password) = (At(3.40), At(2.43));
         return name.Top < 0 || password.Top < name.Bottom ? null : (name, password);
     }
 
     /// <summary>The name and password boxes on a picture of the game or of a whole desktop (a smaller game somewhere on it): covered before the picture leaves the computer.</summary>
     public static Rectangle? Fields(Frame frame) => Find(frame, 0, frame.Height / 8)?.Fields;
+
+    /// <summary>A thin goldish line over most of the way, brighter than what is right above and under it.</summary>
+    private static bool PaleLine(Frame frame, int y, int left, int right)
+    {
+        if (y < 3 || y + 3 >= frame.Height)
+            return false;
+        int seen = 0, all = 0;
+        for (int x = left; x <= right; x += 2, all++)
+        {
+            var (b, g, r) = frame.Pixel(x, y);
+            if (r >= 95 && r - g >= 5 && g - b >= 15 && r - b >= 35 && r - frame.Pixel(x, y - 3).R >= 20 && r - frame.Pixel(x, y + 3).R >= 20)
+                seen++;
+        }
+        return seen >= all * 0.7;
+    }
 
     private static (Rectangle Button, Rectangle Fields, int[] Lines)? Find(Frame frame, int x0, int least)
     {
@@ -74,8 +89,15 @@ internal static class ScreenLogin
             if (best == null || apart.Count > best.Length)
                 best = [.. apart];
         }
-        // Four boxes: eight lines (six at least: one may be covered by the mouse or a glow).
-        if (best is not { Length: >= 6 })
+        if (best is not { Length: >= 4 })
+            return null;
+        // The others at the same ends that aren't gold all along: cut by the mouse, or paler round the box being written in
+        // (2026-12-25: the name just written, five whole lines left, the login screen not known any more, never logged in).
+        for (int y = h / 20; y < h * 9 / 10; y++)
+            if (best.All(l => Math.Abs(l.Y - y) > 3) && PaleLine(frame, y, best[0].Left, best[0].Right))
+                best = [.. best.Append((y, best[0].Left, best[0].Right)).OrderBy(l => l.Item1)];
+        // Four boxes: eight lines (six at least).
+        if (best.Length < 6)
             return null;
         int left = best[0].Left, right = best[0].Right, width = right - left, bottom = best[^1].Y;
         // The button under the last box: dark from top to bottom, on both its sides (its writing in the middle).

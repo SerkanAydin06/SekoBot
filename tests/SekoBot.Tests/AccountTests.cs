@@ -15,7 +15,9 @@ public class AccountTests
         try
         {
             var book = AccountBook.Load(file);
-            Assert.NotNull(book.Put("ali", ""));
+            Assert.NotNull(book.Put(" ", "x"));
+            Assert.Null(book.Put("ali", ""));
+            Assert.Equal("", book.Find("ali")!.Password);
             Assert.Null(book.Put(" ali ", "Gizli-123"));
             Assert.Null(book.Put("veli", "Baska-9"));
             Assert.Null(book.Current);
@@ -48,6 +50,21 @@ public class AccountTests
         Assert.InRange(boxes.Value.Password.Top, 150 + 130, 150 + 140);
         Assert.InRange(boxes.Value.Password.Bottom, 150 + 174, 150 + 188);
         Assert.Null(ScreenLogin.Boxes(ScreenWindowTests.Screen()));
+    }
+
+    [Fact]
+    public void The_screen_is_still_known_with_the_name_written_and_the_mouse_on_a_box()
+    {
+        // 2026-12-25 16:16: the name's box paler, the mouse across the channel's lowest line; never logged in.
+        using var frame = ScreenWindowTests.Screen(("giris-ekrani-yazili.png", 1157, 150));
+        Assert.NotNull(ScreenLogin.Fields(frame)); // covered before a picture leaves
+        var button = ScreenLogin.Button(frame);
+        Assert.NotNull(button);
+        Assert.InRange(button.Value.Top + button.Value.Height / 2, 770, 800);
+        var boxes = ScreenLogin.Boxes(frame);
+        Assert.NotNull(boxes);
+        Assert.InRange(boxes.Value.Name.Top, 184, 194);
+        Assert.InRange(boxes.Value.Password.Top, 280, 290);
     }
 
     [Theory]
