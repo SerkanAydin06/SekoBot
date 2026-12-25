@@ -129,6 +129,15 @@ public class LiveLineTests
             Assert.Equal(["dur", "ekran"], done);
             LiveLine.Obey = null;
 
+            // A shop read by one bot reaches the other one in the market.
+            Bot.MarketTogether.Forget();
+            Bot.MarketTogether.Said? came = null;
+            Bot.MarketTogether.Came = s => came = s;
+            Bot.MarketTogether.Read("s|shop", new Bot.MarketBook.Shop { Id = 5, Owner = "Veli", Seen = DateTime.Now, Items = [new() { Name = "İnci", Price = 7 }] });
+            await Until(() => came != null);
+            Assert.Equal(("s|shop", "Veli", "İnci"), (came!.Market, came.Shops[0].Shop.Owner, came.Shops[0].Shop.Items[0].Name));
+            Bot.MarketTogether.Came = null;
+
             // The screen: only while a window looks.
             int taken = 0, side = 0;
             using var picture = new System.Drawing.Bitmap(400, 300);

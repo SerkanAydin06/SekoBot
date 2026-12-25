@@ -154,6 +154,28 @@ internal sealed partial class BotEngine
 
     private DateTime _marketDiskAt;
 
+    /// <summary>What another bot read of this same market just now (the user, 2026-12-18: "tüm pazar bilgileri ortak").</summary>
+    private void TakeTogether(MarketTogether.Said said)
+    {
+        // Only while watching: a book not in use takes them from the pool.
+        if (!ScanningMarket || _market is not { Folder: { } folder } book || MarketTogether.Key(folder, book.Map) != said.Market)
+            return;
+        int came = said.Shops.Count(s => s?.Shop != null && book.TakeReading(s.Shop, s.Age, DateTime.Now));
+        if (came == 0)
+            return;
+        bool first = _togetherAt == default;
+        int all = Interlocked.Add(ref _together, came);
+        if (!first && DateTime.UtcNow - _togetherAt < TimeSpan.FromMinutes(30))
+            return;
+        _togetherAt = DateTime.UtcNow;
+        _log(first ? "🤝 Bu pazarı başka bir botla birlikte okuyoruz: onun okuduğu dükkânlar burada yeniden açılmayacak."
+            : $"🤝 Son yarım saatte {all} dükkânı öbür bot okudu; onlar burada yeniden açılmadı.");
+        Interlocked.Exchange(ref _together, 0);
+    }
+
+    private int _together;
+    private DateTime _togetherAt;
+
     /// <summary>The table, the report and the bonus guide (only to look at) are written this often, and when the scan ends.</summary>
     private static readonly TimeSpan MarketTablesEvery = TimeSpan.FromMinutes(10);
     private DateTime _marketTablesAt;
@@ -612,6 +634,10 @@ internal sealed partial class BotEngine
         _marketPace.Clear();
         _lastShopRead = "";
         MarketRound = new MarketRoundNow(1, 0, toRead, gone, 0, roundStarted, null, "");
+        string together = MarketTogether.Key(book.Folder ?? MarketFolder, book.Map);
+        _togetherAt = default;
+        MarketTogether.Came = TakeTogether;
+        bool Left(int id) => MarketTogether.Left(together, id, DateTime.UtcNow);
         // Shops that open while the scan goes on are read first; those standing at the start are read
         // nearest first (going after every never-read one across the market zigzags: seen 5 s a shop).
         var standing = shops.Select(s => s.Id).ToHashSet();
@@ -725,7 +751,7 @@ internal sealed partial class BotEngine
                 foreach (var target in book.BuyTargets(shops.Select(s => s.Id).ToHashSet())
                              .OrderBy(t => new Vec3(t.X, t.Y, world.Player.Z).DistanceXY(world.Player)))
                 {
-                    if (buyVisited.TryGetValue(target.Id, out var visited) && DateTime.Now - visited < BuyRevisit)
+                    if (buyVisited.TryGetValue(target.Id, out var visited) && DateTime.Now - visited < BuyRevisit || Left(target.Id))
                         continue;
                     if (tries.GetValueOrDefault(target.Id) >= ShopTries)
                     {
@@ -742,7 +768,9 @@ internal sealed partial class BotEngine
                 }
                 // Shops never read (new in the market) come first.
                 var unread = shops.Where(s => !standing.Contains(s.Id) && !book.Has(s.Id) && !Done(s.Id)).Select(s => s.Id).ToHashSet();
-                next ??= NextShop(shops, world, camera, state, unread.Count > 0 ? id => Done(id) || !unread.Contains(id) : Done);
+                bool NotNow(int id) => Done(id) || unread.Count > 0 && !unread.Contains(id);
+                // One another bot is going to is left to it, unless nothing else is left.
+                next ??= NextShop(shops, world, camera, state, id => NotNow(id) || Left(id)) ?? NextShop(shops, world, camera, state, NotNow);
                 if (next == null)
                 {
                     if (!continuous)
@@ -780,6 +808,7 @@ internal sealed partial class BotEngine
                     roundStarted = DateTime.Now;
                     continue;
                 }
+                MarketTogether.Goes(together, next.Id, DateTime.UtcNow);
                 var where = new Vec3(next.X, next.Y, world.Player.Z);
                 double away = where.DistanceXY(world.Player);
                 // Near and drawn: click its stall (on screen), the game walks up to it and opens it.
@@ -1219,6 +1248,9 @@ internal sealed partial class BotEngine
         }
         await TakePicturesAsync(shop, token);
         await BuyWantedAsync(input, book, shop, token);
+        // After the buying: another bot told before it would run here for the same thing.
+        if (book.Reading(shop.Id) is { } reading)
+            MarketTogether.Read(MarketTogether.Key(book.Folder ?? MarketFolder, book.Map), reading);
         // Closed with Esc, tried again and again (3 presses and one failed memory read ended the whole watch:
         // "Pazar taraması hatası: … dükkanı kapanmadı", 2026-11-30); only a window that stays open ~45 s stops it.
         int pressed = 0, held = 0, still = 0;
