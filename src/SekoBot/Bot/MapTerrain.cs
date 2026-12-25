@@ -402,6 +402,22 @@ internal sealed class MapTerrain
         return way;
     }
 
+    /// <summary>
+    /// The way walked so far is kept instead of a newly drawn one that is much longer: nothing held us up, only the
+    /// character stands a little beside it and the nearest road to there is another one (2026-12-25: round some mobs, 8 m beside
+    /// the road, the way led 234 m back instead of 106 m on; there and back for five minutes, twice). The rest of it, round the mobs on it; null: the new one.
+    /// </summary>
+    internal List<Vec3>? KeptWay(Vec3 me, IReadOnlyList<Vec3> old, IReadOnlyList<Vec3>? drawn, IReadOnlyList<Circle> mobs, IReadOnlyList<Circle>? avoid)
+    {
+        if (old.Count == 0)
+            return null;
+        var rest = old.Skip(NextCorner(old, me)).ToList();
+        if (rest.Count == 0 || me.DistanceXY(rest[0]) > 6000 || drawn is { Count: > 0 } && Length(me, drawn) < Length(me, rest) + KeptWayLonger)
+            return null;
+        return AroundMobs(me, rest, [.. mobs.Where(c => !c.Holds(rest[^1], Margin) && !c.Holds(me, Margin))], avoid);
+    }
+    internal const double KeptWayLonger = 3000;
+
     /// <summary>A round place to keep away from (world units).</summary>
     internal readonly record struct Circle(double X, double Y, double R)
     {

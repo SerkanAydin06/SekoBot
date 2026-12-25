@@ -690,7 +690,7 @@ internal sealed partial class BotEngine
         // Every 30 s a line in the log (2026-12-21: the way back from the shop took 1 to 6 minutes, nothing said why).
         var toldAt = started;
         double toldLeft = double.NaN, startLeft = double.NaN;
-        int redrawn = 0;
+        int redrawn = 0, keptWays = 0, wayStucks = 0;
         void Progress(WorldSnapshot w, bool end)
         {
             var now = _clock.Elapsed;
@@ -707,7 +707,7 @@ internal sealed partial class BotEngine
             int chasing = w.Mobs.Count(m => m.Hp > 0 && m.AttacksMe);
             int near = w.Mobs.Count(m => m.Hp > 0 && m.Position.DistanceXY(w.Player) < MapTerrain.MobsAhead / 2);
             _log(end
-                ? $"🚶 Yürüyüş bitti: {(now - started).TotalSeconds:0} sn, {startLeft / 100:0} m → {left / 100:0} m kaldı; yol {redrawn} kez çizildi, {stuck} kez takılındı."
+                ? $"🚶 Yürüyüş bitti: {(now - started).TotalSeconds:0} sn, {startLeft / 100:0} m → {left / 100:0} m kaldı; yol {redrawn} kez çizildi{(keptWays > 0 ? $" ({keptWays} kez ters yöne dönülmedi)" : "")}, {stuck} kez takılındı."
                 : $"🚶 Yol: kalan {left / 100:0} m, son {(now - toldAt).TotalSeconds:0} sn'de {(toldLeft - left) / 100:0} m yaklaşıldı; peşte {chasing} mob, 20 m içinde {near}; " +
                   $"yol {redrawn} kez çizildi{(_onTaught ? " (öğretilen rota)" : walked != null ? " (yürünmüş yol)" : "")}, {stuck} kez takılındı.");
             toldAt = now;
@@ -941,7 +941,16 @@ internal sealed partial class BotEngine
                     var taught = await Task.Run(() => Taught(world, target, avoid), token);
                     _onTaught = taught != null;
                     walked = taught != null || _terrain.Of(world.MapName)?.Roads != null ? null : _walked.Way(world.MapName, me, target, shun);
+                    var before = way;
                     way = taught ?? walked ?? await Task.Run(() => Route(world, target, avoid), token);
+                    // Nothing held us up, yet the new way is much longer: the one we are on is walked on.
+                    if (taught == null && walked == null && before is { Count: > 0 } && avoid.Count == wayStucks && _terrain.Of(world.MapName) is { } ground
+                        && ground.KeptWay(me, before, way, InTheWay(world, me.DistanceXY(target) + 3000), avoid) is { } kept)
+                    {
+                        way = kept;
+                        keptWays++;
+                    }
+                    wayStucks = avoid.Count;
                     wayAt = _clock.Elapsed;
                     redrawn++;
                     if (walked != null && !_toldWalkedWay)
