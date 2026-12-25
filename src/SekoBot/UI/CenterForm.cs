@@ -22,6 +22,8 @@ internal sealed class CenterForm : Form
         /// <summary>The settings pages to show in here; null: the bot's own window has them open (<see cref="OwnSettings"/> shows it).</summary>
         public Func<CenterSettings.Source?> Settings { get; init; } = () => null;
         public Action OwnSettings { get; init; } = () => { };
+        /// <summary>The virtual machines on this computer; null: it has none.</summary>
+        public MachineCare? Machines { get; init; }
     }
 
     private readonly Links _links;

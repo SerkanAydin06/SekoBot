@@ -16,7 +16,7 @@ internal static class TelegramHub
     internal static readonly TimeSpan Gone = TimeSpan.FromMinutes(20), Late = TimeSpan.FromMinutes(3);
 
     /// <summary>The commands a bot takes from another computer. Nothing else is ever passed on.</summary>
-    internal static readonly string[] Passed = ["durum", "ekran", "dur", "basla", "restart", "kapat", "guncelle", "yaz", "sat", "kanal"];
+    internal static readonly string[] Passed = ["durum", "ekran", "dur", "basla", "restart", "kapat", "guncelle", "yaz", "sat", "kanal", MachineCare.ShutDown];
 
     /// <summary>A command said to a bot (or all): "/dur ali" → dur, [Ali]; null: no bot is named (or none is called so).</summary>
     internal static (string What, string[] Names)? Parse(string text, IReadOnlyList<string> bots)
@@ -25,6 +25,12 @@ internal static class TelegramHub
         string what = TelegramNotifier.Command(text) switch { "d" or "status" => "durum", "stop" => "dur", "start" => "basla", "yenidenbaslat" => "restart", var w => w };
         if (words.Length < 2 || !Passed.Contains(what) || what == "yaz")
             return null;
+        // "basla ali pazar": the work it begins.
+        if (what == "basla" && words.Length > 2 && MainForm.WorkMeant(text) != null)
+        {
+            what += " " + words[^1];
+            words = words[..^1];
+        }
         string who = CharacterSettings.Fold(string.Join(' ', words[1..]));
         if (who is "hepsi" or "hepsini" or "tumu" or "tumunu" or "tüm" or "tümü" or "tümünü")
             return bots.Count > 0 ? (what, [.. bots]) : null;
@@ -117,9 +123,10 @@ internal static class TelegramHub
         string? ask = words[1] switch
         {
             "dur" => who + " durdurulsun mu?", "basla" => who + " başlatılsın mı?", "kapat" => who + ": oyun kapatılsın mı?", "kanal" => who + " başka kanala geçsin mi?",
+            "makinekapat" => (words[2] == "hepsi" ? "Açık makinelerin hepsi" : words[2]) + " kapatılsın mı? Windows normal kapanır; kapanmazsa gücü kesilir.",
             "birak" => who + " aranan listesinden çıkarılsın mı?", "restart" => who + ": oyun kapatılıp yeniden açılsın mı? Bot kaldığı yerden sürer.", _ => null,
         };
-        return ask == null ? null : ("❓ " + ask, [[new("✅ Evet", words[1] + " " + words[2]), new("✖ Vazgeç", words[1] == "birak" ? "arananlar" : words[2] == "hepsi" ? "botlar" : "durum " + words[2])]]);
+        return ask == null ? null : ("❓ " + ask, [[new("✅ Evet", words[1] + " " + words[2]), new("✖ Vazgeç", words[1] == "birak" ? "arananlar" : words[1] == "makinekapat" ? "makineler" : words[2] == "hepsi" ? "botlar" : "durum " + words[2])]]);
     }
 
     /// <summary>A notice about a bot ("⚠ Ali 12 dakikadır duruyor"): its buttons.</summary>

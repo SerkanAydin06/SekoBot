@@ -76,6 +76,14 @@ internal sealed class WhisperSender(Func<DmLayout?>? readNow = null)
         Problem = null;
     }
 
+    /// <summary>Only closes the message window (left open, nobody writing in it).</summary>
+    public void CloseOnly(TimeSpan now)
+    {
+        Start(now, "", "");
+        _step = Step.Close;
+        _waitUntil = now;
+    }
+
     public void Abort(string why)
     {
         _typingPending = _sendPending = null;

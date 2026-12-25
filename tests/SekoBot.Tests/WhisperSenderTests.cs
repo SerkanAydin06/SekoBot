@@ -28,6 +28,37 @@ public class WhisperSenderTests
     }
 
     [Fact]
+    public void A_message_window_left_open_is_closed_and_one_written_in_is_left()
+    {
+        var left = new BotEngine.MessageLeft();
+        Assert.False(left.Tick(S(0), true, S(0), front: true));
+        Assert.False(left.Tick(S(15), true, S(15), front: true));
+        Assert.False(left.Tick(S(25), true, S(3), front: true));   // a key 3 s ago: the user writes
+        Assert.True(left.Tick(S(45), true, S(23), front: true));
+        left.Again();
+        Assert.False(left.Tick(S(46), true, S(24), front: true));  // tried: not again at once
+        Assert.False(left.Tick(S(50), false, S(28), front: true));
+        // The user busy in another program: what they type there doesn't go to the game.
+        Assert.False(left.Tick(S(60), true, S(0), front: false));
+        Assert.True(left.Tick(S(81), true, S(0), front: false));
+        Assert.False(left.Tick(S(82), true, S(0), front: true));
+    }
+
+    [Fact]
+    public void Only_closing_presses_the_button_then_escape_and_types_nothing()
+    {
+        var sender = new WhisperSender();
+        var open = Closed with { Open = true };
+        sender.CloseOnly(S(0));
+        Assert.Equal([new ClickAction(Opener, Slow: true)], sender.Tick(S(0), open));
+        Assert.Equal([new ClickAction(Opener, Slow: true)], sender.Tick(S(5), open));
+        Assert.Equal([new KeyTapAction(System.Windows.Forms.Keys.Escape)], sender.Tick(S(10), open));
+        Assert.True(sender.Active);
+        Assert.Empty(sender.Tick(S(15), Closed));
+        Assert.False(sender.Active);
+    }
+
+    [Fact]
     public void Repeated_text_counts_only_after_another_copy_appears()
     {
         var old = new DmShown("me", "tamam", true);

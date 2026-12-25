@@ -15,6 +15,7 @@ internal sealed class BotsPage : Panel
     private readonly Card _lastCard;
     private readonly LogFeed _last;
     private readonly ProButton _allStart, _allStop, _allUpdate, _screens;
+    private readonly ProButton? _machines;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
     private readonly Dictionary<string, BotLogReader> _readers = new(StringComparer.OrdinalIgnoreCase);
     private bool _looking;
@@ -39,6 +40,8 @@ internal sealed class BotsPage : Panel
         _allStop = Button("Hepsini durdur", "stop", ButtonKind.Danger, () => TellAll("dur"));
         _allUpdate = Button("Hepsini güncelle", "refresh", ButtonKind.Ghost, () => TellAll("guncelle"));
         _screens = Button("Canlı ekranlar", "screen", ButtonKind.Ghost, () => OpenScreens(null));
+        if (links.Machines is { } care)
+            _machines = Button("Makineler", "layers", ButtonKind.Ghost, () => { if (FindForm() is { } form) MachinesForm.Open(form, care); });
         _board = new Board { Tell = Tell, ShowLog = showLog, ShowScreen = OpenScreens };
         Controls.Add(_board);
         _lastCard = new Card();
@@ -80,8 +83,10 @@ internal sealed class BotsPage : Panel
         _sums.SetBounds(gap, y, inner, P(62));
         y += P(62) + gap;
         int x = gap, high = P(34);
-        foreach (var (button, wide) in new[] { (_allStart, 142), (_allStop, 144), (_allUpdate, 152), (_screens, 142) })
+        foreach (var (button, wide) in new[] { (_allStart, 142), (_allStop, 144), (_allUpdate, 152), (_screens, 142), (_machines, 124) })
         {
+            if (button == null)
+                continue;
             button.SetBounds(x, y, P(wide), high);
             x += P(wide) + P(8);
         }
@@ -157,7 +162,7 @@ internal sealed class BotsPage : Panel
         what == "guncelle" ? all ? "Bütün botlardaki PARDUS yeni sürüme bakıp güncellensin mi?" : null
             : what is "restart" or "kapat" or "kanal" || all ? TelegramHub.Question($"sor {what} {(all ? "hepsi" : who)}")?.Text.TrimStart('❓', ' ') : null;
 
-    internal static string Doing(string what) => what switch
+    internal static string Doing(string what) => what.Split(' ')[0] switch
     {
         "basla" => "Başlatılıyor…", "dur" => "Durduruluyor…", "sat" => "Satıcıya gönderiliyor…", "kanal" => "Kanal değiştirmesi söyleniyor…",
         "restart" => "Oyunun yeniden açılması söyleniyor…", "kapat" => "Oyun kapatılıyor…", "guncelle" => "Güncelleme söyleniyor…", _ => "Söyleniyor…",
@@ -495,6 +500,9 @@ internal sealed class BotsPage : Panel
             _menu.Items.Clear();
             _menu.Items.Add("Canlı ekranı aç", null, (_, _) => ShowScreen(name));
             _menu.Items.Add("Günlüğünü göster", null, (_, _) => ShowLog(name));
+            _menu.Items.Add(new ToolStripSeparator());
+            foreach (var (what, words) in new[] { ("farm", "Farma başlat"), ("pazar", "Pazar takibine başlat"), ("balik", "Balığa başlat") })
+                _menu.Items.Add(words, null, (_, _) => Tell(name, "basla " + what));
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add("Oyunu kapatıp yeniden aç", null, (_, _) => Tell(name, "restart"));
             _menu.Items.Add("Oyunu kapat", null, (_, _) => Tell(name, "kapat"));
