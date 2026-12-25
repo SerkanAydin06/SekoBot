@@ -782,7 +782,7 @@ internal sealed partial class BotEngine
                 }
                 if (me.DistanceXY(target) < near)
                     break;
-                if (TripDrop(world) is { } precious)
+                if (TripDrop(world, home) is { } precious)
                 {
                     // An important item by the way: picked up first; the walk's time stands still meanwhile.
                     Let([]);

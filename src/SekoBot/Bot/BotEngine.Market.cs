@@ -1294,6 +1294,7 @@ internal sealed partial class BotEngine
             }
             bought.Add(item.Slot);
             want.Bought += item.Count;
+            book.Bought(shop.Id, item, DateTime.Now);
             try { ProfileStore.Save(Profile); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             string text = $"🛍 Satın alındı: {what} (tanesi {MarketBook.Yang(item.UnitPrice)}; {want.Bought}/{want.BuyMost}).";
             _log(text);

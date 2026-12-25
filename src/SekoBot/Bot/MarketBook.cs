@@ -270,6 +270,23 @@ internal sealed class MarketBook
                 .Select(x => (x.s.Id, x.s.Owner, x.s.X, x.s.Y, x.Items))];
     }
 
+    /// <summary>We bought it there: not in the shop any more (it was looked for again at once and told as "Satılmış").</summary>
+    public void Bought(int shopId, ShopItem item, DateTime now)
+    {
+        lock (_gate)
+        {
+            if (!_shops.TryGetValue(shopId, out var shop))
+                return;
+            int at = shop.Items.FindIndex(i => i.Vnum == item.Vnum && i.Count == item.Count && i.Price == item.Price);
+            if (at < 0)
+                return;
+            List<Item> left = [.. shop.Items.Where((_, i) => i != at)];
+            Sales?.Add(MarketSales.Compare(shop, shop.Owner, left, now));
+            shop.Items = left;
+            Touch();
+        }
+    }
+
     /// <summary>Of the items expected in a shop, those its new reading no longer has (the same item, count and price).</summary>
     internal static List<Item> Missing(IEnumerable<Item> expected, OpenShop read) =>
         [.. expected.Where(e => !read.Items.Any(i => i.Vnum == e.Vnum && i.Count == e.Count && i.Price == e.Price))];

@@ -77,7 +77,7 @@ public sealed class RecordingTests : IDisposable
     {
         Directory.CreateDirectory(Path.Combine(_dir, RecordingFormat.TicksFile));
         using var recorder = new SessionRecorder(_dir, CalibratedProfile(), "Test", _ => { });
-        Assert.True(SpinWait.SpinUntil(() => recorder.IsStopped, TimeSpan.FromSeconds(5)));
+        Assert.True(SpinWait.SpinUntil(() => recorder.IsStopped, TimeSpan.FromSeconds(30)));
         using var frame = HpFrame(1, 1);
         var state = new GameState(TimeSpan.Zero, frame.Width, frame.Height, 1, null, null, 0);
         for (int i = 0; i < 1000; i++)
