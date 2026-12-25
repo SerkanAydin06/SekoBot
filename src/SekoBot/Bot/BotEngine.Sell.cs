@@ -641,6 +641,9 @@ internal sealed partial class BotEngine
     internal const double HomeNear = 6000, HomeProgress = 300;
     internal static readonly TimeSpan HomeStall = TimeSpan.FromSeconds(20);
     internal static bool HomeCloseEnough(double left, TimeSpan stalled) => left <= HomeNear && stalled >= HomeStall;
+    /// <summary>Back home, 40 m or less to go and this many on us: fought there. Seen 2026-12-24/25 (7 of 32 ways back): walked
+    /// on to the very spot through the farm's own mobs, not hitting back, 5 to 15 on it and HP at 42-49 % on arriving; one death.</summary>
+    internal static bool HomeFoughtFor(double left, int attackers) => left <= 4000 && attackers >= 3;
     /// <summary>How often a walk tells how it goes.</summary>
     internal static readonly TimeSpan TripToldEvery = TimeSpan.FromSeconds(30);
     /// <summary>A mob this near the way ahead: the way is found again often (mobs move; seen: a way found 20 s before
@@ -801,6 +804,11 @@ internal sealed partial class BotEngine
                 if (home)
                 {
                     double left = me.DistanceXY(target);
+                    if (world.Mobs.Count(m => m.Hp > 0 && m.AttacksMe) is var onUs && HomeFoughtFor(left, onUs))
+                    {
+                        _log($"🚶 Alana {left / 100:0} m kaldı ama {onUs} mob saldırıyor; yürüyüş bırakıldı, önce onlar kesiliyor.");
+                        break;
+                    }
                     if (left < homeBest - HomeProgress)
                     {
                         homeBest = left;
