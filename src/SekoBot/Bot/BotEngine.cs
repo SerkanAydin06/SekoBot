@@ -520,6 +520,11 @@ internal sealed partial class BotEngine : IDisposable
                     // The same routine note again within a few minutes isn't written (the log stayed unreadable).
                     if (_notes.ShouldWrite(note.Text, state.Time))
                         _log(note.Text);
+                    if (note.Text.StartsWith("Tehlike:", StringComparison.Ordinal) && World is { } around)
+                    {
+                        _log(DangerNote.Of(around, state.Hp, _brain.HpPotionsPressed - _potionsAtDanger.Count, state.Time - _potionsAtDanger.At));
+                        _potionsAtDanger = (state.Time, _brain.HpPotionsPressed);
+                    }
                     continue;
                 }
                 _input.Enqueue(action);
@@ -1061,7 +1066,7 @@ internal sealed partial class BotEngine : IDisposable
         _playerVideos?.End();
         lock (_marketGate)
             if (_market is { Changed: true } market)
-                SaveMarket(market);
+                SaveMarket(market, last: true);
         SaveTerrainChanges(World);
         _scanCts?.Cancel();
         _marketCts?.Cancel();

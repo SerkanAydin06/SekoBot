@@ -154,13 +154,20 @@ internal sealed partial class BotEngine
 
     private DateTime _marketDiskAt;
 
-    private string SaveMarket(MarketBook book)
+    /// <summary>The table, the report and the bonus guide (only to look at) are written this often, and when the scan ends.</summary>
+    private static readonly TimeSpan MarketTablesEvery = TimeSpan.FromMinutes(10);
+    private DateTime _marketTablesAt;
+
+    private string SaveMarket(MarketBook book, bool last = false)
     {
         try
         {
+            bool tables = last || DateTime.UtcNow - _marketTablesAt > MarketTablesEvery;
+            if (tables)
+                _marketTablesAt = DateTime.UtcNow;
             // Its own server's folder: a scan ended by a change of server would write that server's shops into the new one's.
             string folder = book.Folder ?? MarketFolder;
-            string report = book.Save(folder, MapReport.Outlines(_terrain.Of(book.Map)));
+            string report = book.Save(folder, tables ? MapReport.Outlines(_terrain.Of(book.Map)) : "[]", tables, out string json);
             // Today's prices into the price history.
             var history = _history;
             if (history != null && _market == book)
@@ -171,9 +178,10 @@ internal sealed partial class BotEngine
             book.Sales?.Save(folder, book.Map, DateTime.Now);
             // The bonuses seen go into the bonus book (which bonus on which items, which values), shared by all SekoBots.
             var bonuses = BonusBook.Shared;
-            bonuses.LearnFrom(book.ToJson());
+            bonuses.LearnFrom(json);
             bonuses.Save();
-            File.WriteAllText(Path.Combine(folder, "efsun-rehberi.html"), bonuses.Html(), new System.Text.UTF8Encoding(false));
+            if (tables)
+                File.WriteAllText(Path.Combine(folder, "efsun-rehberi.html"), bonuses.Html(), new System.Text.UTF8Encoding(false));
             return report;
         }
         catch (IOException ex)
@@ -815,7 +823,7 @@ internal sealed partial class BotEngine
             why = "durduruldu";
         }
         MarketWatching = false;
-        string report = SaveMarket(book);
+        string report = SaveMarket(book, last: true);
         if (continuous)
             return $"🔁 Sürekli pazar takibi bitti ({(why.Length > 0 ? why : "durduruldu")}): {round} tur, {readNow} dükkan okundu. Listede {book.Shops} dükkan, {book.Items} ürün.";
         int failed = shops.Count(s => !Read(s.Id) && tries.GetValueOrDefault(s.Id) >= ShopTries);

@@ -170,4 +170,17 @@ public class MarketTests
         Assert.Equal("56,5 milyon", MarketBook.Yang(56_500_000));
         Assert.Equal("249.999", MarketBook.Yang(249_999));
     }
+
+    [Fact]
+    public void Prices_asked_again_are_those_of_the_changed_list()
+    {
+        var book = new MarketBook("shop");
+        OpenShop Of(int id, string owner, long price) => new(id, owner, 30, "", [new ShopItem(1, 30277, 1, price, [])]);
+        book.Add(Of(1, "Ali", 1000), DateTime.Now);
+        var first = book.Stats();
+        first.Clear(); // the caller's own list
+        Assert.Equal(1000, Assert.Single(book.Stats()).Min);
+        book.Add(Of(2, "Can", 400), DateTime.Now);
+        Assert.Equal(400, Assert.Single(book.Stats()).Min);
+    }
 }

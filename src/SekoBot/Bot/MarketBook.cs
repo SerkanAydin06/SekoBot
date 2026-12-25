@@ -239,6 +239,7 @@ internal sealed class MarketBook
 
     private void Touch()
     {
+        _version++;
         Changed = true;
         Updated = DateTime.Now;
     }
@@ -421,8 +422,22 @@ internal sealed class MarketBook
     {
         var estimate = Estimate();
         lock (_gate)
-            return [.. _shops.Values.Where(s => !Own(s.Owner)).SelectMany(s => s.Items.Select(i => (Item: i, Shop: s)))
-                .GroupBy(x => MarketPrice.Key(x.Item.Name, x.Item.Bonuses), NameComparer)
+        {
+            // Saving asks three times in a row: worked out once for the same list (for two minutes: whose shops are ours may change).
+            if (_stats is { } had && had.Version == _version && ReferenceEquals(had.By, estimate) && DateTime.UtcNow - had.At < TimeSpan.FromMinutes(2))
+                return [.. had.All];
+            var all = StatsNow(estimate);
+            _stats = (all, _version, estimate, DateTime.UtcNow);
+            return [.. all];
+        }
+    }
+
+    private (List<ItemStats> All, int Version, MarketEstimate? By, DateTime At)? _stats;
+    private int _version;
+
+    private List<ItemStats> StatsNow(MarketEstimate? estimate) =>
+            [.. _shops.Values.Where(s => !Own(s.Owner)).SelectMany(s => s.Items.Select(i => (Item: i, Shop: s)))
+                .GroupBy(x => x.Item.Key, NameComparer)
                 .Select(g => (Group: g, Bonuses: g.First().Item.Bonuses,
                     Listings: (IReadOnlyList<(double, string)>)[.. g.Select(x => (x.Item.UnitPrice, x.Shop.Owner))]))
                 .GroupBy(x => x.Group.First().Item.Name, NameComparer)
@@ -441,8 +456,7 @@ internal sealed class MarketBook
                         price?.Sellers ?? 0, price?.Low ?? 0, price?.High ?? 0, price?.Parked ?? 0, floor?.Market ?? 0, floor?.Sellers ?? 0,
                         about, about > 0 ? estimate!.Spread : 0, price?.Agree ?? 0);
                 }))
-                .OrderBy(s => s.Name, StringComparer.Create(Turkish, true))];
-    }
+                .OrderBy(s => s.Name, NameComparer)];
 
     private MarketEstimate? _estimate;
     private DateTime _estimatedAt;
@@ -542,15 +556,21 @@ internal sealed class MarketBook
 
     /// <summary>Writes the data, the table and the report; returns the report's path.</summary>
     /// <param name="walls">The map's obstacles to draw on the market map (see <see cref="MapReport.Outlines"/>).</param>
-    public string Save(string folder, string walls = "[]")
+    /// <param name="tables">The table and the report too (21 MB, only to look at); without: only when there are none yet.</param>
+    public string Save(string folder, string walls = "[]", bool tables = true) => Save(folder, walls, tables, out _);
+
+    /// <param name="json">What was written.</param>
+    public string Save(string folder, string walls, bool tables, out string json)
     {
         Directory.CreateDirectory(folder);
         string stem = Stem(folder, Map);
         TakeFromDisk(folder); // another PARDUS / computer read shops since: kept
-        string json = ToJson();
+        json = ToJson();
         Changed = false;
         File.WriteAllText(stem + ".json", json, new UTF8Encoding(false));
         Noted(stem + ".json");
+        if (!tables && File.Exists(stem + ".html"))
+            return stem + ".html";
         // With the BOM Excel reads the Turkish letters right.
         File.WriteAllText(stem + ".csv", Csv(), new UTF8Encoding(true));
         File.WriteAllText(stem + ".html", MarketReport.Html(json, walls), new UTF8Encoding(false));
@@ -663,6 +683,17 @@ internal sealed class MarketBook
         public int Socket { get; set; }
         public string Bonuses { get; set; } = "";
         [JsonIgnore] public double UnitPrice => Count > 1 ? (double)Price / Count : Price;
+        private (string Name, string Bonuses, string Key)? _key;
+        /// <summary>Its price group (<see cref="MarketPrice.Key"/>), worked out once.</summary>
+        [JsonIgnore] public string Key
+        {
+            get
+            {
+                if (_key is not { } k || !ReferenceEquals(k.Name, Name) || !ReferenceEquals(k.Bonuses, Bonuses))
+                    _key = k = (Name, Bonuses, MarketPrice.Key(Name, Bonuses));
+                return k.Key;
+            }
+        }
     }
 
     private sealed class Data

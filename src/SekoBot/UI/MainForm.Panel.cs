@@ -720,14 +720,14 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         int OnMap, int Never, DateTime? Oldest, int Shops, int Items, List<MarketBoard.Hot> Hot,
         List<MarketBoard.SoldNow> Sold, List<MarketSale> Changes, List<MarketBoard.Seller> Sellers, List<MarketBoard.BagLine> Bag) _boardCache;
 
-    /// <summary>The market watch at a glance (see <see cref="MarketBoard"/>); the list's parts looked at every 10 s.</summary>
+    /// <summary>The market watch at a glance (see <see cref="MarketBoard"/>); the list's parts looked at every 30 s (2026-12-25: a fifth of PARDUS's work in the market).</summary>
     private MarketBoard? MarketBoardNow()
     {
         if (_engine is not { } e)
             return null;
         var now = DateTime.Now;
         var book = e.CurrentMarket();
-        if (book != null && (now - _boardCache.At > TimeSpan.FromSeconds(10) || _boardCache.Map != book.Map))
+        if (book != null && (now - _boardCache.At > TimeSpan.FromSeconds(30) || _boardCache.Map != book.Map))
         {
             var wants = MarketBoard.Wants(_profile.MarketWanted, book.Cheapest);
             var kept = e.MarketStatsKept();

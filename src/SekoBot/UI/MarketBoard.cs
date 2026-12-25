@@ -52,7 +52,7 @@ internal sealed record MarketBoard(
             double off = 0;
             foreach (var i in items)
             {
-                if (!BotEngine.PricedByName(i.Name) || !stats.TryGetValue(MarketPrice.Key(i.Name, i.Bonuses), out var s) || !s.Sure || s.Average <= 0)
+                if (!BotEngine.PricedByName(i.Name) || !stats.TryGetValue(i.Key, out var s) || !s.Sure || s.Average <= 0)
                     continue;
                 priced++;
                 double under = 1 - i.UnitPrice / s.Average;
