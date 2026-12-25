@@ -28,7 +28,8 @@ internal sealed class AllocShare : EventListener
     }
 
     /// <summary>"Byte[] 31,2, String 9,4": MB a second, the most first.</summary>
-    public string Line() => Line(_bytes, _since.Elapsed.TotalSeconds);
+    // A copy: sorting the dictionary itself fails when a kind comes in meanwhile.
+    public string Line() => Line(_bytes.ToArray(), _since.Elapsed.TotalSeconds);
 
     internal static string Line(IEnumerable<KeyValuePair<string, long>> bytes, double seconds) => string.Join(", ", bytes.OrderByDescending(b => b.Value).Take(6)
         .Select(b => $"{Short(b.Key)} {b.Value / 1048576d / Math.Max(1, seconds):0.0}"));
