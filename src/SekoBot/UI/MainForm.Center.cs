@@ -68,6 +68,7 @@ internal sealed partial class MainForm
             key => _engine?.MarketJunk(key) == true || _engine == null && ThrownAway(key), BecomeBot, text => PostUi(() => WriteLog(text)))
         {
             Settings = LentSettings,
+            Ask = AskAsync,
             Machines = Native.Machines.Here ? Care : null,
             OwnSettings = () => { if (_sidePanel is { Visible: true }) GoBig(); else ShowThisOne(); OpenTab(SystemTab); },
         }, CenterOnly);

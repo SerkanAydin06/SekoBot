@@ -147,12 +147,24 @@ internal sealed partial class MainForm
         // An answer to a whisper is no command, whatever its first word is.
         if (under == 0 && !text.TrimStart().StartsWith('/') && replyTo.Length > 0 && WhisperSender.WhisperFrom(replyTo) != null)
             return false;
-        async Task Say(string words, TelegramButton[][]? buttons, bool here)
-        {
-            string? wrong = here && under > 0 ? await TelegramNotifier.EditAsync(token, chat, under, words, buttons, cancel) : "";
-            if (wrong != null && await TelegramNotifier.SendAsync(token, chat, words, buttons) is string error)
-                WriteLog(error);
-        }
+        return await HubAsync(text, new(
+            async (words, buttons, here) =>
+            {
+                string? wrong = here && under > 0 ? await TelegramNotifier.EditAsync(token, chat, under, words, buttons, cancel) : "";
+                if (wrong != null && await TelegramNotifier.SendAsync(token, chat, words, buttons) is string error)
+                    WriteLog(error);
+            },
+            (picture, words, buttons) => TelegramNotifier.SendScreenshotAsync(token, chat, picture, cancel, words, buttons)), cancel);
+    }
+
+    /// <summary>Where the answers go: the chat, or the center's own page.</summary>
+    /// <param name="Say">Words with buttons; the last: in the place of what was pressed.</param>
+    private sealed record HubTalk(Func<string, TelegramButton[][]?, bool, Task> Say, Func<byte[], string, TelegramButton[][]?, Task<string?>> Picture);
+
+    /// <summary>What was written done and answered. False: nothing of that.</summary>
+    private async Task<bool> HubAsync(string text, HubTalk talk, CancellationToken cancel)
+    {
+        Task Say(string words, TelegramButton[][]? buttons, bool here) => talk.Say(words, buttons, here);
         if (TelegramHub.Question(text) is var (ask, yesNo))
         {
             await Say(ask, yesNo, true);
@@ -208,7 +220,7 @@ internal sealed partial class MainForm
             byte[]? board = await Task.Run(() => BoardPicture.Make(HubBots(), Growth.All(AllLogs.HostFolder), DateTime.Now), cancel);
             if (board == null)
                 await Say(TelegramHub.List([], DateTime.Now), null, false);
-            else if (await TelegramNotifier.SendScreenshotAsync(token, chat, board, cancel, "", [[new("🔄 Yenile", "pano"), new("📸 Ekranlar", "ekran hepsi"), new("🤖 Botlar", "botlar")]]) is string wrong)
+            else if (await talk.Picture(board, "", [[new("🔄 Yenile", "pano"), new("📸 Ekranlar", "ekran hepsi"), new("🤖 Botlar", "botlar")]]) is string wrong)
                 WriteLog(wrong);
             return true;
         }
@@ -250,7 +262,7 @@ internal sealed partial class MainForm
         if (answers.Count(a => a.Answer.Picture != null) > 1
             && ScreenGrid.Make([.. answers.Where(a => a.Answer.Picture != null).Select(a => (a.Name, bots.Find(b => b.Name == a.Name) is { } of ? TelegramHub.Brief(of) : "", a.Answer.Picture!))]) is { } together)
         {
-            if (await TelegramNotifier.SendScreenshotAsync(token, chat, together, cancel, $"📸 {DateTime.Now:HH:mm}", [[new("🔄 Yenile", "ekran hepsi"), new("🤖 Botlar", "botlar")]]) is string error)
+            if (await talk.Picture(together, $"📸 {DateTime.Now:HH:mm}", [[new("🔄 Yenile", "ekran hepsi"), new("🤖 Botlar", "botlar")]]) is string error)
                 WriteLog(error);
             answers = [.. answers.Where(a => a.Answer.Picture == null)];
         }
@@ -260,7 +272,7 @@ internal sealed partial class MainForm
             var buttons = TelegramHub.BotButtons(name, running);
             if (picture != null)
             {
-                if (await TelegramNotifier.SendScreenshotAsync(token, chat, picture, cancel, $"📸 {name}" + (words.Length > 0 ? " · " + words : ""), whom.Length == 1 ? buttons : null) is string error)
+                if (await talk.Picture(picture, $"📸 {name}" + (words.Length > 0 ? " · " + words : ""), whom.Length == 1 ? buttons : null) is string error)
                     WriteLog(error);
             }
             else if (whom.Length == 1)

@@ -153,9 +153,15 @@ internal sealed partial class MainForm
 
     private async Task<string?> TelegramMarketAsync(string token, string chat, bool price, string words, CancellationToken cancel)
     {
+        var (answer, picture) = await MarketAnswerAsync(price, words, cancel);
+        return picture != null ? await TelegramNotifier.SendScreenshotAsync(token, chat, picture, cancel) : answer;
+    }
+
+    private async Task<(string? Text, byte[]? Picture)> MarketAnswerAsync(bool price, string words, CancellationToken cancel)
+    {
         if (words.Length == 0)
-            return price ? MarketAnswers.PriceUse : MarketAnswers.SearchUse;
-        var (answer, picture) = await Task.Run<(string?, byte[]?)>(() =>
+            return (price ? MarketAnswers.PriceUse : MarketAnswers.SearchUse, null);
+        return await Task.Run<(string?, byte[]?)>(() =>
         {
             var source = ItemSearchSource();
             if (source.Book is not { } book)
@@ -170,6 +176,5 @@ internal sealed partial class MainForm
             var sold = MarketSales.Load(BotEngine.MarketFolder, book.Map).SoldSince(now).Find(s => MarketBook.NameComparer.Equals(s.Key, key));
             return (null, MarketAnswers.Picture(key, days, source.Stats.GetValueOrDefault(key), sold, now));
         }, cancel);
-        return picture != null ? await TelegramNotifier.SendScreenshotAsync(token, chat, picture, cancel) : answer;
     }
 }

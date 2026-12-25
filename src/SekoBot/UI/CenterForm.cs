@@ -11,7 +11,7 @@ namespace SekoBot.UI;
 internal sealed class CenterForm : Form
 {
     public const string Arg = "--merkez";
-    internal enum Page { Bots, Talks, Logs, Market, Insight, Plans, Settings }
+    internal enum Page { Home, Bots, Talks, Logs, Market, Insight, Plans, Settings }
 
     /// <param name="Order">A bot told something ("dur", "basla", "ekran"…): what it answered.</param>
     /// <param name="Market">The market window made anew, to be shown in here.</param>
@@ -22,6 +22,8 @@ internal sealed class CenterForm : Form
         /// <summary>The settings pages to show in here; null: the bot's own window has them open (<see cref="OwnSettings"/> shows it).</summary>
         public Func<CenterSettings.Source?> Settings { get; init; } = () => null;
         public Action OwnSettings { get; init; } = () => { };
+        /// <summary>What was written in the box (or a button's command: true) done; each answer comes back.</summary>
+        public Func<string, bool, Action<AskReply>, Task> Ask { get; init; } = (_, _, _) => Task.CompletedTask;
         /// <summary>The virtual machines on this computer; null: it has none.</summary>
         public MachineCare? Machines { get; init; }
     }
@@ -32,13 +34,14 @@ internal sealed class CenterForm : Form
     private readonly NavButton[] _nav;
     private readonly ProButton _openBot;
     private readonly Panel _stage;
+    private readonly HomePage _home;
     private readonly BotsPage _bots;
     private readonly TalksPage _talks;
     private readonly PlansPage _plans;
     private CenterSettings? _settings;
     private int _unread;
     private readonly Dictionary<Page, Form> _forms = [];
-    private Page _page = Page.Bots;
+    private Page _page = Page.Home;
 
     internal CenterForm(Links links, bool alone, string? folder = null)
     {
@@ -60,7 +63,7 @@ internal sealed class CenterForm : Form
 
         _rail = new RailPanel { BackColor = Theme.Rail };
         Controls.Add(_rail);
-        (string Name, string Icon)[] pages = [("Botlar", "grid"), ("Mesajlar", "chat"), ("Günlükler", "list"), ("Pazar", "cart"), ("Analiz", "trend"), ("Planlar", "clock"), ("Ayarlar", "cog")];
+        (string Name, string Icon)[] pages = [("Bugün", "spark"), ("Botlar", "grid"), ("Mesajlar", "chat"), ("Günlükler", "list"), ("Pazar", "cart"), ("Analiz", "trend"), ("Planlar", "clock"), ("Ayarlar", "cog")];
         _nav = [.. pages.Select((p, i) =>
         {
             var button = new NavButton { Text = p.Name, Icon = p.Icon, Selected = i == 0, Font = new Font("Segoe UI", 10f) };
@@ -75,21 +78,30 @@ internal sealed class CenterForm : Form
 
         _stage = new Panel { BackColor = Theme.Background };
         Controls.Add(_stage);
-        _bots = new BotsPage(_folder, links, ShowLog) { Dock = DockStyle.Fill };
+        string? plans = _folder == AllLogs.HostFolder ? null : Path.Combine(_folder, "planlar.json");
+        _home = new HomePage(_folder, links, plans) { Dock = DockStyle.Fill };
+        _stage.Controls.Add(_home);
+        _bots = new BotsPage(_folder, links, ShowLog) { Dock = DockStyle.Fill, Visible = false };
         _stage.Controls.Add(_bots);
         _talks = new TalksPage(_folder, links, Unread) { Dock = DockStyle.Fill, Visible = false };
         _stage.Controls.Add(_talks);
-        _plans = new PlansPage(_folder, links, _folder == AllLogs.HostFolder ? null : Path.Combine(_folder, "planlar.json")) { Dock = DockStyle.Fill, Visible = false };
+        _plans = new PlansPage(_folder, links, plans) { Dock = DockStyle.Fill, Visible = false };
         _stage.Controls.Add(_plans);
 
-        Load += (_, _) => { Fx.Polish(this); Arrange(); _talks.Begin(); };
+        Load += (_, _) => { Fx.Polish(this); Arrange(); _talks.Begin(); _home.Focus(false); };
         Resize += (_, _) => Arrange();
         DpiChanged += (_, _) => BeginInvoke(Arrange);
         KeyDown += (_, e) =>
         {
-            if (!e.Control || e.KeyCode is < Keys.D1 or > Keys.D7)
+            if (e is { Control: true, KeyCode: Keys.K })
+            {
+                Go(Page.Home);
+                _home.Focus(true);
+            }
+            else if (e is { Control: true, KeyCode: >= Keys.D1 and <= Keys.D8 })
+                Go((Page)(e.KeyCode - Keys.D1));
+            else
                 return;
-            Go((Page)(e.KeyCode - Keys.D1));
             e.SuppressKeyPress = e.Handled = true;
         };
         FormClosing += (_, _) =>
@@ -125,7 +137,7 @@ internal sealed class CenterForm : Form
         _rail.Invalidate();
     }
 
-    private static readonly string[] Names = ["Botlar", "Mesajlar", "Günlükler", "Pazar", "Analiz", "Planlar", "Ayarlar"];
+    private static readonly string[] Names = ["Bugün", "Botlar", "Mesajlar", "Günlükler", "Pazar", "Analiz", "Planlar", "Ayarlar"];
 
     /// <summary>So many people wrote something not read yet: beside the page's name and in the window's title (the taskbar).</summary>
     private void Unread(int people)
@@ -189,6 +201,7 @@ internal sealed class CenterForm : Form
         foreach (var (at, other) in _forms)
             if (at != page && !other.IsDisposed)
                 other.Hide();
+        _home.Visible = page == Page.Home;
         _bots.Visible = page == Page.Bots;
         _talks.Visible = page == Page.Talks;
         _plans.Visible = page == Page.Plans;
@@ -222,6 +235,7 @@ internal sealed class CenterForm : Form
 
     /// <summary>For a trial's pictures.</summary>
     internal BotsPage BotsView => _bots;
+    internal HomePage HomeView => _home;
 
     private sealed class RailPanel : Panel
     {
