@@ -49,6 +49,14 @@ internal static class ScreenLoginSays
         return string.Join(" ", (await ChatText.Recognize(engine, bitmap)).Lines.Select(l => l.Text));
     }
 
+    /// <summary>The name or the password isn't right: not tried again and again with it.</summary>
+    internal static bool Wrong(string text)
+    {
+        string plain = ScreenNotice.Plain(text);
+        return !Closed(text) && new[] { "hesap", "sifre", "kullanici", "bilgi" }.Any(w => plain.Contains(w, StringComparison.Ordinal))
+            && new[] { "hatali", "yanlis", "gecersiz", "bulunamadi", "eslesm" }.Any(w => plain.Contains(w, StringComparison.Ordinal));
+    }
+
     /// <summary>"Bu hesap engellendi." (or "yasaklandı"): the account is closed, trying again is no use.</summary>
     internal static bool Closed(string text)
     {

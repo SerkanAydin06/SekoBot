@@ -59,7 +59,7 @@ internal sealed partial class MainForm
         {
             if (!File.Exists(ResumeFile) || JsonSerializer.Deserialize<SavedResume>(File.ReadAllText(ResumeFile)) is not { } saved)
                 return;
-            if (DateTime.Now - saved.Since > ResumeNoteFor || saved.Character.Length == 0)
+            if (DateTime.Now - saved.Since > ResumeNoteFor || saved.Character.Length == 0 && _accounts.Current == null)
             {
                 File.Delete(ResumeFile);
                 return;
@@ -198,6 +198,7 @@ internal sealed partial class MainForm
                 SaveProfile();
             }
         }
+        AccountTick(e, inGame, world != null && BotEngine.IsLoginScreen(world.MapName));
         bool working = e.BotRunning || e.Fishing || e.ScanningMarket;
 
         // An update is out (the game sent us to its login screen and says its version is old): the work noted, the game
@@ -267,6 +268,9 @@ internal sealed partial class MainForm
             _inGameSince = DateTime.MinValue;
             if (_selectSince == DateTime.MinValue)
                 _selectSince = now;
+            // An account's first time: the character the game shows.
+            if (resume.Character.Length == 0 && select.Selected.Length > 0)
+                _resume = resume = resume with { Character = select.Selected };
             // Waiting here long without pressing: why, told once (the user runs it from far away, by Telegram).
             if (!_selectStuckTold && now - _selectSince > SelectStuckAfter && now - _startPressedAt > SelectStuckAfter)
             {
@@ -335,7 +339,7 @@ internal sealed partial class MainForm
             _inGameSince = DateTime.MinValue;
             return;
         }
-        if (e.CharacterName.Length > 0 && !e.CharacterName.Equals(resume.Character, StringComparison.Ordinal))
+        if (resume.Character.Length > 0 && e.CharacterName.Length > 0 && !e.CharacterName.Equals(resume.Character, StringComparison.Ordinal))
         {
             // Another character came in (the user chose it): not the work of this one.
             WriteLog($"Oyuna {e.CharacterName} ile girildi ({resume.Character} değil); bot kendiliğinden başlamıyor.");

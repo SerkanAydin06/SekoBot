@@ -99,6 +99,8 @@ internal sealed partial class MainForm
             PutGameBack(e);
             return;
         }
+        if (!AccountWritten(e, now))
+            return;
         e.PressLogin(s.Button!.Value);
         _loginTries++;
         _pressedAt = now;

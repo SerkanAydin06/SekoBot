@@ -85,6 +85,8 @@ internal sealed partial class MainForm
                 return;
             if (now - _visionPressedAt < every || IpTaken("giriş yapılmıyor"))
                 return;
+            if (!AccountWritten(e, now))
+                return;
             _visionPressedAt = now;
             _visionLoginTries++;
             e.PressVisionLogin(login);

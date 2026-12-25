@@ -218,7 +218,7 @@ internal sealed class RemoteCare(string root, string run, Func<string> name, Act
     }
 
     /// <summary>Files with a login or a key in them.</summary>
-    internal static bool Secret(string path) => Path.GetFileName(path).ToLowerInvariant() is "anlik.json" or "baglanti.json" or SettingsFile or CareDesk.KeyFile;
+    internal static bool Secret(string path) => Path.GetFileName(path).ToLowerInvariant() is Config.AccountBook.FileName or "anlik.json" or "baglanti.json" or SettingsFile or CareDesk.KeyFile;
 
     /// <summary>Why this one isn't written over, moved or deleted; null: it may be. Windows would not start, or PARDUS lose everything.</summary>
     internal string? Kept(string path)
