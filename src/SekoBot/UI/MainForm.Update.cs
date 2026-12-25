@@ -118,6 +118,16 @@ internal sealed partial class MainForm
                 return;
             }
             update = update with { TelegramChat = telegramChat };
+            // A break out of the game just beginning: the login screen waited for, so the break's end is on disk and goes on after
+            // the update (2026-12-25 07:49: updated in the four seconds between, logged in again at once). None begins meanwhile.
+            if (LeavingForBreak)
+            {
+                WriteLog("⬆ Çıkış molası başlıyor; oyundan çıkılınca güncellenecek.");
+                for (var until = DateTime.Now + SellBeforeUpdate; DateTime.Now < until && LeavingForBreak && !IsDisposed;)
+                    await Task.Delay(500);
+                if (IsDisposed)
+                    return;
+            }
             // What this one does, noted with its character, then stopped for the update.
             string character = _engine is { } current ? WorkKey(current) : "";
             if (_engine is { ScanningArea: true })

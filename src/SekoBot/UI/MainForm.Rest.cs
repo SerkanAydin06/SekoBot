@@ -24,6 +24,9 @@ internal sealed partial class MainForm
     /// <summary>A break out of the game going on (the login and the resume wait for it).</summary>
     private bool Resting => _rest != RestStage.None;
 
+    /// <summary>On the way out of the game for a break.</summary>
+    private bool LeavingForBreak => _rest is RestStage.Quieting or RestStage.LoggingOut;
+
     /// <summary>When a break noted before PARDUS restarted ends; null: none, over, or a time no break lasts (the clock was set).</summary>
     internal static DateTime? StillResting(DateTime? noted, DateTime now) => noted is { } until && until > now && until - now <= TimeSpan.FromHours(3) ? until : null;
 
@@ -38,7 +41,7 @@ internal sealed partial class MainForm
         {
             case RestStage.None:
                 // Asked for by what was seen or said (a black-listed player, someone recording): with the breaks off too.
-                if (e.TakeLeave() is { } why && e.BotRunning && _mode == FarmMode)
+                if (!_updatingAll && e.TakeLeave() is { } why && e.BotRunning && _mode == FarmMode)
                 {
                     _rest = RestStage.Quieting;
                     _restStageAt = now;
@@ -63,7 +66,7 @@ internal sealed partial class MainForm
                     _played += BotEngine.GoOnPlayed(kept, _profile.LogoutPlayMin);
                 _playedGoneOn |= e.BotRunning && _played > TimeSpan.FromMinutes(1);
                 e.PlayedSinceBreak = _played;
-                if (!e.BotRunning || _played < TimeSpan.FromMinutes(Math.Max(1, _profile.LogoutPlayMin)))
+                if (_updatingAll || !e.BotRunning || _played < TimeSpan.FromMinutes(Math.Max(1, _profile.LogoutPlayMin)))
                     return;
                 _rest = RestStage.Quieting;
                 _restStageAt = now;
