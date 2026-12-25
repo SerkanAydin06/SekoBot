@@ -153,6 +153,7 @@ internal sealed partial class BotEngine
     }
 
     private DateTime _marketDiskAt;
+    private readonly MarketTime _marketTime = new();
 
     /// <summary>What another bot read of this same market just now (the user, 2026-12-18: "tüm pazar bilgileri ortak").</summary>
     private void TakeTogether(MarketTogether.Said said)
@@ -657,6 +658,7 @@ internal sealed partial class BotEngine
         int missedInARow = 0;
         DateTime? otherMapSince = null;
         ResetShout();
+        _marketTime.Reset();
         var quiet = new MarketQuiet();
         var nearest = new Dictionary<int, double>();
         var missedClicks = new Dictionary<int, int>();
@@ -698,6 +700,8 @@ internal sealed partial class BotEngine
                     why = "karakterin canı azaldı";
                     break;
                 }
+                if (_marketTime.Tell() is { } spent)
+                    _log(spent);
                 if (quiet.Told(readNow, DateTime.Now) is { } still)
                     _log(still);
                 // A shop that opened late (more than 5 s after the click): read and closed. It used to stay open, and no
@@ -819,9 +823,13 @@ internal sealed partial class BotEngine
                 {
                     // A tap that couldn't be made (the window covered, the mouse in use) uses no try.
                     _marketClickHeld = false;
-                    await WhileGameStillAsync(token);
-                    if (!await OpenStallAsync(input, p, yieldMouse: true, token,
-                            () => ClickPoint(next, world, camera, state, ScreenCoverNow()), at => StallStillAt(next.Id, at)))
+                    using (_marketTime.In("donma"))
+                        await WhileGameStillAsync(token);
+                    bool clicked;
+                    using (_marketTime.In("tıklama"))
+                        clicked = await OpenStallAsync(input, p, yieldMouse: true, token,
+                            () => ClickPoint(next, world, camera, state, ScreenCoverNow()), at => StallStillAt(next.Id, at));
+                    if (!clicked)
                     {
                         quiet.Did("tezgâha tıklanamadı");
                         // Its picture never holds still (the game walks us about): another shop first. (2026-12-24 14:41: one
@@ -833,8 +841,14 @@ internal sealed partial class BotEngine
                         continue;
                     }
                     tries[next.Id] = tries.GetValueOrDefault(next.Id) + 1;
-                    if (await WaitForShop(token) != null)
+                    OpenShop? opened;
+                    using (_marketTime.In("açılması"))
+                        opened = await WaitForShop(token);
+                    if (opened == null)
+                        _marketTime.Missed();
+                    if (opened != null)
                     {
+                        _marketTime.Read();
                         missedInARow = 0;
                         missStreaks = 0;
                         if (await TakeOpenShop(input, book, token, close: true) is { } read)
@@ -884,11 +898,13 @@ internal sealed partial class BotEngine
                 {
                     tries[next.Id] = tries.GetValueOrDefault(next.Id) + 1;
                     quiet.Did("yakındaki tezgâh ekranda tıklanacak yerde değildi");
-                    await WalkToAsync(input, where, TimeSpan.FromSeconds(3), token, () => { }, near: 150);
+                    using (_marketTime.In("yürüme"))
+                        await WalkToAsync(input, where, TimeSpan.FromSeconds(3), token, () => { }, near: 150);
                     continue;
                 }
                 quiet.Did("uzaktaki dükkâna yüründü");
-                await WalkToAsync(input, where, TimeSpan.FromSeconds(8), token, () => { }, near: ShopClickFrom * 0.6);
+                using (_marketTime.In("yürüme"))
+                    await WalkToAsync(input, where, TimeSpan.FromSeconds(8), token, () => { }, near: ShopClickFrom * 0.6);
                 // Not a step nearer than ever before: a try used. (It was counted only from more than 8 m away: a shop 5–8 m
                 // off that can't be got to nor clicked was walked to for ever, 202 times in 9 minutes, 2026-12-23 07:30.)
                 if (!GotNearer(nearest, next.Id, away, World?.Player is Vec3 now ? now.DistanceXY(where) : away))
@@ -1213,6 +1229,7 @@ internal sealed partial class BotEngine
             return null;
         // The items come a moment after the window: wait until their number stays the same.
         int last = -1;
+        long readSince = System.Diagnostics.Stopwatch.GetTimestamp();
         for (int waited = 0; waited < 2000; waited += 250)
         {
             await Task.Delay(250, token);
@@ -1223,6 +1240,7 @@ internal sealed partial class BotEngine
                 break;
             last = again.Items.Count;
         }
+        _marketTime.Add("okuma", System.Diagnostics.Stopwatch.GetElapsedTime(readSince).TotalSeconds);
         bool fresh = !book.Fresh(shop.Id, TimeSpan.FromMinutes(10), DateTime.Now);
         book.Add(shop, DateTime.Now);
         _lastOpenShop = (shop.Id, shop.Items.Count);
@@ -1253,7 +1271,8 @@ internal sealed partial class BotEngine
                     _shopsRead.RemoveAt(_shopsRead.Count - 1);
             }
         }
-        await TakePicturesAsync(shop, token);
+        using (_marketTime.In("resim"))
+            await TakePicturesAsync(shop, token);
         await BuyWantedAsync(input, book, shop, token);
         // After the buying: another bot told before it would run here for the same thing.
         if (book.Reading(shop.Id) is { } reading)
@@ -1261,6 +1280,7 @@ internal sealed partial class BotEngine
         // Closed with Esc, tried again and again (3 presses and one failed memory read ended the whole watch:
         // "Pazar taraması hatası: … dükkanı kapanmadı", 2026-11-30); only a window that stays open ~45 s stops it.
         int pressed = 0, held = 0, still = 0;
+        using var closing = _marketTime.In("kapatma");
         bool sent = true;
         if (close && !await CloseShopUntilGone(() => { var w = MarketWindowNow(); return (w.Readable, w.Shop); }, shop.Id,
                 async () =>
