@@ -283,7 +283,8 @@ internal sealed partial class BonusBook
         try
         {
             using var doc = JsonDocument.Parse(marketJson);
-            if (!doc.RootElement.TryGetProperty("shops", out var shops))
+            // The folder has other files too (the sales: a list); one kept PARDUS from opening (2026-12-25).
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("shops", out var shops) || shops.ValueKind != JsonValueKind.Array)
                 return;
             foreach (var shop in shops.EnumerateArray())
             {
@@ -296,7 +297,7 @@ internal sealed partial class BonusBook
                         Learn(owner, v.GetInt32(), bonuses);
             }
         }
-        catch (JsonException) { }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException) { }
     }
 
     public static BonusBook Load(string path, string? marketFolder = null)

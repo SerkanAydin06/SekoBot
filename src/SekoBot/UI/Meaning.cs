@@ -75,7 +75,7 @@ internal static partial class Meaning
             var parts = what.Split(' ');
             // Asked once more: what stops everything, or closes the game.
             string sure = parts[0] is "kapat" or "restart" or "kanal" or "makinekapat" || parts[0] == "dur" && who == "hepsi" ? "sor " : "";
-            return $"{sure}{parts[0]} {who ?? Who}{(parts.Length > 1 ? " " + parts[1] : "")}";
+            return $"{sure}{parts[0]} {who ?? (what == "ekran" ? "hepsi" : Who)}{(parts.Length > 1 ? " " + parts[1] : "")}";
         }
         if (bot != null && words.Count <= 4 && (words.Count == 1 || Has("ne", "durum", "yapiyor", "nasil", "nerede")))
             return "durum " + bot;
