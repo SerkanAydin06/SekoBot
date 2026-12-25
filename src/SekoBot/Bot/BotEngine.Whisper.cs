@@ -39,7 +39,89 @@ internal sealed partial class BotEngine
 
     /// <summary>The DM window, read only while a message is being sent (on the perception thread).</summary>
     private void ReadDmForWhisper() =>
-        _dmLayout = _whisper.Active ? _world?.ReadDmWindow() : null;
+        _dmLayout = _whisper.Active || _messageCloser.Active ? _world?.ReadDmWindow() : null;
+
+    // ── The message window left open ──
+
+    /// <summary>
+    /// While the game's message window is open the bot presses nothing (the user may be writing). Left open it stopped the
+    /// market watch ("dükkanı 45 sn içinde kapanmadı", 2026-12-24 13:50: ended by a restart of the game; 25: "ekran hazır
+    /// değil") and on the farm the character would have stood there for ever. So: open this long and no key or mouse used
+    /// all the while (or the game not even in front) — nobody writes, it is closed.
+    /// </summary>
+    internal static readonly TimeSpan MessageLeftAfter = TimeSpan.FromSeconds(20);
+    /// <summary>In the market the user writing is waited for so long.</summary>
+    private static readonly TimeSpan MessageWaitMost = TimeSpan.FromMinutes(10);
+    private readonly WhisperSender _messageCloser;
+    private readonly MessageLeft _messageLeft = new(), _messageLeftMarket = new();
+
+    internal sealed class MessageLeft
+    {
+        private TimeSpan? _open, _behind;
+
+        public bool Tick(TimeSpan now, bool open, TimeSpan idle, bool front)
+        {
+            if (!open)
+            {
+                _open = _behind = null;
+                return false;
+            }
+            _open ??= now;
+            _behind = front ? null : _behind ?? now;
+            return now - _open >= MessageLeftAfter && (idle >= MessageLeftAfter || now - _behind >= MessageLeftAfter);
+        }
+
+        /// <summary>Tried to close: not again at once.</summary>
+        public void Again() => _open = _behind = null;
+    }
+
+    private bool GameInFront => Native.Win32.GetForegroundWindow() == _window.Handle;
+
+    /// <summary>Inside <see cref="_botGate"/> (farm): closes the message window left open; null: nothing to do about it.</summary>
+    private IReadOnlyList<BotAction>? LeftMessageTick(GameState state)
+    {
+        if (_messageCloser.Active)
+        {
+            if (state.Dead)
+                _messageCloser.Abort("karakter öldü");
+            var closing = _messageCloser.Active && _dmLayout != null ? _messageCloser.Tick(state.Time, _dmLayout) : [];
+            if (!_messageCloser.Active)
+                LetGoTurn();
+            return closing;
+        }
+        if (_whisper.Active || _selling || state.Dead || !_messageLeft.Tick(state.Time, state.Typing, Native.Win32.Idle(), GameInFront) || !TakeTurn())
+            return null;
+        _messageLeft.Again();
+        _messageCloser.CloseOnly(state.Time);
+        _log(MessageLeftText);
+        return [];
+    }
+
+    private const string MessageLeftText = "Oyunun mesaj penceresi açık kalmış, 20 sn'dir kimse yazmıyor; kapatılıyor.";
+
+    /// <summary>In the market: waits while the user writes, closes the window once nobody does. (Not open: nothing.)</summary>
+    private async Task MessagesLeftAsync(InputExecutor input, CancellationToken token)
+    {
+        var since = _clock.Elapsed;
+        while (MarketWindowNow() is { Readable: true, Window: GameWorldReader.MessageWindow } && _clock.Elapsed - since < MessageWaitMost)
+        {
+            if (!_messageLeftMarket.Tick(_clock.Elapsed, true, Native.Win32.Idle(), GameInFront))
+            {
+                await Task.Delay(500, token);
+                continue;
+            }
+            _log(MessageLeftText);
+            _messageCloser.CloseOnly(_clock.Elapsed);
+            while (_messageCloser.Active)
+            {
+                foreach (var action in _messageCloser.Tick(_clock.Elapsed, ReadMessagesNow()))
+                    await RunAsync(input, action, token);
+                await Task.Delay(150, token);
+            }
+            _messageLeftMarket.Again();
+        }
+        _messageLeftMarket.Again();
+    }
 
     /// <summary>Inside <see cref="_botGate"/>: this tick's actions while a message is sent, or null.</summary>
     private IReadOnlyList<BotAction>? WhisperTick(GameState state, BotProfile p)

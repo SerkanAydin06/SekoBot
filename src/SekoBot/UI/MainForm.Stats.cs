@@ -127,6 +127,7 @@ internal sealed partial class MainForm
         WatchGoals();
         WatchDisk();
         CheckWhisperInbox();
+        SwitchTick();
         if (!shown)
             return;
         string identity = "v" + BuildInfo.Version + (Instance.IsFirst ? "" : $"  ·  {Instance.Number}. PARDUS") + (name.Length > 0 ? $"  ·  {name}" : "");

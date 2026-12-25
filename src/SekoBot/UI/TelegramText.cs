@@ -10,6 +10,7 @@ internal static class TelegramText
     internal static readonly (string Command, string Description)[] Menu =
     [
         ("botlar", "Bütün botlar tek listede, düğmelerle: durum, ekran, durdur, başlat"),
+        ("makineler", "Sanal makineler: aç, kapat"),
         ("durum", "Bot ne yapıyor: can, EXP, çanta, iksir, kazanç"),
         ("ekran", "Oyun ekranının fotoğrafı"),
         ("pano", "Bütün botların şu anki durumu, tek resimde"),
@@ -43,6 +44,8 @@ internal static class TelegramText
         "🤖 Bütün botlar\n" +
         "/botlar — hepsi tek listede; altındaki düğmelerle her birinin durumu, ekranı, durdur / başlat.\n" +
         "Komutun yanına botun adını yaz: /ekran ali, /dur ali, /basla ali, /durum ali. Adın başı da yeter; \"hepsi\" de olur (/dur hepsi).\n" +
+        "/basla ali pazar — işi de seçer: farm, pazar ya da balık.\n" +
+        "/makineler — ana bilgisayardaki sanal makineler; düğmelerle açılır, kapatılır.\n" +
         "\n" +
         "📊 Bilgi\n" +
         "/durum — bot ne yapıyor; can, mana, EXP, çanta, iksir, kazanılan yang, kesilen mob, ölüm\n" +

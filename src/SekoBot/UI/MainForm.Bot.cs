@@ -172,6 +172,7 @@ internal sealed partial class MainForm
     {
         if (byUser)
         {
+            _switchTo = null;
             _visionOut = false; // the user's stop also ends waiting to log in again (else it logged in and farmed)
             ResetGoal();
         } // the user's own stop: the next run's goal counts afresh

@@ -68,6 +68,7 @@ internal sealed partial class MainForm
             key => _engine?.MarketJunk(key) == true || _engine == null && ThrownAway(key), BecomeBot, text => PostUi(() => WriteLog(text)))
         {
             Settings = LentSettings,
+            Machines = Native.Machines.Here ? Care : null,
             OwnSettings = () => { if (_sidePanel is { Visible: true }) GoBig(); else ShowThisOne(); OpenTab(SystemTab); },
         }, CenterOnly);
         AllLogsForm.InCenter = () => ShowInCenter(CenterForm.Page.Logs) != null;
@@ -98,6 +99,13 @@ internal sealed partial class MainForm
         center.Show();
         center.Activate();
     }
+
+    private MachineCare? _care;
+    private MachineCare Care => _care ??= new(OnUi, HubBots, text => PostUi(() => WriteLog(text)));
+
+    /// <summary>An order given from wherever, on this window's thread.</summary>
+    private Task<(string Text, byte[]? Picture)> OnUi(string name, string what) =>
+        InvokeRequired ? (Task<(string, byte[]?)>)Invoke(() => HubOrderAsync(name, what, _engine?.CharacterName ?? "")) : HubOrderAsync(name, what, _engine?.CharacterName ?? "");
 
     /// <summary>The settings pages for the center, while this window isn't open itself.</summary>
     private CenterSettings.Source? LentSettings()

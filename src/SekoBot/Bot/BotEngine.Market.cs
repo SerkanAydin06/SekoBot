@@ -699,6 +699,7 @@ internal sealed partial class BotEngine
                 // stall is clicked; one that stays open ~30 s stops the scan.
                 if (MarketWindowNow() is { Window: not null } or { Readable: false })
                 {
+                    await MessagesLeftAsync(input, token);
                     string? stuck = await ClearWindowsUntilGone(() => { var w = MarketWindowNow(); return (w.Readable, w.Window); },
                         () => CloseMarketWindowAsync(input, profile.Keys, MarketWindowNow(), token),
                         ms => Task.Delay(ms, token),
@@ -1225,7 +1226,10 @@ internal sealed partial class BotEngine
         if (close && !await CloseShopUntilGone(() => { var w = MarketWindowNow(); return (w.Readable, w.Shop); }, shop.Id,
                 async () =>
                 {
+                    await MessagesLeftAsync(input, token); // over the shop no Esc is pressed
                     var seen = MarketWindowNow();
+                    if (seen.Readable && seen.Shop != shop.Id)
+                        return;
                     // Gone from the screen while memory still has it (every tenth shop of a slow game, 2026-12-24): the
                     // second Esc opened the game's menu. Memory is waited for a while first.
                     double dark = WithLatestFrame(f => (double?)ScreenStall.Dark(f)) ?? 1;
@@ -1391,7 +1395,7 @@ internal sealed partial class BotEngine
 
     /// <summary>
     /// Closes the game's windows open over the market (its Esc menu, the bag, the map, a notice) with their own key, one
-    /// press a round, until none is open. The message window isn't pressed on (it is waited for); a failed read is looked
+    /// press a round, until none is open. The message window isn't pressed on (<see cref="MessagesLeftAsync"/> sees to it); a failed read is looked
     /// at again. Null: none open; else the window still open after <paramref name="rounds"/>.
     /// </summary>
     internal static async Task<string?> ClearWindowsUntilGone(Func<(bool Readable, string? Window)> read, Func<Task> press,
@@ -1498,6 +1502,7 @@ internal sealed partial class BotEngine
 
     private async Task PrepareForMarket(InputExecutor input, BotProfile profile, CancellationToken token)
     {
+        await MessagesLeftAsync(input, token);
         var current = MarketWindowNow();
         for (int i = 0; i < 12 && (!current.Readable || current.Window != null || current.Shop != null); i++)
         {

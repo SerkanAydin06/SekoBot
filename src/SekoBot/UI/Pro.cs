@@ -539,13 +539,16 @@ internal sealed class NavButton : Button
         {
             using var small = new Font(Font.FontFamily, Font.Size * 0.78f, FontStyle.Bold);
             var size = TextRenderer.MeasureText(_badge, small);
-            var br = new RectangleF(Width - size.Width - Height * 0.4f, (Height - size.Height) / 2f, size.Width + 4, size.Height);
+            // Only the icon shown: up in its corner, not over it.
+            bool slim = !Segment && Width < Height * 1.5f;
+            var br = slim ? new RectangleF(Width - size.Width - 3, 2, size.Width + 1, size.Height)
+                : new RectangleF(Width - size.Width - Height * 0.4f, (Height - size.Height) / 2f, size.Width + 4, size.Height);
             using (var path = Theme.RoundRect(br, 4))
             {
-                using var fill = new SolidBrush(Tones.Soft(Theme.Yellow, 36));
+                using var fill = new SolidBrush(slim ? Theme.Gold : Tones.Soft(Theme.Yellow, 36));
                 g.FillPath(fill, path);
             }
-            TextRenderer.DrawText(g, _badge, small, Rectangle.Round(br), Theme.Yellow, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, _badge, small, Rectangle.Round(br), slim ? Theme.Inset : Theme.Yellow, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
     }
 }

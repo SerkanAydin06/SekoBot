@@ -171,6 +171,32 @@ internal sealed partial class MainForm
             await Say(words, buttons, command != "izle");
             return true;
         }
+        if (command is "makineler" or "makineac" or "makinekapat" && Native.Machines.Here)
+        {
+            var rows = await Care.LookAsync();
+            var meant = MachineCare.Meant(MarketAnswers.Words(text), rows).Where(r => r.Machine.On == (command == "makinekapat")).ToList();
+            if (command == "makineler" || meant.Count == 0)
+            {
+                var (words, buttons) = MachineCare.List(rows);
+                await Say((command == "makineler" ? "" : command == "makineac" ? "Açılacak kapalı makine bulunamadı.\n\n" : "Kapatılacak açık makine bulunamadı.\n\n") + words, buttons, true);
+                return true;
+            }
+            string which = string.Join(", ", meant.Select(r => r.Machine.Name));
+            await Say(command == "makineac" ? $"▶ Açılıyor: {which}…" : $"⏹ Kapatılıyor: {which}… Birkaç dakika sürebilir; bitince yazarım.", null, true);
+            Background.Forget(MachinesDoneAsync(), "Makineler");
+            return true;
+
+            async Task MachinesDoneAsync()
+            {
+                var told = new List<string>();
+                if (command == "makineac")
+                    foreach (var r in meant)
+                        told.Add(await Care.OpenAsync(r.Machine));
+                else
+                    told.AddRange((await Task.WhenAll(meant.Select(r => Care.CloseAsync(r, cut: true)))).Select(t => t.Text));
+                await Say(string.Join("\n", told), [[new("🖥 Makineler", "makineler"), new("🤖 Botlar", "botlar")]], false);
+            }
+        }
         if (command is "pano" or "kart" or "kartlar")
         {
             byte[]? board = await Task.Run(() => BoardPicture.Make(HubBots(), Growth.All(AllLogs.HostFolder), DateTime.Now), cancel);
@@ -310,6 +336,8 @@ internal sealed partial class MainForm
                     return ("⬆ Güncelleme zaten denetleniyor ya da kuruluyor.", null);
                 Background.Forget(UpdateAndResumeAsync(null), "Güncelleme");
                 return ("⬆ Yeni sürüm denetleniyor; varsa kurulup kaldığı yerden devam edilecek.", null);
+            case MachineCare.ShutDown:
+                return (ShutDownCommand(), null);
             default:
                 return (TelegramMessage(text, ""), null);
         }
@@ -426,6 +454,51 @@ internal sealed partial class MainForm
         }
     }
 
+    /// <summary>"basla pazar": the work named; null: none, the one it is set to.</summary>
+    internal static int? WorkMeant(string text) => text.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 1 } words
+        ? Config.CharacterSettings.Fold(words[^1]) switch { "farm" => FarmMode, "pazar" => MarketMode, "balik" => FishingMode, _ => null } : null;
+
+    /// <summary>Another work asked for while one goes on: begun once that has stopped (a fight is finished first).</summary>
+    private (int Mode, DateTime AskedUtc)? _switchTo;
+
+    private void SwitchTick()
+    {
+        if (_switchTo is not var (mode, asked))
+            return;
+        if (DateTime.UtcNow - asked > TimeSpan.FromMinutes(3))
+        {
+            _switchTo = null;
+            WriteLog($"⚠ Çalışan iş 3 dakikada durmadı; {ModeName(mode)} başlatılmadı.");
+        }
+        else if (ActiveWork == null && DateTime.UtcNow - asked > TimeSpan.FromSeconds(3))
+        {
+            _switchTo = null;
+            SetMode(mode);
+            string text = TelegramCommand("basla");
+            _engine?.Notify(text);
+        }
+    }
+
+    /// <summary>This computer shut down, told from the main one (a virtual machine; never the main one itself).</summary>
+    private string ShutDownCommand()
+    {
+        if (Native.Machines.Here)
+            return "⚠ Burası ana bilgisayar; uzaktan kapatılmaz.";
+        if (!CancelGoingOn("bilgisayar kapatılıyor") && ActiveWork != null)
+            StopBot("bilgisayar kapatılıyor", byUser: true);
+        _switchTo = null;
+        WriteLog("🔌 Merkez'den kapatıldı: Windows 15 saniye sonra kapanacak.");
+        try
+        {
+            using var _ = Process.Start(new ProcessStartInfo("shutdown", "/s /t 15") { UseShellExecute = false, CreateNoWindow = true });
+            return "🔌 Bilgisayar kapanıyor.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return $"⚠ Bilgisayar kapatılamadı: {ex.Message}";
+        }
+    }
+
     internal static string? ActiveWorkName(bool farm, bool market, bool fishing, bool area) =>
         fishing ? ModeName(FishingMode) : market ? ModeName(MarketMode) : farm ? ModeName(FarmMode)
         : area ? "alan taraması" : null;
@@ -456,6 +529,17 @@ internal sealed partial class MainForm
             case "kanal":
                 return _engine?.ChannelSoon() ?? "⚠ Oyun bağlı değil.";
             case "basla" or "start":
+                if (WorkMeant(text) is int meant)
+                {
+                    if (ActiveWork is string going && going != ModeName(meant))
+                    {
+                        StopBot($"{ModeName(meant)} için durduruldu", byUser: true, afterFight: true);
+                        _switchTo = (meant, DateTime.UtcNow);
+                        return $"🔁 {char.ToUpper(going[0])}{going[1..]} durduruluyor; durunca {ModeName(meant)} başlayacak.";
+                    }
+                    if (meant != _mode)
+                        SetMode(meant);
+                }
                 if (ActiveWork is string active) return $"▶ Bot zaten çalışıyor ({active}).\nDurumu görmek için: /durum";
                 if (_updating || _updatingAll) return "⬆ PARDUS şu an güncelleniyor; bitince bot kendisi devam eder.";
                 if (_engine is not { } engine) return OpenGameCommand(true, "Telegram'dan başlatıldı") ?? "⚠ Başlatılamadı: oyun bağlı değil.";

@@ -78,6 +78,7 @@ internal sealed partial class BotEngine : IDisposable
         _window = window;
         _cleaner = new BagCleaner(ReadBagNow);
         _whisper = new WhisperSender(ReadMessagesNow);
+        _messageCloser = new WhisperSender(ReadMessagesNow);
         Profile = profile;
         _log = log;
         _brain = new Brain(() => Profile) { LatestState = () => State, PickPressed = id => _pickProbe.Pressed(World, id, _clock.Elapsed, _brain?.PickWalking == true), SamePopupOpen = SamePopupOpen, ReviveState = () => World is { Dead: true, ReviveReady: true } && !_holdRevive ? State : null, JunkInBag = JunkInBag, Obstacles = _obstacles, Terrain = _terrain, NoGo = _noGo, Lore = SkillLore.Shared };
@@ -494,7 +495,7 @@ internal sealed partial class BotEngine : IDisposable
                 bool guard = !state.Dead && !_selling && !_cleaner.Active && !_refill.Active && !_tidying
                     && !(_leftoverCheckUntil > DateTime.Now && _bagLayout is { } remaining && LeftOpen(remaining))
                     && !_whisper.Active && _channelSince == null && (state.WindowsUnreadable || state.PopupTarget != null || state.Typing);
-                actions = !state.Dead && NoticeTick(state) is { } notice ? notice : guard ? _brain.Tick(state) : _selling ? _tripWalking ? _brain.PotionTick(state) : [] : PvpTick(state, Profile) ?? CrowdTick(state, Profile) ?? WhisperTick(state, Profile) ?? RefillTick(state, Profile) ?? CleanTick(state, Profile) ?? _brain.Tick(state);
+                actions = !state.Dead && NoticeTick(state) is { } notice ? notice : LeftMessageTick(state) is { } closing ? closing : guard ? _brain.Tick(state) : _selling ? _tripWalking ? _brain.PotionTick(state) : [] : PvpTick(state, Profile) ?? CrowdTick(state, Profile) ?? WhisperTick(state, Profile) ?? RefillTick(state, Profile) ?? CleanTick(state, Profile) ?? _brain.Tick(state);
             }
             phase = _brain.Phase;
             // Throwing items away, putting a potion on its key: the game (and the cursor) stay for all the clicks,
