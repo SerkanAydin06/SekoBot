@@ -204,6 +204,7 @@ internal sealed partial class InsightForm : Form
         BuildPeople();
         BuildDeaths();
         BuildSell();
+        BuildPlan();
         BuildGoals();
         BuildEvents();
         BuildPing();
@@ -371,17 +372,18 @@ internal sealed partial class InsightForm : Form
             _saleFilters.SetBounds(gap, y, inner, P(54));
             Place(_saleFindBox, P(12), P(10), P(270), P(34));
             Place(_saleView, P(292), P(10), P(180), P(34));
-            _salePace.Visible = _saleSort.Visible = _sales.Visible = !SellShown;
+            _salePace.Visible = _saleSort.Visible = _sales.Visible = !SellShown && !PlanShown;
             _sell.Visible = SellShown;
             Place(_salePace, P(482), P(10), P(130), P(34));
             Place(_saleSort, P(622), P(10), P(150), P(34));
-            int note = SellShown ? P(486) : P(786);
+            int note = PlanShown ? P(652) : SellShown ? P(486) : P(786);
             Place(_saleCount, note, P(10), inner - note - P(14), P(34));
             _saleCount.Visible = inner - note >= P(150);
             Place(_sell, P(6), P(6), inner - P(12), bottom - y - P(54) - gap - P(12));
             y += P(54) + gap;
             _saleCard.SetBounds(gap, y, inner, bottom - y);
             Place(_sales, P(6), P(6), inner - P(12), _saleCard.Height - P(12));
+            ArrangePlan(inner, _saleCard.Height);
         }
         ArrangePeople(gap, y0, inner, bottom, w);
         ArrangeDeaths(gap, y0, inner, bottom, w);
@@ -425,9 +427,15 @@ internal sealed partial class InsightForm : Form
             FillPing();
             if (_marketRead)
             {
-                _holderRows = await Task.Run(() => Wealth.Of(_folder, _stats, _sold, _junk, DateTime.Now));
+                (_holderRows, _sellBag) = await Task.Run(() =>
+                {
+                    var holders = Wealth.Of(_folder, _stats, _sold, _junk, DateTime.Now);
+                    return (holders, SellList.Of(holders, _pace, _stats, SoldToNpc ?? (_ => false)));
+                });
                 if (!IsDisposed)
                 {
+                    if (PlanShown)
+                        FillSales();
                     FillWealth();
                     FillEvents();
                 }
@@ -483,6 +491,7 @@ internal sealed partial class InsightForm : Form
             var sales = MarketSales.Load(BotEngine.MarketFolder, map);
             foreach (var s in sales.SoldSince(now))
                 sold.TryAdd(s.Key, s);
+            _planPace = SellPlan.Paces(sales.All(), book.Own, now);
             days = sales.All().Select(s => s.At).DefaultIfEmpty(now).Min() is var first ? (now - first).TotalDays : 1;
         }
         var journal = DropJournal.Load(Path.Combine(Config.ProfileStore.Directory, "dusme-kaydi.json"));
@@ -491,6 +500,7 @@ internal sealed partial class InsightForm : Form
         var pace = SaleGuide.Of(sold.Values.Where(s => !_junk(s.Key)), stats, days);
         var byKey = pace.ToDictionary(r => r.Key, MarketBook.NameComparer);
         var npc = SoldToNpc ?? (_ => false);
+        _pace = byKey;
         _sellBag = SellList.Of(_holderRows, byKey, stats, npc);
         _sellNpc = SellList.ToNpc(journal.Maps.Values.SelectMany(m => m.Values).SelectMany(m => m.Items).GroupBy(i => i.Key).ToDictionary(i => i.Key, i => i.Sum(v => v.Value)), byKey, npc);
         return (MobWorth.Of(journal.Maps, MobBook.Load(), MobWorth.Prices(sold)), pace);
@@ -741,6 +751,11 @@ internal sealed partial class InsightForm : Form
     private void FillSales()
     {
         string find = _saleFind.Text.Trim();
+        if (PlanShown)
+        {
+            FillPlan(find);
+            return;
+        }
         if (SellShown)
         {
             FillSell(find);

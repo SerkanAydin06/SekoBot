@@ -259,12 +259,12 @@ internal sealed partial class InsightForm
     private ComboBox _saleView = null!;
     private ProTable _sell = null!;
     private List<SellList.Row> _sellBag = [], _sellNpc = [], _sellRows = [];
-    private bool SellShown => _saleView.SelectedIndex != 1;
+    private bool SellShown => _saleView.SelectedIndex is 1 or 3;
 
     private void BuildSell()
     {
         _saleView = Choice(_saleFilters);
-        _saleView.Items.AddRange(["Ne satayım?", "Pazarda satış hızı", "Satıcıya ucuza giden"]);
+        _saleView.Items.AddRange(["Satış listesi", "Ne satayım?", "Pazarda satış hızı", "Satıcıya ucuza giden"]);
         _saleView.SelectedIndex = 0;
         _saleView.SelectedIndexChanged += (_, _) => { Arrange(); FillSales(); };
         _sell = new ProTable { EmptyIcon = "bag" };
@@ -284,7 +284,7 @@ internal sealed partial class InsightForm
 
     private void SellColumns()
     {
-        bool bag = _saleView.SelectedIndex == 0;
+        bool bag = _saleView.SelectedIndex == 1;
         _sell.SetColumns(new("EŞYA", 190, Flex: true, Sorts: false), new(bag ? "KİMDE" : "DÜŞEN", bag ? 170 : 110, Drop: bag ? 1 : 0, Sorts: false), new("ADET", 56, Right: true, Drop: 3, Sorts: false),
             new("KOYULACAK FİYAT", 122, Right: true, Sorts: false), new("NE KADARDA GİDER", 126, Right: true, Sorts: false), new("SATICI VERİR", 98, Right: true, Drop: bag ? 2 : 0, Sorts: false),
             new(bag ? "TOPLAM" : "TANESİNDE FARK", bag ? 88 : 116, Right: true, Sorts: false));
@@ -295,7 +295,7 @@ internal sealed partial class InsightForm
     private void FillSell(string find)
     {
         SellColumns();
-        bool bag = _saleView.SelectedIndex == 0;
+        bool bag = _saleView.SelectedIndex == 1;
         _sellRows = [.. (bag ? _sellBag : _sellNpc).Where(s => find.Length == 0 || new[] { s.Name, s.Bonuses, s.Who }.Any(t => Tr.CompareInfo.IndexOf(t, find, System.Globalization.CompareOptions.IgnoreCase) >= 0))];
         _saleCount.Text = bag ? $"{_sellRows.Count:N0} çeşit eşya · hepsi satılırsa ~{Short(_sellRows.Sum(s => s.Worth))}" : $"{_sellRows.Count:N0} eşya · pazarda satıcının verdiğinden pahalı";
         _sell.SetCount(_sellRows.Count, toTop: true);
@@ -323,7 +323,7 @@ internal sealed partial class InsightForm
                     Cells.Line(g, "kayıt az", _small, r, Theme.Faint, right: true);
                 break;
             case 5: Cells.Line(g, s.Npc > 0 ? Short(s.Npc) : "—", _body, r, s.BotSells ? Theme.Red : Theme.Muted, right: true); break;
-            default: Cells.Line(g, _saleView.SelectedIndex == 0 ? Short(s.Worth) : "+" + Short(s.Price - s.Npc), _name, r, _saleView.SelectedIndex == 0 ? Theme.Text : Theme.Green, right: true); break;
+            default: Cells.Line(g, _saleView.SelectedIndex == 1 ? Short(s.Worth) : "+" + Short(s.Price - s.Npc), _name, r, _saleView.SelectedIndex == 1 ? Theme.Text : Theme.Green, right: true); break;
         }
     }
 }

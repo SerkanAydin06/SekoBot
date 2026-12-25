@@ -57,6 +57,42 @@ internal sealed partial class MainForm
         finally { _watchingBots = false; }
     }
 
+    private DateTime _diskLookedAt;
+
+    /// <summary>Every ten minutes: the disk running full is told (every computer of its own).</summary>
+    private async void WatchDisk()
+    {
+        if (!Instance.IsFirst || DateTime.UtcNow - _diskLookedAt < TimeSpan.FromMinutes(10))
+            return;
+        _diskLookedAt = DateTime.UtcNow;
+        try
+        {
+            if (await Task.Run(() => LowDisk(DateTime.UtcNow)) is not { } text)
+                return;
+            WriteLog(text);
+            if (_profile is { TelegramEnabled: true, TelegramToken.Length: > 0, TelegramChatId.Length: > 0 }
+                && await TelegramNotifier.SendSurelyAsync(_profile.TelegramToken, _profile.TelegramChatId, text) is string error)
+                WriteLog(error);
+        }
+        catch (Exception ex) { Background.Fault("Disk takibi", ex); }
+    }
+
+    /// <summary>When it was told is kept on the disk: an update isn't a reason to tell it again.</summary>
+    private static string? LowDisk(DateTime now)
+    {
+        if (Path.GetPathRoot(Path.GetFullPath(ProfileStore.Directory)) is not { Length: > 0 } root)
+            return null;
+        var drive = new DriveInfo(root);
+        if (!drive.IsReady)
+            return null;
+        string note = Path.Combine(ProfileStore.Directory, "disk-uyarisi.txt");
+        (DateTime, long)? told = File.Exists(note) && long.TryParse(File.ReadAllText(note), out long free) ? (File.GetLastWriteTimeUtc(note), free) : null;
+        string? text = DiskWatch.Say(Environment.MachineName, root, drive.AvailableFreeSpace, drive.TotalSize, told, now);
+        if (text != null)
+            File.WriteAllText(note, drive.AvailableFreeSpace.ToString());
+        return text;
+    }
+
     private DateTime _goalsLookedAt;
     private bool _lookingAtGoals;
 
