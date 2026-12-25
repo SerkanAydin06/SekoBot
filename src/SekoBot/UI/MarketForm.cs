@@ -393,6 +393,7 @@ internal sealed partial class MarketForm : Form
         _foot.SetBounds(0, h - footH, w, footH);
         int watchW = P(164);
         Place(_watch, w - gap - P(4) - watchW, P(11), watchW, P(38));
+        _watch.Visible = _once.Visible = !NoGame;
         int tabsLeft = P(212), tabW = Math.Min(P(134), (w - watchW - tabsLeft - 4 * gap) / _tabs.Length - P(4));
         for (int i = 0; i < _tabs.Length; i++)
         {
@@ -402,7 +403,7 @@ internal sealed partial class MarketForm : Form
                 _tabs[i].Icon = icon;
         }
         Place(_once, w - gap - P(4) - P(132), P(7), P(132), P(30));
-        Place(_excel, _once.Left - P(8) - P(32), P(7), P(32), P(30));
+        Place(_excel, (NoGame ? w - gap - P(4) : _once.Left - P(8)) - P(32), P(7), P(32), P(30));
         Place(_report, _excel.Left - P(6) - P(32), P(7), P(32), P(30));
 
         int y = headH + gap, inner = w - 2 * gap;
@@ -485,12 +486,15 @@ internal sealed partial class MarketForm : Form
         ArrangeDetail();
     }
 
+    /// <summary>In the center no game is here to scan or walk with: those buttons are left out.</summary>
+    internal bool NoGame { get; init; }
+
     private void ArrangeDetail()
     {
         int pad = P(16), w = _detailCard.Width - 2 * pad, h = _detailCard.Height, g = P(8);
         bool any = _picked != null;
         foreach (var button in new Control[] { _go, _want, _all, _copy })
-            button.Visible = any;
+            button.Visible = any && (button != _go || !NoGame);
         if (!any)
         {
             _sellerTitle.Visible = _sellerItems.Visible = false;
@@ -502,7 +506,10 @@ internal sealed partial class MarketForm : Form
         Place(_copy, pad + half + g, by, w - half - g, P(32));
         by -= g + P(38);
         Place(_go, pad, by, half, P(38));
-        Place(_want, pad + half + g, by, w - half - g, P(38));
+        if (NoGame)
+            Place(_want, pad, by, w, P(38));
+        else
+            Place(_want, pad + half + g, by, w - half - g, P(38));
         int room = by - P(12) - pad;
         // The seller's other items get what is left; too little of it: left out (then the price history).
         int most = _detail.Needed(history: true), least = _detail.Needed(history: false);
@@ -1191,7 +1198,8 @@ internal sealed partial class MarketForm : Form
         _once.Text = scanning && !watching ? "Durdur" : "Bir kez tara";
         _once.Icon = scanning && !watching ? "stop" : "cart";
         _once.Enabled = engine != null && !watching;
-        string status = engine == null ? _data == null ? "Oyun bağlı değil." : "Oyun bağlı değil · son okunan liste gösteriliyor"
+        string status = NoGame ? _data == null ? "Kayıtlı pazar listesi yok; bir bot pazarı tarayınca kendiliğinden gelir." : "Botların okuduğu son liste"
+            : engine == null ? _data == null ? "Oyun bağlı değil." : "Oyun bağlı değil · son okunan liste gösteriliyor"
             : scanning ? engine.MarketStatus
             : _data == null ? "Karakteri pazar haritasına götürüp \"Sürekli takip\"e bas."
             : "Takip kapalı · son okunan liste gösteriliyor";

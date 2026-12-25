@@ -92,6 +92,26 @@ internal sealed class AllLogsForm : Form
     internal void OpenScreens(string? only) => ScreenView.Open(this, _folder, Path.GetDirectoryName(_folder) ?? _folder,
         () => IsDisposed ? [] : [.. _columns.Select(c => (c.Reader.Key, c.Reader.Card?.Via == "havuz", c.Reader.Card?.Now ?? ""))], only);
 
+    /// <summary>Only this bot's log, whatever was shown (asked for before it is read the first time too).</summary>
+    internal void Only(string key)
+    {
+        if (_top.Together)
+            _top.Choose(0, false);
+        _focus = null;
+        _wish = key;
+        TakeWish();
+    }
+
+    private string? _wish;
+
+    private void TakeWish()
+    {
+        if (_wish is not { } key || _columns.All(c => c.Reader.Key != key))
+            return;
+        _wish = null;
+        FocusOn(key);
+    }
+
     /// <summary>One bot fills the window (double-click its card); null: all of them again.</summary>
     private void FocusOn(string? key)
     {
@@ -103,10 +123,14 @@ internal sealed class AllLogsForm : Form
 
     private static string OpenMark => Path.Combine(Config.ProfileStore.Directory, "tum-gunlukler-acik.txt");
     private static AllLogsForm? _open;
+    /// <summary>The center shows it as a page while it is open ("PARDUS Merkez"): true when it did.</summary>
+    internal static Func<bool>? InCenter;
 
     /// <summary>The window of this PARDUS: shown, or brought to the front.</summary>
     public static void Open()
     {
+        if (InCenter?.Invoke() == true)
+            return;
         if (_open is { IsDisposed: false } there)
         {
             if (there.WindowState == FormWindowState.Minimized)
@@ -161,7 +185,8 @@ internal sealed class AllLogsForm : Form
 
     internal async Task LookAsync()
     {
-        if (_looking || IsDisposed)
+        // As a page not shown now: read when it is (what came meanwhile is still there).
+        if (_looking || IsDisposed || !TopLevel && !Visible)
             return;
         _looking = true;
         try
@@ -213,6 +238,7 @@ internal sealed class AllLogsForm : Form
             _help.Visible = _columns.Count == 0;
             Arrange();
         }
+        TakeWish();
         if (_columns.Count == 0)
         {
             string help = "Henüz günlük gönderen bot yok.\n\nPARDUS'lar güncelse ve karakterleri oyundaysa\nyarım dakika içinde kendiliğinden burada görünür.\n\n" + AllLogsNet.State;
@@ -589,7 +615,9 @@ internal sealed class AllLogsForm : Form
     private static Color[] BotColors => [Theme.GoldLight, Theme.Blue, Color.FromArgb(240, 140, 200), Theme.Green, Theme.Violet, Color.FromArgb(255, 150, 120), Color.FromArgb(94, 214, 214), Color.FromArgb(190, 210, 110)];
 
     /// <summary>A bot's own colour in the list of all of them.</summary>
-    private Color ColorOf(string bot) => BotColors[Math.Max(0, _columns.FindIndex(c => c.Reader.Key == bot)) % BotColors.Length];
+    private Color ColorOf(string bot) => BotColor(_columns.FindIndex(c => c.Reader.Key == bot));
+    /// <summary>The colour of the bot standing at this place (by name).</summary>
+    internal static Color BotColor(int place) => BotColors[Math.Max(0, place) % BotColors.Length];
 
     /// <summary>A line of the log file as a story; null: no such line (the rest of one before).</summary>
     internal static LogStory? Story(string line) => Parse(line) is { } parsed && parsed.Text.Length > 0 ? LogStory.Of(parsed.At, parsed.Text) : null;

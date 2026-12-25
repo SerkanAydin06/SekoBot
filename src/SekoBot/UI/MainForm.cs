@@ -148,8 +148,9 @@ internal sealed partial class MainForm : Form
         }
     }
 
-    public MainForm()
+    public MainForm(bool centerOnly = false)
     {
+        CenterOnly = centerOnly;
         // Named profiles (2026-12-18): the first start makes "Profil1" from the settings in use; later ones take the profile.
         try
         {
@@ -373,7 +374,7 @@ internal sealed partial class MainForm : Form
         (string Name, string Icon, Action Open)[] windows =
         [
             ("Pazar listesi", "cart", () => OpenMarketWindow()), ("Analiz", "trend", () => OpenInsight(InsightForm.Tab.Day)),
-            ("Tüm günlükler", "list", () => AllLogsForm.Open()), ("Canlı harita", "map", OpenLiveMap),
+            ("Tüm günlükler", "list", () => AllLogsForm.Open()), ("Canlı harita", "map", OpenLiveMap), ("Merkez", "grid", OpenCenter),
         ];
         foreach (var (name, icon, open) in windows)
             _windowButtons.Add(RailButton(name, icon, open));
@@ -638,15 +639,14 @@ internal sealed partial class MainForm : Form
         _updateTimer = new System.Windows.Forms.Timer { Interval = (int)AutoUpdateEvery.TotalMilliseconds };
         _updateTimer.Tick += async (_, _) => await Background.StepAsync("Güncelleme denetimi", AutoUpdateTickAsync);
 
-        // Only two keys (the user: "sadece F10 ve F11 olacak"): F10 only starts, F11 stops at once (a wait to go on too).
-        if (!_hotkeys.Register(Keys.F10, () => BeginInvoke(new Action(StartOnly))))
-            WriteLog("F10 kısayolu başka bir uygulamada kullanılıyor; Başlat düğmesini kullan.");
-        if (!_hotkeys.Register(Keys.F11, () => BeginInvoke(new Action(() => { if (!CancelGoingOn("F11 ile durduruldu")) StopBot("F11 ile durduruldu", byUser: true); }))))
-            WriteLog("F11 kısayolu başka bir uygulamada kullanılıyor; Durdur düğmesini kullan.");
+        if (!CenterOnly)
+            TakeKeys();
+        else
+            Opacity = 0; // shown for a moment only, so that its handle and its Shown come as always
 
         Shown += async (_, _) =>
         {
-            WriteLog($"PARDUS {BuildInfo.Version} başlatıldı.");
+            WriteLog($"PARDUS {BuildInfo.Version} başlatıldı{(CenterOnly ? " (Merkez)" : "")}.");
             // Files that could not be saved or read: told here instead of silently.
             Trouble.Listen(text =>
             {
@@ -655,14 +655,10 @@ internal sealed partial class MainForm : Form
                 else
                     WriteLog(text);
             });
-            LoadResumeNote();
-            ResumeAfterWindowsStart();
-            ResumeAfterCrash();
-            _link = new ConnectionWatch(() => _engine is { } connected && Win32.IsWindow(connected.Window.Handle) ? connected.Window.ProcessId : 0);
-            _link.AddressChanged += (before, now) => PostUi(() => AddressChanged(before, now));
-            StartPeers();
-            RefreshWindows();
-            _scanTimer.Start();
+            if (CenterOnly)
+                Hide();
+            else
+                BeginPlaying();
             _statsTimer.Start();
             _updateTimer.Start();
             StartPool();
@@ -670,7 +666,10 @@ internal sealed partial class MainForm : Form
             LiveLine.Obey = text => InvokeAsync(_ => new ValueTask<(string, byte[]?)>(ObeyAsync(text)));
             LiveLine.Said += PostLog;
             AllLogs.Start();
-            AllLogsForm.OpenAgain();
+            if (CenterOnly || ReadCenterMark() == Beside)
+                OpenCenter();
+            else
+                AllLogsForm.OpenAgain();
             await ReportTelegramRestartAsync();
             if (Instance.IsFirst)
             {
@@ -683,9 +682,8 @@ internal sealed partial class MainForm : Form
             // The mode it was closed in, nothing asked: after an update, a crash or opened by hand (the user 2026-12-13:
             // "kapatılırken ne ise açılınca da o kalacak"; before, opened always in GÖRÜNTÜ, a BELLEK run going on after an
             // update in GÖRÜNTÜ). The card at the top switches it.
-            ApplyPlayMode();
-            if (_profile.MiniMode)
-                BeginInvoke(new Action(GoMini));
+            if (!CenterOnly)
+                BeginModes();
         };
         FormClosed += (_, _) => Watchdog.ClosedOnPurpose();
         FormClosed += (_, _) => UsbBoard.CloseShared();
@@ -694,6 +692,9 @@ internal sealed partial class MainForm : Form
             // Marked first: an error while closing doesn't make the watcher open PARDUS again.
             Watchdog.ClosedOnPurpose();
             Watchdog.CloseForSure();
+            _closingAll = true;
+            CenterGoesOn();
+            _center?.Close();
             _link?.Dispose();
             _sidePanel?.Close();
             foreach (var t in new[] { _scanTimer, _previewTimer, _statsTimer, _updateTimer }) t.Stop();
@@ -734,6 +735,35 @@ internal sealed partial class MainForm : Form
         SetMode(Math.Clamp(_profile.UiMode, FarmMode, FishingMode), save: false);
         UpdateControls();
         UpdateStats();
+    }
+
+    /// <summary>Only two keys (the user: "sadece F10 ve F11 olacak"): F10 only starts, F11 stops at once (a wait to go on too).</summary>
+    private void TakeKeys()
+    {
+        if (!_hotkeys.Register(Keys.F10, () => BeginInvoke(new Action(StartOnly))))
+            WriteLog("F10 kısayolu başka bir uygulamada kullanılıyor; Başlat düğmesini kullan.");
+        if (!_hotkeys.Register(Keys.F11, () => BeginInvoke(new Action(() => { if (!CancelGoingOn("F11 ile durduruldu")) StopBot("F11 ile durduruldu", byUser: true); }))))
+            WriteLog("F11 kısayolu başka bir uygulamada kullanılıyor; Durdur düğmesini kullan.");
+    }
+
+    /// <summary>The part of the start that is about the game on this computer.</summary>
+    private void BeginPlaying()
+    {
+        LoadResumeNote();
+        ResumeAfterWindowsStart();
+        ResumeAfterCrash();
+        _link = new ConnectionWatch(() => _engine is { } connected && Win32.IsWindow(connected.Window.Handle) ? connected.Window.ProcessId : 0);
+        _link.AddressChanged += (before, now) => PostUi(() => AddressChanged(before, now));
+        StartPeers();
+        RefreshWindows();
+        _scanTimer.Start();
+    }
+
+    private void BeginModes()
+    {
+        ApplyPlayMode();
+        if (_profile.MiniMode)
+            BeginInvoke(new Action(GoMini));
     }
 
     /// <summary>Shows one mode: FARM (the hunting bot with its pages), PAZAR (the market watch), BALIKÇILIK.</summary>

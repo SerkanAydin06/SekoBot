@@ -74,6 +74,11 @@ internal sealed partial class InsightForm : Form
     /// <summary>The window on <paramref name="tab"/>: shown, or brought to the front.</summary>
     public static void Open(Tab tab, Func<string, bool>? junk = null)
     {
+        if (InCenter?.Invoke() is { } page)
+        {
+            (_open = page).Show(tab);
+            return;
+        }
         if (_open is not { IsDisposed: false } there)
         {
             _open = there = new InsightForm(AllLogs.HostFolder, junk);
@@ -84,6 +89,9 @@ internal sealed partial class InsightForm : Form
         there.Show(tab);
         there.Activate();
     }
+
+    /// <summary>The center shows it as a page while it is open ("PARDUS Merkez").</summary>
+    internal static Func<InsightForm?>? InCenter;
 
     /// <summary>The window on "Farm yerleri".</summary>
     public static void OpenPlaces(Func<string, bool>? junk = null)

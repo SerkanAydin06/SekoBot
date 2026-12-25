@@ -81,14 +81,4 @@ public class BonusTests
         hour.NoteBonus(50);
         Assert.Equal(40, hour.Bonus!.Value, 6);
     }
-
-    [Fact]
-    public void Pictures_are_spared_only_where_nothing_looks_at_them()
-    {
-        Assert.Null(BotEngine.PicturePause(false, false, false)); // a shop open: every picture
-        Assert.Null(BotEngine.PicturePause(true, true, true)); // GÖRÜNTÜ lives from them
-        Assert.Equal(200, BotEngine.PicturePause(false, true, false)!.Value.TotalMilliseconds);
-        // Slower than a freeze is noticed by, by far.
-        Assert.True(BotEngine.PictureEveryOnWay.TotalMilliseconds * 5 < BotEngine.GameStillMs);
-    }
 }

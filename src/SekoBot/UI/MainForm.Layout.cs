@@ -114,17 +114,20 @@ internal sealed partial class MainForm
         // On the layout grid, as big as the window is drawn now.
         float k = _dashButton.Height / (float)RailRow;
         float y = 10;
+        // Closer when all of them wouldn't end above the version's card.
+        int rows = 1 + FarmTabs.Count(TabUsed) + GeneralTabs.Count(TabUsed) + _windowButtons.Count;
+        float row = Math.Clamp((616f - 10 - _railCaptions.Length * 27) / rows, 30, 34);
         void Place(Control c, float step) { c.Top = (int)Math.Round(y * k); c.Visible = true; y += step; }
         foreach (var button in _tabButtons)
             button.Visible = false;
-        Place(_dashButton, 34);
+        Place(_dashButton, row);
         int group = 0;
         void Part(IEnumerable<Control> buttons)
         {
             y += 7;
             Place(_railCaptions[group++], 20);
             foreach (var button in buttons)
-                Place(button, 34);
+                Place(button, row);
         }
         Part(FarmTabs.Where(TabUsed).Select(i => _tabButtons[i]));
         Part(GeneralTabs.Where(TabUsed).Select(i => _tabButtons[i]));
