@@ -209,7 +209,10 @@ internal sealed partial class MainForm
         while (!lines[fault].Contains(BotEngine.ScanFault, StringComparison.Ordinal))
             fault--;
         return At(lines[fault]) is DateTime ended && lines.Skip(fault + 1).Any(l =>
-            l.Contains("Seçilen pencere kapandı", StringComparison.Ordinal) && At(l) is DateTime closed && closed - ended <= TimeSpan.FromMinutes(10));
+            l.Contains("Seçilen pencere kapandı", StringComparison.Ordinal) && At(l) is DateTime closed && closed - ended <= TimeSpan.FromMinutes(10))
+            // Closed by PARDUS itself to open it anew, the watch ended by an error in between.
+            || At(lines[fault]) is DateTime failed && lines.Take(fault).Any(l =>
+                l.Contains("Oyun sonlandırıldı (yeniden başlatma için)", StringComparison.Ordinal) && At(l) is DateTime killed && failed - killed <= TimeSpan.FromMinutes(5));
     }
 
     private static DateTime? At(string line) =>
