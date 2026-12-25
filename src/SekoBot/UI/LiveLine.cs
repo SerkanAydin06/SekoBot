@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Collections.Concurrent;
 using MQTTnet;
 using SekoBot.Config;
+using SekoBot.Native;
 
 namespace SekoBot.UI;
 
@@ -33,7 +34,8 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
         CardEvery = TimeSpan.FromSeconds(5), AnswerMost = TimeSpan.FromSeconds(8);
     private const int MostBots = 40, MostLetters = 100_000;
 
-    private readonly string _run = Guid.NewGuid().ToString("N")[..12];
+    private readonly string _run = NewRun();
+    private static string NewRun() => Guid.NewGuid().ToString("N")[..12];
     private readonly ConcurrentDictionary<string, (bool Far, DateTime At)> _hosts = new();
     private readonly ConcurrentDictionary<string, DateTime> _took = new();
     private readonly ConcurrentDictionary<string, long> _last = new();
@@ -49,6 +51,8 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
     private string TakenTopic(string run) => link.Place + "/a/" + run;
     private string OrderTopic => link.Place + "/c";
     private string MarketTopic => link.Place + "/d";
+    private string CareTopic => link.Place + "/b";
+    private string CaredTopic(string run) => link.Place + "/y/" + run;
     private string AnswerTopic(string run) => link.Place + "/r/" + run;
 
     // ── Commands for another PARDUS ──
@@ -102,6 +106,43 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
         catch (Exception ex) { Background.Fault("Uzaktan komut", ex); }
     }
 
+    // ── The machines looked after from the main computer (RemoteCare) ──
+
+    /// <summary>This machine's side; made for the line's run. Null: the main computer (it obeys nobody).</summary>
+    internal RemoteCare? Care { get; init; }
+    /// <summary>The main computer's side: its data folder; null elsewhere.</summary>
+    internal string? DeskRoot { get; init; }
+    internal string Run => _run;
+    private readonly ConcurrentDictionary<string, Action<CareSaid>> _cares = new();
+
+    private async Task DeskAsync(CancellationToken stop)
+    {
+        // Only the one PARDUS here that takes the news: two would do everything twice.
+        while (DeskRoot != null && !listens())
+            await Task.Delay(3000, stop);
+        while (DeskRoot != null && !stop.IsCancellationRequested)
+            try { await new CareDesk(DeskRoot, CareAsync, _run).ServeAsync(stop); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { await Task.Delay(5000, stop); }
+    }
+
+    /// <param name="hear">Each answer; true: that was all.</param>
+    internal async Task<bool> CareAsync(CareOrder order, Func<CareSaid, bool> hear, TimeSpan most)
+    {
+        if (_client is not { IsConnected: true } client || System.Text.Json.JsonSerializer.Deserialize<CareAsk>(order.Body) is not { } ask)
+            return false;
+        var all = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _cares[ask.Id] = said => { if (hear(said)) all.TrySetResult(); };
+        try
+        {
+            using var stop = new CancellationTokenSource(most);
+            await client.PublishBinaryAsync(CareTopic, link.Close(order, CareTopic), MQTTnet.Protocol.MqttQualityOfServiceLevel.AtLeastOnce, cancellationToken: stop.Token);
+            await all.Task.WaitAsync(stop.Token);
+            return true;
+        }
+        catch (Exception ex) when (Broken(ex)) { return false; }
+        finally { _cares.TryRemove(ask.Id, out _); }
+    }
+
     /// <summary>The computers that take the news now (not this one).</summary>
     internal List<(string Machine, bool Far)> HostsNow() =>
         [.. _hosts.Where(h => DateTime.UtcNow - h.Value.At < HostGone).Select(h => (h.Key, h.Value.Far))];
@@ -134,12 +175,12 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
         }
         if (wrong != null)
             throw wrong;
-        foreach (string topic in new[] { HostTopic, NewsTopic, LookTopic, TakenTopic(_run), OrderTopic, AnswerTopic(_run), MarketTopic })
+        foreach (string topic in new[] { HostTopic, NewsTopic, LookTopic, TakenTopic(_run), OrderTopic, AnswerTopic(_run), MarketTopic, CareTopic, CaredTopic(_run) })
             await client.SubscribeAsync(topic, cancellationToken: stop);
         _client = client;
         connected();
         using var end = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        var screens = Task.WhenAll(LookAsync(client, end.Token), ShowAsync(client, end.Token), MarketAsync(client, end.Token));
+        var screens = Task.WhenAll(LookAsync(client, end.Token), ShowAsync(client, end.Token), MarketAsync(client, end.Token), DeskAsync(end.Token));
         try { await NewsAsync(client, stop); }
         finally
         {
@@ -287,6 +328,27 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
                     && string.Equals(order.Name, mine, StringComparison.OrdinalIgnoreCase))
                     _ = Task.Run(() => ObeyAsync(client, order, stop), CancellationToken.None);
             }
+            else if (topic == CareTopic)
+            {
+                if (Care is { } care && link.Open<CareOrder>(bytes, topic) is { Body: not null, Sign: not null, Key: not null, From.Length: > 0 } wanted && wanted.From != _run)
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            if (await care.TakeAsync(wanted) is not { } said)
+                                return;
+                            string to = CaredTopic(wanted.From);
+                            await client.PublishBinaryAsync(to, link.Close(said, to), MQTTnet.Protocol.MqttQualityOfServiceLevel.AtLeastOnce, cancellationToken: stop);
+                        }
+                        catch (Exception ex) when (Broken(ex)) { }
+                        catch (Exception ex) { Background.Fault("Uzaktan bakım", ex); }
+                    }, CancellationToken.None);
+            }
+            else if (topic == CaredTopic(_run))
+            {
+                if (link.Open<CareSaid>(bytes, topic) is { Id: not null, Text: not null } said && _cares.TryGetValue(said.Id, out var hear))
+                    hear(said);
+            }
             else if (topic == AnswerTopic(_run))
             {
                 if (link.Open<OrderAnswer>(bytes, topic) is { Id: not null, Text: not null } said && _asked.TryGetValue(said.Id, out var waits))
@@ -359,6 +421,9 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
     // ── This PARDUS's one line ──
 
     private static volatile LiveLine? _now;
+    /// <summary>One for the whole run of PARDUS: what was done once isn't done again after the line broke.</summary>
+    private static RemoteCare? _care;
+    private static readonly string CareRun = NewRun();
     private static CancellationTokenSource _again = new();
     private static int _started;
     private static FileStream? _held;
@@ -555,7 +620,13 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
                     continue;
                 }
                 Status = "Bağlanıyor…";
-                var line = new LiveLine(link, AllLogs.HostFolder, Environment.MachineName, Listens, () => AllLogsNet.HostAddress() == null, Ways(link, here));
+                var line = new LiveLine(link, AllLogs.HostFolder, Environment.MachineName, Listens, () => AllLogsNet.HostAddress() == null, Ways(link, here))
+                {
+                    // Neither the server's computer nor the one the virtual machines are on is looked after from elsewhere.
+                    Care = here > 0 || link.RunsOn(Environment.MachineName) || Machines.Here ? null
+                        : _care ??= new RemoteCare(ProfileStore.Directory, CareRun, Me, text => Said?.Invoke(text)),
+                    DeskRoot = here > 0 ? ProfileStore.Directory : null,
+                };
                 var work = line.RunAsync(() =>
                 {
                     _now = line;

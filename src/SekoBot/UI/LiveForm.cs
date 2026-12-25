@@ -15,7 +15,7 @@ internal sealed class LiveForm : Form
         (MaximizeBox, MinimizeBox, ShowInTaskbar) = (false, false, false);
         StartPosition = FormStartPosition.CenterParent;
         AutoScaleMode = AutoScaleMode.None;
-        ClientSize = new Size(560, 270);
+        ClientSize = new Size(560, 344);
         (BackColor, ForeColor) = (Theme.Surface, Theme.Text);
         Font = new Font("Segoe UI", 9f);
         Theme.Label(this, "ANLIK TAKİP", new Rectangle(24, 16, 400, 22), 9.5f, Theme.GoldLight);
@@ -25,6 +25,15 @@ internal sealed class LiveForm : Form
         Theme.Label(this, "Yalnız günlükleri izlediğin ana bilgisayarda aç; öbür makineler adresi ortak havuzdan birkaç dakikada alır. " +
             "Bağlantı Cloudflare'in ücretsiz tünelinden, şifreli geçer; yalnız bu bilgisayarda PARDUS açıkken çalışır. " +
             "Koparsa günlükler havuzdan gelmeye devam eder.", new Rectangle(24, 164, 512, 90), 8.5f, Theme.Muted);
+        var care = Theme.Button(this, "", new Rectangle(24, 254, 512, 32), Theme.Secondary, Theme.SecondaryHover);
+        Theme.Label(this, "Açıkken ana bilgisayar bu makinenin dosyalarına bakabilir, komut çalıştırabilir. Yalnız onun imzalı emirleri yapılır; " +
+            "hepsi günlüğe yazılır. Ana bilgisayarın kendisi kimseden emir almaz.", new Rectangle(24, 292, 512, 44), 8.5f, Theme.Muted);
+        care.Click += (_, _) =>
+        {
+            try { Native.RemoteCare.Switch(root, !Native.RemoteCare.Read(root).On); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _state.Text = "Kaydedilemedi: " + ex.Message; }
+            Look();
+        };
         connect.Click += (_, _) =>
         {
             var now = LiveLink.Read(root);
@@ -61,6 +70,11 @@ internal sealed class LiveForm : Form
             if (_state.Text != text)
                 _state.Text = text;
             (connect.Enabled, off.Enabled) = (!mine, link.Set);
+            var looked = mine ? null : Native.RemoteCare.Read(root);
+            string word = looked == null ? "🛠  Uzaktan bakım: ana bilgisayar" : looked.On ? "🛠  Uzaktan bakım açık" + (looked.Key.Length > 0 ? $" (ana bilgisayar {Native.RemoteCare.Print(looked.Key)})" : "") + " — kapat" : "🛠  Uzaktan bakım kapalı — aç";
+            if (care.Text != word)
+                care.Text = word;
+            care.Enabled = looked != null;
         }
     }
 
