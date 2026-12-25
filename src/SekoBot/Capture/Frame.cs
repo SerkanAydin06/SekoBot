@@ -1,9 +1,7 @@
-using System.Buffers;
-
 namespace SekoBot.Capture;
 
 /// <summary>
-/// One BGRA frame of the game's client area. Buffers come from a shared pool,
+/// One BGRA frame of the game's client area. Buffers are used again (<see cref="FrameStore"/>),
 /// so a frame must be disposed exactly once by whoever owns it last.
 /// </summary>
 internal sealed class Frame : IDisposable
@@ -32,7 +30,7 @@ internal sealed class Frame : IDisposable
     }
 
     public static Frame Rent(int width, int height, long sequence) =>
-        new(width, height, ArrayPool<byte>.Shared.Rent(width * height * 4), true) { Sequence = sequence };
+        new(width, height, FrameStore.Rent(width * height * 4), true) { Sequence = sequence };
 
     public static Frame Blind(int width, int height, long sequence) => new(width, height, [], false) { Sequence = sequence, HasPixels = false };
 
@@ -59,6 +57,41 @@ internal sealed class Frame : IDisposable
     {
         var data = Interlocked.Exchange(ref _data, null);
         if (data != null && _pooled)
-            ArrayPool<byte>.Shared.Return(data);
+            FrameStore.Return(data);
+    }
+}
+
+/// <summary>
+/// The pictures' buffers (6 MB each, fourteen a second in the market), a few of the size in use kept. .NET's own store
+/// empties itself at every clean-up while the computer's memory is nearly full: each picture was then new memory, which
+/// brought on the next clean-up (2026-12-25, a market bot: 50 MB thrown away and three full clean-ups every second).
+/// </summary>
+internal static class FrameStore
+{
+    internal const int Most = 4;
+    private static readonly Stack<byte[]> _kept = new();
+
+    public static byte[] Rent(int size)
+    {
+        lock (_kept)
+        {
+            // Another size: the game's window changed.
+            if (_kept.TryPeek(out var top) && top.Length != size)
+                _kept.Clear();
+            if (_kept.TryPop(out var had))
+                return had;
+        }
+        return new byte[size];
+    }
+
+    public static void Return(byte[] data)
+    {
+        lock (_kept)
+        {
+            if (_kept.TryPeek(out var top) && top.Length != data.Length)
+                _kept.Clear();
+            if (_kept.Count < Most)
+                _kept.Push(data);
+        }
     }
 }
