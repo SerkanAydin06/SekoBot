@@ -565,6 +565,8 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
             BagView = bagView is { } view && free is int ff ? new SidePanel.Bag(view.Slots, ff, view.Sell, view.Throw, lastShop) { Items = view.Items } : null,
             Alerts = alerts,
             ExpHistory = ExpHistory(session?.Exp),
+            Bonus = e?.Bonus is { } bonus && (bonus.Exp > 0 || bonus.Item.Length > 0)
+                ? new("BONUS", bonus.Value, bonus.Note, bonus.Item.Length > 0 && bonus.Count <= BonusWatch.Few ? Tone.Amber : Tone.Neutral, Icon: "spark") : null,
             PullMax = _profile.PullMaxMobs,
             Attack = _profile.Attack,
         };

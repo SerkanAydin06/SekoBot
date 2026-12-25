@@ -746,6 +746,8 @@ internal sealed partial class MainForm
         OnOff(game, "Şehre gidip eşya satınca", "", () => _profile.NotifySells, v => _profile.NotifySells = v);
         OnOff(game, "Seviye atlayınca", "", () => _profile.NotifyLevelUp, v => _profile.NotifyLevelUp = v);
         OnOff(game, "Dağıtılmamış puan kalınca", "", () => _profile.NotifyPoints, v => _profile.NotifyPoints = v);
+        OnOff(game, "Bonus bitince ya da değişince", "", () => _profile.NotifyBonus, v => _profile.NotifyBonus = v,
+            "5. yuvadaki bonus veren eşya (ör. Punç) 2 taneye düşünce ve bitince, ayrıca oyunun gösterdiği EXP bonusu en az 20 puan yükselince ya da düşünce yazar.");
     }
 
     /// <summary>Tuşlar: the game's keys the bot presses.</summary>

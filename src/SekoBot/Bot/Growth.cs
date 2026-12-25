@@ -22,6 +22,15 @@ internal sealed class GrowthHour
     public long? Money { get; set; }
     /// <summary>Minutes by what they went on (<see cref="TimeUse.Names"/>); null: not told.</summary>
     public double[]? Use { get; set; }
+    /// <summary>The EXP bonus the game showed (percent), on average over the hour's farming, and out of how many looks; null: not told.</summary>
+    public double? Bonus { get; set; }
+    public int BonusLooks { get; set; }
+
+    public void NoteBonus(int percent)
+    {
+        Bonus = ((Bonus ?? 0) * BonusLooks + percent) / (BonusLooks + 1);
+        BonusLooks++;
+    }
 }
 
 /// <summary>A bot's counters as last seen (they start again with every run).</summary>
@@ -182,7 +191,7 @@ internal sealed partial class Growth
     private static readonly Dictionary<string, (Growth Kept, DateTime SavedAt, DateTime Stamp)> Open = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A bot's counters came: put into its file, written once a minute.</summary>
-    public static void Took(string folder, string name, double run, int kills, long exp, long yang, int deaths, bool farming, int level, DateTime now, long? money = null, double[]? use = null, int? potions = null, PlaceNote? place = null)
+    public static void Took(string folder, string name, double run, int kills, long exp, long yang, int deaths, bool farming, int level, DateTime now, long? money = null, double[]? use = null, int? potions = null, PlaceNote? place = null, int? bonus = null)
     {
         lock (Gate)
         {
@@ -193,6 +202,8 @@ internal sealed partial class Growth
             at.Kept.Note(new GrowthMark(now, run, kills, exp, yang, deaths, potions), farming, level, place);
             if (money != null && at.Kept.Hours.Count > 0)
                 at.Kept.Of(HourOf(now)).Money = money;
+            if (bonus is int percent && farming)
+                at.Kept.Of(HourOf(now)).NoteBonus(percent);
             if (use != null)
                 at.Kept.NoteUse(use, now);
             if (now - at.SavedAt >= TimeSpan.FromMinutes(1))

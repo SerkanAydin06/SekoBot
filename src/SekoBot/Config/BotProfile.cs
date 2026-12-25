@@ -437,6 +437,8 @@ internal sealed class BotProfile
     public bool NotifyEvents { get; set; } = false;
     /// <summary>Tell when there are stat / skill points to spend.</summary>
     public bool NotifyPoints { get; set; } = false;
+    /// <summary>Tell when the bonus item on key 5 runs out and when the EXP bonus rises or falls.</summary>
+    public bool NotifyBonus { get; set; } = true;
     /// <summary>Send "🎁 Yere düştü" to Telegram when a "Topla" item drops (the log always gets it).</summary>
     public bool NotifyDrops { get; set; } = false;
     /// <summary>Send "⭐ Seviye atladın" to Telegram.</summary>

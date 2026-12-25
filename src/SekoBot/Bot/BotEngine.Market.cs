@@ -1093,15 +1093,20 @@ internal sealed partial class BotEngine
     /// <summary>Up to 5 s after a click: the character walks over and the server sends the shop.</summary>
     private async Task<OpenShop?> WaitForShop(CancellationToken token)
     {
-        for (int waited = 0; waited < 5000; waited += 200)
+        _awaitingShop = true;
+        try
         {
-            await Task.Delay(200, token);
-            if (ShopOpenNow() is { } opened)
-                return opened;
-            // A game standing still can't open it: that time doesn't count.
-            await WhileGameStillAsync(token);
+            for (int waited = 0; waited < 5000; waited += 200)
+            {
+                await Task.Delay(200, token);
+                if (ShopOpenNow() is { } opened)
+                    return opened;
+                // A game standing still can't open it: that time doesn't count.
+                await WhileGameStillAsync(token);
+            }
+            return null;
         }
-        return null;
+        finally { _awaitingShop = false; }
     }
 
     private bool FirstTime(string key)

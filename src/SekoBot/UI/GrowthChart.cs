@@ -17,7 +17,11 @@ internal sealed class GrowthChart : Drawn
     ];
     public static readonly Color OthersColor = Color.FromArgb(120, 130, 148);
 
-    internal sealed record Series(string Name, Color Color, double[] Values);
+    /// <param name="Notes">A word beside a bar's number in the box ("+%60"); null: none.</param>
+    internal sealed record Series(string Name, Color Color, double[] Values, string?[]? Notes = null)
+    {
+        public string Called(int i) => Notes?[i] is { } note ? $"{Name}  ·  {note}" : Name;
+    }
 
     private string[] _labels = [], _titles = [];
     private Series[] _series = [];
@@ -26,11 +30,14 @@ internal sealed class GrowthChart : Drawn
     private string _empty = "";
     /// <summary>Things counted: no grid line between two whole numbers.</summary>
     private bool _whole;
+    /// <summary>A few letters over a bar; null: none.</summary>
+    private string?[]? _marks;
 
     /// <param name="labels">Under the bars. <paramref name="titles"/>: the box's first line.</param>
     /// <param name="now">The bar still filling (its label lit), -1: none.</param>
-    public void Show(string[] labels, string[] titles, Series[] series, Func<double, string> format, int now, string empty, bool whole = false)
+    public void Show(string[] labels, string[] titles, Series[] series, Func<double, string> format, int now, string empty, bool whole = false, string?[]? marks = null)
     {
+        _marks = marks;
         (_labels, _titles, _series, _format, _now, _empty, _whole) = (labels, titles, series, format, now, empty, whole);
         if (_over >= labels.Length)
             _over = -1;
@@ -144,6 +151,10 @@ internal sealed class GrowthChart : Drawn
                     g.FillRectangle(fill, r);
                 y -= h;
             }
+            // Over a bar: the hour's bonus where it was high.
+            if (_marks?[i] is { } mark && y - 17 * K >= p.Top - 4 * K && TextRenderer.MeasureText(g, mark, small, Size.Empty, TextFormatFlags.NoPadding).Width <= slot + 2)
+                TextRenderer.DrawText(g, mark, small, new Rectangle((int)(cx - slot), (int)(y - 17 * K), (int)(slot * 2), (int)(16 * K)), Theme.GoldLight,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             if (i % every == 0)
                 TextRenderer.DrawText(g, _labels[i], small, new Rectangle((int)(cx - labelW), p.Bottom + (int)(5 * K), labelW * 2, (int)(18 * K)), i == _now ? Theme.GoldLight : Theme.Faint,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
@@ -171,7 +182,7 @@ internal sealed class GrowthChart : Drawn
         int row = (int)(18 * K), pad = (int)(10 * K);
         int Wide(string t, Font f) => TextRenderer.MeasureText(g, t, f, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
         string total = parts.Count == 0 ? "yok" : _format(parts.Sum(s => s.Values[i]));
-        int w = Math.Max(Wide(_titles[i], small) + Wide(total, bold) + (int)(24 * K), parts.Select(s => Wide(s.Name, small) + Wide(_format(s.Values[i]), bold) + (int)(44 * K)).DefaultIfEmpty(0).Max()) + 2 * pad;
+        int w = Math.Max(Wide(_titles[i], small) + Wide(total, bold) + (int)(24 * K), parts.Select(s => Wide(s.Called(i), small) + Wide(_format(s.Values[i]), bold) + (int)(44 * K)).DefaultIfEmpty(0).Max()) + 2 * pad;
         int h = row * (1 + parts.Count) + 2 * pad - (int)(4 * K) + (parts.Count > 0 ? (int)(4 * K) : 0);
         float cx = p.Left + (i + 0.5f) * slot;
         int x = cx + slot / 2 + 8 + w < Width ? (int)(cx + slot / 2 + 8) : (int)(cx - slot / 2 - 8 - w);
@@ -192,7 +203,7 @@ internal sealed class GrowthChart : Drawn
             using (var fill = new SolidBrush(s.Color))
             using (var dot = Theme.RoundRect(new RectangleF(box.X + pad, y + (row - 8 * K) / 2, 8 * K, 8 * K), 2 * K))
                 g.FillPath(fill, dot);
-            TextRenderer.DrawText(g, s.Name, small, new Rectangle(box.X + pad + (int)(14 * K), y, inner, row), Theme.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, s.Called(i), small, new Rectangle(box.X + pad + (int)(14 * K), y, inner, row), Theme.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             TextRenderer.DrawText(g, _format(s.Values[i]), bold, new Rectangle(box.X + pad, y, inner, row), Theme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.Right);
             y += row;
         }
