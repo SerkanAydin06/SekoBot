@@ -182,6 +182,24 @@ internal static class ScreenAsk
         return card;
     }
 
+    /// <summary>The account's name and password boxes of the login screen painted over: no picture that leaves shows them.</summary>
+    internal static void HideAccount(Graphics g, Bitmap image, double scale)
+    {
+        var bits = image.LockBits(new Rectangle(Point.Empty, image.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        var data = new byte[image.Width * image.Height * 4];
+        try
+        {
+            for (int y = 0; y < image.Height; y++)
+                System.Runtime.InteropServices.Marshal.Copy(bits.Scan0 + y * bits.Stride, data, y * image.Width * 4, image.Width * 4);
+        }
+        finally { image.UnlockBits(bits); }
+        using var frame = Frame.FromArray(image.Width, image.Height, data);
+        if (Vision.ScreenLogin.Fields(frame) is not { } box)
+            return;
+        using var brush = new SolidBrush(Color.FromArgb(24, 24, 28));
+        g.FillRectangle(brush, (float)(box.X * scale), (float)(box.Y * scale), (float)(box.Width * scale), (float)(box.Height * scale));
+    }
+
     internal static byte[] Jpeg(Bitmap image, int side)
     {
         double k = Math.Min(1d, (double)side / Math.Max(image.Width, image.Height));
@@ -190,6 +208,7 @@ internal static class ScreenAsk
         {
             g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
             g.DrawImage(image, new Rectangle(Point.Empty, small.Size));
+            HideAccount(g, image, k);
         }
         using var quality = new EncoderParameters(1);
         quality.Param[0] = new EncoderParameter(Encoder.Quality, 74L);

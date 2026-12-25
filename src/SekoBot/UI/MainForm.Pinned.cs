@@ -156,16 +156,18 @@ internal sealed partial class MainForm
         if (!e.ScanningMarket || _updating || _updatingAll || _pendingUpdate != null || _restart != RestartStage.None)
             return;
         TimeSpan open;
+        double gb, has = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1073741824d;
         try
         {
             using var game = System.Diagnostics.Process.GetProcessById((int)e.Window.ProcessId);
             open = now - game.StartTime;
+            gb = game.PrivateMemorySize64 / 1073741824d;
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return; }
-        if (e.GameHeavy(open) is not double share)
+        if (e.GameHeavy(open, has > 0 && gb > has) is not double share)
             return;
         _heavyNotBefore = now + BotEngine.HeavyAfter;
-        WriteLog($"🔄 Oyun ağırlaştı: son 10 dakikada donuk geçen süre %{share * 100:0} ({open.TotalHours:0.0} saattir açık). Pazar yeniden hızlansın diye oyun kapatılıp açılacak.");
+        WriteLog($"🔄 Oyun ağırlaştı: son 10 dakikada donuk geçen süre %{share * 100:0} ({open.TotalHours:0.0} saattir açık, {gb:0.0} GB bellek tutuyor; bilgisayarda {has:0.0} GB var). Pazar yeniden hızlansın diye oyun kapatılıp açılacak.");
         string said = RestartGameCommand(work: true);
         if (_restart == RestartStage.None && _resume == null)
             WriteLog("🔄 Oyun yeniden açılamadı: " + said);

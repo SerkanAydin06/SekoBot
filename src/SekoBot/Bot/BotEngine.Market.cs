@@ -1005,13 +1005,18 @@ internal sealed partial class BotEngine
     /// still for most of each minute; the day before 211 an hour, 821 after it was started anew): from this share of
     /// <see cref="HeavyOver"/> on it is worth starting it anew, not before it ran for <see cref="HeavyAfter"/>.</summary>
     internal const double HeavyShare = 0.35;
+    /// <summary>The game holds more memory than the computer has (2026-12-25 05:52: 4.8 GB in a machine of 4, after 43 minutes): Windows
+    /// moves it to the disk and back, it only gets worse. 22 % standing still already meant 10 shops a minute instead of 19; opening it anew
+    /// takes under two minutes, so earlier.</summary>
+    internal const double HeavyShareNoRoom = 0.15;
     internal static readonly TimeSpan HeavyOver = TimeSpan.FromMinutes(10), HeavyAfter = TimeSpan.FromMinutes(45);
 
-    internal static bool Heavy(double share, TimeSpan reading, TimeSpan gameOpen) => share >= HeavyShare && reading >= HeavyOver && gameOpen >= HeavyAfter;
+    internal static bool Heavy(double share, TimeSpan reading, TimeSpan gameOpen, bool noRoom = false) => share >= (noRoom ? HeavyShareNoRoom : HeavyShare) && reading >= HeavyOver && gameOpen >= HeavyAfter;
 
     /// <summary>The market watch goes on, but the game stands still so much of the time that it should be started anew: how much; null: it doesn't.</summary>
-    public double? GameHeavy(TimeSpan gameOpen) =>
-        ScanningMarket && MarketWatching && _freezes.Share(HeavyOver, System.Diagnostics.Stopwatch.GetTimestamp()) is var share && Heavy(share, DateTime.Now - (MarketSince ?? DateTime.Now), gameOpen) ? share : null;
+    /// <param name="noRoom">The game holds more memory than the computer has.</param>
+    public double? GameHeavy(TimeSpan gameOpen, bool noRoom) =>
+        ScanningMarket && MarketWatching && _freezes.Share(HeavyOver, System.Diagnostics.Stopwatch.GetTimestamp()) is var share && Heavy(share, DateTime.Now - (MarketSince ?? DateTime.Now), gameOpen, noRoom) ? share : null;
 
     /// <summary>Waits while the game draws nothing (up to <see cref="StillWaitMost"/>, then not again for a while: the picture may
     /// have stopped for another reason).</summary>

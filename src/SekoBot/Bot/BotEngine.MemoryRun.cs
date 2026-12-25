@@ -68,7 +68,7 @@ internal sealed partial class BotEngine
             _memRunFor = key;
             _memRunSavedAt = now;
             var all = SharedFile.Update<Dictionary<string, KeptMemoryRun>>(MemoryRunFile, _ => { });
-            if (_memRunMayRestore && all?.GetValueOrDefault(key) is { } kept && GoesOn(kept.At, DateTime.Now))
+            if (_memRunMayRestore && all?.GetValueOrDefault(key) is { } kept && GoesOn(kept.At, DateTime.Now, TimeSpan.FromMinutes(Profile.LogoutRestMin)))
             {
                 var took = TimeSpan.FromMinutes(Math.Max(0, kept.Minutes));
                 _botStarted -= took;
@@ -105,6 +105,6 @@ internal sealed partial class BotEngine
         Background.Forget(Task.Run(() => SharedFile.Update<Dictionary<string, KeptMemoryRun>>(MemoryRunFile, all => all[key] = run)), "Bellek oturum kaydı");
     }
 
-    /// <summary>A count saved this recently is gone on with (as in GÖRÜNTÜ).</summary>
-    internal static bool GoesOn(DateTime savedAt, DateTime now) => now - savedAt is var gap && gap >= TimeSpan.Zero && gap <= VisionExpMeter.GoOnWithin;
+    /// <summary>A count saved this recently is gone on with (as in GÖRÜNTÜ); a break out of the game may lie between.</summary>
+    internal static bool GoesOn(DateTime savedAt, DateTime now, TimeSpan rest = default) => now - savedAt is var gap && gap >= TimeSpan.Zero && gap <= VisionExpMeter.GoOnWithin + rest;
 }

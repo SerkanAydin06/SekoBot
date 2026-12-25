@@ -15,13 +15,17 @@ internal static class ScreenLogin
         r is >= 140 and <= 225 && g is >= 105 and <= 185 && b is >= 40 and <= 120 && r - b >= 60 && r - g is >= 12 and <= 60;
 
     /// <summary>The "Giriş Yap" button (client pixels) when the login screen shows; null when not.</summary>
-    public static Rectangle? Button(Frame frame)
+    public static Rectangle? Button(Frame frame) => Find(frame, frame.Width / 2, frame.Height / 4)?.Button;
+
+    /// <summary>The name and password boxes on a picture of the game or of a whole desktop (a smaller game somewhere on it): covered before the picture leaves the computer.</summary>
+    public static Rectangle? Fields(Frame frame) => Find(frame, 0, frame.Height / 8)?.Fields;
+
+    private static (Rectangle Button, Rectangle Fields)? Find(Frame frame, int x0, int least)
     {
         int w = frame.Width, h = frame.Height;
         if (w < 400 || h < 300)
             return null;
-        // The boxes' lines: at least a quarter of the height long, in the right half of the picture.
-        int least = h / 4, x0 = w / 2;
+        // The boxes' lines: at least this long, from this column on.
         var lines = new List<(int Y, int Left, int Right)>();
         for (int y = h / 20; y < h * 9 / 10; y++)
         {
@@ -79,6 +83,8 @@ internal static class ScreenLogin
         }
         if (top is not int t || end is not int e || e - t < h / 40)
             return null;
-        return Rectangle.FromLTRB(left + width / 5, t, right - width / 5, e + 1);
+        // The upper two of the four boxes; a bit above too, the first line may be the one not seen.
+        var fields = Rectangle.FromLTRB(left, Math.Max(0, best[0].Y - h / 18), right + 1, (best[0].Y + bottom) / 2);
+        return (Rectangle.FromLTRB(left + width / 5, t, right - width / 5, e + 1), fields);
     }
 }

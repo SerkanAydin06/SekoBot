@@ -37,6 +37,8 @@ public class FreezeMeterTests
         TimeSpan Min(int n) => TimeSpan.FromMinutes(n);
         Assert.True(BotEngine.Heavy(0.7, Min(20), Min(90)));
         Assert.False(BotEngine.Heavy(0.2, Min(20), Min(90)));
+        Assert.True(BotEngine.Heavy(0.2, Min(20), Min(90), noRoom: true)); // more memory than the computer has: earlier
+        Assert.False(BotEngine.Heavy(0.1, Min(20), Min(90), noRoom: true));
         Assert.False(BotEngine.Heavy(0.7, Min(5), Min(90)));
         Assert.False(BotEngine.Heavy(0.7, Min(20), Min(30)));
     }

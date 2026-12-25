@@ -285,6 +285,12 @@ public class MemoryTripTests
         var now = new DateTime(2026, 12, 21, 7, 0, 0);
         Assert.True(BotEngine.GoesOn(now.AddMinutes(-3), now));
         Assert.False(BotEngine.GoesOn(now.AddMinutes(-30), now));
+        Assert.True(BotEngine.GoesOn(now.AddMinutes(-30), now, TimeSpan.FromMinutes(15))); // a break in between
+        // A break goes on after an update; over or senseless: not.
+        Assert.Equal(now.AddMinutes(13), UI.MainForm.StillResting(now.AddMinutes(13), now));
+        Assert.Null(UI.MainForm.StillResting(now.AddMinutes(-1), now));
+        Assert.Null(UI.MainForm.StillResting(now.AddHours(20), now));
+        Assert.Null(UI.MainForm.StillResting(null, now));
     }
 
     [Fact]

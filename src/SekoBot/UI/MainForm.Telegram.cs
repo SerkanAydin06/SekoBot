@@ -345,6 +345,8 @@ internal sealed partial class MainForm
     {
         double scale = Math.Min(1d, 2560d / Math.Max(image.Width, image.Height));
         using var resized = new Bitmap(image, Math.Max(1, (int)(image.Width * scale)), Math.Max(1, (int)(image.Height * scale)));
+        using (var g = Graphics.FromImage(resized))
+            ScreenAsk.HideAccount(g, image, (double)resized.Width / image.Width);
         using var buffer = new MemoryStream();
         resized.Save(buffer, System.Drawing.Imaging.ImageFormat.Jpeg);
         return buffer.ToArray();

@@ -52,5 +52,31 @@ public class ScreenLoginTests
     {
         using var frame = ScreenWindowTests.Screen((file, 0, 0));
         Assert.Null(ScreenLogin.Button(frame));
+        Assert.Null(ScreenLogin.Fields(frame));
+    }
+
+    [Theory]
+    [InlineData(0, 0, 1204, 688)] // the game's own picture
+    [InlineData(300, 180, 1920, 1080)] // a desktop with the game on it
+    public void The_account_boxes_are_painted_over_before_a_picture_leaves(int x, int y, int width, int height)
+    {
+        using var bmp = new Bitmap(Path.Combine(AppContext.BaseDirectory, "Ekran", "giris-ekrani-kucuk.png"));
+        using var full = new Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+        using (var g = Graphics.FromImage(full))
+            g.DrawImage(bmp, new Rectangle(x, y, bmp.Width, bmp.Height));
+        byte[] jpeg = UI.ScreenAsk.Jpeg(full, 1600), big = UI.MainForm.ScreenshotJpeg(full);
+        if (Environment.GetEnvironmentVariable("SHOT") is { } folder)
+            File.WriteAllBytes(Path.Combine(folder, $"giris-{width}.jpg"), jpeg);
+        foreach (byte[] one in new[] { jpeg, big })
+        {
+            using var sent = new Bitmap(new MemoryStream(one));
+            double k = (double)sent.Width / width;
+            // Inside the name's and the password's boxes: one dark colour, nothing written.
+            foreach (var (px, py) in new[] { (980, 205), (1000, 205), (1057, 205), (980, 270), (1000, 270), (1057, 270) })
+            {
+                var c = sent.GetPixel((int)((x + px) * k), (int)((y + py) * k));
+                Assert.True(c.R < 45 && c.G < 45 && c.B < 45, $"{px},{py}: {c}");
+            }
+        }
     }
 }
