@@ -7,7 +7,10 @@ namespace SekoBot.UI;
 internal static class TelegramAnswers
 {
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
-    internal static readonly string[] Commands = ["firsat", "olum", "hedef", "servet", "oneri", "alislar"];
+    internal static readonly string[] Commands = ["firsat", "olum", "hedef", "servet", "oneri", "alislar", "ping", "oyuncular"];
+
+    /// <summary>The command another way of writing it means.</summary>
+    internal static string Meant(string command) => command switch { "firsatlar" or "alsat" => "firsat", "olumler" => "olum", "hedefler" => "hedef", "oneriler" => "oneri", "alinanlar" => "alislar", "oyuncu" => "oyuncular", _ => command };
 
     private static string Yang(double value) => BotEngine.MarketYang(value);
 
@@ -78,6 +81,59 @@ internal static class TelegramAnswers
             foreach (var p in kind.OrderByDescending(p => p.At).Take(5))
                 lines.Add($"   {(p.At.Date == now.Date ? p.At.ToString("HH:mm") : p.At.ToString("dd.MM HH:mm"))} · {p.Count} adet · {Yang(p.Price)} · {p.Seller} ({p.Bot})");
         }
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>Every bot's delay to the game's server: the last hour against the last day, the swaying, the times thrown out.</summary>
+    public static string Pings(IEnumerable<KeyValuePair<string, LinkBook>> books, DateTime utc)
+    {
+        var all = books.Select(b => (b.Key, b.Value.Vpn, Hour: LinkBook.Sum(b.Value.Steps.Where(s => s.At >= utc.AddMinutes(-65)), utc), Day: LinkBook.Sum(b.Value.Steps.Where(s => s.At >= utc.AddDays(-1)), utc)))
+            .Where(b => b.Day.N > 0).OrderBy(b => b.Hour.Mean ?? double.MaxValue).ThenBy(b => b.Day.Mean).ToList();
+        if (all.Count == 0)
+            return "📶 Son 24 saatte ping ölçülmedi.";
+        var lines = new List<string> { "📶 Oyun sunucusuna gecikme · en hızlısı üstte" };
+        foreach (var (name, vpn, hour, day) in all)
+        {
+            lines.Add("");
+            lines.Add($"{(hour.Mean switch { null => "⚪", < 120 => "🟢", < 200 => "🟡", _ => "🔴" })} {name}{(vpn.Length > 0 ? $" ({vpn})" : "")}: "
+                + (hour.Mean is { } now ? $"{now:0} ms" : "son saatte ölçülmedi"));
+            lines.Add($"   24 saat: ortalama {day.Mean:0}, en çok {day.Max} ms · dalgalanma ±{day.Sway / day.N:0}"
+                + (100.0 * day.Lost / (day.N + day.Lost) is var lost and >= 0.5 ? $" · cevapsız %{lost.ToString("0.#", Tr)}" : "")
+                + (day.Drops > 0 ? $" · oyundan {day.Drops} kez düştü" : ""));
+        }
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>The players the bots met in the last day: who killed or attacked first, then who wrote or stood beside us.</summary>
+    public static string Met(IEnumerable<KeyValuePair<string, PlayerRecord>> players, Func<string, bool> listed, DateTime now)
+    {
+        var all = players.Select(p => (Name: p.Key, Of: p.Value, Day: p.Value.Events.Where(e => now - e.At < TimeSpan.FromDays(1)).ToList())).Where(p => p.Day.Count > 0).ToList();
+        if (all.Count == 0)
+            return "👥 Son 24 saatte karşılaşılan oyuncu yok.";
+        static int Bad(List<PlayerEvent> day) => day.Sum(e => e.Did switch { PlayerDid.Kill => 10, PlayerDid.Attack => 2, _ => 0 });
+        static string Did(List<PlayerEvent> day) => string.Join(", ", day.GroupBy(e => e.Did).OrderBy(g => g.Key switch { PlayerDid.Kill => 0, PlayerDid.Attack => 1, PlayerDid.Whisper => 2, _ => 3 })
+            .Select(g => g.Key switch
+            {
+                PlayerDid.Kill => $"{g.Count()} kez öldürdü", PlayerDid.Attack => $"{g.Count()} kez saldırdı", PlayerDid.Whisper => $"{g.Count()} mesaj yazdı",
+                PlayerDid.Near => $"{g.Count()} kez yanımızda durdu", PlayerDid.Request => "istek yolladı", PlayerDid.Sent => "cevap yazıldı", _ => "kara listeden görüldü",
+            }));
+        string Line((string Name, PlayerRecord Of, List<PlayerEvent> Day) p) => $"• {p.Name}{(p.Of.Level > 0 ? $" (Sv {p.Of.Level})" : "")}{(listed(p.Name) ? " ⛔" : "")}: {Did(p.Day)}\n"
+            + $"   son: {(p.Day.Max(e => e.At).Date < now.Date ? "dün " : "")}{p.Day.Max(e => e.At):HH:mm} · {string.Join(", ", p.Day.Select(e => e.Bot).Distinct())}";
+        var bad = all.Where(p => Bad(p.Day) > 0).OrderByDescending(p => Bad(p.Day)).ThenByDescending(p => p.Of.Last).ToList();
+        var rest = all.Where(p => Bad(p.Day) == 0).OrderByDescending(p => p.Day.Any(e => e.Did is PlayerDid.Whisper or PlayerDid.Request)).ThenByDescending(p => p.Of.Last).ToList();
+        var lines = new List<string> { $"👥 Son 24 saatte {all.Count} oyuncu" + (all.Any(p => listed(p.Name)) ? "  (⛔ kara listende)" : "") };
+        void Part(string title, List<(string, PlayerRecord, List<PlayerEvent>)> part, int most)
+        {
+            if (part.Count == 0)
+                return;
+            lines.Add("");
+            lines.Add(title);
+            lines.AddRange(part.Take(most).Select(Line));
+            if (part.Count > most)
+                lines.Add($"… ve {part.Count - most} oyuncu daha.");
+        }
+        Part("⚔ Saldıranlar", bad, 10);
+        Part("👀 Yazan ya da yanımızda duranlar", rest, 10);
         return string.Join("\n", lines);
     }
 

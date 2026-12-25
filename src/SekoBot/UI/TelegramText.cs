@@ -24,6 +24,8 @@ internal static class TelegramText
         ("servet", "Her karakterin yangı ve çantasının değeri"),
         ("olum", "Son 24 saatin ölümleri ve sebepleri"),
         ("hedef", "Seviye ve yang hedeflerine ne kadar kaldı"),
+        ("oyuncular", "Son 24 saatte saldıran, yazan, yanımızda duran oyuncular"),
+        ("ping", "Botların bağlantısı: gecikme, dalgalanma, düşme"),
         ("sat", "Satıcıya git: sat, iksir al, farma dön"),
         ("kanal", "Dövüş bitince başka kanala geç"),
         ("basla", "Farmı başlat (oyun kapalıysa açıp girer)"),
@@ -50,6 +52,8 @@ internal static class TelegramText
         "/oneri — kayıtlardan çıkan öneriler: daha verimli farm yeri, satılacak değerli eşya, dağıtılmamış puan, yavaş bağlantı.\n" +
         "/servet — her karakterin yangı, çantasının ve üstündekilerin değeri.\n" +
         "/olum — son 24 saatin ölümleri ve sebepleri.  /hedef — hedeflere ne kadar kaldı.\n" +
+        "/oyuncular — son 24 saatte bize saldıran, yazan ya da yanımızda duran oyuncular.\n" +
+        "/ping — botların oyun sunucusuna gecikmesi, dalgalanması, oyundan düşmesi.\n" +
         "\n" +
         "🛒 Pazar\n" +
         "/firsat — satıldığı fiyattan belirgin ucuza duran eşyalar ve tahmini kârları.\n" +
