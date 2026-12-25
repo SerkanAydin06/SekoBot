@@ -127,8 +127,18 @@ internal static class MarketPrice
         return sellers.Count >= SureSellers ? Of(taken) : null;
     }
 
-    private static Dictionary<string, int> Values(string bonuses) =>
-        Bonuses(bonuses).GroupBy(b => b.Kind).ToDictionary(g => g.Key, g => g.Sum(b => b.Value));
+    // Kept: every bonused group is measured against all others of its item, the same few thousand texts read again and again
+    // (2026-12-25: most of the 380 MB one look at the market's prices threw away). Only read, never changed.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, int>> _values = new(StringComparer.Ordinal);
+
+    private static Dictionary<string, int> Values(string bonuses)
+    {
+        if (_values.TryGetValue(bonuses, out var had))
+            return had;
+        if (_values.Count > 20_000)
+            _values.Clear();
+        return _values[bonuses] = Bonuses(bonuses).GroupBy(b => b.Kind).ToDictionary(g => g.Key, g => g.Sum(b => b.Value));
+    }
 
     /// <summary>How far <paramref name="theirs"/> is behind <paramref name="mine"/> (a bonus missing: 1; a lower one: its
     /// share); null when it isn't the poorer one everywhere (a bonus more, a higher one, or mine has a minus they don't).</summary>

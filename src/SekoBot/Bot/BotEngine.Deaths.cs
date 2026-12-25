@@ -8,6 +8,7 @@ internal sealed partial class BotEngine
 {
     private readonly DeathRecorder _deaths = new();
     private readonly PotionTally _deathPotions = new();
+    private (TimeSpan At, int Count) _potionsAtDanger;
     public DeathNote? LastDeath => _deaths.Last;
 
     /// <summary>What the farming time goes on.</summary>
