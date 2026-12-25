@@ -481,10 +481,46 @@ internal sealed partial class BotEngine
         return error.Length == 0;
     }
 
+    /// <summary>The game on its login screen for this long: thrown out (one odd read isn't).</summary>
+    internal static readonly TimeSpan OnLoginFor = TimeSpan.FromSeconds(5);
+    private TimeSpan? _marketLoginSince;
+    private volatile bool _marketKicked;
+
+    /// <summary>Since when the login screen shows (null: it doesn't), and whether that is long enough to count.</summary>
+    internal static (TimeSpan? Since, bool Kicked) LoginSeen(string map, TimeSpan? since, TimeSpan now)
+    {
+        if (!IsLoginScreen(map))
+            return (null, false);
+        since ??= now;
+        return (since, now - since.Value >= OnLoginFor);
+    }
+
+    /// <summary>
+    /// The market watched all the time and the game fallen to its login screen (a maintenance, the connection lost): the
+    /// watch ended whatever it was doing, and gone back to after the login, as the farm and fishing are (the user,
+    /// 2026-12-25; before it only said "harita değişti" and stood there).
+    /// </summary>
+    private void MarketLoginTick(WorldSnapshot? world, TimeSpan now)
+    {
+        if (!ScanningMarket || !MarketWatching || _marketKicked)
+        {
+            _marketLoginSince = null;
+            return;
+        }
+        if (world == null)
+            return;
+        (_marketLoginSince, bool kicked) = LoginSeen(world.MapName, _marketLoginSince, now);
+        if (!kicked)
+            return;
+        _marketKicked = true;
+        _marketCts?.Cancel();
+    }
+
     private void RunMarketTask(InputExecutor input, Func<CancellationToken, Task<string>> work, string failure)
     {
         var cts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, input.Lifetime);
         _marketCts = cts;
+        _marketKicked = false;
         _marketTask = Task.Run(async () =>
         {
             string message;
@@ -500,6 +536,14 @@ internal sealed partial class BotEngine
             {
                 _driverUnavailable = input.UsesInterception;
                 message = failure + detail;
+            }
+            // Also when the watch ended by itself or by an error because of it, moments before the tick saw it.
+            if (MarketWatching && input.FatalError == null && (_marketKicked || !cts.IsCancellationRequested && World is { } there && IsLoginScreen(there.MapName)))
+            {
+                KickedWhileWorking = true;
+                fault = false;
+                message = "🛒 Oyundan atıldı, giriş ekranında (bakım ya da bağlantı koptu); pazar takibi durdu.";
+                Notify(message);
             }
             MarketWatchFailed = fault && MarketWatching && input.FatalError == null;
             MarketWatching = false;

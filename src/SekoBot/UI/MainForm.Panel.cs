@@ -432,10 +432,10 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         bool visionFarm = Vision && MiniMode() is not FishingMode;
 
         // What it does now.
-        (string now, Tone tone) = e == null ? ("Oyun bağlı değil", Tone.Neutral)
+        (string now, Tone tone) = e == null ? GoingBack ? ("⏳ Oyun açılıyor; girilince devam edilecek", Tone.Amber) : ("Oyun bağlı değil", Tone.Neutral)
             : _rest == RestStage.Resting ? ($"☕ Çıkış molası: {Math.Max(1, (int)Math.Ceiling((_restUntil - DateTime.Now).TotalMinutes))} dk sonra yeniden girilecek", Tone.Amber)
             : _rest is RestStage.Quieting or RestStage.LoggingOut ? ("☕ Çıkış molasına hazırlanıyor", Tone.Amber)
-            : WaitingToGoOn ? (WaitingText(), Tone.Amber)
+            : WaitingToGoOn || GoingBack ? (WaitingText(), Tone.Amber)
             : !visionFarm && onLogin ? ("Oyun giriş ekranında", Tone.Amber)
             : !visionFarm && !inGame ? ("Oyun yükleniyor", Tone.Amber)
             : e.BotRunning ? (e.ActivityText, Tone.Green)

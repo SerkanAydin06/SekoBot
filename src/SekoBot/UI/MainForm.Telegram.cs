@@ -454,7 +454,7 @@ internal sealed partial class MainForm
                 if (_updating || _updatingAll) return "⬆ PARDUS şu an güncelleniyor; bitince bot kendisi devam eder.";
                 if (_engine is not { } engine) return OpenGameCommand(true, "Telegram'dan başlatıldı") ?? "⚠ Başlatılamadı: oyun bağlı değil.";
                 // On the login screen or the character select: logged in, "Başla" pressed, then the work started.
-                if (_mode == FarmMode && EnterGameAndWork(engine, "Telegram'dan başlatıldı") is string entering) return entering;
+                if (EnterGameAndWork(engine, "Telegram'dan başlatıldı", _mode) is string entering) return entering;
                 bool started = TryStartMode(engine, _mode, _dryRun.Checked, out string error);
                 if (started) _stopReason = null;
                 UpdateControls();
