@@ -31,6 +31,9 @@ internal sealed class AllocShare : EventListener
     // A copy: sorting the dictionary itself fails when a kind comes in meanwhile.
     public string Line() => Line(_bytes.ToArray(), _since.Elapsed.TotalSeconds);
 
+    /// <summary>For a test: other tests running beside it throw away more.</summary>
+    internal bool Heard(string type) => _bytes.ToArray().Any(b => Short(b.Key) == type);
+
     internal static string Line(IEnumerable<KeyValuePair<string, long>> bytes, double seconds) => string.Join(", ", bytes.OrderByDescending(b => b.Value).Take(6)
         .Select(b => $"{Short(b.Key)} {b.Value / 1048576d / Math.Max(1, seconds):0.0}"));
 

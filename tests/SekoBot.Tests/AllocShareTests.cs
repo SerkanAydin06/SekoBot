@@ -10,13 +10,14 @@ public class AllocShareTests
     {
         using var heard = new AllocShare();
         long kept = 0;
-        for (int i = 0; i < 400 && !heard.Line().Contains("Decimal[]", StringComparison.Ordinal); i++)
+        for (int i = 0; i < 1000 && !heard.Heard("Decimal[]"); i++)
         {
             kept += new decimal[20_000].Length;
             Thread.Sleep(5); // told a moment later, on another thread
         }
         Assert.True(kept > 0);
-        Assert.Contains("Decimal[]", heard.Line(), StringComparison.Ordinal);
+        Assert.True(heard.Heard("Decimal[]"));
+        Assert.NotEmpty(heard.Line());
     }
 
     [Fact]
