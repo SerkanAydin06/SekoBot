@@ -78,17 +78,27 @@ internal sealed partial class BotEngine
     private readonly HashSet<long> _tripDropsTried = [];
 
     /// <summary>An important item by the way, to be picked up now (null: none).</summary>
-    private GroundItem? TripDrop(WorldSnapshot world)
+    /// <param name="home">On the way back, the bag empty: gear worth its price too, when nothing hinders it.</param>
+    private GroundItem? TripDrop(WorldSnapshot world, bool home)
     {
         var profile = Profile;
         if (_tripLooting || !profile.PickUpDrops)
             return null;
-        var near = (world.Drops ?? []).Where(d => PreciousDrops.Important(d, profile) && d.Takeable != false
+        var near = (world.Drops ?? []).Where(d => (PreciousDrops.Important(d, profile) || home && PreciousDrops.Valuable(d, profile) && FreeWay(world, d)) && d.Takeable != false
                 && world.Progress?.Fits(d.Vnum) != false && !_tripDropsTried.Contains(d.Id)
                 && d.Position.DistanceXY(world.Player) <= SpecialDropRange)
             .OrderBy(d => d.Position.DistanceXY(world.Player)).ToList();
         return near.Count > 0 ? near[0] : null;
     }
+
+    /// <summary>Nobody after us and no mob by the item: a sword isn't worth waking a group on the way.</summary>
+    internal static bool FreeWay(WorldSnapshot world, GroundItem item) =>
+        !world.Mobs.Any(m => m.Hp > 0 && (m.AttacksMe || m.Position.DistanceXY(item.Position) < TripMobBy));
+    internal const double TripMobBy = 500;
+
+    /// <summary>The pick-up key reaches ~80-90 units: stood this near, the second time nearer (it stopped at up to 100, and
+    /// three of nine items by the way weren't got: 2026-12-25 02:47, two books at the feet, 10 presses).</summary>
+    internal static double TripStand(int round) => round == 0 ? 60 : 35;
 
     private async Task TakeOnTripAsync(InputExecutor input, GroundItem drop, CancellationToken token)
     {
@@ -96,17 +106,21 @@ internal sealed partial class BotEngine
         _tripLooting = true;
         try
         {
-            _log($"⭐ Yolda önemli eşya ({ItemBook.NameOf(drop.Vnum)}); alınıp yola devam edilecek.");
-            await WalkRouteAsync(input, drop.Position, TimeSpan.FromSeconds(15), token, near: Brain.DropAtFeet);
+            _log($"{(PreciousDrops.Important(drop, Profile) ? "⭐ Yolda önemli eşya" : "💎 Yolda değerli eşya")} ({ItemBook.NameOf(drop.Vnum)}); alınıp yola devam edilecek.");
             bool Lies() => World?.Drops?.Any(d => d.Id == drop.Id) == true;
-            var since = _clock.Elapsed;
-            while (Lies() && _clock.Elapsed - since < TimeSpan.FromSeconds(4))
+            for (int round = 0; round < 3 && (round == 0 || Lies()); round++)
             {
-                input.Enqueue(new KeyTapAction(Profile.Keys.Pickup));
-                await Task.Delay(400, token);
+                await WalkRouteAsync(input, drop.Position, TimeSpan.FromSeconds(round == 0 ? 15 : 3), token, near: TripStand(round));
+                var since = _clock.Elapsed;
+                while (Lies() && _clock.Elapsed - since < TimeSpan.FromSeconds(round == 0 ? 2 : 1.6))
+                {
+                    _pickProbe.Pressed(World, drop.Id, _clock.Elapsed);
+                    input.Enqueue(new KeyTapAction(Profile.Keys.Pickup));
+                    await Task.Delay(400, token);
+                }
             }
             if (Lies())
-                _log("⭐ Yoldaki eşya alınamadı; yola devam.");
+                _log($"Yoldaki eşya alınamadı ({(World is { } w ? w.Player.DistanceXY(drop.Position) / 100 : 0):0.0} m); yola devam.");
         }
         finally { _tripLooting = false; }
     }

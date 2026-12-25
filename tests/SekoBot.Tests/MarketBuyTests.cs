@@ -94,7 +94,13 @@ public class MarketBuyTests
         var again = new OpenShop(1, "Ali", 40, "", [new ShopItem(4, 990018, 1, 4_500, [])]);
         Assert.Single(MarketBook.Missing(target.Items, again));
         Assert.Empty(MarketBook.Missing(target.Items, new OpenShop(1, "Ali", 40, "", [new ShopItem(7, 990018, 2, 8_000, [])])));
+        // Bought by us: not looked for there again.
+        book.Bought(1, new ShopItem(3, 990018, 2, 8_000, []), DateTime.Now);
+        Assert.Empty(book.BuyTargets(new HashSet<int> { 1, 2 }));
+        book.Bought(1, new ShopItem(3, 990018, 2, 8_000, []), DateTime.Now); // not there any more: nothing happens
         // Nothing left to buy: no shop to go to.
+        book.Add(new OpenShop(1, "Ali", 40, "", [new ShopItem(3, 990018, 2, 8_000, [])]), DateTime.Now);
+        Assert.Single(book.BuyTargets(new HashSet<int> { 1, 2 }));
         want.Bought = 10;
         Assert.Empty(book.BuyTargets(new HashSet<int> { 1, 2 }));
     }
