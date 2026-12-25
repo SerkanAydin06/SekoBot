@@ -145,9 +145,9 @@ internal sealed partial class MainForm
         return new MiniInfo((Vision ? sheet?.Name : _engine?.CharacterName) ?? "", _status.Text, _status.ForeColor, state?.Hp, state?.Mp,
             _statExpRate.Text, _statMobs.Text, work switch
             {
-                MarketMode => _engine?.ScanningMarket == true,
-                FishingMode => _engine?.Fishing == true,
-                _ => _engine?.BotRunning == true || WaitingToGoOn,
+                MarketMode => _engine?.ScanningMarket == true || GoingBack,
+                FishingMode => _engine?.Fishing == true || GoingBack,
+                _ => _engine?.BotRunning == true || WaitingToGoOn || GoingBack,
             }, game,
             _engine is { } e && Win32.IsWindow(e.Window.Handle) ? e.Window.Handle : 0, hpPotions, mpPotions, Attack: _profile.Attack, Market: market,
             Exp10: Exp10(), Exp10Average: _exp10Average, Elapsed: ElapsedNow(), Events: Vision ? null : EventCardNow(),
@@ -290,7 +290,9 @@ internal sealed partial class MainForm
             {
                 UpdateControls();
                 UpdateStats();
-                if (_engine == engine && engine.MarketWatchFailed)
+                if (_engine == engine && engine.KickedWhileWorking && _profile.AutoLogin)
+                    Remember(engine, MarketMode); // logged in again and gone on with
+                else if (_engine == engine && engine.MarketWatchFailed)
                     MarketFailed();
                 // The market window opens only when the user opens it (the user 2026-12-21: it opened by itself when the scan stopped).
             });

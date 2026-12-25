@@ -412,6 +412,7 @@ internal sealed partial class BotEngine : IDisposable
                                 RouteRecordWorld(world, now);
                             }
                             WatchMarket(world, now);
+                            MarketLoginTick(world, now);
                             WatchTerrain(world, now);
                             ReadBagForCleaning();
                             LookForNotice(frame);

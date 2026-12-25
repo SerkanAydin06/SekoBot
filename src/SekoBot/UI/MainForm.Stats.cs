@@ -315,16 +315,18 @@ internal sealed partial class MainForm
         bool connected = _engine != null;
         bool running = _engine?.BotRunning == true || _mode == FarmMode && WaitingToGoOn;
         _gameButton.Text = connected ? (_engine!.CharacterName is { Length: > 0 } who ? who : "Bağlı") : "Oyunu seç";
-        _startBot.Enabled = connected;
+        // The game closed but known: opened by the button.
+        bool canStart = connected || _profile.AutoLogin && (_gameFolder ?? _profile.LastGameFolder).Length > 0;
+        _startBot.Enabled = canStart;
         _findArea.Enabled = connected && !running && _engine?.ScanningMarket != true;
         _scanMarket.Enabled = connected && !running && _engine?.ScanningArea != true;
         _scanMobs.Enabled = connected;
         var (startText, startIcon) = _mode == MarketMode && Vision
             ? (_engine?.ReadingStall == true ? ("Okumayı durdur", "stop") : ("Pazarı oku", "play"))
             : _mode == MarketMode
-            ? (_engine?.ScanningMarket == true ? ("Takibi durdur", "stop") : ("Sürekli takip", "refresh"))
-            : _mode == FishingMode ? (_engine?.Fishing == true ? ("Balığı durdur", "stop") : ("Balık tut", "fish"))
-            : running ? ("Duraklat", "pause")
+            ? (_engine?.ScanningMarket == true || GoingBack ? ("Takibi durdur", "stop") : ("Sürekli takip", "refresh"))
+            : _mode == FishingMode ? (_engine?.Fishing == true || GoingBack ? ("Balığı durdur", "stop") : ("Balık tut", "fish"))
+            : running || GoingBack ? ("Duraklat", "pause")
             : _engine?.ScanningMarket == true || _engine?.ScanningArea == true ? ("Taramayı durdur", "stop")
             : ("Başlat", "play");
         // F10 only starts: its key is shown under "Başlat" (and the other starts), not under "Duraklat".
@@ -332,10 +334,10 @@ internal sealed partial class MainForm
         _startBot.Icon = startIcon;
         _startBot.Kind = startIcon == "play" || startIcon == "refresh" || startIcon == "fish" ? ButtonKind.Gold : ButtonKind.Ghost;
         if (_mode == MarketMode)
-            _startBot.Enabled = connected && !running;
+            _startBot.Enabled = canStart && !running;
         if (_mode == FishingMode)
-            _startBot.Enabled = connected && !running && _engine?.ScanningMarket != true;
-        _stopBot.Enabled = running || _engine?.ScanningMarket == true || _engine?.ReadingStall == true || _engine?.ScanningArea == true || _engine?.Fishing == true;
+            _startBot.Enabled = canStart && !running && _engine?.ScanningMarket != true;
+        _stopBot.Enabled = running || GoingBack || _engine?.ScanningMarket == true || _engine?.ReadingStall == true || _engine?.ScanningArea == true || _engine?.Fishing == true;
         bool recording = _engine?.IsRecording == true;
         _record.Enabled = connected;
         _record.Text = recording ? "■  Kaydı bitir" : "⏺  Kaydet";

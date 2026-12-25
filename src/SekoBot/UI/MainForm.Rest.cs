@@ -162,6 +162,9 @@ internal sealed partial class MainForm
     private bool WaitingToGoOn => _engine is { BotRunning: false } e && _mode == FarmMode
         && (_rest is RestStage.LoggingOut or RestStage.Resting || _profile.AutoLogin && (_resume != null || e.KickedWhileWorking) && e.SessionHeld);
 
+    /// <summary>Any work (the market, fishing too) that begins by itself once the game is open and logged in.</summary>
+    private bool GoingBack => _profile.AutoLogin && _resume is { Work: true } && (_engine is not { } e || !e.BotRunning && !e.Fishing && !e.ScanningMarket);
+
     /// <summary>What it waits for, in words.</summary>
     private string WaitingText() =>
         _rest == RestStage.Resting ? $"☕ Molada · {_restUntil:HH:mm}'de oyuna girilip devam edilecek"
@@ -172,6 +175,19 @@ internal sealed partial class MainForm
     private bool CancelGoingOn(string reason)
     {
         PinnedCancel();
+        if (!WaitingToGoOn && GoingBack)
+        {
+            _resume = null;
+            _launcherStarted = false;
+            if (_engine is { } there)
+                there.KickedWhileWorking = false;
+            LetGoGameTurn();
+            _stopReason = reason;
+            WriteLog("⏹ Vazgeçildi; oyuna girilince iş kendiliğinden başlamayacak.");
+            UpdateControls();
+            UpdateStats();
+            return true;
+        }
         if (!WaitingToGoOn || _engine is not { } e)
             return false;
         _rest = RestStage.None;

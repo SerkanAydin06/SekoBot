@@ -320,7 +320,7 @@ internal sealed partial class MainForm
     /// pressed with the character shown (else the last one played), then the farm started (the user: "uzak bir PC'den
     /// yönetiyorum"). The reply; null when the game is already in play (started the usual way).
     /// </summary>
-    private string? EnterGameAndWork(BotEngine e, string why)
+    private string? EnterGameAndWork(BotEngine e, string why, int mode = FarmMode)
     {
         var world = e.World;
         var select = e.CharSelectNow();
@@ -336,14 +336,14 @@ internal sealed partial class MainForm
             : _lastCharacter.Length > 0 ? _lastCharacter : _profile.LastCharacter;
         if (character.Length == 0)
             return "Başlatılamadı: hangi karakterle girileceği bilinmiyor; karakteri seçip 'Başla'ya bas.";
-        _resume = new ResumeWork(character, FarmMode, DateTime.Now, true, why);
+        _resume = new ResumeWork(character, mode, DateTime.Now, true, why);
         _wrongCharTold = _selectStuckTold = false;
         _pickTries = 0;
         _selectSince = DateTime.MinValue;
         e.KickedWhileWorking = true; // the login button pressed on the login screen
         string text = select != null
-            ? $"▶ Karakter seçiminde {character} ile 'Başla'ya basılacak, oyuna girince farm başlayacak."
-            : $"▶ Oyuna giriş yapılacak, {character} ile girilip farm başlayacak.";
+            ? $"▶ Karakter seçiminde {character} ile 'Başla'ya basılacak, oyuna girince {ModeName(mode)} başlayacak."
+            : $"▶ Oyuna giriş yapılacak, {character} ile girilip {ModeName(mode)} başlayacak.";
         WriteLog(text);
         return text;
     }

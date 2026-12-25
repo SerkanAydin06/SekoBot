@@ -17,7 +17,7 @@ internal sealed partial class MainForm
     // ── Bot ──────────────────────────────────────────────────────
 
     /// <summary>This tab's work going (farm, market watch or fishing).</summary>
-    private bool WorkingNow() => _mode switch
+    private bool WorkingNow() => GoingBack || _mode switch
     {
         MarketMode => _engine?.ScanningMarket == true || _engine?.ReadingStall == true,
         FishingMode => _engine?.Fishing == true,
@@ -59,9 +59,28 @@ internal sealed partial class MainForm
 
     private void ToggleBot()
     {
+        // Waiting to begin once the game is open and logged in: pressed again, given up.
+        if (GoingBack && CancelGoingOn("durduruldu"))
+            return;
+        // The game closed: opened and logged in first (the user, 2026-12-25: "oyun kapalı iken kendi açıp giriş yapamıyor mu").
         if (_engine == null)
         {
-            WriteLog("Önce oyun açık olmalı; açılınca kendiliğinden bağlanır.");
+            if (_resume is { Work: false } opening)
+            {
+                _resume = opening with { Work = true, Mode = _mode };
+                WriteLog($"🟢 Oyun açılıyor; girilince {ModeName(_mode)} başlayacak.");
+            }
+            else if (OpenGameCommand(true, "Oyun açıldı") is { } opened && _resume == null)
+                WriteLog(opened);
+            UpdateControls();
+            return;
+        }
+        // On its login screen or the character select: logged in first.
+        if (!Vision && !WorkingNow() && EnterGameAndWork(_engine, "Oyuna girildi", _mode) is { } entering)
+        {
+            if (_resume == null)
+                WriteLog(entering);
+            UpdateControls();
             return;
         }
         // PAZAR: the start key / button starts and stops the continuous market watch.
@@ -121,6 +140,11 @@ internal sealed partial class MainForm
 
     private void StartOnly()
     {
+        if (GoingBack)
+        {
+            WriteLog("Oyuna giriliyor; girilince iş kendiliğinden başlayacak. Vazgeçmek için F11.");
+            return;
+        }
         if (_engine != null && WorkingNow())
         {
             WriteLog("Bot zaten çalışıyor; durdurmak için F11.");
