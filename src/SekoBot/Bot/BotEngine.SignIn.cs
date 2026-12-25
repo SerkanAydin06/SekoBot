@@ -8,7 +8,7 @@ internal sealed partial class BotEngine
 {
     /// <summary>
     /// The chosen account written into the game's login screen: the name's box clicked, emptied and written, then the
-    /// password's. Null: done; else why not (never with the name or the password in it).
+    /// password's (none given: the one the game keeps in that box is left). Null: done; else why not (never with the name or the password in it).
     /// </summary>
     public async Task<string?> WriteAccountAsync(string name, string password)
     {
@@ -22,10 +22,12 @@ internal sealed partial class BotEngine
         }
         bool Here() => VisionLoginButton() != null;
         var input = LoginInput();
-        foreach (var (box, text) in new[] { (boxes.Name, name), (boxes.Password, password) })
+        foreach (var (box, text, what) in new[] { (boxes.Name, name, "ad"), (boxes.Password, password, "şifre") })
         {
+            if (text.Length == 0)
+                continue;
             if (!await RunAsync(input, new ClickAction(BagCleaner.ClickPoint(box), Slow: true, Fast: true, StillWanted: Here), _cts.Token))
-                return "kutuya tıklanamadı";
+                return $"{what} kutusuna tıklanamadı";
             await Task.Delay(PressTime.Vary(350), _cts.Token);
             if (!await RunAsync(input, new TypeTextAction(text, ClearFirst: true) { Hidden = true, StillWanted = Here }, _cts.Token))
                 return "yazı oyuna gitmedi (oyun penceresi önde olmalı)";

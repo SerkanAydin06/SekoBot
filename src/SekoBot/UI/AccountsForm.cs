@@ -42,7 +42,7 @@ internal sealed class AccountsForm : Form
         MinimumSize = new Size(P(560), P(340));
         TextBox Box(string hint) => new() { BorderStyle = BorderStyle.None, BackColor = Theme.Inset, ForeColor = Theme.Text, Font = new Font("Segoe UI", 10f), PlaceholderText = hint };
         _name = Box("Hesap adı");
-        _password = Box("Şifre");
+        _password = Box("Şifre (boş: oyundaki kayıtlı şifre)");
         _password.UseSystemPasswordChar = true;
         Controls.Add(_nameField = new Field(_name));
         Controls.Add(_passwordField = new Field(_password));
@@ -52,7 +52,7 @@ internal sealed class AccountsForm : Form
             box.KeyDown += (_, k) => { if (k.KeyCode == Keys.Enter) { k.SuppressKeyPress = true; Put(); } };
         Label Line(string text) => new() { AutoSize = false, AutoEllipsis = true, ForeColor = Theme.Muted, Font = _small, TextAlign = ContentAlignment.MiddleLeft, Text = text };
         Controls.Add(_said = Line(""));
-        Controls.Add(_about = Line("Liste yalnız bu bilgisayarda durur, şifreler Windows tarafından şifrelenir. Ortak havuza gitmez."));
+        Controls.Add(_about = Line("Şifreyi boş bırakırsan oyunun kutusunda kayıtlı olan kullanılır. Liste yalnız bu bilgisayarda durur."));
         _list = new ProTable { RowUnits = 50, EmptyIcon = "users", EmptyTitle = "Henüz hesap yok", EmptyText = "Hesap yokken oyunun kendi kayıtlı bilgileriyle girilir." };
         _list.SetColumns(new ProTable.Column("HESAP", 200, Flex: true, Sorts: false), new ProTable.Column("KARAKTER", 150, Sorts: false),
             new ProTable.Column("GİRİŞ", 150, Sorts: false), new ProTable.Column("", 60, Sorts: false));
@@ -108,7 +108,7 @@ internal sealed class AccountsForm : Form
         _name.Clear();
         _password.Clear();
         _changed();
-        Say(known ? "Şifre değiştirildi." : "Hesap eklendi. Girmek için listeden seç.");
+        Say(known ? "Hesap güncellendi." : "Hesap eklendi. Girmek için listeden seç.");
     });
 
     private void Clicked(Account account, int column)

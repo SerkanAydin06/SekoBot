@@ -6,7 +6,8 @@ namespace SekoBot.Config;
 internal sealed class Account
 {
     public string Name { get; set; } = "";
-    /// <summary>Kept by Windows' own protection (<see cref="Secret"/>): a copied file holds nothing usable.</summary>
+    /// <summary>Kept by Windows' own protection (<see cref="Secret"/>): a copied file holds nothing usable. "": the one the
+    /// game keeps in its box is left there (the user: the same for all of them).</summary>
     public string Password { get; set; } = "";
     /// <summary>The character last played with it ("" until it was in the game once: then the one the game shows).</summary>
     public string Character { get; set; } = "";
@@ -55,17 +56,15 @@ internal sealed class AccountBook
         File.Move(part, _file, true);
     }
 
-    /// <summary>Added, or its password changed (left empty for a known one: kept). What is wrong; null when done.</summary>
+    /// <summary>Added, or its password changed (empty: the one in the game's own box). What is wrong; null when done.</summary>
     public string? Put(string name, string password)
     {
         name = name.Trim();
         if (name.Length == 0)
             return "Hesap adını yaz.";
         var known = Find(name);
-        if (password.Length == 0)
-            return known == null ? "Şifreyi de yaz." : "Bu hesap zaten listede; şifresini değiştirmek için yenisini yaz.";
         string kept = Secret.Protect(password);
-        if (kept.Length == 0)
+        if (password.Length > 0 && kept.Length == 0)
             return "Windows şifreyi koruyamadı; hesap kaydedilmedi.";
         if (known == null)
             Accounts.Add(known = new Account { Name = name });

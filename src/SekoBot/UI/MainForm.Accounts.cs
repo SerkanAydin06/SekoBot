@@ -37,7 +37,7 @@ internal sealed partial class MainForm
                     _accounts.SignedIn = _signingName;
                     SaveAccounts();
                 }
-                WriteLog("🔑 Seçili hesabın bilgileri giriş ekranına yazıldı.");
+                WriteLog("🔑 Seçili hesap giriş ekranına yazıldı; 'Giriş Yap'a basılacak.");
                 return false; // pressed on the next look
             }
             _signAgainAt = now + TimeSpan.FromSeconds(10);
@@ -52,7 +52,7 @@ internal sealed partial class MainForm
         if (now < _signAgainAt)
             return false;
         string password = Secret.Unprotect(account.Password);
-        if (password.Length == 0)
+        if (password.Length == 0 && account.Password.Length > 0)
         {
             SignInGivenUp(e, "seçili hesabın şifresi bu Windows kullanıcısında okunamıyor; Hesaplar penceresinde yeniden yaz");
             return false;
