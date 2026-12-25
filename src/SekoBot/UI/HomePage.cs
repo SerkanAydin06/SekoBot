@@ -25,6 +25,7 @@ internal sealed class HomePage : Panel
     private readonly FlowLayoutPanel _buttons;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 20_000 };
     private readonly Font _hello = new("Segoe UI", 17f, FontStyle.Bold), _line = new("Segoe UI", 10f), _bold = new("Segoe UI", 9f, FontStyle.Bold);
+    private readonly ProTip _tips = new() { InitialDelay = 450 };
     private readonly List<string> _asked = [];
     private int _askedAt, _asking;
     private string _now = "";
@@ -71,6 +72,9 @@ internal sealed class HomePage : Panel
         _question = new Label { AutoSize = false, AutoEllipsis = true, ForeColor = Theme.GoldLight, Font = new Font("Segoe UI", 11f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
         _answerCard.Controls.Add(_question);
         _picture = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, BackColor = Theme.Surface, Visible = false };
+        _picture.Cursor = Cursors.Hand;
+        _picture.Click += (_, _) => Enlarge();
+        _tips.SetToolTip(_picture, "Büyütmek için tıkla");
         _answerCard.Controls.Add(_picture);
         _buttons = new FlowLayoutPanel { BackColor = Theme.Surface, WrapContents = true, AutoScroll = false };
         _answerCard.Controls.Add(_buttons);
@@ -93,6 +97,7 @@ internal sealed class HomePage : Panel
         if (disposing)
         {
             _timer.Dispose();
+            _tips.Dispose();
             _picture.Image?.Dispose();
             _hello.Dispose();
             _line.Dispose();
@@ -151,9 +156,11 @@ internal sealed class HomePage : Panel
         if (room < 10)
             return;
         bool pictured = _picture.Visible;
-        int words = _said.TextLength == 0 ? 0 : pictured ? P(26) : room;
-        if (!pictured && _said.TextLength > 0)
-            _said.ScrollBars = TextRenderer.MeasureText(_said.Text, _said.Font, new Size(w - 2 * pad - P(24), 0), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix).Height > room ? ScrollBars.Vertical : ScrollBars.None;
+        // Beside a picture the words take what they need, a third at most.
+        int needed = _said.TextLength == 0 ? 0 : TextRenderer.MeasureText(_said.Text, _said.Font, new Size(w - 2 * pad - P(24), 0), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix).Height + P(4);
+        int words = pictured ? Math.Min(needed, room / 3) : room;
+        _said.Visible = needed > 0;
+        _said.ScrollBars = needed > words ? ScrollBars.Vertical : ScrollBars.None;
         _said.SetBounds(pad, head, w - 2 * pad, words);
         _picture.SetBounds(pad, head + words, w - 2 * pad, Math.Max(10, room - words));
     }
@@ -206,7 +213,7 @@ internal sealed class HomePage : Panel
 
     internal void Show(AskReply reply)
     {
-        _said.Text = BoardPicture.Plain(reply.Text).ReplaceLineEndings("\r\n");
+        _said.Text = string.Join("\r\n", BoardPicture.Plain(Worded(reply.Text)).ReplaceLineEndings("\n").Split('\n').Select(l => l.TrimStart()));
         _said.SelectionStart = 0;
         var old = _picture.Image;
         _picture.Image = null;
@@ -232,6 +239,21 @@ internal sealed class HomePage : Panel
         }
         (_sums.Visible, _chart.Visible, _notes.Visible, _answerCard.Visible) = (false, false, false, true);
         ArrangeAnswer();
+    }
+
+    /// <summary>The picture over the whole screen; a click or any key puts it away.</summary>
+    private void Enlarge()
+    {
+        if (_picture.Image is not { } image || FindForm() is not { } owner)
+            return;
+        using var copy = new Bitmap(image);
+        using var big = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = Screen.FromControl(this).Bounds, BackColor = Theme.Background, ShowInTaskbar = false, KeyPreview = true, Text = "Resim" };
+        var shown = new PictureBox { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, Image = copy, Cursor = Cursors.Hand };
+        big.Controls.Add(shown);
+        shown.Click += (_, _) => big.Close();
+        big.KeyDown += (_, _) => big.Close();
+        big.ShowDialog(owner);
+        shown.Image = null;
     }
 
     private void Close()
@@ -304,6 +326,14 @@ internal sealed class HomePage : Panel
 
     /// <summary>"19,4 Mn": short enough for a narrow tile.</summary>
     internal static string Brief(double value) => value >= 1e9 ? (value / 1e9).ToString("0.##", Turkish) + " Mr" : value >= 1e6 ? (value / 1e6).ToString("0.#", Turkish) + " Mn" : value >= 1e4 ? (value / 1e3).ToString("0", Turkish) + " bin" : value.ToString("N0", Turkish);
+
+    /// <summary>Telegram's little pictures that stand for a word, as the word: "🎒 14 boş" → "çanta 14 boş".</summary>
+    internal static string Worded(string text)
+    {
+        foreach (var (picture, word) in new[] { ("❤ %", "can %"), ("· 💀 ", "· ölüm "), ("🎒 ", "çanta "), ("🧪 ", "iksir içildi (can/mana) "), ("⏱ ", "süre "), ("⚔ ", ""), ("⭐ ", ""), ("❓ ", "") })
+            text = text.Replace(picture, word);
+        return text;
+    }
 
     internal static string Hello(int hour) => hour switch { >= 5 and < 11 => "Günaydın", >= 11 and < 18 => "İyi günler", >= 18 and < 23 => "İyi akşamlar", _ => "İyi geceler" };
 

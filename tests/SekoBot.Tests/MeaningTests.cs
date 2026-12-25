@@ -13,7 +13,7 @@ public class MeaningTests
     [InlineData("hepsini durdur", "sor dur hepsi")]
     [InlineData("aliyi durdur", "dur Ali")]
     [InlineData("bütün botları balığa başlat", "basla hepsi balik")]
-    [InlineData("ekranları göster", "ekran {0}")]
+    [InlineData("ekranları göster", "ekran hepsi")]
     [InlineData("ali ekran", "ekran Ali")]
     [InlineData("ali kanal değiştirsin", "sor kanal Ali")]
     [InlineData("alinin oyununu yeniden aç", "sor restart Ali")]
@@ -37,6 +37,10 @@ public class MeaningTests
     [InlineData("alisveris kesesi", "ara alisveris kesesi")]
     public void A_sentence_becomes_a_command(string text, string command) =>
         Assert.Equal(command, Meaning.Of(text, ["Ali", "CanTest"], ["Klon-1", "Klon-2"]));
+
+    [Fact]
+    public void Little_pictures_are_read_as_words() =>
+        Assert.Equal("can %90 · 5 mob · ölüm 2 · çanta 14 boş · süre 1 sa", HomePage.Worded("❤ %90 · ⚔ 5 mob · 💀 2 · 🎒 14 boş · ⏱ 1 sa"));
 
     [Fact]
     public void A_button_is_done_as_it_is() => Assert.Equal("dur hepsi", Meaning.Of("dur hepsi", ["Ali"], [], exact: true));

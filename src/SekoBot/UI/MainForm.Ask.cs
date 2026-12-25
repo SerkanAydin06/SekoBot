@@ -48,8 +48,12 @@ internal sealed partial class MainForm
                 answer(new(picture == null ? $"{ReportPicture.TitleOf(span, now)}: kayıt yok." : "", [[new("Dün", "rapor dün"), new("Hafta", "rapor hafta"), new("Ay", "rapor ay")]], picture));
                 return;
             }
-            var talk = new HubTalk((said, buttons, _) => { answer(new(said, buttons)); return Task.CompletedTask; },
-                (picture, said, buttons) => { answer(new(said, buttons, picture)); return Task.FromResult<string?>(null); });
+            // One answer in several parts (the screens, then who gave none): the words under the picture don't take its place.
+            AskReply? shown = null;
+            void Part(string said, TelegramButton[][]? buttons, byte[]? picture) =>
+                answer(shown = new(shown?.Picture != null && picture == null && shown.Text.Length > 0 ? shown.Text + "\n" + said : said, shown?.Picture != null && picture == null ? shown.Buttons ?? buttons : buttons, picture ?? shown?.Picture));
+            var talk = new HubTalk((said, buttons, _) => { Part(said, buttons, null); return Task.CompletedTask; },
+                (picture, said, buttons) => { Part(said, buttons, picture); return Task.FromResult<string?>(null); });
             if (!await HubAsync(text, talk, CancellationToken.None))
                 answer(new($"Bunu yapamadım: \"{typed.Trim()}\". O adda bir bot olmayabilir.", [[new("🤖 Botlar", "botlar"), new("🗓 Planlar", "planlar")]]));
         }
