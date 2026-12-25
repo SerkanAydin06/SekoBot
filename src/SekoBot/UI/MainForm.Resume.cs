@@ -142,6 +142,8 @@ internal sealed partial class MainForm
             return;
         }
         _gameFolder ??= GameFolderOf(e.Window.ProcessId);
+        if (WindowGoneTick(e, now))
+            return;
         // A restart asked for (Telegram): nothing goes on with the game it is closing.
         if (_restart != RestartStage.None)
             return;
@@ -399,6 +401,30 @@ internal sealed partial class MainForm
         UpdateControls();
         UpdateStats();
         return ok;
+    }
+
+    private DateTime _windowGoneSince = DateTime.MinValue;
+
+    /// <summary>
+    /// The game's window gone without Windows telling the capture (2026-12-25 03:38: a game standing still, ended by force;
+    /// PARDUS stayed connected to nothing and never opened it again): taken as closed after a few seconds.
+    /// </summary>
+    private bool WindowGoneTick(BotEngine e, DateTime now)
+    {
+        if (SekoBot.Capture.WindowService.IsAlive(e.Window, out _))
+        {
+            _windowGoneSince = DateTime.MinValue;
+            return false;
+        }
+        if (_windowGoneSince == DateTime.MinValue)
+            _windowGoneSince = now;
+        if (now - _windowGoneSince < TimeSpan.FromSeconds(8))
+            return false;
+        _windowGoneSince = DateTime.MinValue;
+        _autoAttached = false;
+        GameGone(e);
+        Disconnect("Oyun penceresi kapanmış (Windows haber vermedi).");
+        return true;
     }
 
     /// <summary>The game went away (closed, crashed, closed for an update): the work noted to go back to.</summary>

@@ -40,6 +40,11 @@ public class PinnedTests
         Assert.False(MainForm.LeftWithTheGame([Fault, Closed.Replace("05:01", "05:15"), Update, Open], Now));
         Assert.False(MainForm.LeftWithTheGame([Fault, Closed, Open], Now)); // the user opened PARDUS
         Assert.False(MainForm.LeftWithTheGame([Closed, Update, Open], Now));
+        // Closed by PARDUS to open it anew; the watch ended by an error meanwhile.
+        string killed = Fault[..21] + " Oyun sonlandırıldı (yeniden başlatma için).";
+        Assert.True(MainForm.LeftWithTheGame([killed, Fault, Update, Open], Now));
+        Assert.True(MainForm.LeftWithTheGame([killed, Fault, Update, Open, Update, Open], Now));
+        Assert.False(MainForm.LeftWithTheGame([killed, Fault, Open], Now));
     }
 
     [Fact]

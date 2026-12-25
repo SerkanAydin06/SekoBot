@@ -355,6 +355,7 @@ internal sealed partial class MainForm
         _wrongCharTold = _selectStuckTold = false;
         _pickTries = 0;
         _closingPid = e.Window.ProcessId;
+        e.StopMarketScan(); // nothing more clicked in a game that is closing (it ended by an error, 2026-12-25)
         try
         {
             using var game = Process.GetProcessById((int)e.Window.ProcessId);
