@@ -25,7 +25,7 @@ internal sealed class FailureList(string? path)
             "olunduğu hâlde alınamadı", "sahipli eşya",
             // The farm's everyday too (the user 2026-12-12: "yan panelde sürekli bi ton hata mesajı çıkıyor"): the ten
             // minutes' count of the names read, items left among others, a mob not reached, a shop tried again.
-            "yerdeki adlar (son", "hiçbiri alınamadı", "tıklandığı hâlde alınamadı", "varılamadı; başkasına", "birazdan yeniden deneniyor"];
+            "yerdeki adlar (son", "hiçbiri alınamadı", "tıklandığı hâlde alınamadı", "varılamadı; başkasına", "birazdan yeniden deneniyor", "takılma:"];
         if (not.Any(l.Contains))
             return false;
         string[] words = ["amadı", "emedi", "açılmadı", "olmadı", "yarıda bırakıldı", "yarıda kaldı", "kalmadı", "bitti!", "hata"];

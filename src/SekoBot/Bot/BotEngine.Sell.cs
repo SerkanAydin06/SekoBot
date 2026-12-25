@@ -668,6 +668,8 @@ internal sealed partial class BotEngine
     internal const double MobBody = 150;
     /// <summary>A town NPC is passed this far off (world units): not walked into.</summary>
     internal const double PassNpcsBy = 120;
+    /// <summary>On a trip, this much further from the goal within half a minute (world units): filmed.</summary>
+    private const double TripBackwards = 2000;
 
     /// <summary>
     /// A long walk (to a market NPC and back) on a planned route: around the map's walls, houses, rocks
@@ -720,6 +722,9 @@ internal sealed partial class BotEngine
                 ? $"🚶 Yürüyüş bitti: {(now - started).TotalSeconds:0} sn, {startLeft / 100:0} m → {left / 100:0} m kaldı{HpNow()}; yol {redrawn} kez çizildi{(keptWays > 0 ? $" ({keptWays} kez ters yöne dönülmedi)" : "")}, {stuck} kez takılındı."
                 : $"🚶 Yol: kalan {left / 100:0} m, son {(now - toldAt).TotalSeconds:0} sn'de {(toldLeft - left) / 100:0} m yaklaşıldı; peşte {chasing} mob{HpNow()}, 20 m içinde {near}; " +
                   $"yol {redrawn} kez çizildi{(_onTaught ? " (öğretilen rota)" : walked != null ? " (yürünmüş yol)" : "")}, {stuck} kez takılındı.");
+            // Further from the goal than half a minute ago: turning round between two ways (2026-12-25).
+            if (!end && left - toldLeft > TripBackwards)
+                _stuckVideos?.Ask($"yolda {(left - toldLeft) / 100:0} m geri gidildi");
             toldAt = now;
             toldLeft = left;
         }
@@ -848,6 +853,8 @@ internal sealed partial class BotEngine
                     stuck++;
                     spot ??= me;
                     atSpot++;
+                    if (atSpot >= 2)
+                        _stuckVideos?.Ask("yolda aynı yerde takıldı: " + StuckVideos.InFront(me, null, BodiesAround(world), []));
                     var pinned = NotePinned(me, _clock.Elapsed);
                     if (pinned >= PinnedStopAfter)
                     {

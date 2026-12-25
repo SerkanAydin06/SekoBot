@@ -44,6 +44,8 @@ internal sealed record LogStory(DateTime At, LogTopic Topic, string Title, strin
             return LogTopic.Market;
         if (Starts(full, "💬", "🗣", "🎮", "📢") || Has("fısıltı", "ticaret isteği", "arkadaşlık isteği"))
             return Has("seviye atla") ? LogTopic.Special : LogTopic.Message;
+        if (Starts(full, "🚧") || Has("takılma videosu"))
+            return LogTopic.Way;
         if (Has("video"))
             return LogTopic.Message; // somebody stood by us
         // Every farm has them all the time: no trouble.
@@ -206,6 +208,8 @@ internal sealed record LogStory(DateTime At, LogTopic Topic, string Title, strin
         ("Oyun mesajı", "Oyunun ekrana yazdığı mesaj."), ("Eski mesaj yeniden geldi", "Oyun eski bir mesajı yeniden gösterdi; Telegram'a bir daha gönderilmedi."),
         ("Karakter öldü", "Karakter öldü; bot kendisi canlanıp devam eder."),
         ("Ölüm ekranı", "Ölüm anının resmi kaydedildi; sonradan ne olduğuna bakmak için."),
+        ("🚧 Takılma", "Karakter yürümek isterken birkaç saniye ilerleyemedi. Satırda önünde ne durduğu yazar; kısa bir videosu da çekilir (8 dakikada en çok bir)."),
+        ("Takılma videosu", "Karakterin takıldığı anın videosu; öncesindeki birkaç saniye de içinde. \"Videolar\" düğmesinden izleyebilirsin."),
         ("video", "Yanında uzun duran oyuncu olduğu için oyunun videosu çekildi. \"Videolar\" düğmesinden izleyebilirsin."),
         ("kara liste", "Kara listedeki bir oyuncu görüldü; bot bir süre oyundan çıkar."),
         ("Bufflar", "Güçlendirme becerileri basılıyor ya da açık."),
