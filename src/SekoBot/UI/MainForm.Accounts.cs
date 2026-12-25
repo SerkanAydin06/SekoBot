@@ -38,7 +38,7 @@ internal sealed partial class MainForm
                     SaveAccounts();
                 }
                 WriteLog("🔑 Seçili hesap giriş ekranına yazıldı; 'Giriş Yap'a basılacak.");
-                return false; // pressed on the next look
+                return true;
             }
             _signAgainAt = now + TimeSpan.FromSeconds(10);
             if (++_signFails < SignTries)
@@ -60,6 +60,12 @@ internal sealed partial class MainForm
         _signingName = account.Name;
         _enlargedAt = now; // not put back small in the middle of the writing
         _signing = Task.Run(() => e.WriteAccountAsync(account.Name, password));
+        // Pressed as soon as it is written, not on the next look 2 s later.
+        _ = _signing.ContinueWith(_ =>
+        {
+            try { BeginInvoke(() => Background.Step("Oyuna yeniden giriş", Vision ? VisionLoginTick : LoginTick)); }
+            catch (InvalidOperationException) { } // closing
+        }, TaskScheduler.Default);
         return false;
     }
 

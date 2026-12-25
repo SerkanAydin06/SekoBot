@@ -62,8 +62,9 @@ internal sealed partial class MainForm
         {
             _loginSeen = true;
             _loginTries = 0;
-            // The SekoBots one after the other, not all at the same moment.
-            _nextLoginAt = now + TimeSpan.FromSeconds(10 + 25 * (Instance.Number - 1));
+            // At once (the user, 2026-12-25: "o ekranı görünce hemen girmesi lazım"; it was 10 s), only the screen let come up
+            // whole; several SekoBots on one computer one after the other, not all at the same moment.
+            _nextLoginAt = now + TimeSpan.FromSeconds(1.5 + 25 * (Instance.Number - 1));
             WriteLog($"Oyun giriş ekranında. Sunucu açılana kadar her {_profile.AutoLoginMinutes:0.#} dakikada bir giriş denenecek (oyunun kayıtlı bilgileriyle; şifreye dokunulmaz).");
         }
         if (s.Waiting || now < _nextLoginAt || IpTaken("giriş yapılmıyor"))
