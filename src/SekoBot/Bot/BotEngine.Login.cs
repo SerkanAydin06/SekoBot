@@ -130,6 +130,9 @@ internal sealed partial class BotEngine
     // upkeep: the login screen never told, the bot pressed on 6+ minutes). Its gold-lined boxes are told on their own.
     public Rectangle? VisionLoginButton() => WithLatestFrame(LoginButtonIn);
 
+    /// <summary>What the game says on its login screen, to be read (<see cref="ScreenLoginSays"/>); null: nothing.</summary>
+    internal ScreenNotice.Piece? LoginSays() => WithLatestFrame(frame => ScreenLoginSays.Cut(frame));
+
     internal static Rectangle? LoginButtonIn(Frame frame) => ScreenLogin.Button(frame);
 
     /// <summary>GÖRÜNTÜ mode: in the game (the character's HP bar on screen).</summary>
