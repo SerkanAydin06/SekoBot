@@ -160,7 +160,10 @@ internal sealed partial class BotEngine
         // Only while watching: a book not in use takes them from the pool.
         if (!ScanningMarket || _market is not { Folder: { } folder } book || MarketTogether.Key(folder, book.Map) != said.Market)
             return;
-        int came = said.Shops.Count(s => s?.Shop != null && book.TakeReading(s.Shop, s.Age, DateTime.Now));
+        lock (_marketTold)
+            foreach (string key in said.Told ?? [])
+                _marketTold.Add(key);
+        int came = (said.Shops ?? []).Count(s => s?.Shop != null && book.TakeReading(s.Shop, s.Age, DateTime.Now));
         if (came == 0)
             return;
         bool first = _togetherAt == default;
@@ -1140,8 +1143,12 @@ internal sealed partial class BotEngine
         {
             if (_marketTold.Count > 50_000)
                 _marketTold.Clear();
-            return _marketTold.Add(key);
+            if (!_marketTold.Add(key))
+                return false;
         }
+        if (!key.StartsWith("buy-", StringComparison.Ordinal) && _market is { Folder: { } folder } book && ScanningMarket)
+            MarketTogether.Told(MarketTogether.Key(folder, book.Map), key); // the other bot in this market needn't tell it again
+        return true;
     }
 
 

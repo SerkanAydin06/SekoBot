@@ -147,12 +147,20 @@ internal sealed class BotsPage : Panel
         int running = live.Count(b => b.Card.Running), quiet = bots.Count - live.Count, deaths = live.Sum(b => b.Card.Deaths);
         long rate = live.Where(b => b.Card.Mode == "Farm").Sum(b => AllLogsForm.PerHour(b.Card.Exp, b.Card.Run) ?? 0);
         int shops = live.Sum(b => b.Card.Shops?.Read ?? 0);
-        _sums.Show(
+        // All of them at the market: what is read there instead of three zeros.
+        var markets = live.Where(b => b.Card is { Mode: "Pazar", Shops: not null }).Select(b => b.Card.Shops!).ToList();
+        bool allMarket = markets.Count > 0 && live.All(b => !b.Card.Running || b.Card.Mode == "Pazar") && live.Sum(b => b.Card.Kills) == 0;
+        double pace = markets.Sum(m => m.PerMinute);
+        int deals = markets.Sum(m => m.Deals), wanted = markets.Sum(m => m.Wanted);
+        MarketStrip.Tile[] middle = allMarket
+            ? [new("clock", "DAKİKADA", new Bot.ShopNote(0, 0, pace, 0, 0).Pace, "dükkân okunuyor", Theme.Green), new("tag", "KELEPİR", deals.ToString("N0"), "bulundu", Theme.Gold), new("search", "ARANAN", wanted.ToString("N0"), "bulundu", Theme.Violet)]
+            : [new("bolt", "EXP / SAAT", rate > 0 ? InsightForm.Short(rate) : "—", "", Theme.Violet),
+                new("skull", "MOB", live.Sum(b => b.Card.Kills).ToString("N0"), "bu oturumlarda", Theme.Text),
+                new("coin", "YANG", InsightForm.Short(live.Sum(b => b.Card.Yang)), "bu oturumlarda", Theme.Gold)];
+        _sums.Show([
             new("user", "ÇALIŞAN", bots.Count == 0 ? "—" : $"{running} / {bots.Count}", quiet > 0 ? $"{quiet} bottan haber yok" : "", bots.Count > 0 && running == bots.Count ? Theme.Green : Theme.Yellow),
-            new("bolt", "EXP / SAAT", rate > 0 ? InsightForm.Short(rate) : "—", "", Theme.Violet),
-            new("skull", "MOB", live.Sum(b => b.Card.Kills).ToString("N0"), "bu oturumlarda", Theme.Text),
-            new("coin", "YANG", InsightForm.Short(live.Sum(b => b.Card.Yang)), "bu oturumlarda", Theme.Gold),
-            shops > 0 ? new("store", "DÜKKÂN", shops.ToString("N0"), "okundu", Theme.Blue) : new("alert", "ÖLÜM", deaths.ToString("N0"), "", deaths > 0 ? Theme.Red : Theme.Muted));
+            .. middle,
+            shops > 0 ? new("store", "DÜKKÂN", shops.ToString("N0"), "okundu", Theme.Blue) : new("alert", "ÖLÜM", deaths.ToString("N0"), "", deaths > 0 ? Theme.Red : Theme.Muted)]);
         foreach (var button in new[] { _allStart, _allStop, _allUpdate, _screens })
             button.Enabled = bots.Count > 0;
     }

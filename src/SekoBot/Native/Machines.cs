@@ -7,8 +7,9 @@ namespace SekoBot.Native;
 /// files is changed; the list is VMware's, the Windows name inside comes from its address server's notes (by the network card's address).</summary>
 internal static partial class Machines
 {
-    /// <param name="Host">The computer's name inside, as its PARDUS tells it; "" not known.</param>
-    internal sealed record Machine(string Name, string File, bool On, string Host);
+    /// <param name="Card">Its network card's address, as its PARDUS tells it (<see cref="CardsHere"/>).</param>
+    /// <param name="Host">The computer's name inside; "" not known, or another machine has the same (copies of one machine).</param>
+    internal sealed record Machine(string Name, string File, bool On, string Host, string Card = "");
 
     private static readonly string Tool = new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles }
         .Select(f => Path.Combine(Environment.GetFolderPath(f), "VMware", "VMware Workstation", "vmrun.exe")).FirstOrDefault(File.Exists) ?? "";
@@ -48,9 +49,27 @@ internal static partial class Machines
         string list = Read(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VMware", "inventory.vmls"));
         var names = ParseLeases(Read(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "VMware", "vmnetdhcp.leases")));
         var running = Running();
-        return [.. ParseInventory(list).Where(m => File.Exists(m.File)).DistinctBy(m => m.File.ToLowerInvariant())
-            .Select(m => new Machine(m.Name, m.File, running.Contains(m.File.ToLowerInvariant()), names.GetValueOrDefault(CardOf(Read(m.File)), "")))
-            .OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase)];
+        return Told([.. ParseInventory(list).Where(m => File.Exists(m.File)).DistinctBy(m => m.File.ToLowerInvariant())
+            .Select(m => new Machine(m.Name, m.File, running.Contains(m.File.ToLowerInvariant()), "", CardOf(Read(m.File)))).Select(m => m with { Host = names.GetValueOrDefault(m.Card, "") })
+            .OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase)]);
+    }
+
+    /// <summary>A name two machines have tells neither (2026-12-25: three copies had one name; the wrong one would have been shut down).</summary>
+    internal static List<Machine> Told(List<Machine> all) =>
+        [.. all.Select(m => m.Host.Length > 0 && all.Count(o => o.Host.Equals(m.Host, StringComparison.OrdinalIgnoreCase)) > 1 ? m with { Host = "" } : m)];
+
+    private static string[]? _cards;
+
+    /// <summary>The addresses of this computer's own network cards.</summary>
+    public static string[] CardsHere()
+    {
+        try
+        {
+            return _cards ??= [.. System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Ethernet).Select(n => n.GetPhysicalAddress().GetAddressBytes())
+                .Where(a => a.Length == 6).Select(a => string.Join(":", a.Select(b => b.ToString("x2")))).Distinct().Take(6)];
+        }
+        catch (System.Net.NetworkInformation.NetworkInformationException) { return []; }
     }
 
     public static HashSet<string> Running() => ParseRunning(Run("list", 20).Text);

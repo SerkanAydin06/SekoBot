@@ -15,8 +15,9 @@ internal sealed class MachineCare(Func<string, string, Task<(string Text, byte[]
     /// <summary>The order the machine's own PARDUS shuts Windows down on.</summary>
     internal const string ShutDown = "pckapat";
 
-    internal static TelegramHub.Bot? BotIn(Machines.Machine m, IEnumerable<TelegramHub.Bot> bots) => m.Host.Length == 0 || !m.On ? null
-        : bots.Where(b => b.Age <= TelegramHub.Late && b.Card.Machine.Equals(m.Host, StringComparison.OrdinalIgnoreCase)).MinBy(b => b.Age);
+    internal static TelegramHub.Bot? BotIn(Machines.Machine m, IEnumerable<TelegramHub.Bot> bots) => !m.On ? null
+        : bots.Where(b => b.Age <= TelegramHub.Late && (b.Card.Cards is { Length: > 0 } cards ? m.Card.Length > 0 && cards.Contains(m.Card, StringComparer.OrdinalIgnoreCase)
+            : m.Host.Length > 0 && b.Card.Machine.Equals(m.Host, StringComparison.OrdinalIgnoreCase))).MinBy(b => b.Age);
 
     public Task<List<Row>> LookAsync() => Task.Run(() =>
     {

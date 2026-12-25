@@ -54,6 +54,11 @@ public class MachinesTests
         Assert.Equal("Ali", MachineCare.BotIn(m, [Bot("Can", "PC-2"), Bot("Ali", "pc-1")])!.Name);
         Assert.Null(MachineCare.BotIn(m, [Bot("Ali", "PC-1", minutes: 30)]));
         Assert.Null(MachineCare.BotIn(m with { Host = "" }, [Bot("Ali", "")]));
+        // Its network card says it for certain; copies of one machine share the name.
+        var sure = Bot("Can", "PC-1") with { Card = Bot("Can", "PC-1").Card with { Cards = ["00:0c:29:aa:bb:02"] } };
+        Assert.Null(MachineCare.BotIn(m with { Card = "00:0c:29:aa:bb:01" }, [sure]));
+        Assert.Equal("Can", MachineCare.BotIn(m with { Host = "", Card = "00:0C:29:aa:bb:02" }, [sure])!.Name);
+        Assert.Equal(["", "", "PC-2"], Machines.Told([m, m with { Name = "Iki" }, m with { Host = "PC-2" }]).Select(x => x.Host));
         Assert.Null(MachineCare.BotIn(m with { On = false }, [Bot("Ali", "PC-1")]));
     }
 

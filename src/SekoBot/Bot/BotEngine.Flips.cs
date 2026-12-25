@@ -36,6 +36,7 @@ internal sealed partial class BotEngine
         }
         var fresh = FlipCard.Add(file, [.. good.Select(g => g.Pick)], now).Select(p => p.Key).ToHashSet();
         good.RemoveAll(g => !fresh.Contains(g.Pick.Key));
+        good.RemoveAll(g => !FirstTime("flip|" + g.Pick.Key)); // told by the other bot in this market
         if (good.Count == 0)
             return;
         string text = $"💹 Al-sat fırsatı, satıcı {shop.Owner}:" + string.Concat(good.OrderByDescending(g => g.Profit).Take(8).Select(g =>

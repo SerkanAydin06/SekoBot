@@ -55,7 +55,9 @@ public class MarketTogetherTests
         MarketTogether.Goes("s|shop", 7, T);
         MarketTogether.Goes("s|shop", 7, T.AddSeconds(2)); // told already
         MarketTogether.Read("s|shop", Shop(1, T));
+        MarketTogether.Told("s|shop", "1|İnci|100");
         var said = MarketTogether.Take(T.AddSeconds(4))!;
+        Assert.Equal(["1|İnci|100"], said.Told!);
         Assert.Equal((7, 4.0), (said.Going, Assert.Single(said.Shops).Age));
         Assert.Null(MarketTogether.Take(T));
         var back = System.Text.Json.JsonSerializer.Deserialize<MarketTogether.Said>(System.Text.Json.JsonSerializer.Serialize(said))!;
