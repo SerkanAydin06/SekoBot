@@ -524,11 +524,20 @@ internal sealed partial class BotEngine
 
     public void StopMarketScan() => _marketCts?.Cancel();
 
+    /// <summary>The continuous watch waits this long for the map's shops to appear.</summary>
+    internal const int ShopsAppearMs = 60_000;
+
     private async Task<string> ScanMarketAsync(InputExecutor input, bool continuous, CancellationToken token)
     {
-        var start = World!;
         var shops = MarketShops();
-        if (shops.Count == 0)
+        // Just come into the game: the map is there a while before its shops (2026-12-25 04:04: the watch ended at once).
+        for (int waited = 0; continuous && shops.Count == 0 && waited < ShopsAppearMs; waited += 1000)
+        {
+            _marketStatus = "Dükkânların görünmesi bekleniyor…";
+            await Task.Delay(1000, token);
+            shops = MarketShops();
+        }
+        if (shops.Count == 0 || World is not { } start)
             return "Bu haritada pazar dükkanı görünmüyor; önce pazar haritasına gir.";
         var profile = Profile;
         var book = MarketOf(start.MapName);

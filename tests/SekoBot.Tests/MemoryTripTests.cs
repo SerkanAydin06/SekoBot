@@ -296,6 +296,14 @@ public class MemoryTripTests
     }
 
     [Fact]
+    public void Attacked_by_several_close_to_home_the_walk_ends()
+    {
+        Assert.True(BotEngine.HomeFoughtFor(3000, 3));
+        Assert.False(BotEngine.HomeFoughtFor(3000, 2));
+        Assert.False(BotEngine.HomeFoughtFor(9000, 8));
+    }
+
+    [Fact]
     public void Only_a_mob_coming_into_the_way_makes_it_found_again()
     {
         var me = new Vec3(0, 0, 0);
