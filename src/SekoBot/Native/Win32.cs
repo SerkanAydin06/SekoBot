@@ -162,6 +162,20 @@ internal static class Win32
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool SetForegroundWindow(nint hwnd);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FlashInfo { public uint Size; public nint Window; public uint Flags, Count, Timeout; }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool FlashWindowEx(ref FlashInfo info);
+
+    /// <summary>The window's button in the taskbar lit till it is looked at.</summary>
+    internal static void Flash(nint window)
+    {
+        var info = new FlashInfo { Size = (uint)Marshal.SizeOf<FlashInfo>(), Window = window, Flags = 2 | 12, Count = 3 }; // the taskbar, till it comes to the front
+        FlashWindowEx(ref info);
+    }
+
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool ShowWindow(nint hwnd, int command);

@@ -65,7 +65,11 @@ internal sealed partial class MainForm
         // The logs are taken from now on, as when "Tüm günlükler" is opened.
         _ = Task.Run(TakeLogs);
         var center = _center = new CenterForm(new((name, what) => HubOrderAsync(name, what, _engine?.CharacterName ?? ""), CenterMarket,
-            key => _engine?.MarketJunk(key) == true || _engine == null && ThrownAway(key), BecomeBot, text => PostUi(() => WriteLog(text))), CenterOnly);
+            key => _engine?.MarketJunk(key) == true || _engine == null && ThrownAway(key), BecomeBot, text => PostUi(() => WriteLog(text)))
+        {
+            Settings = LentSettings,
+            OwnSettings = () => { if (_sidePanel is { Visible: true }) GoBig(); else ShowThisOne(); OpenTab(SystemTab); },
+        }, CenterOnly);
         AllLogsForm.InCenter = () => ShowInCenter(CenterForm.Page.Logs) != null;
         InsightForm.InCenter = () => ShowInCenter(CenterForm.Page.Insight) as InsightForm;
         if (AllLogsForm.ReadPlace(CenterPlace) is { } place)
@@ -93,6 +97,25 @@ internal sealed partial class MainForm
         };
         center.Show();
         center.Activate();
+    }
+
+    /// <summary>The settings pages for the center, while this window isn't open itself.</summary>
+    private CenterSettings.Source? LentSettings()
+    {
+        if (!CenterOnly)
+            return null;
+        // In the profile: everything the farm and the keys are; this computer's: Telegram, the window, the system page.
+        int[] ours = [.. FarmTabs, 5, 7], here = [NotifyTab, 10, SystemTab];
+        var items = ours.Where(TabUsed).Select(i => (i, true)).Concat(here.Where(TabUsed).Select(i => (i, false)))
+            .Select(x => new CenterSettings.Item(_tabButtons[x.i].Text, _tabButtons[x.i].Icon, PageInfo[x.i], x.Item2, _tabPages[x.i])).ToList();
+        ShowMachine();
+        return new(_profile.ActiveProfile, items, page =>
+        {
+            page.Visible = false;
+            _settingsCard.Controls.Add(page);
+            page.Bounds = new Rectangle(0, _pageInfo.Bottom + 8, _settingsCard.Width, Math.Max(40, _settingsCard.Height - _pageInfo.Bottom - 8));
+            SettingBoard.Arrange(page);
+        });
     }
 
     private Form? ShowInCenter(CenterForm.Page page)
@@ -124,6 +147,7 @@ internal sealed partial class MainForm
             return;
         }
         CenterOnly = false;
+        _center?.GiveSettingsBack();
         MarkCenter(_center is { IsDisposed: false } ? Beside : null);
         WriteLog("Merkez açıkken botun penceresi de açıldı.");
         Opacity = 1;

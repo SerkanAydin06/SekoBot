@@ -11,13 +11,18 @@ namespace SekoBot.UI;
 internal sealed class CenterForm : Form
 {
     public const string Arg = "--merkez";
-    internal enum Page { Bots, Logs, Market, Insight }
+    internal enum Page { Bots, Talks, Logs, Market, Insight, Settings }
 
     /// <param name="Order">A bot told something ("dur", "basla", "ekran"…): what it answered.</param>
     /// <param name="Market">The market window made anew, to be shown in here.</param>
     /// <param name="Junk">Whether an item is junk on the market.</param>
     /// <param name="OpenBot">This computer plays too: the bot's own window.</param>
-    internal sealed record Links(Func<string, string, Task<(string Text, byte[]? Picture)>> Order, Func<MarketForm> Market, Func<string, bool> Junk, Action OpenBot, Action<string> Log);
+    internal sealed record Links(Func<string, string, Task<(string Text, byte[]? Picture)>> Order, Func<MarketForm> Market, Func<string, bool> Junk, Action OpenBot, Action<string> Log)
+    {
+        /// <summary>The settings pages to show in here; null: the bot's own window has them open (<see cref="OwnSettings"/> shows it).</summary>
+        public Func<CenterSettings.Source?> Settings { get; init; } = () => null;
+        public Action OwnSettings { get; init; } = () => { };
+    }
 
     private readonly Links _links;
     private readonly string _folder;
@@ -26,6 +31,9 @@ internal sealed class CenterForm : Form
     private readonly ProButton _openBot;
     private readonly Panel _stage;
     private readonly BotsPage _bots;
+    private readonly TalksPage _talks;
+    private CenterSettings? _settings;
+    private int _unread;
     private readonly Dictionary<Page, Form> _forms = [];
     private Page _page = Page.Bots;
 
@@ -49,7 +57,7 @@ internal sealed class CenterForm : Form
 
         _rail = new RailPanel { BackColor = Theme.Rail };
         Controls.Add(_rail);
-        (string Name, string Icon)[] pages = [("Botlar", "grid"), ("Günlükler", "list"), ("Pazar", "cart"), ("Analiz", "trend")];
+        (string Name, string Icon)[] pages = [("Botlar", "grid"), ("Mesajlar", "chat"), ("Günlükler", "list"), ("Pazar", "cart"), ("Analiz", "trend"), ("Ayarlar", "cog")];
         _nav = [.. pages.Select((p, i) =>
         {
             var button = new NavButton { Text = p.Name, Icon = p.Icon, Selected = i == 0, Font = new Font("Segoe UI", 10f) };
@@ -66,19 +74,22 @@ internal sealed class CenterForm : Form
         Controls.Add(_stage);
         _bots = new BotsPage(_folder, links, ShowLog) { Dock = DockStyle.Fill };
         _stage.Controls.Add(_bots);
+        _talks = new TalksPage(_folder, links, Unread) { Dock = DockStyle.Fill, Visible = false };
+        _stage.Controls.Add(_talks);
 
-        Load += (_, _) => { Fx.Polish(this); Arrange(); };
+        Load += (_, _) => { Fx.Polish(this); Arrange(); _talks.Begin(); };
         Resize += (_, _) => Arrange();
         DpiChanged += (_, _) => BeginInvoke(Arrange);
         KeyDown += (_, e) =>
         {
-            if (!e.Control || e.KeyCode is < Keys.D1 or > Keys.D4)
+            if (!e.Control || e.KeyCode is < Keys.D1 or > Keys.D6)
                 return;
             Go((Page)(e.KeyCode - Keys.D1));
             e.SuppressKeyPress = e.Handled = true;
         };
         FormClosing += (_, _) =>
         {
+            _settings?.Release();
             // Each closes its own timers; a page thrown away with this window wouldn't.
             foreach (var form in _forms.Values)
                 form.Close();
@@ -109,18 +120,50 @@ internal sealed class CenterForm : Form
         _rail.Invalidate();
     }
 
-    private static readonly string[] Names = ["Botlar", "Günlükler", "Pazar", "Analiz"];
+    private static readonly string[] Names = ["Botlar", "Mesajlar", "Günlükler", "Pazar", "Analiz", "Ayarlar"];
+
+    /// <summary>So many people wrote something not read yet: beside the page's name and in the window's title (the taskbar).</summary>
+    private void Unread(int people)
+    {
+        if (_unread == people)
+            return;
+        // Somebody new while the window isn't looked at: its button in the taskbar lights up.
+        if (people > _unread && ActiveForm != this && IsHandleCreated)
+            Native.Win32.Flash(Handle);
+        _unread = people;
+        _nav[(int)Page.Talks].Badge = people == 0 ? "" : people.ToString();
+        Text = people == 0 ? "PARDUS Merkez" : $"({people}) PARDUS Merkez";
+    }
+
+    /// <summary>The settings pages go back to the bot's own window (it opens now).</summary>
+    internal void GiveSettingsBack()
+    {
+        if (_page == Page.Settings)
+            Go(Page.Bots);
+        _settings?.Dispose();
+        _settings = null;
+    }
 
     internal Page Now => _page;
 
     /// <summary>A page shown; its window made the first time.</summary>
     internal Form? Go(Page page)
     {
+        if (page == Page.Settings && _settings == null)
+        {
+            if (_links.Settings() is not { } source)
+            {
+                _links.OwnSettings();
+                return null;
+            }
+            _settings = new CenterSettings(source) { Dock = DockStyle.Fill, Visible = false };
+            _stage.Controls.Add(_settings);
+        }
         _page = page;
         for (int i = 0; i < _nav.Length; i++)
             _nav[i].Selected = i == (int)page;
         Form? form = null;
-        if (page != Page.Bots && (!_forms.TryGetValue(page, out form) || form.IsDisposed))
+        if (page is Page.Logs or Page.Market or Page.Insight && (!_forms.TryGetValue(page, out form) || form.IsDisposed))
         {
             form = page switch
             {
@@ -142,6 +185,15 @@ internal sealed class CenterForm : Form
             if (at != page && !other.IsDisposed)
                 other.Hide();
         _bots.Visible = page == Page.Bots;
+        _talks.Visible = page == Page.Talks;
+        if (_settings != null)
+        {
+            _settings.Visible = page == Page.Settings;
+            if (page == Page.Settings)
+                _settings.Take();
+            else
+                _settings.Release();
+        }
         if (form != null)
         {
             form.Show();

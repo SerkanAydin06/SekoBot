@@ -154,7 +154,8 @@ internal sealed partial class MainForm
         Mark(_dashButton, index < 0);
         for (int i = 0; i < _tabPages.Length; i++)
         {
-            _tabPages[i].Visible = i == index;
+            if (_tabPages[i].Parent == _settingsCard) // (one may be lent to the center)
+                _tabPages[i].Visible = i == index;
             Mark(_tabButtons[i], i == index);
         }
 
