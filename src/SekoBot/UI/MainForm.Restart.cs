@@ -114,8 +114,8 @@ internal sealed partial class MainForm
         if (_resume != null && _gameGoneAt != DateTime.MinValue)
             return "Oyun zaten açılıyor.";
         if (string.IsNullOrEmpty(character))
-            character = _lastCharacter.Length > 0 ? _lastCharacter : _profile.LastCharacter;
-        if (character.Length == 0)
+            character = NextCharacter();
+        if (character.Length == 0 && _accounts.Current == null)
             return "Oyun kapalı ve hangi karakterle girileceği bilinmiyor; oyunu bir kez elle aç.";
         int workMode = mode ?? _mode;
         _gameFolder = folder;
@@ -124,7 +124,7 @@ internal sealed partial class MainForm
         _pickTries = 0;
         _launches = 0;
         _gameGoneAt = DateTime.Now - RestartAfter; // the launcher at once
-        string text = $"🟢 Oyun açılıyor: {character} ile girilecek" + (work ? $", sonra {ModeName(workMode)} başlayacak." : " (bot başlatılmayacak).");
+        string text = $"🟢 Oyun açılıyor: {Called(character)} ile girilecek" + (work ? $", sonra {ModeName(workMode)} başlayacak." : " (bot başlatılmayacak).");
         WriteLog(text);
         return text;
     }
@@ -331,8 +331,8 @@ internal sealed partial class MainForm
             return "Başlatılamadı: oyun giriş ekranında ve otomatik giriş kapalı (ayarlardan açılabilir).";
         if (Resting)
             return "Oyundan çıkış molası sürüyor; mola bitince kendisi girip devam edecek.";
-        // The account chosen in the list, another than last time: its own character ("": the one the game will show).
-        bool other = select == null && _accounts.Current is { } chosen && _accounts.SignedIn != chosen.Name;
+        // The account chosen in the list: its own character ("": the one the game will show).
+        bool other = select == null && _accounts.Current != null;
         string character = select is { Selected.Length: > 0 } s ? s.Selected
             : other ? _accounts.Current!.Character
             : _resume is { } pending ? pending.Character
@@ -346,7 +346,7 @@ internal sealed partial class MainForm
         e.KickedWhileWorking = true; // the login button pressed on the login screen
         string text = select != null
             ? $"▶ Karakter seçiminde {character} ile 'Başla'ya basılacak, oyuna girince {ModeName(mode)} başlayacak."
-            : $"▶ Oyuna giriş yapılacak, {(character.Length > 0 ? character : "hesabın seçili karakteri")} ile girilip {ModeName(mode)} başlayacak.";
+            : $"▶ Oyuna giriş yapılacak, {Called(character)} ile girilip {ModeName(mode)} başlayacak.";
         WriteLog(text);
         return text;
     }

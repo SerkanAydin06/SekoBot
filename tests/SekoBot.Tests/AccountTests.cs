@@ -39,6 +39,18 @@ public class AccountTests
     }
 
     [Fact]
+    public void An_account_goes_in_with_its_own_character()
+    {
+        var book = new AccountBook { Chosen = "yeni", SignedIn = "yeni" };
+        Assert.Equal("Veli", book.CharacterFor("", "Veli", ["Veli"])); // the first time
+        Assert.Equal("Veli", book.CharacterFor("Ali", "Veli", ["Veli"])); // Ali is another account's
+        Assert.Equal("Ali", book.CharacterFor("Ali", "Veli", ["Veli", "Ali"])); // chosen in the list then
+        Assert.Equal("Ali", book.CharacterFor("Ali", "", [])); // not read yet
+        // No account chosen: only with the character that was playing, as before.
+        Assert.Equal("Ali", new AccountBook().CharacterFor("Ali", "Veli", ["Veli"]));
+    }
+
+    [Fact]
     public void The_name_and_password_boxes_are_found()
     {
         using var frame = ScreenWindowTests.Screen(("giris-ekrani.png", 1150, 150));
