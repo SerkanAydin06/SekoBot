@@ -281,7 +281,7 @@ internal sealed partial class BotEngine
                     _log($"💰 {name} {far / 100:0.0} m uzakta; tıklamadan önce yanına gidiliyor.");
                     await WalkUpTo(NpcNow(), NpcNear);
                 }
-                else if (tries is 3 or 6)
+                else if (StepsRound(tries, far))
                 {
                     // Not opening from here (a mob, a player or the game's bar in the way): a few steps round it.
                     var c = NpcNow();
@@ -304,7 +304,7 @@ internal sealed partial class BotEngine
                         foreach (var w in WindowsNow().Except(before))
                             saleWindows.Add(w);
                         if (tries > 0)
-                            _log($"💰 {name} dükkanı {tries + 1}. denemede açıldı.");
+                            _log($"💰 {name} dükkanı {tries + 1}. denemede açıldı (satıcı {NpcDistance() / 100:0.0} m).");
                         return true;
                     }
                     if (wait >= 15 && State is not { Walking: true })
@@ -629,6 +629,10 @@ internal sealed partial class BotEngine
     }
 
     private bool _toldWalkedWay;
+
+    /// <summary>The shop didn't open from here: a few steps round the seller first. Standing right on it the click seldom
+    /// gets through (2026-12-25: 7 of 10 failures at 0,7 m, ~6 s each), so there after the first one already.</summary>
+    internal static bool StepsRound(int tries, double far) => tries is 3 or 6 || tries is 1 or 2 && far < 100;
 
     /// <summary>The game's menu open this long while walking to or from the shop: closed.</summary>
     internal static readonly TimeSpan MenuOnWay = TimeSpan.FromSeconds(1.5);

@@ -76,6 +76,7 @@ internal static class NamedProfiles
     {
         if (JsonNode.Parse(json) is not JsonObject saved)
             return;
+        var wanted = profile.MarketWanted;
         foreach (var (name, value) in saved)
         {
             if (Outside(name) || typeof(BotProfile).GetProperty(name) is not { CanWrite: true } property
@@ -89,6 +90,10 @@ internal static class NamedProfiles
             }
             catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException) { }
         }
+        // What was bought isn't forgotten by an older list coming in (0: begun anew).
+        foreach (var want in profile.MarketWanted.Where(w => w.Bought > 0))
+            if (wanted.FirstOrDefault(want.SameAs) is { } had && had.Bought > want.Bought)
+                want.Bought = had.Bought;
         ProfileStore.Normalize(profile);
     }
 

@@ -48,8 +48,31 @@ internal static class PoolMerge
                 : b == null ? rv
                 : b.TryGetPropertyValue(key, out var bv) && Same(bv, lv) ? rv : lv;
             result[key] = take?.DeepClone();
+            if (key == nameof(Config.BotProfile.MarketWanted) && inL && inR)
+                BoughtTogether(b?[key] as JsonArray, lv as JsonArray, rv as JsonArray, result[key] as JsonArray);
         }
         return Encoding.UTF8.GetBytes(result.ToJsonString(Out));
+    }
+
+    /// <summary>
+    /// How many of a wanted item were bought is a count, whoever's list wins: a computer off for days came with 25 and the
+    /// 179 bought meanwhile were forgotten (2026-12-24), so the limit would have been passed. Both sides' growth added.
+    /// </summary>
+    private static void BoughtTogether(JsonArray? b, JsonArray? l, JsonArray? r, JsonArray? into)
+    {
+        foreach (var want in into?.OfType<JsonObject>() ?? [])
+        {
+            if (Of(l, want) is not int mine || Of(r, want) is not int theirs)
+                continue;
+            int had = Of(b, want) ?? 0;
+            // Set to 0 on one side: begun anew there.
+            want["Bought"] = had > 0 && (mine == 0 || theirs == 0) ? 0
+                : b != null && mine >= had && theirs >= had ? mine + theirs - had : Math.Max(mine, theirs);
+        }
+
+        static int? Of(JsonArray? list, JsonObject want) =>
+            list?.OfType<JsonObject>().FirstOrDefault(w => Same(w["Name"], want["Name"]) && Same(w["Bonuses"], want["Bonuses"])) is { } same
+                ? same["Bought"] is JsonValue v && Number(v) is { } n ? (int)n : 0 : null;
     }
 
     internal static JsonNode? Parse(byte[] text)
