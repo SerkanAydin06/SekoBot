@@ -264,11 +264,43 @@ internal sealed class MarketBook
     public List<(int Id, string Owner, double X, double Y, List<Item> Items)> BuyTargets(IReadOnlySet<int> onMarket)
     {
         lock (_gate)
-            return [.. _shops.Values.Where(s => onMarket.Contains(s.Id) && !Own(s.Owner))
-                .Select(s => (s, Items: s.Items.Where(i => Wanted.Any(w => w.BuyLeft > 0 && i.Count <= w.BuyLeft && i.UnitPrice <= w.MaxPrice
-                    && w.Matches(i.Name, i.Bonuses))).ToList()))
-                .Where(x => x.Items.Count > 0)
-                .Select(x => (x.s.Id, x.s.Owner, x.s.X, x.s.Y, x.Items))];
+        {
+            // Looked through at every step of the scan, some 90.000 items: plain loops (with Where and Any it threw away 4 MB a second).
+            var found = new List<(int, string, double, double, List<Item>)>();
+            var wants = Wanted.Where(w => w.BuyLeft > 0).ToArray();
+            if (wants.Length == 0)
+                return found;
+            foreach (var shop in _shops.Values)
+            {
+                if (!onMarket.Contains(shop.Id) || Own(shop.Owner))
+                    continue;
+                List<Item>? items = null;
+                foreach (var item in shop.Items)
+                    foreach (var want in wants)
+                        if (item.Count <= want.BuyLeft && item.UnitPrice <= want.MaxPrice && Named(want, item.Name)
+                            && (want.Bonuses.Count == 0 || want.Matches(item.Name, item.Bonuses)))
+                        {
+                            (items ??= []).Add(item);
+                            break;
+                        }
+                if (items != null)
+                    found.Add((shop.Id, shop.Owner, shop.X, shop.Y, items));
+            }
+            return found;
+        }
+    }
+
+    private readonly Dictionary<(string Want, string Item), bool> _named = [];
+
+    /// <summary>Whether the item goes by the wanted name: worked out once for each name (the same few thousand names compared
+    /// letter by letter at every step took 170 ms). Under the gate.</summary>
+    private bool Named(MarketWant want, string item)
+    {
+        if (_named.TryGetValue((want.Name, item), out bool named))
+            return named;
+        if (_named.Count > 50_000)
+            _named.Clear();
+        return _named[(want.Name, item)] = want.Matches(item);
     }
 
     /// <summary>We bought it there: not in the shop any more (it was looked for again at once and told as "Satılmış").</summary>
