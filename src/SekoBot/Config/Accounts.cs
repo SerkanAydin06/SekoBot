@@ -83,6 +83,16 @@ internal sealed class AccountBook
         Save();
     }
 
+    /// <summary>
+    /// The character to go in with on the character select. An account from the list: the one meant when it has it, else the
+    /// one the game shows (2026-12-25: a new account was waited on for the character of the one before).
+    /// </summary>
+    public string CharacterFor(string meant, string shown, IReadOnlyList<string> has)
+    {
+        bool ours = SignedIn.Length > 0 && SignedIn == Chosen;
+        return shown.Length > 0 && (meant.Length == 0 || ours && has.Count > 0 && !has.Contains(meant)) ? shown : meant;
+    }
+
     /// <summary>In the game with this character: noted for the account PARDUS logged in with.</summary>
     public void Entered(string character)
     {

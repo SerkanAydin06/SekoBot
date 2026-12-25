@@ -67,7 +67,7 @@ internal sealed partial class MainForm
             _resumeNote = new ResumeWork(saved.Character, saved.Mode, saved.Since, Rest: saved.Rest);
             _gameFolder ??= saved.Folder;
             _gameGoneAt = DateTime.Now;
-            WriteLog($"↩ Yarım kalan iş hatırlandı: {saved.Character} ile {ModeName(saved.Mode)} devam edecek (oyun açık değilse başlatılacak).");
+            WriteLog($"↩ Yarım kalan iş hatırlandı: {Called(saved.Character)} ile {ModeName(saved.Mode)} devam edecek (oyun açık değilse başlatılacak).");
             // Updated in the middle of a break (2026-12-25 05:46: logged in again after 2 of its 15 minutes): the rest of it waited.
             if (StillResting(saved.Rest, DateTime.Now) is { } until)
             {
@@ -86,15 +86,15 @@ internal sealed partial class MainForm
     {
         if (!AutoStart.StartedByWindows || !_profile.AutoStart || _resumeNote != null)
             return;
-        if (_profile.LastCharacter.Length == 0 || _profile.LastGameFolder.Length == 0 || !Directory.Exists(_profile.LastGameFolder))
+        if (_profile.LastCharacter.Length == 0 && _accounts.Current == null || _profile.LastGameFolder.Length == 0 || !Directory.Exists(_profile.LastGameFolder))
         {
             WriteLog("🖥 Bilgisayar açıldı ama son karakter ya da oyunun klasörü bilinmiyor; oyun bir kez elle açılıp bot çalıştırılınca öğrenilir.");
             return;
         }
         _gameFolder ??= _profile.LastGameFolder;
-        _resume = new ResumeWork(_profile.LastCharacter, Math.Clamp(_profile.UiMode, FarmMode, FishingMode), DateTime.Now);
+        _resume = new ResumeWork(NextCharacter(), Math.Clamp(_profile.UiMode, FarmMode, FishingMode), DateTime.Now);
         _gameGoneAt = DateTime.Now;
-        string text = $"🖥 Bilgisayar açıldı: {_profile.LastCharacter} ile {ModeName(_resume.Mode)} devam edecek (oyun açık değilse başlatıcıdan açılacak).";
+        string text = $"🖥 Bilgisayar açıldı: {Called(_resume.Character)} ile {ModeName(_resume.Mode)} devam edecek (oyun açık değilse başlatıcıdan açılacak).";
         WriteLog(text);
         _engine?.Notify(text);
     }
@@ -268,9 +268,13 @@ internal sealed partial class MainForm
             _inGameSince = DateTime.MinValue;
             if (_selectSince == DateTime.MinValue)
                 _selectSince = now;
-            // An account's first time: the character the game shows.
-            if (resume.Character.Length == 0 && select.Selected.Length > 0)
-                _resume = resume = resume with { Character = select.Selected };
+            // An account's first time, or one without the character meant: the one the game shows.
+            if (_accounts.CharacterFor(resume.Character, select.Selected, select.Characters) is var goes && goes != resume.Character)
+            {
+                if (resume.Character.Length > 0)
+                    WriteLog($"👤 Bu hesapta {resume.Character} yok; {goes} ile girilecek.");
+                _resume = resume = resume with { Character = goes };
+            }
             // Waiting here long without pressing: why, told once (the user runs it from far away, by Telegram).
             if (!_selectStuckTold && now - _selectSince > SelectStuckAfter && now - _startPressedAt > SelectStuckAfter)
             {
@@ -280,7 +284,7 @@ internal sealed partial class MainForm
                 if (why != null)
                 {
                     _selectStuckTold = true;
-                    string text = $"⚠ Karakter seçiminde bekleniyor: {why}. {resume.Character} ile girilecekti; karakteri seçip 'Başla'ya basarsan bot kaldığı yerden devam eder.";
+                    string text = $"⚠ Karakter seçiminde bekleniyor: {why}. {Called(resume.Character)} ile girilecekti; karakteri seçip 'Başla'ya basarsan bot kaldığı yerden devam eder.";
                     WriteLog(text);
                     e.Notify(text);
                 }

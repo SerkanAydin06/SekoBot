@@ -29,11 +29,11 @@ internal sealed partial class MainForm
             {
                 _signFails = 0;
                 _typed = (_signingName, e.Window.ProcessId);
-                // Another account than last time: with its own character, not the one played before.
+                // With its own character, whichever was played before.
+                if (_resume is { } resume)
+                    _resume = resume with { Character = _accounts.Find(_signingName)?.Character ?? "" };
                 if (_accounts.SignedIn != _signingName)
                 {
-                    if (_resume is { } resume)
-                        _resume = resume with { Character = _accounts.Find(_signingName)?.Character ?? "" };
                     _accounts.SignedIn = _signingName;
                     SaveAccounts();
                 }
@@ -69,8 +69,18 @@ internal sealed partial class MainForm
         return false;
     }
 
+    /// <summary>The character to start with: the chosen account's own ("": the one the game will show), else the last one played.</summary>
+    private string NextCharacter() => _accounts.Current is { } account ? account.Character : _lastCharacter.Length > 0 ? _lastCharacter : _profile.LastCharacter;
+
+    private static string Called(string character) => character.Length > 0 ? character : "seçili hesabın karakteri";
+
     private void SignInGivenUp(BotEngine e, string why)
     {
+        if (_accounts.SignedIn.Length > 0)
+        {
+            _accounts.SignedIn = "";
+            SaveAccounts();
+        }
         _signFails = 0;
         _typed = null;
         PutGameBack(e);
