@@ -413,6 +413,7 @@ internal sealed partial class MainForm
         OnOff(login, "Kendisi yeniden giriş yapsın", "Sunucu açılana kadar dener.", () => _profile.AutoLogin, v => _profile.AutoLogin = v,
             "Bot çalışırken oyun bakıma girer ya da oyundan atılırsan sunucu açılana kadar birkaç dakikada bir giriş denenir; oyunun kayıtlı " +
             "bilgileri kullanılır, şifreye dokunulmaz, açılınca haber verilir.");
+        Buttons(login, "Hesaplar", "Bu bilgisayarda hangi hesapla girileceği.", 120, ("Hesaplar", false, OpenAccounts));
         OnOff(login, "Pazarda oyun ağırlaşınca yeniden açsın", "Oyun donup durunca kapatıp açar, takip sürer.", () => _profile.MarketFreshGame, v => _profile.MarketFreshGame = v,
             "Sürekli pazar takibinde oyun, açılan dükkânlarla birlikte ağırlaşıp donmaya başlar. Son 10 dakikanın üçte birinden çoğunda donuk kaldıysa oyun kapatılıp " +
             "açılır, aynı karakterle girilip takibe devam edilir. En sık 45 dakikada bir; \"Kendisi yeniden giriş yapsın\" açık olmalı.");

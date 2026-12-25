@@ -1,0 +1,107 @@
+using SekoBot.Bot;
+using SekoBot.Config;
+
+namespace SekoBot.UI;
+
+/// <summary>Logging in with the account the user chose from the list (Güvenlik → Hesaplar).</summary>
+internal sealed partial class MainForm
+{
+    private AccountBook _accounts = AccountBook.Load();
+    private Task<string?>? _signing;
+    /// <summary>Written into the login screen now showing: which account, into which game.</summary>
+    private (string Name, uint Game)? _typed;
+    private string _signingName = "";
+    private int _signFails;
+    private DateTime _signAgainAt;
+
+    internal const int SignTries = 3;
+
+    /// <summary>Before "Giriş Yap": the chosen account written in. True: the button may be pressed.</summary>
+    private bool AccountWritten(BotEngine e, DateTime now)
+    {
+        if (_signing is { } job)
+        {
+            if (!job.IsCompleted)
+                return false;
+            _signing = null;
+            string? wrong = job.IsCompletedSuccessfully ? job.Result : "yazma yarıda kaldı";
+            if (wrong == null)
+            {
+                _signFails = 0;
+                _typed = (_signingName, e.Window.ProcessId);
+                // Another account than last time: with its own character, not the one played before.
+                if (_accounts.SignedIn != _signingName)
+                {
+                    if (_resume is { } resume)
+                        _resume = resume with { Character = _accounts.Find(_signingName)?.Character ?? "" };
+                    _accounts.SignedIn = _signingName;
+                    SaveAccounts();
+                }
+                WriteLog("🔑 Seçili hesabın bilgileri giriş ekranına yazıldı.");
+                return false; // pressed on the next look
+            }
+            _signAgainAt = now + TimeSpan.FromSeconds(10);
+            if (++_signFails < SignTries)
+                WriteLog($"🔑 Hesap bilgileri yazılamadı ({wrong}); yeniden denenecek.");
+            else
+                SignInGivenUp(e, $"hesap bilgileri giriş ekranına yazılamadı ({wrong})");
+            return false;
+        }
+        if (_accounts.Current is not { } account || _typed == (account.Name, e.Window.ProcessId))
+            return true;
+        if (now < _signAgainAt)
+            return false;
+        string password = Secret.Unprotect(account.Password);
+        if (password.Length == 0)
+        {
+            SignInGivenUp(e, "seçili hesabın şifresi bu Windows kullanıcısında okunamıyor; Hesaplar penceresinde yeniden yaz");
+            return false;
+        }
+        _signingName = account.Name;
+        _enlargedAt = now; // not put back small in the middle of the writing
+        _signing = Task.Run(() => e.WriteAccountAsync(account.Name, password));
+        return false;
+    }
+
+    private void SignInGivenUp(BotEngine e, string why)
+    {
+        _signFails = 0;
+        _typed = null;
+        PutGameBack(e);
+        _visionOut = _loginSeen = false;
+        e.KickedWhileWorking = false;
+        CancelGoingOn(why);
+        string text = $"⚠ Giriş yapılamadı: {why}. Giriş denemesi bırakıldı.";
+        WriteLog(text);
+        e.Notify(text);
+    }
+
+    /// <summary>Every look: the character noted with its account; a login by hand forgets which account it was.</summary>
+    private void AccountTick(BotEngine e, bool inGame, bool onLogin)
+    {
+        if (inGame && e.CharacterName.Length > 0)
+        {
+            _typed = null;
+            try { _accounts.Entered(e.CharacterName); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Trouble.Tell("Hesap listesi yazılamadı", ex); }
+        }
+        else if (onLogin && _typed == null && _signing == null && _accounts.SignedIn.Length > 0 && _resume == null && !e.KickedWhileWorking)
+        {
+            _accounts.SignedIn = "";
+            SaveAccounts();
+        }
+    }
+
+    private void SaveAccounts()
+    {
+        try { _accounts.Save(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Trouble.Tell("Hesap listesi yazılamadı", ex); }
+    }
+
+    private void OpenAccounts() => AccountsForm.Open(this, _accounts, () =>
+    {
+        _signFails = 0;
+        _signAgainAt = default;
+        _typed = null; // the password may be a new one
+    });
+}

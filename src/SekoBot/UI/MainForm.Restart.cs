@@ -331,10 +331,13 @@ internal sealed partial class MainForm
             return "Başlatılamadı: oyun giriş ekranında ve otomatik giriş kapalı (ayarlardan açılabilir).";
         if (Resting)
             return "Oyundan çıkış molası sürüyor; mola bitince kendisi girip devam edecek.";
+        // The account chosen in the list, another than last time: its own character ("": the one the game will show).
+        bool other = select == null && _accounts.Current is { } chosen && _accounts.SignedIn != chosen.Name;
         string character = select is { Selected.Length: > 0 } s ? s.Selected
+            : other ? _accounts.Current!.Character
             : _resume is { } pending ? pending.Character
             : _lastCharacter.Length > 0 ? _lastCharacter : _profile.LastCharacter;
-        if (character.Length == 0)
+        if (character.Length == 0 && !other)
             return "Başlatılamadı: hangi karakterle girileceği bilinmiyor; karakteri seçip 'Başla'ya bas.";
         _resume = new ResumeWork(character, mode, DateTime.Now, true, why);
         _wrongCharTold = _selectStuckTold = false;
@@ -343,7 +346,7 @@ internal sealed partial class MainForm
         e.KickedWhileWorking = true; // the login button pressed on the login screen
         string text = select != null
             ? $"▶ Karakter seçiminde {character} ile 'Başla'ya basılacak, oyuna girince {ModeName(mode)} başlayacak."
-            : $"▶ Oyuna giriş yapılacak, {character} ile girilip {ModeName(mode)} başlayacak.";
+            : $"▶ Oyuna giriş yapılacak, {(character.Length > 0 ? character : "hesabın seçili karakteri")} ile girilip {ModeName(mode)} başlayacak.";
         WriteLog(text);
         return text;
     }

@@ -17,10 +17,26 @@ internal static class ScreenLogin
     /// <summary>The "Giriş Yap" button (client pixels) when the login screen shows; null when not.</summary>
     public static Rectangle? Button(Frame frame) => Find(frame, frame.Width / 2, frame.Height / 4)?.Button;
 
+    /// <summary>The name box and the password box, each where it is written in; null when they can't be told.</summary>
+    public static (Rectangle Name, Rectangle Password)? Boxes(Frame frame)
+    {
+        if (Find(frame, frame.Width / 2, frame.Height / 4) is not { } found || found.Lines.Length < 4)
+            return null;
+        var y = found.Lines;
+        // The server's and the channel's box, the two lowest: the upper two stand above them by the same measure always
+        // (one of those may be drawn otherwise while it is being written in).
+        int server = y[^4], height = y[^3] - server, pitch = y[^2] - server;
+        if (height < 8 || Math.Abs(y[^1] - y[^2] - height) > 3 || pitch < height * 1.5 || pitch > height * 3.2)
+            return null;
+        Rectangle At(double up) => new(found.Fields.Left, server - (int)Math.Round(pitch * up), found.Fields.Width, height);
+        var (name, password) = (At(3.32), At(2.36));
+        return name.Top < 0 || password.Top < name.Bottom ? null : (name, password);
+    }
+
     /// <summary>The name and password boxes on a picture of the game or of a whole desktop (a smaller game somewhere on it): covered before the picture leaves the computer.</summary>
     public static Rectangle? Fields(Frame frame) => Find(frame, 0, frame.Height / 8)?.Fields;
 
-    private static (Rectangle Button, Rectangle Fields)? Find(Frame frame, int x0, int least)
+    private static (Rectangle Button, Rectangle Fields, int[] Lines)? Find(Frame frame, int x0, int least)
     {
         int w = frame.Width, h = frame.Height;
         if (w < 400 || h < 300)
@@ -85,6 +101,6 @@ internal static class ScreenLogin
             return null;
         // The upper two of the four boxes; a bit above too, the first line may be the one not seen.
         var fields = Rectangle.FromLTRB(left, Math.Max(0, best[0].Y - h / 18), right + 1, (best[0].Y + bottom) / 2);
-        return (Rectangle.FromLTRB(left + width / 5, t, right - width / 5, e + 1), fields);
+        return (Rectangle.FromLTRB(left + width / 5, t, right - width / 5, e + 1), fields, [.. best.Select(l => l.Y)]);
     }
 }

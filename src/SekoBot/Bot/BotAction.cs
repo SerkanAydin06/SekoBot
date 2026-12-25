@@ -46,7 +46,10 @@ internal sealed record TypeTextAction(string Text, bool ClearFirst = false) : Bo
 {
     internal Func<bool>? StillWanted { get; init; }
 
-    public override string ToString() => $"Yaz \"{Text}\"";
+    /// <summary>A password or a name never to be written anywhere.</summary>
+    internal bool Hidden { get; init; }
+
+    public override string ToString() => Hidden ? "Yaz (gizli)" : $"Yaz \"{Text}\"";
 }
 
 /// <summary>The picture now kept as an example of a game window (GÖRÜNTÜ mode, to learn the window's layout).</summary>
