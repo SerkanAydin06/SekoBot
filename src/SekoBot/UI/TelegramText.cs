@@ -18,6 +18,7 @@ internal static class TelegramText
         ("fiyat", "Eşyanın fiyatı gün gün, grafikli resim: /fiyat kutsama"),
         ("izle", "Ucuza çıkınca haber ver: /izle dolunay +8 5m"),
         ("arananlar", "İzlenen eşyalar ve şu anki en ucuzları"),
+        ("alislar", "Botların pazardan kendiliğinden aldıkları"),
         ("oneri", "Kayıtlardan çıkan öneriler: farm yeri, satılacaklar, puanlar"),
         ("firsat", "Pazarda ucuza duran, kâr bırakacak eşyalar"),
         ("servet", "Her karakterin yangı ve çantasının değeri"),
@@ -55,6 +56,7 @@ internal static class TelegramText
         "/ara dolunay +8 — en ucuz satıcılar. Efsunla da (\"/ara küpe max hp\"), fiyat sınırıyla da (\"/ara kutsama <5m\") aranır.\n" +
         "/fiyat kutsama — eşyanın fiyatı gün gün, grafikli resim.\n" +
         "/izle dolunay +8 5m — o fiyata ya da daha ucuza çıkınca haber verir (satın almaz).  /arananlar — izlenenler, çıkarma düğmeleriyle.\n" +
+        "/alislar — botların pazardan kendiliğinden aldıkları: ne, kaç tane, kaça, kimden.\n" +
         "\n" +
         "🎮 Kontrol\n" +
         "/basla — farmı başlatır. Oyun kapalıysa açar, giriş ekranındaysa girer, sonra başlar.\n" +

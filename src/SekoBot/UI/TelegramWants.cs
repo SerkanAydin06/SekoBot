@@ -98,7 +98,7 @@ internal static class TelegramWants
     }
 
     internal static TelegramButton[][] Buttons(IReadOnlyList<MarketWant> list) =>
-        [.. list.Take(12).Select(w => new TelegramButton("🗑 " + w.Label(), "sor birak " + Cut(w.Label()))).Chunk(2), [new("🔄 Yenile", "arananlar"), new("🤖 Botlar", "botlar")]];
+        [.. list.Take(12).Select(w => new TelegramButton("🗑 " + w.Label(), "sor birak " + Cut(w.Label()))).Chunk(2), [new("🔄 Yenile", "arananlar"), new("🛍 Alınanlar", "alislar"), new("🤖 Botlar", "botlar")]];
 
     private static string Cut(string text)
     {

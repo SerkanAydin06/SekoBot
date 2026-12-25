@@ -7,7 +7,7 @@ namespace SekoBot.UI;
 internal static class TelegramAnswers
 {
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
-    internal static readonly string[] Commands = ["firsat", "olum", "hedef", "servet", "oneri"];
+    internal static readonly string[] Commands = ["firsat", "olum", "hedef", "servet", "oneri", "alislar"];
 
     private static string Yang(double value) => BotEngine.MarketYang(value);
 
@@ -62,6 +62,24 @@ internal static class TelegramAnswers
     }
 
     private static string Long(double hours) => hours < 1 ? $"{Math.Max(1, (int)(hours * 60))} dakika" : hours < 48 ? $"{hours:0.#} saat" : $"{hours / 24:0.#} gün";
+
+    /// <summary>What the bots bought by themselves: in all, each item's average, the last ones.</summary>
+    public static string BoughtOf(IReadOnlyList<Purchase> all, DateTime now)
+    {
+        if (all.Count == 0)
+            return "🛍 Botlar henüz kendiliğinden bir şey satın almadı.\n\nPazar → Arananlar'da bir ürüne \"otomatik al\" yazınca alınanlar burada görünür.";
+        var lines = new List<string> { $"🛍 Kendiliğinden alınanlar · son {BuyBook.KeepDays} gün", $"Bugün {Yang(all.Where(p => p.At.Date == now.Date).Sum(p => p.Price))}, toplam {Yang(all.Sum(p => p.Price))} yang" };
+        foreach (var kind in all.GroupBy(p => p.Item).OrderByDescending(g => g.Sum(p => p.Price)).Take(8))
+        {
+            int count = kind.Sum(p => p.Count);
+            long paid = kind.Sum(p => p.Price);
+            lines.Add("");
+            lines.Add($"• {kind.Key}: {count:N0} adet, {Yang(paid)} (ortalama tanesi {Yang(paid / Math.Max(1, count))})");
+            foreach (var p in kind.OrderByDescending(p => p.At).Take(5))
+                lines.Add($"   {(p.At.Date == now.Date ? p.At.ToString("HH:mm") : p.At.ToString("dd.MM HH:mm"))} · {p.Count} adet · {Yang(p.Price)} · {p.Seller} ({p.Bot})");
+        }
+        return string.Join("\n", lines);
+    }
 
     public static string WealthOf(IReadOnlyList<Wealth.Holder> all, DateTime now)
     {

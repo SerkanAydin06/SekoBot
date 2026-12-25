@@ -646,8 +646,10 @@ internal sealed partial class BotEngine
     internal static readonly TimeSpan HomeStall = TimeSpan.FromSeconds(20);
     internal static bool HomeCloseEnough(double left, TimeSpan stalled) => left <= HomeNear && stalled >= HomeStall;
     /// <summary>Back home, 40 m or less to go and this many on us: fought there. Seen 2026-12-24/25 (7 of 32 ways back): walked
-    /// on to the very spot through the farm's own mobs, not hitting back, 5 to 15 on it and HP at 42-49 % on arriving; one death.</summary>
-    internal static bool HomeFoughtFor(double left, int attackers) => left <= 4000 && attackers >= 3;
+    /// on to the very spot through the farm's own mobs, not hitting back, 5 to 15 on it and HP at 42-49 % on arriving; one death.
+    /// 05:06 the third one was counted with HP at 49 % already: with HP going down, one on us is enough, from 60 m.</summary>
+    internal static bool HomeFoughtFor(double left, int attackers, double? hp) =>
+        left <= 4000 && attackers >= 3 || left <= HomeNear && attackers >= 1 && hp < 0.75;
     /// <summary>How often a walk tells how it goes.</summary>
     internal static readonly TimeSpan TripToldEvery = TimeSpan.FromSeconds(30);
     /// <summary>A mob this near the way ahead: the way is found again often (mobs move; seen: a way found 20 s before
@@ -698,6 +700,7 @@ internal sealed partial class BotEngine
         var toldAt = started;
         double toldLeft = double.NaN, startLeft = double.NaN;
         int redrawn = 0, keptWays = 0, wayStucks = 0;
+        string HpNow() => State?.Hp is double hp ? $" (can %{hp * 100:0})" : "";
         void Progress(WorldSnapshot w, bool end)
         {
             var now = _clock.Elapsed;
@@ -714,8 +717,8 @@ internal sealed partial class BotEngine
             int chasing = w.Mobs.Count(m => m.Hp > 0 && m.AttacksMe);
             int near = w.Mobs.Count(m => m.Hp > 0 && m.Position.DistanceXY(w.Player) < MapTerrain.MobsAhead / 2);
             _log(end
-                ? $"🚶 Yürüyüş bitti: {(now - started).TotalSeconds:0} sn, {startLeft / 100:0} m → {left / 100:0} m kaldı; yol {redrawn} kez çizildi{(keptWays > 0 ? $" ({keptWays} kez ters yöne dönülmedi)" : "")}, {stuck} kez takılındı."
-                : $"🚶 Yol: kalan {left / 100:0} m, son {(now - toldAt).TotalSeconds:0} sn'de {(toldLeft - left) / 100:0} m yaklaşıldı; peşte {chasing} mob, 20 m içinde {near}; " +
+                ? $"🚶 Yürüyüş bitti: {(now - started).TotalSeconds:0} sn, {startLeft / 100:0} m → {left / 100:0} m kaldı{HpNow()}; yol {redrawn} kez çizildi{(keptWays > 0 ? $" ({keptWays} kez ters yöne dönülmedi)" : "")}, {stuck} kez takılındı."
+                : $"🚶 Yol: kalan {left / 100:0} m, son {(now - toldAt).TotalSeconds:0} sn'de {(toldLeft - left) / 100:0} m yaklaşıldı; peşte {chasing} mob{HpNow()}, 20 m içinde {near}; " +
                   $"yol {redrawn} kez çizildi{(_onTaught ? " (öğretilen rota)" : walked != null ? " (yürünmüş yol)" : "")}, {stuck} kez takılındı.");
             toldAt = now;
             toldLeft = left;
@@ -808,9 +811,9 @@ internal sealed partial class BotEngine
                 if (home)
                 {
                     double left = me.DistanceXY(target);
-                    if (world.Mobs.Count(m => m.Hp > 0 && m.AttacksMe) is var onUs && HomeFoughtFor(left, onUs))
+                    if (world.Mobs.Count(m => m.Hp > 0 && m.AttacksMe) is var onUs && HomeFoughtFor(left, onUs, State?.Hp))
                     {
-                        _log($"🚶 Alana {left / 100:0} m kaldı ama {onUs} mob saldırıyor; yürüyüş bırakıldı, önce onlar kesiliyor.");
+                        _log($"🚶 Alana {left / 100:0} m kaldı ama {onUs} mob saldırıyor{HpNow()}; yürüyüş bırakıldı, önce onlar kesiliyor.");
                         break;
                     }
                     if (left < homeBest - HomeProgress)

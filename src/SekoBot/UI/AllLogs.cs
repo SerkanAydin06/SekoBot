@@ -305,6 +305,7 @@ internal static class AllLogs
                 LinkBook.Took(folder, name, null, "", news.Lines, DateTime.Now); // before the lines are in the log it is first read out of
                 PlayerBook.Took(folder, name, news.Lines);
                 EventBook.Took(folder, name, news.Lines);
+                BuyBook.Took(folder, name, news.Lines);
                 string path = Path.Combine(folder, name + LogEnd);
                 var file = new FileInfo(path);
                 if (file.Exists && file.Length > MaxBytes)
