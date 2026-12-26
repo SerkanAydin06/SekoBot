@@ -27,6 +27,9 @@ internal static class MarketTogether
     /// <summary>The market watched here takes them in (set by the engine).</summary>
     public static volatile Action<Said>? Came;
 
+    /// <summary>Any reading heard, for a window that only shows the market (no game here).</summary>
+    public static event Action<Said>? Overheard;
+
     public static string Key(string folder, string map) => Path.GetFileName(folder.TrimEnd('\\', '/')) + "|" + map;
 
     /// <summary>A shop read here, for the others.</summary>
@@ -82,7 +85,10 @@ internal static class MarketTogether
                 Theirs.TryRemove(old.Key, out _);
         }
         if (said.Shops is { Length: > 0 } || said.Told is { Length: > 0 })
+        {
             Came?.Invoke(said);
+            Overheard?.Invoke(said);
+        }
     }
 
     internal static void Forget()
