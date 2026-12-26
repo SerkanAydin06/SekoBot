@@ -1266,6 +1266,13 @@ internal sealed partial class Brain
     /// <summary>Why the items left behind weren't gone for just now (told when one of them is lost).</summary>
     internal string FarWait = "";
 
+    private bool NearArea(GroundSpot d, BotProfile p) =>
+        p.LeashMeters <= 0 || _home is Vec3 home && d.At is Vec3 at && at.DistanceXY(home) <= (p.LeashMeters + FarOutsideArea) * 100;
+
+    /// <summary>An important item left behind that will be gone back for once nothing is after us (none: Id 0).</summary>
+    private GroundSpot ImportantFar(GameState state, BotProfile p) =>
+        p.PickUpDrops && state.Follow == null ? state.FarDrops.FirstOrDefault(d => d.Special && !_ignoredDrops.ContainsKey(d.Id) && NearArea(d, p)) : default;
+
     private bool GoBackForDrop(GameState state, BotProfile p, List<BotAction> actions, bool refresh, double radius)
     {
         // The weapons and armour worth their price close by too: before the walk back into the area and the next gathering.
@@ -1278,8 +1285,7 @@ internal sealed partial class Brain
         if (FarWait.Length > 0)
             return false;
         var reachable = left.Where(d => !_ignoredDrops.ContainsKey(d.Id)).ToList();
-        var far = reachable.FirstOrDefault(d =>
-            p.LeashMeters <= 0 || _home is Vec3 home && d.At is Vec3 at && at.DistanceXY(home) <= (p.LeashMeters + FarOutsideArea) * 100);
+        var far = reachable.FirstOrDefault(d => NearArea(d, p));
         if (far.Id == 0 || !GoForDrop(state, p, actions, refresh, radius, far))
         {
             FarWait = reachable.Count == 0 || far.Id != 0 ? "yanına ulaşılamadı" : "alan sınırının çok dışındaydı";

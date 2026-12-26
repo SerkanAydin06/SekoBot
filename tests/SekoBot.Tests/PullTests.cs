@@ -118,6 +118,29 @@ public class PullTests
         Assert.Equal(BotPhase.Fighting, brain.Phase);
     }
 
+    /// <summary>2026-12-26 23:53: a golden key 20 m away was gone after a minute, 14 mobs gathered in the meantime.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void No_more_groups_are_gathered_while_an_important_item_waits_further_off(bool special, bool gathersOn)
+    {
+        var (brain, p) = Ready(max: 9);
+        p.PickUpDrops = true;
+        TargetInfo[] sleeping = [Mob(10, 10, 40, 100), Mob(11, 10, 60, 150), Mob(12, 10, 80, 160)];
+        TargetInfo[] coming = [Mob(10, 10, 40, 100, attacks: true), Mob(11, 10, 60, 150, attacks: true), Mob(12, 10, 80, 160, attacks: true)];
+        TargetInfo[] next = [Mob(20, 20, -500, 900), Mob(21, 20, -520, 950), Mob(22, 20, -540, 990)];
+        Run(brain, 0, 1000, [.. sleeping, .. next]);
+        var actions = new List<BotAction>();
+        for (double t = 1000; t < 2500; t += 100)
+            actions.AddRange(brain.Tick(new GameState(TimeSpan.FromMilliseconds(t), W, H, 1, 1, 0, 1)
+            {
+                Targets = [.. coming, .. next], Walking = true, AttackPower = 189, Position = new Vec3(0, 0, 0),
+                FarDrops = [new GroundSpot(9, new Point(2900, 540), special, new Vec3(2000, 0, 0), Far: true, Name: "Anahtar", Valuable: !special)],
+            }));
+        Assert.Equal(gathersOn, actions.Any(x => x is KeyDownAction d && d.Key == p.Keys.MoveLeft));
+        Assert.Equal(special, actions.Any(x => x is NoteAction n && n.Text.Contains("Anahtar yerde bekliyor")));
+    }
+
     // Mobs with world positions: the character stands at x = 0; screen x follows world x.
     private static TargetInfo At(int id, int group, double x, double y, int exp = 103, int hp = 305, bool attacks = false) =>
         new(id, new Point(Center.X + (int)(x / 5), Center.Y + (int)(y / 5)), Math.Sqrt(x * x + y * y), 130, exp, hp, hp, 56,
