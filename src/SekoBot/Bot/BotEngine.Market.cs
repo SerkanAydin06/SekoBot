@@ -433,6 +433,29 @@ internal sealed partial class BotEngine
         }
     }
 
+    /// <summary>A question about buying left open (it takes every click, no shop opens): answered "Hayır". True: it was there
+    /// and is gone.</summary>
+    private async Task<bool> CloseBuyQuestionAsync(InputExecutor input, CancellationToken token)
+    {
+        for (int i = 0; ; i++)
+        {
+            GameAsk? ask;
+            lock (_worldGate)
+                ask = _world?.ReadQuestion();
+            if (ask is not { No: Point no } || !MarketBook.AsksToBuy(ask.Text))
+                return i > 0;
+            if (i == 3)
+            {
+                _log("🛍 Açık kalan satın alma sorusu \"Hayır\" ile kapanmıyor.");
+                return false;
+            }
+            if (i == 0)
+                _log("🛍 Satın alma sorusu açık kalmış; \"Hayır\" ile kapatılıyor.");
+            await input.ClickAndWaitAsync(new ClickAction(no, Slow: true), token);
+            await Task.Delay(1000, token);
+        }
+    }
+
     private OpenShop? ShopOpenNow()
     {
         lock (_worldGate)
@@ -869,7 +892,7 @@ internal sealed partial class BotEngine
                             MarketCounts = MarketCounts with { Round = round, Read = readNow }; _marketPace.Add(DateTime.Now);
                         }
                     }
-                    else if (++missedInARow >= NoticeAfterMisses && await CloseNoticeAsync(input, token))
+                    else if (++missedInARow >= NoticeAfterMisses && (await CloseBuyQuestionAsync(input, token) || await CloseNoticeAsync(input, token)))
                     {
                         // The clicks under the warning don't count against the shops.
                         quiet.Did("oyunun uyarısı kapatıldı");
@@ -1415,15 +1438,31 @@ internal sealed partial class BotEngine
             }
             await input.ClickAndWaitAsync(new ClickAction(ask.Yes, Slow: true), token);
             // The yang goes down when the server sold it (someone else may have bought it first).
+            // The question still up for the same price: the click didn't reach the game, "Evet" once more, twice at most
+            // (2026-12-27 01:19: it stayed open, no shop could be opened after it).
             bool paid = false;
-            for (int waited = 0; waited < 5000 && !paid; waited += 200)
+            int again = 0;
+            for (int waited = 0; waited < 8000 && !paid; waited += 200)
             {
                 await Task.Delay(200, token);
                 paid = World?.Progress?.Yang is long now && now <= yang - item.Price;
+                if (!paid && waited >= 2400 * (again + 1) && again < 2)
+                {
+                    again++;
+                    GameAsk? still;
+                    lock (_worldGate)
+                        still = _world?.ReadQuestion();
+                    if (still != null && MarketBook.AsksToBuy(still.Text, item.Price))
+                    {
+                        _log($"🛍 Satın alma sorusu hâlâ açık; Evet'e yeniden basılıyor ({what}).");
+                        await input.ClickAndWaitAsync(new ClickAction(still.Yes, Slow: true), token);
+                    }
+                }
             }
             if (!paid)
             {
                 _log($"🛍 Evet'e basıldı ama yang azalmadı; alınmamış olabilir (başkası almış olabilir): {what}.");
+                await CloseBuyQuestionAsync(input, token);
                 return;
             }
             bought.Add(item.Slot);

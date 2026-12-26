@@ -379,8 +379,11 @@ internal sealed class MarketBook
     /// question comes from right-clicking that very slot. Anything else is answered "Hayır".
     /// </summary>
     internal static bool AsksToBuy(string question, long price) =>
-        question.Contains("satın al", StringComparison.CurrentCultureIgnoreCase)
+        AsksToBuy(question)
         && System.Text.RegularExpressions.Regex.IsMatch(question, $@"(^|[^\d.]){System.Text.RegularExpressions.Regex.Escape(price.ToString("N0", Turkish))} Yang");
+
+    /// <summary>The game asks about buying something, for whatever price.</summary>
+    internal static bool AsksToBuy(string question) => question.Contains("satın al", StringComparison.CurrentCultureIgnoreCase);
 
     /// <summary>The cheapest piece for sale of a wanted item (with the bonuses asked for); null: none.</summary>
     public MarketListing? Cheapest(MarketWant want)
