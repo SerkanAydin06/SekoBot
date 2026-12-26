@@ -14,6 +14,8 @@ public class MarketBuyTests
         Assert.True(MarketBook.AsksToBuy(asked, 500_000));
         Assert.False(MarketBook.AsksToBuy(asked, 50_000));            // "500.000" isn't "50.000"
         Assert.False(MarketBook.AsksToBuy(asked, 1_500_000));
+        Assert.True(MarketBook.AsksToBuy(asked));
+        Assert.False(MarketBook.AsksToBuy("su perisi +9 nesnesini yere atmak istiyormusun?"));
         Assert.False(MarketBook.AsksToBuy("su perisi +9 nesnesini yere atmak istiyormusun?", 500_000));
         Assert.True(MarketBook.AsksToBuy("Kartopu Eşyasını 1.200 Yang karşılığında satın almak ister misin?", 1_200));
     }
