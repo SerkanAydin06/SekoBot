@@ -694,6 +694,8 @@ internal sealed partial class BotEngine
         _tripWalking = true;
         Vec3? last = null;
         List<Vec3>? way = null, walked = null;
+        // The way we were on when something held us up (see KeepsWay).
+        List<Vec3>? heldWay = null;
         var wayAt = TimeSpan.FromDays(-1);
         int stuck = 0;
         TimeSpan? menuSince = null;
@@ -938,6 +940,7 @@ internal sealed partial class BotEngine
                         await Task.Delay(450, token);
                     }
                     Let([]);
+                    heldWay = walked == null && !_onTaught && KeepsWay(atSpot, blocker != null || someone) ? way : null;
                     way = walked = null;
                     lastMove = _clock.Elapsed;
                     last = null;
@@ -963,11 +966,13 @@ internal sealed partial class BotEngine
                     var taught = await Task.Run(() => Taught(world, target, avoid), token);
                     _onTaught = taught != null;
                     walked = taught != null || _terrain.Of(world.MapName)?.Roads != null ? null : _walked.Way(world.MapName, me, target, shun);
-                    var before = way;
+                    var before = way ?? heldWay;
+                    bool steady = heldWay != null || avoid.Count == wayStucks;
+                    heldWay = null;
                     way = taught ?? walked ?? await Task.Run(() => Route(world, target, avoid), token);
                     // Nothing held us up, yet the new way is much longer: the one we are on is walked on.
-                    if (taught == null && walked == null && before is { Count: > 0 } && avoid.Count == wayStucks && _terrain.Of(world.MapName) is { } ground
-                        && ground.KeptWay(me, before, way, InTheWay(world, me.DistanceXY(target) + 3000), avoid) is { } kept)
+                    if (taught == null && walked == null && before is { Count: > 0 } && steady && _terrain.Of(world.MapName) is { } ground
+                        && ground.KeptWay(me, before, way, [.. InTheWay(world, me.DistanceXY(target) + 3000), .. avoid], avoid) is { } kept)
                     {
                         way = kept;
                         keptWays++;
@@ -1016,6 +1021,13 @@ internal sealed partial class BotEngine
         }
         return stuck;
     }
+
+    /// <summary>
+    /// Held up <paramref name="atSpot"/> times at one place: still the way we were on, round that place, when a new one would be
+    /// much longer. Only the first time, twice where a mob or a player stood in the way (they move on); after that any way
+    /// (2026-12-27: held up once by a sleeping mob, the way drawn anew led 120-150 m back over another road, 5 trips of 8).
+    /// </summary>
+    internal static bool KeepsWay(int atSpot, bool someone) => atSpot <= (someone ? 2 : 1);
 
     /// <summary>Further than 15 m from every stretch of the way: off it.</summary>
     private static bool OffTheWay(List<Vec3> way, Vec3 me)

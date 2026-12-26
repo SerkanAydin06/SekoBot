@@ -33,4 +33,13 @@ public class KeptWayTests
         List<Vec3> longer = [new(3000, 30000, 0), new(10000, 0, 0)];
         Assert.Null(Map.KeptWay(new Vec3(3000, 9000, 0), Old, longer, [], null));
     }
+
+    [Theory]
+    [InlineData(1, true, true)]   // a mob in the way: it moves on
+    [InlineData(2, true, true)]
+    [InlineData(3, true, false)]  // still there: any other way
+    [InlineData(1, false, true)]
+    [InlineData(2, false, false)] // the ground itself: a way round it is needed
+    public void Held_up_the_way_is_kept_at_first(int atSpot, bool someone, bool kept) =>
+        Assert.Equal(kept, BotEngine.KeepsWay(atSpot, someone));
 }
