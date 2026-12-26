@@ -17,22 +17,22 @@ internal static partial class ScreenLoginText
     private const int Scale = 3, Rim = 12;
 
     /// <summary>Bright writing on a dark ground, whatever its colour, turned to dark on white.</summary>
-    public static ScreenNotice.Piece? Cut(Frame frame, Rectangle at)
+    public static ScreenNotice.Piece? Cut(Frame frame, Rectangle at, int scale = Scale)
     {
         at.Intersect(new Rectangle(0, 0, frame.Width, frame.Height));
         if (at.Width < 10 || at.Height < 8)
             return null;
-        int cw = at.Width * Scale + 2 * Rim, ch = at.Height * Scale + 2 * Rim;
+        int cw = at.Width * scale + 2 * Rim, ch = at.Height * scale + 2 * Rim;
         var data = new byte[cw * ch * 4];
         Array.Fill(data, (byte)255);
-        for (int y = 0; y < at.Height * Scale; y++)
-            for (int x = 0; x < at.Width * Scale; x++)
+        for (int y = 0; y < at.Height * scale; y++)
+            for (int x = 0; x < at.Width * scale; x++)
             {
-                var (b, g, r) = frame.Pixel(at.Left + x / Scale, at.Top + y / Scale);
+                var (b, g, r) = frame.Pixel(at.Left + x / scale, at.Top + y / scale);
                 int d = ((Rim + y) * cw + Rim + x) * 4;
                 data[d] = data[d + 1] = data[d + 2] = (byte)(255 - Math.Max(r, Math.Max(g, b)));
             }
-        return new(data, cw, ch, at.Left - Rim / Scale, at.Top - Rim / Scale, Scale);
+        return new(data, cw, ch, at.Left - Rim / scale, at.Top - Rim / scale, scale);
     }
 
     public static async Task<List<Line>> Read(ScreenNotice.Piece piece)
@@ -41,14 +41,36 @@ internal static partial class ScreenLoginText
             return [];
         using var bitmap = SoftwareBitmap.CreateCopyFromBuffer(piece.Data.AsBuffer(), BitmapPixelFormat.Bgra8, piece.Width, piece.Height, BitmapAlphaMode.Premultiplied);
         var lines = new List<Line>();
-        foreach (var line in (await ChatText.Recognize(engine, bitmap)).Lines)
+        foreach (var words in (await ChatText.Recognize(engine, bitmap)).Lines.SelectMany(l => Cells(l.Words, w => w.Text)))
         {
-            double left = line.Words.Min(w => w.BoundingRect.Left), top = line.Words.Min(w => w.BoundingRect.Top),
-                right = line.Words.Max(w => w.BoundingRect.Right), bottom = line.Words.Max(w => w.BoundingRect.Bottom);
-            lines.Add(new(line.Text, Rectangle.FromLTRB(piece.X + (int)(left / piece.Scale), piece.Y + (int)(top / piece.Scale),
+            double left = words.Min(w => w.BoundingRect.Left), top = words.Min(w => w.BoundingRect.Top),
+                right = words.Max(w => w.BoundingRect.Right), bottom = words.Max(w => w.BoundingRect.Bottom);
+            lines.Add(new(string.Join(' ', words.Select(w => w.Text)), Rectangle.FromLTRB(piece.X + (int)(left / piece.Scale), piece.Y + (int)(top / piece.Scale),
                 piece.X + (int)(right / piece.Scale), piece.Y + (int)(bottom / piece.Scale))));
         }
         return lines;
+    }
+
+    /// <summary>The channels stand side by side too: a line read is parted where the next "Kanal" begins.</summary>
+    internal static List<List<T>> Cells<T>(IEnumerable<T> words, Func<T, string> text)
+    {
+        var cells = new List<List<T>>();
+        foreach (var w in words)
+            if (cells.Count == 0 || text(w).StartsWith("kana", StringComparison.OrdinalIgnoreCase))
+                cells.Add([w]);
+            else
+                cells[^1].Add(w);
+        return cells;
+    }
+
+    /// <summary>
+    /// Where the channels' window opens: in the middle of the picture, over the boxes, the rest blurred (seen 2026-12-26;
+    /// its right edge stood at the boxes' left one).
+    /// </summary>
+    public static Rectangle Middle(int width, int height, Rectangle box)
+    {
+        int right = Math.Min(width, box.Left + box.Width / 4);
+        return Rectangle.FromLTRB(Math.Max(0, width - right), height / 10, right, height * 9 / 10);
     }
 
     /// <summary>A box without the picture at its left end and the arrow at its right.</summary>
@@ -62,24 +84,11 @@ internal static partial class ScreenLoginText
     public static int Channel(string text) => Numbered().Match(text) is { Success: true } m && int.Parse(m.Groups[1].Value) is var n && n > 0 ? n : 0;
 
     /// <summary>
-    /// Where the channel stands in the open list: its own row, or a row the reader missed between two it read (evenly apart).
-    /// Never outside the rows seen: under the list is "Giriş Yap".
+    /// Where the channel stands among those read (the box itself isn't one). They stand in rows and columns: one that wasn't
+    /// read isn't guessed from its neighbours.
     /// </summary>
-    public static Rectangle? Row(IReadOnlyList<Line> lines, int channel, Rectangle box)
-    {
-        var rows = lines.Where(l => !box.IntersectsWith(l.At)).Select(l => (Channel: Channel(l.Text), l.At)).Where(l => l.Channel > 0).OrderBy(l => l.Channel).ToList();
-        if (rows.Where(r => r.Channel == channel).ToList() is { Count: > 0 } own)
-            return own.Count == 1 ? own[0].At : null;
-        var under = rows.LastOrDefault(r => r.Channel < channel);
-        var over = rows.FirstOrDefault(r => r.Channel > channel);
-        if (under.Channel == 0 || over.Channel == 0)
-            return null;
-        double step = (double)(over.At.Top - under.At.Top) / (over.Channel - under.Channel);
-        // One under the other, a line's height apart at least; the others in step too.
-        if (Math.Abs(step) < under.At.Height || rows.Any(r => Math.Abs(r.At.Top - under.At.Top - (r.Channel - under.Channel) * step) > Math.Max(3, under.At.Height / 2)))
-            return null;
-        return under.At with { Y = under.At.Top + (int)Math.Round(step * (channel - under.Channel)) };
-    }
+    public static Rectangle? Row(IReadOnlyList<Line> lines, int channel, Rectangle box) =>
+        lines.Where(l => !box.IntersectsWith(l.At) && Channel(l.Text) == channel).Select(l => l.At).ToList() is { Count: 1 } own ? own[0] : null;
 
     /// <summary>The letters the reader takes for each other made one (0/O, 1/l/I, 5/S…).</summary>
     internal static string Fold(string name) => new([.. name.Where(char.IsLetterOrDigit).Select(c => char.ToLowerInvariant(c) switch

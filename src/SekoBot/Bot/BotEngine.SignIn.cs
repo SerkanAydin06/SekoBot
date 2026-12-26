@@ -38,7 +38,14 @@ internal sealed partial class BotEngine
             }
             return 0;
         }
-        if (WithLatestFrame(ScreenLogin.AllBoxes) is not { } boxes)
+        var found = WithLatestFrame(ScreenLogin.AllBoxes);
+        // The boxes may still be coming in (a machine just turned on).
+        for (int i = 0; i < 6 && found == null; i++)
+        {
+            await Task.Delay(500, _cts.Token);
+            found = WithLatestFrame(ScreenLogin.AllBoxes);
+        }
+        if (found is not { } boxes)
             return (false, "kanal kutusu bulunamadı");
         var box = boxes.Channel;
         var input = LoginInput();
@@ -59,14 +66,21 @@ internal sealed partial class BotEngine
             return (false, "kanal kutusundaki yazı okunamadı");
         if (!await RunAsync(input, new ClickAction(BagCleaner.ClickPoint(box), Slow: true, Fast: true, StillWanted: Login), _cts.Token))
             return (false, "kanal kutusuna tıklanamadı");
-        // The list may open under the box or over it: looked for in the whole column.
+        // The channels open in a window in the middle of the screen; a list at the box itself is looked for too.
         List<ScreenLoginText.Line> lines = [];
         Rectangle? row = null;
         for (int i = 0; i < 4 && row == null; i++)
         {
             await Task.Delay(500, _cts.Token);
-            if (WithLatestFrame(frame => ScreenLoginText.Cut(frame, Rectangle.FromLTRB(box.Left - box.Width / 10, boxes.Password.Bottom, box.Right + box.Width / 10, frame.Height))) is { } piece)
-                row = ScreenLoginText.Row(lines = await ScreenLoginText.Read(piece), channel, box);
+            if (WithLatestFrame(frame => ScreenLoginText.Middle(frame.Width, frame.Height, box) is var middle
+                    ? ScreenLoginText.Cut(frame, middle, middle.Width > 800 ? 2 : 3) : null) is { } window)
+                row = ScreenLoginText.Row(lines = await ScreenLoginText.Read(window), channel, box);
+            if (row == null && WithLatestFrame(frame => ScreenLoginText.Cut(frame, Rectangle.FromLTRB(box.Left - box.Width / 10, boxes.Password.Bottom, box.Right + box.Width / 10, frame.Height))) is { } piece)
+                {
+                var column = await ScreenLoginText.Read(piece);
+                row = ScreenLoginText.Row(column, channel, box);
+                lines = [.. lines, .. column];
+            }
         }
         if (row is { } at && await RunAsync(input, new ClickAction(BagCleaner.ClickPoint(at), Slow: true, Fast: true, StillWanted: Login), _cts.Token))
         {
@@ -76,12 +90,12 @@ internal sealed partial class BotEngine
             if (now == channel)
                 return (true, $"kanal {first} seçiliydi, kanal {channel} seçildi");
         }
-        // Kept to see how the list looks (from under the password down: no name in it).
+        // Kept to see how the window looks (left of the boxes: no name in it).
         try
         {
             WithLatestFrame(frame =>
             {
-                RoadMap.SavePicture(frame, Rectangle.FromLTRB(Math.Max(0, box.Left - box.Width / 4), boxes.Password.Bottom, frame.Width, frame.Height),
+                RoadMap.SavePicture(frame, Rectangle.FromLTRB(0, 0, box.Left, frame.Height),
                     Path.Combine(Config.ProfileStore.Directory, "pencere-ornek", $"giris-kanal-{DateTime.Now:MMdd-HHmmss}.png"));
                 return true;
             });
