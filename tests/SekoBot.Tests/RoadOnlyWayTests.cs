@@ -135,4 +135,22 @@ public class RoadChoiceTests
         Assert.Equal(left, crowded.Any(p => p.X < 2000));
         Assert.Equal(!left, crowded.Any(p => p.X > 6000));
     }
+
+    [Fact]
+    public void Another_road_close_by_is_joined_when_the_nearest_leads_far_round()
+    {
+        // Two roads 20 m apart, joined only at the top; the shop by the right one, the character 4 m from the left one.
+        int cols = 120, rows = 120;
+        var road = new BitArray(cols * rows);
+        for (int r = 10; r < 112; r++)
+            for (int c = 8; c <= 32; c++)
+                if (c <= 12 || c >= 28 || r <= 14)
+                    road[r * cols + c] = true;
+        var map = new MapTerrain("t", [], DateTime.Now) { Roads = new RoadMap("t", 0, 0, cols, rows, road) };
+        Vec3 from = new(1600, 5000, 0), shop = new(3300, 11300, 0);
+        Assert.True(MapTerrain.Length(from, map.WayTo(from, shop, roads: true)!) < 9000);
+        // Something stands all along between them: round by the top after all.
+        var wall = Enumerable.Range(0, 80).Select(i => new MapTerrain.Circle(2200, 1700 + i * 130, 120)).ToList();
+        Assert.True(MapTerrain.Length(from, map.WayTo(from, shop, roads: true, avoid: wall)!) > 13000);
+    }
 }

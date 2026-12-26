@@ -146,6 +146,19 @@ internal sealed partial class RoadMap
     /// <summary>The corners of a way kept within this cost of the road's middle (about 2 cells off it).</summary>
     internal const float CornerCost = MiddleCost + EdgeStep * 2;
 
+    /// <summary>A step to a road further than the nearest is this much dearer than one on it.</summary>
+    internal const float JoinCost = 1.5f;
+
+    /// <summary>The middles of the road cells within <paramref name="reach"/> of a place, every third one each way.</summary>
+    internal IEnumerable<Vec3> CellsAround(Vec3 at, double reach)
+    {
+        int c0 = (int)Math.Floor((at.X - StartX) / Cell), r0 = (int)Math.Floor((at.Y - StartY) / Cell), most = (int)(reach / Cell);
+        for (int r = Math.Max(0, r0 - most); r <= Math.Min(Rows - 1, r0 + most); r++)
+            for (int c = Math.Max(0, c0 - most); c <= Math.Min(Columns - 1, c0 + most); c++)
+                if (r % 3 == 0 && c % 3 == 0 && _road[r * Columns + c] && new Vec3(StartX + (c + 0.5) * Cell, StartY + (r + 0.5) * Cell, at.Z) is var p && p.DistanceXY(at) <= reach)
+                    yield return p;
+    }
+
     /// <summary>
     /// The way along the roads only, from the road cell nearest to <paramref name="from"/> to the one nearest to
     /// <paramref name="to"/>: the corners (world units, at height <paramref name="z"/>), the first where the road is
@@ -154,8 +167,9 @@ internal sealed partial class RoadMap
     /// </summary>
     /// <param name="blocked">Whether a point (world units) is shut by what stands there (a wall, a bridge's railing —
     /// seen: the road drawn over a bridge's railing, the character pressed against it for minutes); null: nothing.</param>
+    /// <param name="joins">Places on the roads the way may start at instead of the nearest one, each as dear as the walk there.</param>
     internal List<Vec3>? WayAlong(Vec3 from, Vec3 to, double reach, IReadOnlyList<(double X, double Y, double R)>? slow = null,
-        Func<double, double, bool>? blocked = null)
+        Func<double, double, bool>? blocked = null, IReadOnlyList<Vec3>? joins = null)
     {
         int w = Columns, h = Rows;
         double X(int i) => StartX + (i % w + 0.5) * Cell;
@@ -188,8 +202,23 @@ internal sealed partial class RoadMap
         var came = new int[w * h];
         var open = new PriorityQueue<int, float>();
         float Guess(int i) => (float)Math.Sqrt((i % w - gc) * (i % w - gc) + (i / w - gr) * (i / w - gr)) * MiddleCost;
-        cost[start] = 0;
-        open.Enqueue(start, Guess(start));
+        void Start(int i, float dear)
+        {
+            if (dear >= cost[i])
+                return;
+            cost[i] = dear;
+            came[i] = -1;
+            open.Enqueue(i, dear + Guess(i));
+        }
+        if (joins == null)
+            Start(start, 0);
+        else
+            foreach (var j in joins)
+            {
+                int c = (int)Math.Floor((j.X - StartX) / Cell), r = (int)Math.Floor((j.Y - StartY) / Cell);
+                if (c >= 0 && r >= 0 && c < w && r < h && _road[r * w + c] && !Shut(r * w + c))
+                    Start(r * w + c, (float)(from.DistanceXY(j) / Cell) * JoinCost);
+            }
         bool found = false;
         while (open.TryDequeue(out int i, out float pri))
         {
@@ -222,10 +251,10 @@ internal sealed partial class RoadMap
         if (!found)
             return null;
         var cells = new List<int>();
-        for (int i = goal; i != start; i = came[i])
+        for (int i = goal; i >= 0; i = came[i])
             cells.Add(i);
-        cells.Add(start);
         cells.Reverse();
+        start = cells[0];
         // Only the corners: on to the furthest cell in a straight line kept near the road's middle (and off the slow places).
         bool Straight(int a, int b)
         {

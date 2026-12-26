@@ -358,6 +358,10 @@ internal sealed class MapTerrain
         return false;
     }
 
+    /// <summary>Another road than the nearest is joined up to this far off (world units, 25 m), when the way by the nearest is
+    /// so many times the straight line, and the other is this much shorter (30 m).</summary>
+    internal const double JoinReach = 2500, JoinWhenLonger = 1.8, JoinGain = 3000;
+
     /// <summary>The road is looked for this far around where a way starts and ends (world units, 80 m).</summary>
     internal const double RoadReach = 8000;
 
@@ -380,9 +384,18 @@ internal sealed class MapTerrain
                     return true;
             return false;
         }
-        var along = roads.WayAlong(from, to, RoadReach, avoid?.Select(c => (c.X, c.Y, c.R + margin)).ToList(), Blocked);
+        var slow = avoid?.Select(c => (c.X, c.Y, c.R + margin)).ToList();
+        var along = roads.WayAlong(from, to, RoadReach, slow, Blocked);
         if (along is not { Count: > 0 })
             return null;
+        // Far round from the nearest road: another one close by, straight over free ground, may lead there much sooner
+        // (2026-12-27 02:29: 20 m beside the road to the shop, 75 m from it, the nearest road led 262 m round).
+        double length = Length(from, along) + along[^1].DistanceXY(to);
+        if (length > from.DistanceXY(to) * JoinWhenLonger && length > from.DistanceXY(to) + JoinGain
+            && roads.CellsAround(from, JoinReach).Where(p => LineClear(from, p, margin, avoid)).ToList() is { Count: > 0 } joins
+            && roads.WayAlong(from, to, RoadReach, slow, Blocked, joins) is { Count: > 0 } other
+            && Length(from, other) + other[^1].DistanceXY(to) + JoinGain < length)
+            along = other;
         var onto = along[0];
         var off = along[^1];
         if (from.DistanceXY(onto) + off.DistanceXY(to) >= from.DistanceXY(to))
