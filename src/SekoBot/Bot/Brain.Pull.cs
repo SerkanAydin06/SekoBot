@@ -322,6 +322,10 @@ internal sealed partial class Brain
             }
             return EndPull(actions, $"Can azaldı; toplanan {chasing} mob kesiliyor.");
         }
+        // An important item lies further off: no more mobs now, those after us are killed and it is gone back for (2026-12-26: a
+        // golden key 20 m away was gone after a minute, 14 mobs gathered in the meantime).
+        if (chasing > 0 && ImportantFar(state, p) is { Id: not 0 } waits)
+            return EndPull(actions, $"⭐ {waits.Name} yerde bekliyor; yeni mob toplanmıyor, peşteki {chasing} mob kesilip ona gidilecek.");
         if (chasing >= PullCap(p))
             return EndPull(actions, $"{chasing} mob toplandı; hepsi birden kesiliyor.");
         // Mobs hitting us right here and hurt: finish them first (recorded: a gathering started
