@@ -1434,6 +1434,8 @@ internal sealed partial class Brain
         if (state.Position is Vec3 me && drop.At is Vec3 there)
         {
             double away = me.DistanceXY(there);
+            NoteNearer(now, drop.Id, away);
+            PressAtLastReach(state, p, actions, drop, me, there);
             if (CutWayTo(state, p, actions, refresh, radius, drop, me, there))
                 return true;
             if (away < _dropBest - DropProgress || away <= DropAtFeet)
@@ -1530,7 +1532,11 @@ internal sealed partial class Brain
             junkCloser = false;
             withJunk = true;
         }
-        if (pickFrom is Vec3 stand && !withJunk && state.Camera is CameraView view && state.Position is Vec3 us)
+        if (listed && !reached && !junkCloser && PushOn(state, drop) is int straight)
+        {
+            SetMoves(KeysOf(straight, p), p, actions, refresh);
+        }
+        else if (pickFrom is Vec3 stand && !withJunk && state.Camera is CameraView view && state.Position is Vec3 us)
         {
             // To the spot where the key takes this one and not the junk beside it.
             var (right, up) = view.ToScreenDirection(stand.X - us.X, stand.Y - us.Y);
