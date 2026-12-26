@@ -307,6 +307,7 @@ internal sealed partial class MarketForm : Form
         {
             _tick.Stop();
             _typing.Stop();
+            _saved.Dispose();
             _turn++;
             _tips.Dispose();
         };
@@ -394,6 +395,7 @@ internal sealed partial class MarketForm : Form
         int watchW = P(164);
         Place(_watch, w - gap - P(4) - watchW, P(11), watchW, P(38));
         _watch.Visible = _once.Visible = !NoGame;
+        _autoRefresh.Visible = !NoGame; // the center's list always renews itself
         int tabsLeft = P(212), tabW = Math.Min(P(134), (w - watchW - tabsLeft - 4 * gap) / _tabs.Length - P(4));
         for (int i = 0; i < _tabs.Length; i++)
         {
@@ -689,8 +691,8 @@ internal sealed partial class MarketForm : Form
 
     private static readonly object OfflineGate = new();
     private MarketData? _data;
-    private MarketBook? _offline;
-    private MarketHistory? _offlineHistory;
+    private readonly SavedMarket _saved = new(() => BotEngine.MarketFolder);
+    private DateTime _savedAt;
 
     /// <summary>The market as read at one time: its numbers, the prices, the deals counted.</summary>
     private sealed record MarketData(MarketBook Book, DateTime Updated, IReadOnlyDictionary<string, ItemStats> Stats, MarketHistory? History,
@@ -707,13 +709,8 @@ internal sealed partial class MarketForm : Form
                 (book, history) = (engine.CurrentMarket(), engine.CurrentHistory());
             else
             {
-                if (_offline == null && BotEngine.LatestMarketMap() is string map)
-                {
-                    _offline = MarketBook.Load(BotEngine.MarketFolder, map);
-                    _offline.Sales = MarketSales.Load(BotEngine.MarketFolder, map);
-                    _offlineHistory = MarketHistory.Load(BotEngine.MarketFolder, map);
-                }
-                (book, history) = (_offline, _offlineHistory);
+                _saved.Read();
+                (book, history) = (_saved.Book, _saved.History);
             }
             if (book == null)
                 return null;
@@ -825,7 +822,7 @@ internal sealed partial class MarketForm : Form
         };
         bool filtered = !Query().Empty;
         (_list.EmptyIcon, _list.EmptyTitle, _list.EmptyText) = data == null
-            ? ("cart", "Henüz pazar listesi yok", "Karakteri pazar haritasına götürüp yukarıdaki \"Sürekli takip\"e bas; okunan her dükkân burada görünür.")
+            ? ("cart", "Henüz pazar listesi yok", NoGame ? "Bir bot pazarı tarayınca liste kendiliğinden buraya gelir." : "Karakteri pazar haritasına götürüp yukarıdaki \"Sürekli takip\"e bas; okunan her dükkân burada görünür.")
             : filtered ? ("search", "Bu aramaya uyan ilan yok", "Süzgeçleri gevşet ya da \"Temizle\"ye bas.")
             : _tab == Tab.Deals ? ("tag", "Şu an kelepir yok", $"Piyasasından en az %{data.DealPercent} ucuz ilan bulunmadı. Oranı Arananlar sayfasında değiştirebilirsin.")
             : ("cart", "Liste boş", "Takip sürdükçe dükkânlar buraya eklenir.");
@@ -1158,13 +1155,19 @@ internal sealed partial class MarketForm : Form
             Search(keepPlace: true);
             return;
         }
-        var updated = engine != null ? engine.CurrentMarket()?.Updated ?? default : _shownUpdate;
-        if (updated == _shownUpdate || _tab is not (Tab.Sales or Tab.Deals))
+        // Hidden behind another page of the center: nothing to show it to.
+        if (engine == null && !Visible)
+            return;
+        bool waits = false;
+        if (engine == null && DateTime.Now - _savedAt >= TimeSpan.FromSeconds(10))
+            (waits, _savedAt) = (_saved.Waiting(), DateTime.Now);
+        var updated = engine != null ? engine.CurrentMarket()?.Updated ?? default : _saved.Book?.Updated ?? _shownUpdate;
+        if (updated == _shownUpdate && !waits || _tab is not (Tab.Sales or Tab.Deals))
             return;
         // New readings: the button says so; the list itself changes only when asked, or once a minute when ticked.
         _refresh.Text = "Yeni bilgi var";
         _refresh.Kind = ButtonKind.Amber;
-        if ((_autoRefresh.Checked || _rows.Count == 0) && DateTime.Now - _searchedAt >= TimeSpan.FromMinutes(_rows.Count == 0 ? 0.25 : 1) &&
+        if ((_autoRefresh.Checked || NoGame || _rows.Count == 0) && DateTime.Now - _searchedAt >= TimeSpan.FromMinutes(_rows.Count == 0 ? 0.25 : 1) &&
             !_find.Focused && !_seller.Focused && MouseButtons == MouseButtons.None && !_list.ClientRectangle.Contains(_list.PointToClient(MousePosition)))
             Search(keepPlace: true);
     }
@@ -1198,7 +1201,7 @@ internal sealed partial class MarketForm : Form
         _once.Text = scanning && !watching ? "Durdur" : "Bir kez tara";
         _once.Icon = scanning && !watching ? "stop" : "cart";
         _once.Enabled = engine != null && !watching;
-        string status = NoGame ? _data == null ? "Kayıtlı pazar listesi yok; bir bot pazarı tarayınca kendiliğinden gelir." : "Botların okuduğu son liste"
+        string status = NoGame ? _data == null ? "Kayıtlı pazar listesi yok; bir bot pazarı tarayınca kendiliğinden gelir." : $"Botların okuduğu liste · son bilgi {(_data.Updated.Date == DateTime.Today ? $"{_data.Updated:HH:mm}" : $"{_data.Updated:dd.MM HH:mm}")}"
             : engine == null ? _data == null ? "Oyun bağlı değil." : "Oyun bağlı değil · son okunan liste gösteriliyor"
             : scanning ? engine.MarketStatus
             : _data == null ? "Karakteri pazar haritasına götürüp \"Sürekli takip\"e bas."

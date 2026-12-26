@@ -268,6 +268,23 @@ internal sealed class MarketBook
         }
     }
 
+    /// <summary>The later readings of the list shown until now go over to this one, read anew from the file; a shop the file
+    /// has no more is gone.</summary>
+    internal void KeepLater(MarketBook before)
+    {
+        Shop[] old;
+        lock (before._gate)
+            old = [.. before._shops.Values];
+        lock (_gate)
+            foreach (var shop in old)
+                if (_all.TryGetValue(shop.Id, out var at) && Math.Abs(at.Item1 - shop.X) <= 300 && Math.Abs(at.Item2 - shop.Y) <= 300
+                    && (!_shops.TryGetValue(shop.Id, out var mine) || mine.Seen < shop.Seen))
+                {
+                    _shops[shop.Id] = shop;
+                    Touch();
+                }
+    }
+
     private void Touch()
     {
         _version++;

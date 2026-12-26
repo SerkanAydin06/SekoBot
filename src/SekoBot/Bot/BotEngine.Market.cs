@@ -258,12 +258,17 @@ internal sealed partial class BotEngine
     }
 
     /// <summary>The map of the market list written last (pazar-[map].json).</summary>
-    internal static string? LatestMarketMap()
+    internal static string? LatestMarketMap() => LatestMarketMap(MarketFolder);
+
+    /// <summary>What else is kept beside the lists; taken for a list, the market came up empty (2026-12-26: the finds' card was the newest file).</summary>
+    private static readonly string[] BesideTheLists = ["pazar-gecmis-", "pazar-satislar-", "pazar-firsatlar-"];
+
+    internal static string? LatestMarketMap(string folder)
     {
-        if (!Directory.Exists(MarketFolder))
+        if (!Directory.Exists(folder))
             return null;
-        var file = new DirectoryInfo(MarketFolder).GetFiles("pazar-*.json")
-            .Where(f => !f.Name.StartsWith("pazar-gecmis-", StringComparison.Ordinal) && !f.Name.StartsWith("pazar-satislar-", StringComparison.Ordinal) && !System.Text.RegularExpressions.Regex.IsMatch(f.Name, @"^pazar-\d{4}-"))
+        var file = new DirectoryInfo(folder).GetFiles("pazar-*.json")
+            .Where(f => !BesideTheLists.Any(b => f.Name.StartsWith(b, StringComparison.Ordinal)) && !System.Text.RegularExpressions.Regex.IsMatch(f.Name, @"^pazar-\d{4}-"))
             .OrderByDescending(f => f.LastWriteTime).FirstOrDefault();
         return file == null ? null : Path.GetFileNameWithoutExtension(file.Name)["pazar-".Length..];
     }
