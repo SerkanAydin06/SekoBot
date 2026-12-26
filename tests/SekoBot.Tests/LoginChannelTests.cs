@@ -85,15 +85,45 @@ public class LoginChannelTests
     public void Only_a_numbered_channel_counts(string text, int channel) => Assert.Equal(channel, ScreenLoginText.Channel(text));
 
     [Fact]
-    public void A_missed_row_is_found_between_two_never_beyond_them()
+    public void A_channel_that_was_not_read_is_never_guessed()
     {
         ScreenLoginText.Line L(int n, int y) => new($"Kanal {n}", new Rectangle(50, y, 60, 14));
         var box = new Rectangle(20, 90, 300, 40);
         ScreenLoginText.Line[] lines = [L(2, 100), L(1, 140), L(2, 170), L(4, 230), new("Giriş Yap", new Rectangle(80, 300, 90, 20))];
-        Assert.Equal(200, ScreenLoginText.Row(lines, 3, box)?.Top);
+        Assert.Null(ScreenLoginText.Row(lines, 3, box));
         Assert.Equal(170, ScreenLoginText.Row(lines, 2, box)?.Top); // the box itself isn't a row
         Assert.Null(ScreenLoginText.Row(lines, 5, box));
-        Assert.Null(ScreenLoginText.Row([L(1, 140), L(2, 170), L(4, 300)], 3, box)); // not in step
+    }
+
+    /// <summary>The window of the login screen: channels side by side, how full each is beside it (seen 2026-12-26).</summary>
+    [Fact]
+    public async Task Channels_side_by_side_are_told_apart()
+    {
+        Assert.Equal(["Kanal 1 %13", "Kanal 2 %16", "KANAL 3"], ScreenLoginText.Cells("Kanal 1 %13 Kanal 2 %16 KANAL 3".Split(' '), w => w).Select(c => string.Join(' ', c)));
+        if (!Turkish)
+            return;
+        using var bmp = new Bitmap(1280, 720, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bmp))
+        using (var font = new Font("Segoe UI", 12, FontStyle.Bold, GraphicsUnit.Pixel))
+        {
+            g.Clear(Color.FromArgb(8, 10, 14));
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+            for (int i = 0; i < 6; i++)
+            {
+                g.DrawString($"Kanal {i + 1}", font, Brushes.White, 300 + i % 3 * 240, 330 + i / 3 * 33);
+                g.DrawString($"%{13 + i}", font, Brushes.White, 460 + i % 3 * 240, 330 + i / 3 * 33);
+            }
+        }
+        using var frame = Of(bmp);
+        var box = new Rectangle(1015, 400, 210, 30);
+        var middle = ScreenLoginText.Middle(frame.Width, frame.Height, box);
+        Assert.True(middle.Left < 300 && middle.Right > 1010 && middle.Right < 1100);
+        var lines = await ScreenLoginText.Read(ScreenLoginText.Cut(frame, middle, 2)!.Value);
+        for (int i = 0; i < 6; i++)
+        {
+            var at = ScreenLoginText.Row(lines, i + 1, box);
+            Assert.True(at is { } r && Math.Abs(r.Left - (300 + i % 3 * 240)) < 12 && Math.Abs(r.Top - (333 + i / 3 * 33)) < 8, $"{i + 1}: {at} · {string.Join(" / ", lines)}");
+        }
     }
 
     [Fact]
