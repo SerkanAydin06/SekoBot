@@ -111,7 +111,8 @@ internal sealed partial class BotEngine
             _pickedItems.Update(progress.Inventory, BotRunning, item => KeepPicked(item, profile));
             // Told which press of the pickup key took it, to see where unwanted items still come from.
             foreach (var item in _pickedItems.CameIn)
-                if (!KeepPicked(item, profile))
+                // A potion bought from the merchant (or taken along) stays in the bag: never thrown.
+                if (!KeepPicked(item, profile) && !IdlePotion(new GroundItem(0, default, item.Vnum), profile))
                     _log(WantedLoot(new GroundItem(0, default, item.Vnum), profile)
                         ? $"🔍 Efsununa bakmak için alındı: {ItemBook.NameOf(item.Vnum)}; istenen efsun yoksa elden çıkarılacak."
                         : $"🗑 İstenmeyen eşya alındı: {ItemBook.NameOf(item.Vnum)} (toplama tuşu: {_brain.LastPickupWhy}" +
