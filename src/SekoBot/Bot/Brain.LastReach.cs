@@ -72,12 +72,14 @@ internal sealed partial class Brain
         _dropPresses++;
     }
 
-    /// <summary>Held up before the item by the ground (nobody asleep and no player right here: those are walked round):
+    /// <summary>Held up before the item by the ground (nobody asleep and no player right here: those are walked round; for an
+    /// event's item or a weapon worth its price one asleep doesn't matter — 2026-12-27: one asleep inside the rock it lay
+    /// against, the bot stood 1,4 m off until it gave up):
     /// which of the eight directions to push on in; null: walked as usual.</summary>
     private int? PushOn(GameState state, GroundSpot drop)
     {
         if (state.Camera is not CameraView camera || state.Position is not Vec3 me || drop.At is not Vec3 there || !HeldUpBefore(state, me.DistanceXY(there)) ||
-            state.Bodies.Any(b => (b.Asleep || b.Player) && b.At.DistanceXY(me) <= MobRoom))
+            state.Bodies.Any(b => (b.Player || b.Asleep && !(drop.Special || drop.Valuable)) && b.At.DistanceXY(me) <= MobRoom))
             return null;
         var (right, up) = camera.ToScreenDirection(there.X - me.X, there.Y - me.Y);
         return LastReachWay(right, -up, state.Time - _nearAt);
