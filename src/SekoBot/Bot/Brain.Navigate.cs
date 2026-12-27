@@ -1009,7 +1009,7 @@ internal sealed partial class Brain
     private readonly List<(Vec3 At, TimeSpan Until)> _badDropSpots = [];
 
     /// <summary>The item couldn't be reached: left for a while, or for good the second time (its place noted).</summary>
-    private void DropFailed(GroundSpot drop, TimeSpan now, List<BotAction> actions, bool stuck = false, string scene = "")
+    private void DropFailed(GroundSpot drop, TimeSpan now, List<BotAction> actions, bool stuck = false, string scene = "", bool inside = false)
     {
         int fails = _dropFails[drop.Id] = _dropFails.GetValueOrDefault(drop.Id) + 1;
         _dropId = 0;
@@ -1041,7 +1041,8 @@ internal sealed partial class Brain
         _ignoredDrops[drop.Id] = now + Ms(BadDropSpotMs);
         if (drop.At is Vec3 at)
             _badDropSpots.Add((at, now + Ms(BadDropSpotMs)));
-        actions.Add(new NoteAction($"Yerdeki eşyaya{what} {(fails > 2 ? $"{fails}" : "iki")} kez ulaşılamadı (ağacın, kayanın içinde olabilir); bırakıldı, o noktaya düşenler de alınmayacak."));
+        actions.Add(new NoteAction(inside ? $"Yerdeki eşyaya{what} ulaşılamıyor: çevresi dolaşıldı, kayanın ya da ağacın içinde kalmış; bırakıldı."
+            : $"Yerdeki eşyaya{what} {(fails > 2 ? $"{fails}" : "iki")} kez ulaşılamadı (ağacın, kayanın içinde olabilir); bırakıldı, o noktaya düşenler de alınmayacak."));
     }
 
     /// <summary>A mob this near (world units, 2,5 m) while an item isn't got closer to: the mobs are in the way, not a tree.</summary>
@@ -1444,7 +1445,7 @@ internal sealed partial class Brain
             PressAtLastReach(state, p, actions, drop, me, there);
             if (CutWayTo(state, p, actions, refresh, radius, drop, me, there))
                 return true;
-            if (away < _dropBest - DropProgress || away <= DropAtFeet)
+            if (away < _dropBest - DropProgress || away <= DropAtFeet || _round is { } going && going.Id == drop.Id && now - going.Seen <= Ms(300))
             {
                 _dropBest = Math.Min(_dropBest, away);
                 _dropProgressAt = now;
@@ -1474,9 +1475,18 @@ internal sealed partial class Brain
                 return false;
             }
         }
+        int? round = RoundTheRock(state, drop);
+        if (_insideRock.Remove(drop.Id))
+        {
+            _round = null;
+            _dropFails[drop.Id] = SpecialDropTries;
+            DropFailed(drop, now, actions, scene: DropScene(state, drop), inside: true);
+            SetMoves([], p, actions, refresh);
+            return false;
+        }
         // Someone else's item is told by the game ("toplayamazsın", see HearGame). One that still
         // isn't taken after a while (something in the way): left for a little, then tried again.
-        if (_dropTrying > Ms(_dropMostMs))
+        if (_dropTrying > Ms(_dropMostMs) + (_round?.Id == drop.Id ? _round.Spent : TimeSpan.Zero))
         {
             DropFailed(drop, now, actions, scene: DropScene(state, drop));
             return false;
@@ -1538,7 +1548,7 @@ internal sealed partial class Brain
             junkCloser = false;
             withJunk = true;
         }
-        if (listed && !reached && !junkCloser && PushOn(state, drop) is int straight)
+        if (listed && !reached && !junkCloser && (round ?? PushOn(state, drop)) is int straight)
         {
             SetMoves(KeysOf(straight, p), p, actions, refresh);
         }
