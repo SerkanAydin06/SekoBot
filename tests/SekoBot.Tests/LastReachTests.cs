@@ -17,7 +17,7 @@ public class LastReachTests
     private static readonly BotProfile P = new() { LeashMeters = 0, NavigateMode = true, PickUpDrops = true, LootEveryMs = 0 };
 
     /// <summary>Walks at 2 m/s in a small world with one round trunk; the key takes what lies within 88 units.</summary>
-    private static (int? TakenAt, int Presses) Walk(Vec3 item, Vec3 trunk, double radius, bool special = false, Vec3? junk = null)
+    private static (int? TakenAt, int Presses) Walk(Vec3 item, Vec3 trunk, double radius, bool special = false, Vec3? junk = null, Vec3? asleep = null)
     {
         var brain = new Brain(() => P);
         brain.Start(TimeSpan.Zero);
@@ -39,6 +39,7 @@ public class LastReachTests
             {
                 Position = me, Camera = camera, Walking = x != 0 || y != 0,
                 Drops = there ? [new GroundSpot(1, spot, special, item, Name: "Yang")] : [], Picks = there ? picks : [],
+                Bodies = there && asleep is Vec3 lies ? [new WorldBody(7, lies, 40, false, true)] : [],
             }))
             {
                 if (a is KeyDownAction d) held.Add(d.Key);
@@ -80,6 +81,14 @@ public class LastReachTests
         var item = Start with { X = Start.X + 600 };
         // Straight at it the trunk holds us 1.4 m off; along it there is a side to take it from.
         Assert.NotNull(Walk(item, item with { X = item.X - 40 }, 100, special: true).TakenAt);
+    }
+
+    [Fact]
+    public void One_asleep_inside_the_rock_does_not_keep_us_from_going_round_to_an_important_item()
+    {
+        var item = Start with { X = Start.X + 600 };
+        var rock = item with { X = item.X - 40 };
+        Assert.NotNull(Walk(item, rock, 100, special: true, asleep: rock).TakenAt);
     }
 
     [Fact]
