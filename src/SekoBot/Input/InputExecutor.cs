@@ -491,10 +491,12 @@ internal sealed class InputExecutor : IDisposable
         {
             case ClickAction { Slow: true } button:
                 bool clicked = await ClickButtonAsync(button.Client, token, button.Fast, button.StillWanted, button.Right);
+                if (clicked) LastInputs.Note($"{(button.Right ? "sağ tık" : "tık")} {button.Client.X};{button.Client.Y}");
                 button.Completion?.TrySetResult(clicked);
                 break;
             case ClickAction click:
                 bool sent = await ClickAsync(click.Client, 30, 60, token, click.StillWanted, click.Right);
+                if (sent) LastInputs.Note($"{(click.Right ? "sağ tık" : "tık")} {click.Client.X};{click.Client.Y}");
                 click.Completion?.TrySetResult(sent);
                 break;
             case HoverAction hover:
@@ -511,6 +513,7 @@ internal sealed class InputExecutor : IDisposable
                 break;
             case KeyTapAction tap:
                 if (tap.StillWanted?.Invoke() == false) break;
+                LastInputs.Note(tap.Key.ToString());
                 await PressTime.HoldAsync(down => SendKey(tap.Key, down), PressTime.Tap(), token);
                 tap.Completion?.TrySetResult(true);
                 break;
