@@ -232,7 +232,7 @@ internal sealed partial class BotEngine
             foreignClosedAt = DateTime.Now;
             var key = PopupWatch.CloseKey(window, profile.Keys);
             input.Enqueue(new KeyTapAction(key) { StillWanted = () => WindowsNow().Contains(window) });
-            _log($"💰 Ekranda satışa ait olmayan bir pencere var ({window}); kapatılıyor ({key}).");
+            _log($"💰 Ekranda satışa ait olmayan bir pencere var ({window}); kapatılıyor ({key}). Son basılanlar: {LastInputs.Tell(TimeSpan.FromSeconds(5))}.");
             return window;
         }
 
@@ -401,7 +401,7 @@ internal sealed partial class BotEngine
                     // What was on the screen as it closed (why it closes is to be learned).
                     _log($"💰 {name} penceresi kapandı; yeniden açılıyor ({reopened}. kez). Kapanınca ekranda: " +
                          (closedNow.OtherConfirm != null ? "satış sorusu açık" : "soru yok") + ", envanter " + (closedNow.Open ? "açık" : "kapalı") +
-                         (State is { Attackers.Count: > 0 } attacked ? $", {attacked.Attackers.Count} saldıran" : "") + ".");
+                         (State is { Attackers.Count: > 0 } attacked ? $", {attacked.Attackers.Count} saldıran" : "") + $". Son basılanlar: {LastInputs.Tell(TimeSpan.FromSeconds(5))}.");
                     input.HoldFront = false;
                     // The sale question left over the closed shop: "Evet" (Esc doesn't close it, and while it shows
                     // the NPC can't be clicked — "dükkan tekrar açılamadı" with the question still up).
