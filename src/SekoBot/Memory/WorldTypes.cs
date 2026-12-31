@@ -33,6 +33,13 @@ internal sealed record WorldMob(int Id, int Vnum, string Name, int Level, int Hp
     /// <summary>What it is after, as the game keeps it (0: nothing).</summary>
     internal long After { get; init; }
 
+    /// <summary>A boss by the game's mob table.</summary>
+    public bool Boss { get; init; }
+    /// <summary>One hit of it can take a big part of the character's whole HP (see <see cref="HeavyHit"/>).</summary>
+    public bool HitsHard { get; init; }
+    /// <summary>A strongest hit of this part of the character's full HP is a heavy one: four of them kill.</summary>
+    public const double HeavyHit = 0.25;
+
     /// <summary>It shoots from afar (an archer): it doesn't come up to us.</summary>
     public bool Ranged => AttackRange >= RangedFrom;
 
@@ -241,7 +248,15 @@ internal static class Loot
 /// <summary>A kind of mob on the current map, as the game describes it: level, experience, the
 /// yang it drops (min–max), the one item the game lists for it (often a material, e.g. Kaplan →
 /// Kaplan Postu) and how many of it are placed on the map.</summary>
-internal sealed record MobInfo(int Vnum, string Name, int Level, int Exp, int GoldMin, int GoldMax, int DropItem, int Spawns);
+internal sealed record MobInfo(int Vnum, string Name, int Level, int Exp, int GoldMin, int GoldMax, int DropItem, int Spawns)
+{
+    /// <summary>What else the table says of it (kept to learn from; the texts as the game writes them).</summary>
+    public MobTraits? Traits { get; init; }
+}
+
+/// <summary>A kind of mob in a fight, from the game's mob table (its field names: rank, RACE_FLAG, AI_FLAG, def, damge_min/max,
+/// maxHP, AGGRESSIVE_SIGHT, ENCHANT_POISON, ENCHANT_STUN).</summary>
+internal sealed record MobTraits(string Rank, string Race, string Ai, int Defence, int DamageMin, int DamageMax, int MaxHp, int Sight, int Poison, int Stun);
 
 /// <summary>A mob that just died (it stays in the world for a moment).</summary>
 internal readonly record struct DeadMob(int Id, Vec3 Position);
@@ -439,6 +454,9 @@ internal sealed record WorldSnapshot(Vec3 Player, CameraView? Camera, IReadOnlyL
 {
     /// <summary>Which way the character faces in the world (degrees, 0 = +X), when known.</summary>
     public double? Facing { get; init; }
+
+    /// <summary>The game's "botter" window, while it shows (0: it doesn't).</summary>
+    public long BotCheck { get; init; }
 
     /// <summary>Dead, and "Burada yeniden başla" can be clicked.</summary>
     public bool ReviveReady => Dead && ReviveIn is <= 0;

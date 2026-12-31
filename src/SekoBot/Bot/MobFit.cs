@@ -27,6 +27,8 @@ namespace SekoBot.Bot
     {
         /// <summary>Not yet fought enough: mobs this many levels above the character are taken on, not more.</summary>
         public const int LevelAbove = 5;
+        /// <summary>Not yet fought enough: a boss is taken on only this many levels below the character.</summary>
+        public const int BossBelow = 10;
         /// <summary>A hard fight counts against the mobs only with this few on us (more: too many, not too strong).</summary>
         public const int FewMobs = 4;
         /// <summary>Fights needed before what was learned counts.</summary>
@@ -44,6 +46,9 @@ namespace SekoBot.Bot
                 if (f.Easy >= Enough && f.Hard * 3 <= f.Easy)
                     return false;
             }
+            // By the game's own table: a boss of about our level or more, or hits that kill in a few.
+            if (mob.HitsHard || mob.Boss && level > 0 && mob.Level > level - BossBelow)
+                return true;
             return level > 0 && mob.Level > 0 && mob.Level > level + LevelAbove;
         }
 

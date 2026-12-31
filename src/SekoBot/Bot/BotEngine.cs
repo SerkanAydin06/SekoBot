@@ -381,6 +381,8 @@ internal sealed partial class BotEngine : IDisposable
                         // No memory (loading screen): the bot waits.
                         else if (memoryReady)
                         {
+                            if (world != null)
+                                BotCheckTick(world);
                             if (world != null && BotRunning)
                             {
                                 _session.Update(world, now, PotionVnum(world, profile.Keys.HpPotion), PotionVnum(world, profile.Keys.MpPotion));

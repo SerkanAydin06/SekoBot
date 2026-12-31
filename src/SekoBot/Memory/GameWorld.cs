@@ -203,6 +203,10 @@ internal sealed partial class GameWorldReader : IDisposable
 
         long loader = Pointer(instance + Offset(instanceClass, "m2data_C", "loader"));
         var (stats, characterLevel) = ReadStats(loader);
+        if (stats is { MaxHp: > 0 } own)
+            for (int i = 0; i < mobs.Count; i++)
+                if (mobs[i].DamageMax >= own.MaxHp * WorldMob.HeavyHit)
+                    mobs[i] = mobs[i] with { HitsHard = true };
         if (MemoryReads.IsPointer(loader) && DateTime.UtcNow - _nameReadAt > TimeSpan.FromSeconds(5))
         {
             _nameReadAt = DateTime.UtcNow;
@@ -274,7 +278,7 @@ internal sealed partial class GameWorldReader : IDisposable
         double? reviveIn = dead ? ReviveIn(Pointer(instance + Offset(instanceClass, "m2data_C", "uiMain"))) : null;
         var skillWaits = ReadSkillWaits(instance, instanceClass);
         return new WorldSnapshot(player, camera, mobs, players.Count, mapName, target, stats, dead, characterLevel, deadMobs, progress, players,
-            drops, safe, windows, reviveIn, _skills, attackDistance, attackPower, stunned, skillWaits, townNpcs, _server, _channel, _effects) { Facing = ReadFacing(pawn) };
+            drops, safe, windows, reviveIn, _skills, attackDistance, attackPower, stunned, skillWaits, townNpcs, _server, _channel, _effects) { Facing = ReadFacing(pawn), BotCheck = ReadBotCheck(instance, instanceClass) };
     }
 
     /// <summary>The way an actor faces: the yaw of its root's rotation (a quaternion just before the place).</summary>
@@ -468,7 +472,12 @@ internal sealed partial class GameWorldReader : IDisposable
                 if (name.Length == 0)
                     continue;
                 int Int(int offset) => BitConverter.ToInt32(chunk, at + offset);
-                mobs[vnum] = new MobInfo(vnum, name, Int(0x3C), Int(0xC8), Int(0xC0), Int(0xC4), Int(0xE4), 1);
+                long mob = data + (long)(first + i) * MobStride;
+                mobs[vnum] = new MobInfo(vnum, name, Int(0x3C), Int(0xC8), Int(0xC0), Int(0xC4), Int(0xE4), 1)
+                {
+                    Traits = new MobTraits(ReadFString(mob + 0x18, 32), ReadFString(mob + 0x58, 128), ReadFString(mob + 0x48, 128),
+                        Int(0xCC), Int(0xAC), Int(0xB0), Int(0xB4), Int(0xDC), Int(0xF4), Int(0xF8)),
+                };
             }
         }
         return [.. mobs.Values.OrderBy(m => m.Level).ThenBy(m => m.Name)];
@@ -950,6 +959,8 @@ internal sealed partial class GameWorldReader : IDisposable
     /// <summary>How much of an NPC holds all its fields, by class (worked out once, not for each mob at each look).</summary>
     private readonly Dictionary<long, int> _npcSpans = [];
 
+    private readonly Dictionary<int, bool> _bosses = [];
+
     private object? ReadNpc(long actor, long cls, bool selected = false)
     {
         // All fields in one read (much faster than one read per field).
@@ -1020,11 +1031,13 @@ internal sealed partial class GameWorldReader : IDisposable
             _mobNames[(vnum, text)] = name = ReadFString(actor + nameAt, 64);
         if (!_metins.TryGetValue(vnum, out bool metin))
             _metins[vnum] = metin = vnum is >= 8000 and < 9000 || ReadFString(actor + Offset(cls, "NPC", "thismob.Type"), 8) == "2";
+        if (!_bosses.TryGetValue(vnum, out bool boss))
+            _bosses[vnum] = boss = IsBossRank(ReadFString(actor + Offset(cls, "NPC", "thismob.rank"), 32));
         long after = BitConverter.ToInt64(data, Offset(cls, "NPC", "targetActorMe"));
         bool attacksMe = _pawn != 0 && after == _pawn;
         double radius = Float(root + Offset(Pointer(root + ObjClass), "CapsuleComponent", "CapsuleRadius")) is double r and > 0 and < 2000 ? r : 40;
         return new WorldMob(Int("ID"), vnum, name, Int("thismob.Level"), hp, maxHp, position, attacksMe, metin,
-            Int("thismob.Exp"), Int("thismob.damge_max"), radius, Int("thismob.ATTACK_RANGE")) { After = after };
+            Int("thismob.Exp"), Int("thismob.damge_max"), radius, Int("thismob.ATTACK_RANGE")) { After = after, Boss = boss };
     }
 
     private CameraView? ReadCamera(long pov)

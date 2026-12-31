@@ -404,6 +404,92 @@ public class GameWorldTests
         Assert.Equal(actors[1], Assert.Single(reader.Read()!.Drops!).Id);
     }
 
+    /// <summary>A TMap&lt;int, xmob&gt; at <paramref name="map"/>: the numbers given, an unused element first.</summary>
+    private static void Movers(FakeGame game, long map, params (int Id, int Kind, float X, float Y, long Body)[] mobs)
+    {
+        long data = game.Alloc((mobs.Length + 1) * 0xD8);
+        game.Int(data, 99); // removed from the list: its bit isn't set
+        int bits = 0;
+        for (int i = 0; i < mobs.Length; i++)
+        {
+            long at = data + (i + 1) * 0xD8;
+            game.Int(at, mobs[i].Id);
+            game.Memory.WriteLong(at + 8, mobs[i].Body);
+            game.Int(at + 8 + 0xC, mobs[i].Kind);
+            game.Memory.WriteFloat(at + 8 + 0x10, mobs[i].X);
+            game.Memory.WriteFloat(at + 8 + 0x14, mobs[i].Y);
+            bits |= 1 << (i + 1);
+        }
+        game.Memory.WriteLong(map, data);
+        game.Int(map + 8, mobs.Length + 1);
+        game.Int(map + 0x10, bits);
+        game.Int(map + 0x2C, 128);
+    }
+
+    [Fact]
+    public void Reads_the_whole_maps_mobs_and_metins()
+    {
+        var (game, level, actors, npc) = World(out long gameData);
+        long gm = BitConverter.ToInt64(Read(game, gameData + 0x1F8, 8));
+        long wolf = Npc(game, npc, "Kurt", 3, 100, 100, 19700, 18000);
+        actors.Add(wolf);
+        SetActors(game, level, actors);
+        using var before = new GameWorldReader(game.Memory, Module);
+        before.Read();
+        Assert.Null(before.ReadMapMobs()); // a game without the list
+
+        game.Memory.WriteLong(gm + GameWorldReader.ObjClass, game.Class("gameManager", ("mobs", 0xC00), ("metins", 0xC50)));
+        Movers(game, gm + 0xC00, (7, 101, 19690, 18000, wolf), (8, 102, 40000, 41000, 0));
+        using var reader = new GameWorldReader(game.Memory, Module);
+        reader.Read();
+        var mobs = reader.ReadMapMobs()!;
+        Assert.Equal([(7, 101, 19690.0), (8, 102, 40000.0)], mobs.Select(m => (m.Id, m.Vnum, m.X)));
+        Assert.Equal(19700, mobs[0].Body!.Value.X, 1);
+        Assert.Null(mobs[1].Body);
+        Assert.Empty(reader.ReadMapMetins()!);
+        Movers(game, gm + 0xC50, (20, 8003, 30000, 31000, 0));
+        Assert.Equal(8003, Assert.Single(reader.ReadMapMetins()!).Vnum);
+    }
+
+    [Fact]
+    public void The_botter_window_is_told_only_while_it_shows()
+    {
+        var (game, level, actors, _) = World(out long gameData);
+        SetActors(game, level, actors);
+        using var before = new GameWorldReader(game.Memory, Module);
+        Assert.Equal(0, before.Read()!.BotCheck);
+        game.Memory.WriteLong(gameData + GameWorldReader.ObjClass, game.Class("m2data_C", ("botter", 0x1180)));
+        using var reader = new GameWorldReader(game.Memory, Module);
+        Assert.Equal(0, reader.Read()!.BotCheck);
+        long window = game.Object(game.Class("botter_C"), 0x200);
+        game.Memory.WriteLong(gameData + 0x1180, window);
+        Assert.Equal(window, reader.Read()!.BotCheck);
+        game.Memory.Write(window + 0xCB, 1); // Collapsed
+        Assert.Equal(0, reader.Read()!.BotCheck);
+    }
+
+    [Fact]
+    public void Tells_bosses_and_heavy_hitters()
+    {
+        var (game, level, actors, npc) = World(out long gameData);
+        long loader = game.Object(game.Class("loader"), 0xA00);
+        game.Memory.WriteLong(gameData + 0x1188, loader);
+        foreach (var (offset, value) in new[] { (0x34, 400), (0x3C, 100), (0x68, 400), (0x88, 100), (0x90, 9) }) // HP, SP, full HP, full SP, level
+            game.Int(loader + 0x770 + offset, value);
+        long wolf = Npc(game, npc, "Kurt", 9, 100, 100, 19700, 18000), chief = Npc(game, npc, "Şef", 9, 100, 100, 19750, 18000);
+        game.Int(wolf + 0x348 + 0xB0, 99);
+        game.Int(chief + 0x348, 591);
+        game.Int(chief + 0x348 + 0xB0, 100);
+        game.FString(chief + 0x348 + 0x18, "BOSS");
+        actors.AddRange([wolf, chief]);
+        SetActors(game, level, actors);
+        using var reader = new GameWorldReader(game.Memory, Module);
+        Assert.Equal([(false, false), (true, true)], reader.Read()!.Mobs.Select(m => (m.Boss, m.HitsHard)));
+        Assert.True(GameWorldReader.IsBossRank("5"));
+        Assert.False(GameWorldReader.IsBossRank("1"));
+        Assert.False(GameWorldReader.IsBossRank(""));
+    }
+
     [Fact]
     public void Reads_which_game_windows_are_showing()
     {

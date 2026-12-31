@@ -152,6 +152,7 @@ internal sealed partial class GameWorldReader
         ("NPC", "playerEmpire", 0x66C),
         ("NPC", "pvpMode", 0x6B8),
         ("NPC", "targetActorMe", 0x860),
+        ("NPC", "thismob.rank", 0x348 + 0x18),
         ("NPC", "thismob.Type", 0x348 + 0x28),
         ("NPC", "thismob.Exp", 0x348 + 0xC8),
         ("NPC", "thismob.damge_max", 0x348 + 0xB0),
@@ -161,6 +162,10 @@ internal sealed partial class GameWorldReader
         ("loader", "charData.attack", 0x770 + 0xA8),
         ("PlayerCameraManager", "CameraCachePrivate", 0x1AF0),
         ("gameManager", "privShops", 0xB80),
+        // Every mob and Metin stone of the map (seen 2027-01-01); 0: found by name only.
+        ("gameManager", "mobs", 0),
+        ("gameManager", "metins", 0),
+        ("m2data_C", "botter", 0),
         ("m2data_C", "iskillData", 0x460),
         ("m2data_C", "PrivateShopView", 0x1428),
         ("PrivateShopView_C", "shopId", 0x518),

@@ -9,6 +9,8 @@ internal sealed class MobKind
     public string Name { get; set; } = "";
     public int Level { get; set; }
     public int Exp { get; set; }
+    /// <summary>How it fights, by the game's table (null: written by an older PARDUS).</summary>
+    public MobTraits? Traits { get; set; }
 }
 
 /// <summary>The kinds of mobs met on the maps visited (mob-bilgisi.json, shared by every PARDUS): their names and what they
@@ -28,7 +30,7 @@ internal static class MobBook
         SharedFile.Update<Dictionary<int, MobKind>>(FilePath, book =>
         {
             foreach (var m in mobs.Where(m => m.Vnum > 0 && m.Name.Length > 0))
-                book[m.Vnum] = new MobKind { Name = m.Name, Level = m.Level, Exp = m.Exp };
+                book[m.Vnum] = new MobKind { Name = m.Name, Level = m.Level, Exp = m.Exp, Traits = m.Traits };
         });
     }
 

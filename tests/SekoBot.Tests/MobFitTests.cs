@@ -23,6 +23,18 @@ public class MobFitTests
     }
 
     [Fact]
+    public void Bosses_and_heavy_hitters_are_left_until_fights_say_otherwise()
+    {
+        var p = new BotProfile();
+        Assert.True(MobFit.TooHard(Mob("Şef", 12) with { Boss = true }, p, 15));
+        Assert.False(MobFit.TooHard(Mob("Şef", 12) with { Boss = true }, p, 30)); // far below us
+        Assert.True(MobFit.TooHard(Mob("Kaplan", 10) with { HitsHard = true }, p, 15));
+        for (int i = 0; i < 3; i++)
+            p.MobFights = MobFit.Record(p.MobFights, [("Kaplan", 10)], most: 3, lowestHp: 0.9);
+        Assert.False(MobFit.TooHard(Mob("Kaplan", 10) with { HitsHard = true }, p, 15));
+    }
+
+    [Fact]
     public void Fights_decide_more_than_the_level()
     {
         var p = new BotProfile();
