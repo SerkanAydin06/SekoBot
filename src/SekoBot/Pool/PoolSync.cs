@@ -111,6 +111,7 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
     public void Forget()
     {
         _state = new State();
+        _alike.Clear();
         _loaded = true;
         try
         {
@@ -134,13 +135,31 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
                 if (!File.Exists(file))
                     return true;
                 using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                using var memory = new MemoryStream();
-                stream.CopyTo(memory);
-                content = memory.ToArray();
+                // Its size at once: a buffer doubling up to the market's 11 MB took four times that (out of memory, 2026-12-23).
+                var all = new byte[stream.Length];
+                stream.ReadExactly(all);
+                content = all;
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(40); }
         return false;
+    }
+
+    /// <summary>The files found alike here and in the pool, as they lay on the disk then: not read again every minute (the
+    /// market alone is 11 MB) until something touches them.</summary>
+    private readonly Dictionary<string, (Stamp Lay, string Id)> _alike = new(StringComparer.Ordinal);
+
+    private readonly record struct Stamp(DateTime Written, long Size);
+
+    /// <summary>Null: no such file, or written so lately that a second write could have the same time.</summary>
+    private static Stamp? StampOf(string file)
+    {
+        try
+        {
+            var info = new FileInfo(file);
+            return info.Exists && DateTime.UtcNow - info.LastWriteTimeUtc > TimeSpan.FromSeconds(3) ? new(info.LastWriteTimeUtc, info.Length) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     private static byte[]? Read(string file) => TryRead(file, out var content) ? content : null;
@@ -258,13 +277,20 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
         {
             if (PoolFiles.RuleOf(path) is not { } rule)
                 continue;
+            string? remoteId = _state.Tree.GetValueOrDefault(path);
+            string? baseId = _state.Base.GetValueOrDefault(path);
+            var lay = StampOf(FileOf(path));
+            if (lay != null && _alike.TryGetValue(path, out var alike) && alike.Lay == lay && alike.Id == remoteId && remoteId == baseId)
+                continue;
             if (!TryRead(FileOf(path), out byte[]? local))
                 continue; // held by another program just now: the next round
             string? rawId = RawId(local), localId = PoolId(rule, local, rawId);
-            string? remoteId = _state.Tree.GetValueOrDefault(path);
-            string? baseId = _state.Base.GetValueOrDefault(path);
             if (localId == remoteId)
             {
+                if (lay is { } known && localId != null)
+                    _alike[path] = (known, localId);
+                else
+                    _alike.Remove(path);
                 if (baseId != localId)
                     KeepBase(path, rule, local);
                 continue;

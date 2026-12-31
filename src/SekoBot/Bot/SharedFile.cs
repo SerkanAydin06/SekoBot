@@ -54,7 +54,7 @@ internal static class SharedFile
         for (int attempt = 0; attempt < 20; attempt++)
         {
             try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException) when (attempt < 19) { Thread.Sleep(50); }
+            catch (Exception ex) when (ex is (IOException or UnauthorizedAccessException) and not DirectoryNotFoundException) { Thread.Sleep(50); }
         }
         return null;
     }

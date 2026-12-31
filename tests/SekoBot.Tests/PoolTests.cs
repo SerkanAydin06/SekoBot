@@ -247,6 +247,40 @@ public sealed class PoolTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_nobody_touched_is_not_read_again_but_a_touched_one_is()
+    {
+        var pool = new FakePool();
+        Write("A", "engeller.json", """{"a":1}""");
+        string file = Path.Combine(Pc("A"), "engeller.json");
+        var before = DateTime.UtcNow.AddHours(-1);
+        File.SetLastWriteTimeUtc(file, before);
+        var a = Sync("A", pool);
+        await a.RoundAsync();
+        await a.RoundAsync();
+        _now += TimeSpan.FromHours(1);
+        Write("A", "engeller.json", """{"a":2}""");
+        File.SetLastWriteTimeUtc(file, before); // looks untouched
+        await a.RoundAsync();
+        SameJson("""{"a":1}""", pool.Text("engeller.json"));
+        File.SetLastWriteTimeUtc(file, before.AddMinutes(1));
+        await a.RoundAsync();
+        SameJson("""{"a":2}""", pool.Text("engeller.json"));
+        // The pool's change comes though the file here lies untouched, and one deleted here goes.
+        var b = Sync("B", pool);
+        await b.RoundAsync();
+        _now += TimeSpan.FromHours(1);
+        Write("B", "engeller.json", """{"a":3}""");
+        await b.RoundAsync();
+        await a.RoundAsync();
+        SameJson("""{"a":3}""", Read("A", "engeller.json"));
+        await a.RoundAsync();
+        File.Delete(file);
+        _now += TimeSpan.FromHours(1);
+        await a.RoundAsync();
+        Assert.Null(pool.Text("engeller.json"));
+    }
+
+    [Fact]
     public async Task Half_a_file_goes_to_nobody_and_is_made_whole_from_the_pool()
     {
         var pool = new FakePool();
