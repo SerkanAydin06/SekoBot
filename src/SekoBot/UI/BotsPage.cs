@@ -49,7 +49,7 @@ internal sealed class BotsPage : Panel
         _last = new LogFeed { BotColor = _board.ColorOf, EmptyText = "Önemli bir olay olunca burada görünür." };
         _last.Show(LogFilter.All[1], false, "");
         _lastCard.Controls.Add(_last);
-        _timer.Tick += async (_, _) => await LookAsync();
+        _timer.Tick += async (_, _) => await Background.StepAsync("Botlar sayfası", LookAsync);
         Resize += (_, _) => Arrange();
     }
 
@@ -57,7 +57,7 @@ internal sealed class BotsPage : Panel
     {
         base.OnHandleCreated(e);
         Arrange();
-        _ = LookAsync();
+        Background.Forget(LookAsync(), "Botlar sayfası");
         _timer.Start();
     }
 

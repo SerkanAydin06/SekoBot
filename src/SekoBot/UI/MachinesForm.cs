@@ -69,9 +69,9 @@ internal sealed class MachinesForm : Form
         });
         _said = new Label { AutoSize = false, AutoEllipsis = true, ForeColor = Theme.GoldLight, Font = _small, TextAlign = ContentAlignment.MiddleLeft };
         Controls.Add(_said);
-        Load += (_, _) => { Fx.Polish(this); Arrange(); _ = LookAsync(); _timer.Start(); };
+        Load += (_, _) => { Fx.Polish(this); Arrange(); Background.Forget(LookAsync(), "Makineler"); _timer.Start(); };
         Resize += (_, _) => Arrange();
-        _timer.Tick += (_, _) => _ = LookAsync();
+        _timer.Tick += async (_, _) => await Background.StepAsync("Makineler", LookAsync);
         FormClosed += (_, _) => { _timer.Dispose(); _bold.Dispose(); _small.Dispose(); };
     }
 
@@ -130,13 +130,23 @@ internal sealed class MachinesForm : Form
     private async Task DoAsync(Func<Task<string>> what)
     {
         _said.Text = "";
-        var going = what();
-        _ = LookAsync(); // "Açılıyor…" at once
-        string text = await going;
+        string text;
+        try
+        {
+            var going = what();
+            Background.Forget(LookAsync(), "Makineler"); // "Açılıyor…" at once
+            text = await going;
+        }
+        catch (Exception ex)
+        {
+            // Whatever it was, the user pressed a button and is told.
+            Background.Fault("Makine işlemi", ex);
+            text = "⚠ Yapılamadı: " + ex.Message;
+        }
         if (IsDisposed)
             return;
         _said.Text = BoardPicture.Plain(text);
-        await LookAsync();
+        await Background.StepAsync("Makineler", LookAsync);
     }
 
     private void DrawRow(Graphics g, int row, int column, Rectangle r)

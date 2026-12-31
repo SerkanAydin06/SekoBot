@@ -230,13 +230,13 @@ internal sealed partial class InsightForm : Form
             if (e.KeyCode == Keys.F5)
             {
                 _marketRead = false;
-                _ = ReadAsync();
+                Background.Forget(ReadAsync(), "Analiz");
             }
             else if (e.Control && e.KeyCode == Keys.F && _tab is Tab.Mobs or Tab.Sales or Tab.Players)
                 (_tab == Tab.Mobs ? _mobFind : _tab == Tab.Players ? _playerFind : _saleFind).Focus();
         };
 
-        _tick.Tick += async (_, _) => await ReadAsync();
+        _tick.Tick += async (_, _) => await Background.StepAsync("Analiz", ReadAsync);
         Load += (_, _) =>
         {
             Fx.Polish(this);
@@ -247,7 +247,7 @@ internal sealed partial class InsightForm : Form
             Location = new Point(work.Left + (work.Width - Width) / 2, work.Top + (work.Height - Height) / 2);
             Arrange();
         };
-        Shown += async (_, _) => { _tick.Start(); await ReadAsync(); };
+        Shown += async (_, _) => { _tick.Start(); await Background.StepAsync("Analiz", ReadAsync); };
         Resize += (_, _) => Arrange();
         DpiChanged += (_, _) => BeginInvoke(Arrange);
         FormClosed += (_, _) => { _tick.Dispose(); _typing.Dispose(); _tips.Dispose(); };

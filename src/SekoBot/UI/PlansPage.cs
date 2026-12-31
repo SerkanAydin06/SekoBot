@@ -75,9 +75,9 @@ internal sealed class PlansPage : Panel
         _list.Tip = (row, column) => row >= _plans.Count ? null : column switch { 3 => _plans[row].Result, 4 => _plans[row].On ? "Planı durdur (silinmez)" : "Planı yeniden aç", 5 => "Planı sil", _ => null };
         _list.ButtonClicked += (row, column) => { if (row < _plans.Count) Pressed(_plans[row], column); };
         _card.Controls.Add(_list);
-        _timer.Tick += (_, _) => _ = LookAsync();
+        _timer.Tick += async (_, _) => await Background.StepAsync("Planlar sayfası", LookAsync);
         Resize += (_, _) => Arrange();
-        VisibleChanged += (_, _) => { if (Visible) _ = LookAsync(); };
+        VisibleChanged += (_, _) => { if (Visible) Background.Forget(LookAsync(), "Planlar sayfası"); };
     }
 
     private const string Hint = "Bu bilgisayar ve Merkez (ya da bot) o saatte açık olmalı; en çok 10 dakika gecikmeyle yapılır.";
@@ -92,7 +92,7 @@ internal sealed class PlansPage : Panel
         Arrange();
         FillWho();
         _timer.Start();
-        _ = LookAsync();
+        Background.Forget(LookAsync(), "Planlar sayfası");
     }
 
     protected override void Dispose(bool disposing)
@@ -161,8 +161,8 @@ internal sealed class PlansPage : Panel
                 Fill(plans);
             if (!_machinesKnown && _links.Machines is { } care)
             {
-                _machinesKnown = true;
                 var rows = await care.LookAsync();
+                _machinesKnown = true; // failed: asked again at the next look
                 if (IsDisposed)
                     return;
                 _machines = rows.ConvertAll(r => r.Machine.Name);
@@ -211,7 +211,7 @@ internal sealed class PlansPage : Panel
         _links.Log($"🗓 Plan eklendi: {Plans.Words(plan)}");
         Say($"Eklendi: {Plans.Words(plan)}" + (Plans.Next(plan, DateTime.Now) is { } next ? $" ({PlansText.When(next, DateTime.Now)})" : ""), false);
         _clock.Clear();
-        _ = LookAsync();
+        Background.Forget(LookAsync(), "Planlar sayfası");
     }
 
     private void Pressed(Plan plan, int column)
@@ -227,7 +227,7 @@ internal sealed class PlansPage : Panel
             else
                 (kept.On, kept.Since) = (!kept.On, DateTime.Now);
         }, _file);
-        _ = LookAsync();
+        Background.Forget(LookAsync(), "Planlar sayfası");
     }
 
     private void Draw(Graphics g, int row, int column, Rectangle r)

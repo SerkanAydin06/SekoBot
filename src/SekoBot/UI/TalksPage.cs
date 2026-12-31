@@ -75,7 +75,7 @@ internal sealed class TalksPage : Panel
         };
         _find.TextChanged += (_, _) => Fill();
         _near.CheckedChanged += (_, _) => Fill();
-        _timer.Tick += async (_, _) => await LookAsync();
+        _timer.Tick += async (_, _) => await Background.StepAsync("Konuşmalar sayfası", LookAsync);
         Resize += (_, _) => Arrange();
         VisibleChanged += (_, _) => { if (Visible) { MarkRead(); Fill(); } };
         Open(null);
@@ -84,7 +84,7 @@ internal sealed class TalksPage : Panel
     /// <summary>Begins to watch the logs (also while another page shows: the menu says how many are new).</summary>
     internal void Begin()
     {
-        _ = LookAsync();
+        Background.Forget(LookAsync(), "Konuşmalar sayfası");
         _timer.Start();
     }
 

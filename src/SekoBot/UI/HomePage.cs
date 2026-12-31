@@ -79,9 +79,9 @@ internal sealed class HomePage : Panel
         _buttons = new FlowLayoutPanel { BackColor = Theme.Surface, WrapContents = true, AutoScroll = false };
         _answerCard.Controls.Add(_buttons);
         _back = Button(_answerCard, "Kapat", "x", ButtonKind.Ghost, Close);
-        _timer.Tick += (_, _) => _ = LookAsync();
+        _timer.Tick += async (_, _) => await Background.StepAsync("Ana sayfa", LookAsync);
         Resize += (_, _) => Arrange();
-        VisibleChanged += (_, _) => { if (Visible && IsHandleCreated) { _ = LookAsync(); _ask.Focus(); } };
+        VisibleChanged += (_, _) => { if (Visible && IsHandleCreated) { Background.Forget(LookAsync(), "Ana sayfa"); _ask.Focus(); } };
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -89,7 +89,7 @@ internal sealed class HomePage : Panel
         base.OnHandleCreated(e);
         Arrange();
         _timer.Start();
-        _ = LookAsync();
+        Background.Forget(LookAsync(), "Ana sayfa");
     }
 
     protected override void Dispose(bool disposing)
@@ -261,7 +261,7 @@ internal sealed class HomePage : Panel
         _asking++;
         (_answerCard.Visible, _sums.Visible, _chart.Visible, _notes.Visible) = (false, true, true, true);
         _ask.Focus();
-        _ = LookAsync();
+        Background.Forget(LookAsync(), "Ana sayfa");
     }
 
     // ── The day ──
