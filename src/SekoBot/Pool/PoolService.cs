@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using SekoBot.Config;
 
 namespace SekoBot.Pool;
@@ -10,6 +11,10 @@ internal sealed class PoolLink
     public string Key { get; set; } = "";
 
     public bool Set => GitHubPool.LooksRight(Repo) && Secret.Unprotect(Key).Length > 0;
+
+    /// <summary>A pool and a key are saved, but this Windows can't open the key (Windows installed anew, the folder from
+    /// another computer or user): not "off", the user has to write the key again.</summary>
+    [JsonIgnore] public bool KeyLost => GitHubPool.LooksRight(Repo) && Key.Length > 0 && Secret.Unprotect(Key).Length == 0;
 }
 
 /// <summary>
@@ -26,6 +31,9 @@ internal static class PoolService
     private static string? _lastError;
     /// <summary>Rounds gone wrong in a row: one alone isn't told (GitHub now and then says "bad key" and takes it a minute later).</summary>
     private static int _failed;
+    private static bool _lostTold;
+
+    public const string KeyLostText = "Kayıtlı anahtar bu Windows'ta açılamıyor (Windows yeniden kurulmuş olabilir). Anahtarı yeniden yazıp \"Bağlan\"a bas.";
 
     public static string Folder => Path.Combine(ProfileStore.Directory, "havuz");
     private static string LinkFile => Path.Combine(Folder, "baglanti.json");
@@ -34,6 +42,8 @@ internal static class PoolService
     public static event Action<IReadOnlyList<string>>? Came;
     /// <summary>A line for the log.</summary>
     public static event Action<string>? Said;
+    /// <summary>The saved key can't be opened (told once, by the one PARDUS that keeps the pool): the user has to do something.</summary>
+    public static event Action<string>? Lost;
 
     /// <summary>How it went last, for the settings page.</summary>
     public static string Status { get; private set; } = "";
@@ -65,7 +75,8 @@ internal static class PoolService
                 _sync = null;
             }
             _lastError = null;
-            Status = link.Set ? "Bağlanıyor…" : "Kapalı";
+            _lostTold = false;
+            Status = link.KeyLost ? KeyLostText : link.Set ? "Bağlanıyor…" : "Kapalı";
         }
     }
 
@@ -111,6 +122,16 @@ internal static class PoolService
     public static async Task<bool> RoundAsync(bool byUser = false)
     {
         var link = Link();
+        if (link.KeyLost)
+        {
+            Status = KeyLostText;
+            if (!_lostTold && Mine())
+            {
+                _lostTold = true;
+                Lost?.Invoke("⚠ Ortak havuz çalışmıyor: " + KeyLostText + " (Sistem sayfası, Ortak havuz). O zamana kadar pazar, harita ve ayarlar bu bilgisayarla paylaşılmaz.");
+            }
+            return false;
+        }
         if (!link.Set)
         {
             Status = "Kapalı";
