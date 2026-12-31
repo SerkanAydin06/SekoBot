@@ -365,10 +365,10 @@ internal sealed partial class BotEngine
     {
         if (!BagRead(world) || _selling || PotionsLeft().Hp is not { } left)
             return;
-        if (_hpPace.Update(now, left) is not { } lasts || profile.BuyPotions)
+        if (_hpPace.Update(now, left) is not { } lasts || profile.BuyPotions && CanPay(world, profile))
             return;
         string text = $"🧪 Can iksiri azalıyor: {left:N0} tane kaldı, bu hızla yaklaşık {Math.Max(1, lasts.TotalMinutes):0} dakika yeter. " +
-                      "\"Satıcıdan iksir al\" kapalı; açarsan bot kendisi alır.";
+                      (profile.BuyPotions ? "Almaya yang yetmiyor." : "\"Satıcıdan iksir al\" kapalı; açarsan bot kendisi alır.");
         _log(text);
         Notify(text);
     }

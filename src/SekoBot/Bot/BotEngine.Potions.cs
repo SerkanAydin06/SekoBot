@@ -80,7 +80,37 @@ internal sealed partial class BotEngine
         if (!p.BuyPotions || _selling || SellWaiting || World is not { } world || state.Dead || state.Attackers.Count > 0
             || state.Targets.Any(t => t.AttacksMe))
             return false; // on the way to the farm area too: the potions first (the user), then on to the area
-        return PotionNeeds(world, p).Count > 0 && PotionShop(world) != null && CanPay(world, p);
+        return PotionsWorthTrip(world, p) && PotionShop(world) != null;
+    }
+
+    /// <summary>When potions were last bought (or not, for want of yang) at the shop.</summary>
+    private DateTime _potionsBoughtAt = DateTime.MinValue;
+    /// <summary>No walk for potions alone sooner than this after the last one; for mana alone, longer.</summary>
+    internal static readonly TimeSpan PotionTripGap = TimeSpan.FromMinutes(15), ManaTripGap = TimeSpan.FromMinutes(30);
+
+    /// <summary>A potion runs low and the yang, with what the sale brings, buys enough of it to walk there.</summary>
+    private bool PotionsWorthTrip(WorldSnapshot world, BotProfile p)
+    {
+        var low = PotionNeeds(world, p);
+        if (low.Count == 0 || DateTime.Now - _potionsBoughtAt < (low.Any(n => n.Kind == "HP") ? PotionTripGap : ManaTripGap))
+            return false;
+        var kinds = PotionNeeds(world, p, topUp: true).Select(n => PlanKind(n, p, null)).ToList();
+        return PotionPlan.WorthTrip(kinds, SpareYang(world, p) + SaleValue(world, p), p.BuyPotionsBelow);
+    }
+
+    /// <summary>What a potion cost at the shop, once seen (kind and size → yang for one).</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Kind, int Size), long> _potionPrices = new();
+
+    private PotionPlan.Kind PlanKind(PotionNeed need, BotProfile p, NpcShopScreen? shop)
+    {
+        int size = need.Kind == "HP" ? p.BuyHpPotionSize : p.BuyMpPotionSize;
+        var packs = shop?.Slots.Where(s => s.Price > 0 && PotionToBuy(ItemBook.Get(s.Vnum)?.Name, need.Kind, size)).ToList();
+        if (packs is { Count: > 0 })
+            _potionPrices[(need.Kind, size)] = packs.Max(s => (long)s.Price);
+        // Not seen yet: the small ones cost 30 and 120 (seen 2026-12-25), the others three and five times that.
+        long price = _potionPrices.TryGetValue((need.Kind, size), out long seen) ? seen
+            : (need.Kind == "HP" ? 30 : 120) * (size switch { 0 => 1, 1 => 3, _ => 5 });
+        return new(need.Kind, need.Have, need.Want, price, need.Kind == "HP" ? _session.HpPotionsUsed : _session.MpPotionsUsed);
     }
 
     /// <summary>What the shop pays for the things in the bag to sell (they are sold before the potions are bought).</summary>
@@ -118,9 +148,25 @@ internal sealed partial class BotEngine
         var bought = new List<string>();
         if (World is not { } world)
             return "";
-        bool hpMissed = false;
-        foreach (var need in PotionNeeds(world, p, topUp: true)) // the HP potions first
+        bool hpMissed = false, anySlip = false;
+        // The yang shared between the kinds before anything is bought.
+        var needs = PotionNeeds(world, p, topUp: true);
+        NpcShopScreen? open;
+        lock (_worldGate)
+            open = _world?.ReadNpcShop();
+        long purse = SpareYang(world, p);
+        var plan = needs.Select(n => PlanKind(n, p, open)).ToList();
+        int[] targets = PotionPlan.Targets(plan, purse);
+        if (plan.Count > 1 && targets.Where((t, i) => t < plan[i].Want).Any())
+            _log($"🧪 Yang hepsine yetmiyor ({purse:N0}); dengeli alınıyor: " +
+                 string.Join(", ", plan.Select((k, i) => $"{(k.Name == "HP" ? "can" : "mana")} {k.Have} → {targets[i]}")) + ".");
+        for (int kind = 0; kind < needs.Count; kind++) // the HP potions first
         {
+            int full = needs[kind].Want;
+            var need = needs[kind] with { Want = targets[kind] };
+            // Its own part of the yang; the last kind may spend what the packs of the others left.
+            long budget = kind == needs.Count - 1 ? long.MaxValue : (targets[kind] - need.Have) * plan[kind].Price;
+            bool all = need.Want >= full;
             // The HP potions not got by a slip: their yang isn't spent on mana (2026-12-16: 90 mana potions for 10 800 yang,
             // not one HP potion, and the bot ran dry an hour later).
             if (hpMissed && need.Kind == "MP")
@@ -146,6 +192,8 @@ internal sealed partial class BotEngine
             var key = (CharacterName, need.Vnum);
             bool pending = false;
             long spent = 0;
+            if (have >= need.Want)
+                why = $"yang yetmiyor: harcanabilir {Math.Max(0, purse):N0} yang";
             for (int round = 0; round < 25 + BuySlips && have < need.Want; round++)
             {
                 token.ThrowIfCancellationRequested();
@@ -167,7 +215,8 @@ internal sealed partial class BotEngine
                     break;
                 }
                 long yang = World?.Progress?.Yang ?? 0;
-                var pack = packs.FirstOrDefault(s => have + s.Count <= need.Want + s.Count / 2 && (long)s.Price * s.Count <= yang - p.KeepYang);
+                var pack = packs.FirstOrDefault(s => have + s.Count <= need.Want + (all ? s.Count / 2 : 0)
+                    && (long)s.Price * s.Count <= yang - p.KeepYang && (all || (long)s.Price * s.Count <= budget - spent));
                 if (pack.Vnum == 0)
                 {
                     // The yang doesn't reach, or the rest is too small for a pack.
@@ -189,7 +238,7 @@ internal sealed partial class BotEngine
                     pending = true;
                     break;
                 }
-                if (before >= need.Want || before + pack.Count > need.Want + pack.Count / 2)
+                if (before >= need.Want || before + pack.Count > need.Want + (all ? pack.Count / 2 : 0))
                     break;
                 bool SlotStillValid()
                 {
@@ -228,13 +277,14 @@ internal sealed partial class BotEngine
                 spent += (long)pack.Price * (now - before);
                 have = now;
             }
+            anySlip |= slipped;
             hpMissed |= need.Kind == "HP" && slipped && have < p.BuyPotionsBelow;
             if (got > 0)
             {
                 bought.Add($"{got} {wanted} ({spent:N0} yang)");
                 _couldntBuy.TryRemove(key, out _);
             }
-            else if (!pending && have < need.Want * TopUpShare)
+            else if (!pending && have < full * TopUpShare)
             {
                 // Remembered: no trip for this one alone for a while (the loop of 2026-12-01).
                 bool told = _couldntBuy.ContainsKey(key);
@@ -249,6 +299,8 @@ internal sealed partial class BotEngine
             // Every potion of this kind (what was bought goes to the key when the one there runs out).
             int? Count() => World?.Progress is { } now ? KindCount(now, need.Kind) : null;
         }
+        if (!anySlip)
+            _potionsBoughtAt = DateTime.Now;
         return string.Join(", ", bought);
     }
 }

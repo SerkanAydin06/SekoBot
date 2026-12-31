@@ -113,7 +113,7 @@ internal sealed partial class BotEngine
         var picked = BotLooted;
         int toSell = p.SellToNpc ? (world.Progress?.Inventory ?? []).Count(i => ShouldSell(i, p, picked)) : 0;
         // Potions running low: to the shop selling them (selling there too).
-        bool potions = PotionNeeds(world, p).Count > 0 && CanPay(world, p) && PotionShop(world) != null;
+        bool potions = PotionsWorthTrip(world, p) && PotionShop(world) != null;
         // Going to sell anyway: to the shop with potions when any is short of the target (filled up there).
         bool topUp = p.BuyPotions && PotionNeeds(world, p, topUp: true).Count > 0 && CanPay(world, p);
         if (toSell == 0 && !potions && !(townVisit && topUp && PotionShop(world) != null))

@@ -1,0 +1,58 @@
+namespace SekoBot.Bot;
+
+/// <summary>
+/// How the yang is shared between the HP and MP potions, and whether a walk to the shop is worth it (the user, 2027-01-01:
+/// "1000 can alıp 5 mana da kalmaması lazım … dengeli alım yapması lazım", "parası yetiyor ise gitmesi lazım").
+/// Both are filled to the same level, a kind drunk slower to a lower one, so they run out at about the same time. Pure logic.
+/// </summary>
+internal static class PotionPlan
+{
+    /// <param name="Price">Yang for one.</param>
+    /// <param name="Used">Drunk in this run (to weigh the kinds).</param>
+    internal readonly record struct Kind(string Name, int Have, int Want, long Price, int Used);
+
+    /// <summary>A kind drunk slowly still gets this share of the other's count.</summary>
+    internal const double LeastShare = 0.25;
+    /// <summary>With fewer drunk than this the pace isn't known: the same count of each.</summary>
+    internal const int KnownFrom = 30;
+    /// <summary>A walk is worth this many potions; nearly out of HP potions fewer will do.</summary>
+    internal const int WorthHp = 100, WorthMp = 60, WorthLastHp = 40, LastHp = 20;
+
+    /// <summary>How many of each to have after buying with <paramref name="yang"/> (never less than there are).</summary>
+    public static int[] Targets(IReadOnlyList<Kind> kinds, long yang)
+    {
+        int most = kinds.Count == 0 ? 0 : kinds.Max(k => k.Used);
+        bool known = kinds.Sum(k => k.Used) >= KnownFrom;
+        int At(Kind k, int level)
+        {
+            double share = known ? Math.Clamp((double)k.Used / most, LeastShare, 1) : 1;
+            return Math.Max(k.Have, (int)Math.Min(k.Want, level * share));
+        }
+        long Cost(int level) => kinds.Sum(k => (At(k, level) - k.Have) * Math.Max(1, k.Price));
+        int low = 0, high = kinds.Count == 0 ? 0 : (int)Math.Ceiling(kinds.Max(k => k.Want) / LeastShare);
+        while (low < high)
+        {
+            int middle = low + (high - low + 1) / 2;
+            if (Cost(middle) <= yang)
+                low = middle;
+            else
+                high = middle - 1;
+        }
+        return [.. kinds.Select(k => At(k, low))];
+    }
+
+    /// <summary>Whether the yang buys enough of a kind that runs low (<paramref name="below"/>) to walk to the shop for it.</summary>
+    public static bool WorthTrip(IReadOnlyList<Kind> kinds, long yang, int below)
+    {
+        var targets = Targets(kinds, yang);
+        for (int i = 0; i < kinds.Count; i++)
+        {
+            var k = kinds[i];
+            int enough = k.Name != "HP" ? WorthMp : k.Have <= LastHp ? WorthLastHp : WorthHp;
+            // A small target ("Şu sayıya tamamla"): most of what is missing is enough.
+            if (k.Have < below && targets[i] - k.Have >= Math.Max(1, Math.Min(enough, (k.Want - k.Have) * 8 / 10)))
+                return true;
+        }
+        return false;
+    }
+}
