@@ -168,6 +168,35 @@ public class RetreatTests
     }
 
     [Fact]
+    public void Without_yang_for_more_it_rests_and_farms_on_instead_of_stopping()
+    {
+        var (brain, p) = Ready();
+        var mob = new Point(Center.X + 120, Center.Y);
+        for (double t = 0; t < 3000; t += 100)
+            brain.Tick(State(t, 40, [mob]));
+        List<BotAction> Run(double from, double to, double hp, Point[]? attackers = null)
+        {
+            var all = new List<BotAction>();
+            for (double t = from; t < to; t += 100)
+                all.AddRange(brain.Tick(State(t, 3, [mob], attackers) with { Hp = hp, SavePotions = true }));
+            return all;
+        }
+        // HP not full, nothing hitting us: stands, drinks nothing, doesn't stop.
+        var rest = Run(3000, 9000, 0.7);
+        Assert.Contains(rest, a => a is NoteAction n && n.Text.Contains("idareli"));
+        Assert.DoesNotContain(rest, a => a is StopAction);
+        Assert.DoesNotContain(rest, a => a is KeyTapAction k && k.Key == p.Keys.HpPotion);
+        Assert.DoesNotContain(rest, a => a is KeyDownAction d && d.Key == p.Keys.Attack);
+        // Attacked: fought back; a potion once HP is really low.
+        Assert.Contains(Run(9000, 12000, 0.7, [mob]), a => a is KeyDownAction);
+        Assert.Contains(Run(12000, 15000, 0.45, [mob]), a => a is KeyTapAction k && k.Key == p.Keys.HpPotion);
+        // HP back: on to the mobs. HP that never comes back isn't waited for forever.
+        Assert.Contains(Run(15000, 18000, 0.95), a => a is KeyDownAction);
+        Assert.Contains(Run(18000, 90000, 0.7), a => a is KeyDownAction);
+        Assert.Equal(Brain.SavingMobs, brain.PullCap(p));
+    }
+
+    [Fact]
     public void Too_few_potions_from_the_start_only_warns()
     {
         var (brain, _) = Ready();

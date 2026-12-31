@@ -355,6 +355,7 @@ internal sealed partial class BotEngine : IDisposable
                             // Every HP potion counts (the key gets the next one when it runs out, bought ones too).
                             HpPotionsLeft = world is null || !BagRead(world) ? null
                                 : Math.Max(Potion(world, profile.Keys.HpPotion)?.Drinkable ?? 0, KindCount(world.Progress!, "HP")),
+                            SavePotions = BotRunning && !vision && SavePotions(world, profile, now),
                             AnalysisMs = watch.Elapsed.TotalMilliseconds,
                         };
                         WorkShare.Add("görünüm", viewFrom);

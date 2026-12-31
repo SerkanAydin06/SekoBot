@@ -38,6 +38,14 @@ public class PotionPlanTests
     }
 
     [Fact]
+    public void Hp_potions_come_first_while_there_are_few()
+    {
+        Assert.Equal([150, 10], PotionPlan.Targets([Hp(50), Mp(10)], 3_000));
+        var t = PotionPlan.Targets([Hp(50), Mp(10)], 9_300);
+        Assert.Equal([200, 50], t);
+    }
+
+    [Fact]
     public void No_walk_for_a_handful()
     {
         Assert.False(PotionPlan.WorthTrip([Hp(403), Mp(38)], 3_000, 50));   // 25 mana potions

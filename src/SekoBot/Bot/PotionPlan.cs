@@ -18,9 +18,20 @@ internal static class PotionPlan
     /// <summary>A walk is worth this many potions; nearly out of HP potions fewer will do.</summary>
     internal const int WorthHp = 100, WorthMp = 60, WorthLastHp = 40, LastHp = 20;
 
+    /// <summary>HP potions come first up to this many: without them the bot can't farm at all, without mana it can.</summary>
+    internal const int HpFirst = 200;
+
     /// <summary>How many of each to have after buying with <paramref name="yang"/> (never less than there are).</summary>
     public static int[] Targets(IReadOnlyList<Kind> kinds, long yang)
     {
+        kinds = [.. kinds.Select(k =>
+        {
+            if (k.Name != "HP" || k.Have >= Math.Min(HpFirst, k.Want))
+                return k;
+            int first = (int)Math.Clamp(yang / Math.Max(1, k.Price), 0, Math.Min(HpFirst, k.Want) - k.Have);
+            yang -= first * Math.Max(1, k.Price);
+            return k with { Have = k.Have + first };
+        })];
         int most = kinds.Count == 0 ? 0 : kinds.Max(k => k.Used);
         bool known = kinds.Sum(k => k.Used) >= KnownFrom;
         int At(Kind k, int level)

@@ -121,7 +121,9 @@ internal sealed partial class Brain
     internal const int PullCalmMs = 180_000;
 
     /// <summary>How many mobs are gathered at most now (lowered after a fight that went badly).</summary>
-    public int PullCap(BotProfile p) => _pullCap is > 0 ? Math.Min(_pullCap, p.PullMaxMobs) : p.PullMaxMobs;
+    public int PullCap(BotProfile p) => _saving ? Math.Min(SavingMobs, LearntCap(p)) : LearntCap(p);
+
+    private int LearntCap(BotProfile p) => _pullCap is > 0 ? Math.Min(_pullCap, p.PullMaxMobs) : p.PullMaxMobs;
 
     /// <summary>
     /// Watches each fight with several mobs on us: when it is over (nothing attacks us any more),
@@ -144,7 +146,7 @@ internal sealed partial class Brain
         }
         int attackers = state.Targets.Count(t => t.AttacksMe);
         // Those that followed us home from a trip weren't gathered: they say nothing about how many can be.
-        if (JustBack(state.Time))
+        if (JustBack(state.Time) || _saving) // nor do the small groups while potions are saved
         {
             _fightMostAttackers = 0;
             _fightLowHp = 1;

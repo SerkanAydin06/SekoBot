@@ -344,6 +344,8 @@ internal sealed partial class Brain
     {
         if (p.RetreatAtPotions <= 0 || state.HpPotionsLeft is not int left)
             return false;
+        if (state.SavePotions)
+            return _retreating = false; // farmed on sparingly until there is yang for more (see SavingTick)
         if (left > p.RetreatAtPotions)
         {
             _potionsWereEnough = true;

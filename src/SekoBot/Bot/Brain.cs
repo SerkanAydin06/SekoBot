@@ -115,7 +115,8 @@ internal sealed partial class Brain
         var confirm = Ms(Math.Max(0, p.BarConfirmMs));
         double? hp = state.Hp;
         // About to stand still without the bot (an update): HP filled up first, not left at the usual limit.
-        double hpBelow = Math.Max(least, WantsQuietFor != null ? Math.Max(p.PotionHpBelow, QuietHp) : p.PotionHpBelow);
+        double hpBelow = Math.Max(least, WantsQuietFor != null ? Math.Max(p.PotionHpBelow, QuietHp)
+            : state.SavePotions ? Math.Min(p.PotionHpBelow, SavingDrinkBelow) : p.PotionHpBelow);
         if (Confirmed(hp < hpBelow, ref _hpLowSince, now, confirm) &&
             now - _lastHpPotion >= Ms(p.PotionCooldownMs))
         {
@@ -242,6 +243,10 @@ internal sealed partial class Brain
             return actions;
         }
         _lastTickTime = state.Time;
+
+        // Hardly any HP potions and no yang for more: HP comes back by itself before the next fight.
+        if (!TravelPending(state, p) && SavingTick(state, p, actions) && Did("🧪 İksir az: can kendiliğinden doluyor"))
+            return actions;
 
         // Few HP potions left: get away from the mobs and stop somewhere quiet.
         if (!TravelPending(state, p) && RetreatTick(state, p, actions) && Did("İksir az: sakin bir yere çekiliniyor"))

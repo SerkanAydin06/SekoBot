@@ -98,6 +98,24 @@ internal sealed partial class BotEngine
         return PotionPlan.WorthTrip(kinds, SpareYang(world, p) + SaleValue(world, p), p.BuyPotionsBelow);
     }
 
+    /// <summary>Potions are saved from this many HP potions on, until there are this many again.</summary>
+    internal const int SaveBelow = 60, SaveUntil = 100;
+    private bool _savePotions;
+    private TimeSpan _saveLookedAt = TimeSpan.FromDays(-1);
+
+    /// <summary>Few HP potions and no trip for more for now (the yang doesn't reach): farmed sparingly meanwhile
+    /// (seen 2027-01-01: a level 10 drinks potions for 10 000 yang an hour and earns 6 000; out of them the bot stops).</summary>
+    private bool SavePotions(WorldSnapshot? world, BotProfile p, TimeSpan now)
+    {
+        if (!p.BuyPotions)
+            return _savePotions = false;
+        if (world == null || !BagRead(world) || now - _saveLookedAt < TimeSpan.FromSeconds(3))
+            return _savePotions;
+        _saveLookedAt = now;
+        int left = KindCount(world.Progress!, "HP");
+        return _savePotions = left < (_savePotions ? SaveUntil : SaveBelow) && PotionShop(world) != null && !PotionsWorthTrip(world, p);
+    }
+
     /// <summary>What a potion cost at the shop, once seen (kind and size → yang for one).</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Kind, int Size), long> _potionPrices = new();
 

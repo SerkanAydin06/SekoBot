@@ -127,6 +127,9 @@ internal sealed record GameState(
     /// <summary>HP potions left in the inventory, when known.</summary>
     public int? HpPotionsLeft { get; init; }
 
+    /// <summary>Few HP potions left and none to be had for now (the yang doesn't reach): farm sparingly.</summary>
+    public bool SavePotions { get; init; }
+
     /// <summary>Items on the ground close to the character (on screen).</summary>
     public IReadOnlyList<GroundSpot> Drops { get; init; } = [];
 
