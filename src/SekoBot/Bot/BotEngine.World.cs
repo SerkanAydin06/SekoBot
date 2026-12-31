@@ -358,6 +358,20 @@ internal sealed partial class BotEngine
     private int? PotionVnum(WorldSnapshot world, Keys key) => Potion(world, key)?.Vnum;
 
     private readonly Dictionary<Keys, DateTime> _potionKeyEmptySince = [];
+    private readonly PotionPace _hpPace = new();
+
+    /// <summary>The HP potions run out soon and the bot buys none: told while there is time (seen 2027-01-01: ~340 an hour).</summary>
+    private void PotionPaceTick(WorldSnapshot world, BotProfile profile, TimeSpan now)
+    {
+        if (!BagRead(world) || _selling || PotionsLeft().Hp is not { } left)
+            return;
+        if (_hpPace.Update(now, left) is not { } lasts || profile.BuyPotions)
+            return;
+        string text = $"🧪 Can iksiri azalıyor: {left:N0} tane kaldı, bu hızla yaklaşık {Math.Max(1, lasts.TotalMinutes):0} dakika yeter. " +
+                      "\"Satıcıdan iksir al\" kapalı; açarsan bot kendisi alır.";
+        _log(text);
+        Notify(text);
+    }
 
     /// <summary>The game moves a potion key on to the next stack by itself when one runs out. Only
     /// when the key stays empty for half a minute with potions still in the bag (put somewhere the

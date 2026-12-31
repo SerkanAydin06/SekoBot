@@ -389,6 +389,7 @@ internal sealed partial class BotEngine : IDisposable
                                 KeepMemoryRunTick(world, now);
                                 CheckSafety(world, profile);
                                 CheckPotionKeys(world, profile);
+                                PotionPaceTick(world, profile, now);
                                 WatchTick(world, profile, now);
                                 StuckTick(world, profile, now);
                                 if (_pickProbe.Tick(world, now) is { } took)

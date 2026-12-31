@@ -80,6 +80,7 @@ internal sealed partial class BotEngine
     private void ResetFit()
     {
         _fights.Reset();
+        _hpPace.Reset();
         _fitRelaxed = false;
         _fitCheckedAt = null;
         _fitLevel = 0;
