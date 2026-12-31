@@ -114,7 +114,7 @@ internal sealed partial class BotEngine
         try
         {
             Directory.CreateDirectory(ProfileStore.Directory);
-            File.WriteAllText(PlaceFile(place.Number), JsonSerializer.Serialize(place));
+            Trouble.WriteSafely(PlaceFile(place.Number), JsonSerializer.Serialize(place));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }

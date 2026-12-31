@@ -44,6 +44,8 @@ internal sealed class StallBook
     }
 
     private DateTime _fileTime;
+    /// <summary>The file was there but couldn't be read: read before anything is written over it.</summary>
+    private bool _unread;
 
     private DateTime FileTime()
     {
@@ -98,10 +100,11 @@ internal sealed class StallBook
         book._fileTime = book.FileTime();
         try
         {
-            if (File.Exists(file) && JsonSerializer.Deserialize<List<StallRead>>(File.ReadAllText(file)) is { } shops)
+            if (File.Exists(file) && JsonSerializer.Deserialize<List<StallRead>>(Trouble.ReadPatiently(file)) is { } shops)
                 book._shops.AddRange(shops.Where(s => s.Items != null));
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
+        catch (JsonException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { (book._unread, book._fileTime) = (true, default); }
         return book;
     }
 
@@ -112,10 +115,19 @@ internal sealed class StallBook
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+            if (_unread)
+            {
+                var kept = Load(_file);
+                if (kept._unread)
+                    return;
+                lock (_gate)
+                    _shops.AddRange(kept._shops.Where(k => !_shops.Any(s => string.Equals(s.Owner, k.Owner, StringComparison.OrdinalIgnoreCase))).ToList());
+                _unread = false;
+            }
             string json;
             lock (_gate)
                 json = JsonSerializer.Serialize(_shops, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(_file, json, new UTF8Encoding(false));
+            Trouble.WriteSafely(_file, json);
             _fileTime = FileTime();
             File.WriteAllText(Path.ChangeExtension(_file, ".csv"), Csv(), new UTF8Encoding(true));
         }

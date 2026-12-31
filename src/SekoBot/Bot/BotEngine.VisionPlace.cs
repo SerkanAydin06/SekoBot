@@ -120,7 +120,7 @@ internal sealed partial class BotEngine
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FarmPlacePath)!);
-            File.WriteAllText(FarmPlacePath, JsonSerializer.Serialize(place));
+            Config.Trouble.WriteSafely(FarmPlacePath, JsonSerializer.Serialize(place));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         if (!same)

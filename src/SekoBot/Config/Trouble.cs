@@ -46,6 +46,22 @@ internal static class Trouble
         catch (Exception e) when (e is InvalidOperationException or ObjectDisposedException) { }
     }
 
+    /// <summary>
+    /// A file's text; held by another program for a moment, it is waited for (<paramref name="tries"/> times 100 ms). What
+    /// can't be read once was taken for "nothing there", and the next save wrote that over the user's data.
+    /// </summary>
+    public static string ReadPatiently(string path, int tries = 10)
+    {
+        for (int i = 1; ; i++)
+            try
+            {
+                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(file);
+                return reader.ReadToEnd();
+            }
+            catch (Exception ex) when (i < tries && ex is (IOException or UnauthorizedAccessException) and not (FileNotFoundException or DirectoryNotFoundException)) { Thread.Sleep(100); }
+    }
+
     /// <summary>Writes a file whole or not at all (a crash mid-way leaves the old one, never half a file).</summary>
     public static void WriteSafely(string path, string text)
     {
@@ -59,7 +75,14 @@ internal static class Trouble
                 writer.Flush();
                 file.Flush(flushToDisk: true);
             }
-            File.Move(temp, path, overwrite: true);
+            // Somebody reading the old one just now (another PARDUS, the pool, an antivirus) lets go in a moment.
+            for (int i = 1; ; i++)
+                try
+                {
+                    File.Move(temp, path, overwrite: true);
+                    break;
+                }
+                catch (Exception ex) when (i < 6 && ex is (IOException or UnauthorizedAccessException)) { Thread.Sleep(50); }
         }
         finally
         {

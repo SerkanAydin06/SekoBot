@@ -54,9 +54,7 @@ internal static class LootPresets
         foreach (string field in Names)
             mine[field] = all[field]?.DeepClone();
         Directory.CreateDirectory(Folder);
-        string path = PathOf(name), temp = path + ".tmp";
-        File.WriteAllText(temp, mine.ToJsonString(ProfileStore.JsonOptions));
-        File.Move(temp, path, true);
+        Trouble.WriteSafely(PathOf(name), mine.ToJsonString(ProfileStore.JsonOptions));
     }
 
     /// <returns>False when nothing is saved under that name (or it can't be read).</returns>

@@ -100,7 +100,7 @@ internal sealed class MarketHistory
             json = JsonSerializer.Serialize(_items, Json);
         }
         Directory.CreateDirectory(folder);
-        System.IO.File.WriteAllText(File(folder, map), json, new UTF8Encoding(false));
+        Config.Trouble.WriteSafely(File(folder, map), json);
     }
 
     public static MarketHistory Load(string folder, string map)
@@ -110,13 +110,13 @@ internal sealed class MarketHistory
         {
             string file = File(folder, map);
             if (System.IO.File.Exists(file) &&
-                JsonSerializer.Deserialize<Dictionary<string, List<DayPrice>>>(System.IO.File.ReadAllText(file), Json) is { } items)
+                JsonSerializer.Deserialize<Dictionary<string, List<DayPrice>>>(Config.Trouble.ReadPatiently(file), Json) is { } items)
                 foreach (var (name, days) in items)
                     // Before 2026-12-17 bonused items were told apart by the kinds alone ("… ✦ Max. HP"): not comparable.
                     if (!ByKindsOnly(name))
                         history._items[name] = days;
         }
-        catch (Exception ex) when (ex is IOException or JsonException) { }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
         return history;
     }
 }

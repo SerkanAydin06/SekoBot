@@ -580,7 +580,7 @@ internal static class ProfileStore
         {
             if (File.Exists(ProfilePath))
             {
-                var loaded = JsonSerializer.Deserialize<BotProfile>(File.ReadAllText(ProfilePath), Options);
+                var loaded = JsonSerializer.Deserialize<BotProfile>(Trouble.ReadPatiently(ProfilePath, 30), Options);
                 if (loaded != null)
                 {
                     Normalize(loaded);
@@ -657,9 +657,7 @@ internal static class ProfileStore
         lock (SaveLock)
         {
             System.IO.Directory.CreateDirectory(Directory);
-            string temp = ProfilePath + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(profile, Options));
-            File.Move(temp, ProfilePath, true);
+            Trouble.WriteSafely(ProfilePath, JsonSerializer.Serialize(profile, Options));
             // With a named profile everything is in it, the same for every character (the user, 2026-12-18).
             if (profile.ActiveProfile.Trim().Length > 0)
             {
@@ -892,9 +890,7 @@ internal static class CharacterSettings
                 file[name] = all[name]?.DeepClone();
             file[LearnedMark] = true;
             System.IO.Directory.CreateDirectory(Folder);
-            string temp = path + ".tmp";
-            File.WriteAllText(temp, file.ToJsonString(ProfileStore.JsonOptions));
-            File.Move(temp, path, true);
+            Trouble.WriteSafely(path, file.ToJsonString(ProfileStore.JsonOptions));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { }
     }
@@ -951,9 +947,7 @@ internal static class CharacterSettings
     public static void Save(string character, BotProfile profile)
     {
         System.IO.Directory.CreateDirectory(Folder);
-        string path = PathOf(character), temp = path + ".tmp";
-        File.WriteAllText(temp, ToJson(profile));
-        File.Move(temp, path, true);
+        Trouble.WriteSafely(PathOf(character), ToJson(profile));
     }
 
     /// <returns>False when the character has no saved settings yet.</returns>

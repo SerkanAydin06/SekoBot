@@ -210,7 +210,7 @@ internal sealed partial class BotEngine
                 File.WriteAllText(Path.Combine(folder, "efsun-rehberi.html"), bonuses.Html(), new System.Text.UTF8Encoding(false));
             return report;
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _log("Pazar listesi yazılamadı: " + ex.Message);
             return "";

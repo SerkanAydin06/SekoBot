@@ -650,7 +650,8 @@ internal sealed class MarketBook
         TakeFromDisk(folder); // another PARDUS / computer read shops since: kept
         json = ToJson();
         Changed = false;
-        File.WriteAllText(stem + ".json", json, new UTF8Encoding(false));
+        // Whole or not at all: the pool reads it while it is written, half a list would go to every computer.
+        Config.Trouble.WriteSafely(stem + ".json", json);
         Noted(stem + ".json");
         if (!tables && File.Exists(stem + ".html"))
             return stem + ".html";
@@ -666,7 +667,7 @@ internal sealed class MarketBook
         try
         {
             string file = Stem(folder, map) + ".json";
-            if (File.Exists(file) && FromJson(File.ReadAllText(file)) is { } book && book.Map == map)
+            if (File.Exists(file) && FromJson(Config.Trouble.ReadPatiently(file)) is { } book && book.Map == map)
             {
                 book.Noted(file);
                 return book;
@@ -680,7 +681,8 @@ internal sealed class MarketBook
                         return earlier;
                     }
         }
-        catch (IOException) { }
+        // Not read: everything in the file is taken in before this book is saved over it (TakeFromDisk).
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new MarketBook(map) { _syncedAt = default }; }
         return new MarketBook(map);
     }
 
@@ -707,7 +709,7 @@ internal sealed class MarketBook
             if (!File.Exists(file) || File.GetLastWriteTimeUtc(file) == _diskWrite)
                 return 0;
             var since = _syncedAt;
-            var disk = FromJson(File.ReadAllText(file));
+            var disk = FromJson(Config.Trouble.ReadPatiently(file));
             Noted(file);
             if (disk == null || disk.Map != Map)
                 return 0;

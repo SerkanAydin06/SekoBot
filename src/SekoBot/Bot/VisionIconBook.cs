@@ -37,19 +37,26 @@ internal sealed class VisionIconBook(string path)
         if (_entries != null && FileTime() == _fileTime)
             return _entries;
         _entries = [];
+        _unread = false;
         try
         {
             _fileTime = FileTime();
             if (File.Exists(path))
-                _entries = JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(path)) ?? [];
+                _entries = JsonSerializer.Deserialize<List<Entry>>(Config.Trouble.ReadPatiently(path)) ?? [];
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
+        catch (JsonException) { }
+        // Read again at the next look, and not written over until then.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { (_unread, _fileTime) = (true, default); }
         return _entries;
     }
 
+    private bool _unread;
+
     private void Write(List<Entry> all)
     {
-        File.WriteAllText(path, JsonSerializer.Serialize(all));
+        if (_unread)
+            return;
+        Config.Trouble.WriteSafely(path, JsonSerializer.Serialize(all));
         _fileTime = FileTime();
     }
 
@@ -160,7 +167,7 @@ internal sealed class VisionIconBook(string path)
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(OnceFile, JsonSerializer.Serialize(_once));
+            Config.Trouble.WriteSafely(OnceFile, JsonSerializer.Serialize(_once));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

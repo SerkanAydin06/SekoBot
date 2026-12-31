@@ -1017,7 +1017,7 @@ internal sealed partial class RoadMap
         var bytes = new byte[(_road.Length + 7) / 8];
         _road.CopyTo(bytes, 0);
         Directory.CreateDirectory(folder);
-        File.WriteAllText(FileOf(folder, Map), JsonSerializer.Serialize(new Saved
+        Config.Trouble.WriteSafely(FileOf(folder, Map), JsonSerializer.Serialize(new Saved
         {
             Map = Map, StartX = StartX, StartY = StartY, Columns = Columns, Rows = Rows, Picture = Picture, Biggest = Biggest, Bits = Convert.ToBase64String(bytes),
         }));

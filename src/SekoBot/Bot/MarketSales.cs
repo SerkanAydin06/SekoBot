@@ -142,7 +142,7 @@ internal sealed class MarketSales
             Changed = false;
         }
         Directory.CreateDirectory(folder);
-        System.IO.File.WriteAllText(File(folder, map), json, new UTF8Encoding(false));
+        Config.Trouble.WriteSafely(File(folder, map), json);
     }
 
     public static MarketSales Load(string folder, string map)
@@ -151,7 +151,7 @@ internal sealed class MarketSales
         try
         {
             string file = File(folder, map);
-            if (System.IO.File.Exists(file) && JsonSerializer.Deserialize<List<MarketSale>>(System.IO.File.ReadAllText(file), Json) is { } all)
+            if (System.IO.File.Exists(file) && JsonSerializer.Deserialize<List<MarketSale>>(Config.Trouble.ReadPatiently(file), Json) is { } all)
                 sales._all.AddRange(all.Where(s => s.Name is { Length: > 0 } && BotEngine.PricedByName(s.Name)));
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }

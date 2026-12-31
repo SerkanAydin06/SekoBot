@@ -30,6 +30,8 @@ internal sealed class AccountBook
     public string SignedIn { get; set; } = "";
 
     private string? _file;
+    /// <summary>The file was there but couldn't be read: what is in it isn't known, so it isn't written over.</summary>
+    private bool _unread;
 
     public Account? Current => Find(Chosen);
 
@@ -39,11 +41,16 @@ internal sealed class AccountBook
     {
         file ??= Path.Combine(ProfileStore.Directory, FileName);
         AccountBook? book = null;
-        try { book = File.Exists(file) ? JsonSerializer.Deserialize<AccountBook>(File.ReadAllText(file)) : null; }
+        bool unread = false;
+        try { book = File.Exists(file) ? JsonSerializer.Deserialize<AccountBook>(Trouble.ReadPatiently(file)) : null; }
         catch (JsonException) { File.Move(file, file + ".bozuk", true); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            unread = true;
+            Trouble.Tell("Hesap listesi şu an okunamıyor; üzerine yazılmayacak", ex);
+        }
         book ??= new();
-        book._file = file;
+        (book._file, book._unread) = (file, unread);
         return book;
     }
 
@@ -51,9 +58,17 @@ internal sealed class AccountBook
     {
         if (_file == null)
             return;
-        string part = _file + ".yeni";
-        File.WriteAllText(part, JsonSerializer.Serialize(this));
-        File.Move(part, _file, true);
+        if (_unread)
+        {
+            var kept = Load(_file);
+            if (kept._unread)
+                throw new IOException("Hesap listesi okunamıyor; eskisi silinmesin diye yazılmadı.");
+            Accounts.AddRange(kept.Accounts.Where(a => Find(a.Name) == null).ToList());
+            if (Chosen.Length == 0)
+                Chosen = kept.Chosen;
+            _unread = false;
+        }
+        Trouble.WriteSafely(_file, JsonSerializer.Serialize(this));
     }
 
     /// <summary>Added, or its password changed (empty: the one in the game's own box). What is wrong; null when done.</summary>

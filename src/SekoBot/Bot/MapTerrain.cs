@@ -734,7 +734,7 @@ internal sealed class MapTerrain
         string stem = Stem(folder, Map);
         string json = ToJson();
         Changed = false;
-        File.WriteAllText(stem + ".json", json, new UTF8Encoding(false));
+        Config.Trouble.WriteSafely(stem + ".json", json);
         File.WriteAllText(stem + ".html", MapReport.Html(this, learned ?? [], me), new UTF8Encoding(false));
         return stem + ".html";
     }
