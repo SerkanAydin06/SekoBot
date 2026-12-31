@@ -192,8 +192,10 @@ internal sealed partial class BotEngine
             var key = (CharacterName, need.Vnum);
             bool pending = false;
             long spent = 0;
+            // None of it by the plan (the yang goes to the kind there is less of): nothing failed, so no hour without a
+            // trip for it either (seen 2027-01-01: 267 HP potions, 65 mana ones bought, and HP put off for an hour).
             if (have >= need.Want)
-                why = $"yang yetmiyor: harcanabilir {Math.Max(0, purse):N0} yang";
+                continue;
             for (int round = 0; round < 25 + BuySlips && have < need.Want; round++)
             {
                 token.ThrowIfCancellationRequested();
