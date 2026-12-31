@@ -33,6 +33,8 @@ internal sealed class SavedMarket(Func<string> folder) : IDisposable
                 return; // just being written: the next look
             if (_book is { } before && file == _file)
                 book.KeepLater(before);
+            foreach (var r in MarketTogether.Lately(MarketTogether.Key(at, map), DateTime.UtcNow))
+                book.TakeReading(r.Shop, r.Age, DateTime.Now, book.ListedAt);
             book.Sales = MarketSales.Load(at, map);
             History = MarketHistory.Load(at, map);
             (_file, _write, _key, _book) = (file, write, MarketTogether.Key(at, map), book);
@@ -57,7 +59,7 @@ internal sealed class SavedMarket(Func<string> folder) : IDisposable
             return;
         foreach (var s in said.Shops ?? [])
             if (s?.Shop != null)
-                book.TakeReading(s.Shop, s.Age, DateTime.Now);
+                book.TakeReading(s.Shop, s.Age, DateTime.Now, book.ListedAt);
     }
 
     public void Dispose() => MarketTogether.Overheard -= Hear;

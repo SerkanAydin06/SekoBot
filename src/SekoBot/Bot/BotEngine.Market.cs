@@ -135,6 +135,10 @@ internal sealed partial class BotEngine
                 _marketFolder = MarketFolder;
                 _market = MarketBook.Load(_marketFolder, map);
                 _market.Folder = _marketFolder;
+                // What the others read since the pool brought the list; from now on it comes at once (a farm or fishing bot too).
+                foreach (var r in MarketTogether.Lately(MarketTogether.Key(_marketFolder, map), DateTime.UtcNow))
+                    _market.TakeReading(r.Shop, r.Age, DateTime.Now, _market.ListedAt);
+                MarketTogether.Came = TakeTogether;
                 _history = MarketHistory.Load(_marketFolder, map);
                 _market.Sales = MarketSales.Load(_marketFolder, map);
                 _marketStatsAt = DateTime.MinValue;
@@ -158,9 +162,16 @@ internal sealed partial class BotEngine
     /// <summary>What another bot read of this same market just now (the user, 2026-12-18: "tüm pazar bilgileri ortak").</summary>
     private void TakeTogether(MarketTogether.Said said)
     {
-        // Only while watching: a book not in use takes them from the pool.
-        if (!ScanningMarket || _market is not { Folder: { } folder } book || MarketTogether.Key(folder, book.Map) != said.Market)
+        if (_market is not { Folder: { } folder } book || MarketTogether.Key(folder, book.Map) != said.Market)
             return;
+        if (!ScanningMarket)
+        {
+            // Farming or fishing: the list shown here stays up to date, nothing is said or saved.
+            foreach (var s in said.Shops ?? [])
+                if (s?.Shop != null)
+                    book.TakeReading(s.Shop, s.Age, DateTime.Now, book.ListedAt);
+            return;
+        }
         lock (_marketTold)
             foreach (string key in said.Told ?? [])
                 _marketTold.Add(key);

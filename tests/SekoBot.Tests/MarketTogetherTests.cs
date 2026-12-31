@@ -35,6 +35,34 @@ public class MarketTogetherTests
     }
 
     [Fact]
+    public void Where_the_market_is_only_looked_at_a_new_shop_comes_in_and_a_closed_one_does_not()
+    {
+        var book = Book();
+        Assert.True(book.TakeReading(Shop(1, T), 10, T));
+        book = MarketBook.FromJson(book.ToJson())!; // as read from its file
+        Assert.False(book.TakeReading(Shop(3, T), 60, T, T.AddSeconds(-30))); // read before the list was made, not in it: closed since
+        Assert.True(book.TakeReading(Shop(3, T), 5, T, T.AddSeconds(-30))); // read after: opened since
+        Assert.NotNull(book.Reading(3));
+        Assert.False(book.Changed); // the bot that read it saves it
+    }
+
+    [Fact]
+    public void What_was_heard_is_kept_for_a_list_opened_later()
+    {
+        MarketTogether.Forget();
+        MarketTogether.Heard(new("s|shop", 0, [new(10, Shop(1, T))]), T);
+        MarketTogether.Heard(new("s|shop", 0, [new(300, Shop(1, T, 5000))]), T); // an older reading told late
+        MarketTogether.Heard(new("b|shop", 0, [new(10, Shop(2, T))]), T);
+        var kept = Assert.Single(MarketTogether.Lately("s|shop", T.AddSeconds(20)));
+        Assert.Equal((30.0, 1, 1000.0), (kept.Age, kept.Shop.Id, kept.Shop.X));
+        Assert.Equal("İnci", kept.Shop.Items[0].Name);
+        Assert.Empty(MarketTogether.Lately("s|shop", T.AddHours(1)));
+        MarketTogether.Heard(new("b|shop", 0, [new(0, Shop(2, T))]), T.AddHours(2));
+        Assert.Single(MarketTogether.Lately("b|shop", T.AddHours(2)));
+        MarketTogether.Forget();
+    }
+
+    [Fact]
     public void A_shop_another_goes_to_is_left_to_it_but_not_our_own()
     {
         MarketTogether.Forget();

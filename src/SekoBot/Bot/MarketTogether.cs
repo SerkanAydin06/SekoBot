@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 
 namespace SekoBot.Bot;
 
@@ -29,6 +30,17 @@ internal static class MarketTogether
 
     /// <summary>Any reading heard, for a window that only shows the market (no game here).</summary>
     public static event Action<Said>? Overheard;
+
+    /// <summary>The others' readings are kept this long: a bot that farms or fishes has no list in memory, and the pool's is up
+    /// to a quarter of an hour old when it is read. Packed: a whole market is some 45 MB as objects.</summary>
+    internal static readonly TimeSpan KeptFor = TimeSpan.FromMinutes(55);
+    private static readonly ConcurrentDictionary<(string Market, int Id), (DateTime Seen, byte[] Shop)> Recent = new();
+    private static DateTime _tidiedAt;
+
+    /// <summary>What the others read of that market lately, for a list just read from its file.</summary>
+    public static List<Reading> Lately(string market, DateTime now) =>
+        [.. Recent.Where(r => r.Key.Market == market && now - r.Value.Seen < KeptFor)
+            .Select(r => new Reading(Math.Max(0, (now - r.Value.Seen).TotalSeconds), JsonSerializer.Deserialize<MarketBook.Shop>(Pool.PoolFiles.Unpack(r.Value.Shop))!))];
 
     public static string Key(string folder, string map) => Path.GetFileName(folder.TrimEnd('\\', '/')) + "|" + map;
 
@@ -84,6 +96,19 @@ internal static class MarketTogether
             foreach (var old in Theirs.Where(t => now - t.Value > GoingHolds))
                 Theirs.TryRemove(old.Key, out _);
         }
+        foreach (var s in said.Shops ?? [])
+            if (s?.Shop != null && s.Age is >= 0 and < 3600)
+            {
+                var seen = now - TimeSpan.FromSeconds(s.Age);
+                if (!Recent.TryGetValue((said.Market, s.Shop.Id), out var had) || had.Seen < seen)
+                    Recent[(said.Market, s.Shop.Id)] = (seen, Pool.PoolFiles.Pack(JsonSerializer.SerializeToUtf8Bytes(s.Shop)));
+            }
+        if ((now - _tidiedAt).Duration() > TimeSpan.FromMinutes(5))
+        {
+            _tidiedAt = now;
+            foreach (var old in Recent.Where(r => now - r.Value.Seen > KeptFor))
+                Recent.TryRemove(old.Key, out _);
+        }
         if (said.Shops is { Length: > 0 } || said.Told is { Length: > 0 })
         {
             Came?.Invoke(said);
@@ -95,6 +120,7 @@ internal static class MarketTogether
     {
         Out.Clear();
         Theirs.Clear();
-        _mine = default;
+        Recent.Clear();
+        (_mine, _tidiedAt) = (default, default);
     }
 }

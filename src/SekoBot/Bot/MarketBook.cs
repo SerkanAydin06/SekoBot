@@ -249,21 +249,29 @@ internal sealed class MarketBook
 
     /// <summary>A shop another bot read just now: kept if it is the later reading and the shop stands here in the same place
     /// (a number can mean another shop on another channel). What sold in it that bot writes down.</summary>
-    internal bool TakeReading(Shop shop, double age, DateTime now)
+    /// <param name="listedAt">Given where the market isn't watched: a shop not in the list is new when it was read after the
+    /// list was written (closed since, when before). Nothing to be saved here then: the bot that read it does that.</param>
+    internal bool TakeReading(Shop shop, double age, DateTime now, DateTime? listedAt = null)
     {
         if (shop.Items == null || shop.Owner is not { Length: > 0 } || age is < 0 or > 3600)
             return false;
         lock (_gate)
         {
-            if (!_all.TryGetValue(shop.Id, out var at) || Math.Abs(at.Item1 - shop.X) > 300 || Math.Abs(at.Item2 - shop.Y) > 300)
-                return false;
             var seen = now - TimeSpan.FromSeconds(age);
+            bool here = _all.TryGetValue(shop.Id, out var at) && Math.Abs(at.Item1 - shop.X) <= 300 && Math.Abs(at.Item2 - shop.Y) <= 300;
+            if (!here && !(seen > listedAt))
+                return false;
             if (_shops.TryGetValue(shop.Id, out var mine) && mine.Seen >= seen)
                 return false;
+            if (!here)
+                _all[shop.Id] = (shop.X, shop.Y);
             shop.First = shop.First == default ? seen : shop.First + (seen - shop.Seen);
             shop.Seen = seen;
             _shops[shop.Id] = shop;
+            bool changed = Changed;
             Touch();
+            if (listedAt != null)
+                Changed = changed;
             return true;
         }
     }
@@ -670,6 +678,7 @@ internal sealed class MarketBook
             if (File.Exists(file) && FromJson(Config.Trouble.ReadPatiently(file)) is { } book && book.Map == map)
             {
                 book.Noted(file);
+                book.ListedAt = book.LastSeen();
                 return book;
             }
             // Before the one list per map, every scan had its own file (pazar-[time].json): the newest one of this map starts the list.
@@ -684,6 +693,16 @@ internal sealed class MarketBook
         // Not read: everything in the file is taken in before this book is saved over it (TakeFromDisk).
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new MarketBook(map) { _syncedAt = default }; }
         return new MarketBook(map);
+    }
+
+    /// <summary>The latest reading in the list the file brought: a shop not in it but read after that is a new one. (Not the
+    /// file's own time: the pool brings a list minutes after it was made.)</summary>
+    internal DateTime ListedAt { get; private set; }
+
+    private DateTime LastSeen()
+    {
+        lock (_gate)
+            return _shops.Count == 0 ? default : _shops.Values.Max(s => s.Seen);
     }
 
     /// <summary>The file as this book last wrote or read it, and when.</summary>
@@ -713,6 +732,7 @@ internal sealed class MarketBook
             Noted(file);
             if (disk == null || disk.Map != Map)
                 return 0;
+            ListedAt = disk.LastSeen();
             int came = 0;
             lock (_gate)
             {
