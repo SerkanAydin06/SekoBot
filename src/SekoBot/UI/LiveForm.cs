@@ -30,8 +30,23 @@ internal sealed class LiveForm : Form
             "hepsi günlüğe yazılır. Ana bilgisayarın kendisi kimseden emir almaz.", new Rectangle(24, 292, 512, 44), 8.5f, Theme.Muted);
         care.Click += (_, _) =>
         {
-            try { Native.RemoteCare.Switch(root, !Native.RemoteCare.Read(root).On); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _state.Text = "Kaydedilemedi: " + ex.Message; }
+            var link = LiveLink.Read(root);
+            bool main = link.RunsOn(Environment.MachineName);
+            if (main && (!LiveLine.CareKeyLost || !AskBox.Ask(this, "Uzaktan bakım", "Anahtar yenilensin mi?",
+                    "Önceden tanışmış her makinede uzaktan bakımı bir kez kapatıp açman gerekir. Eski anahtar silinmez, kenara alınır.", "Yenile", "Vazgeç")))
+                return;
+            try
+            {
+                if (main)
+                {
+                    Native.CareDesk.Renew(root);
+                    LiveLink.Signed(root, link, Native.CareDesk.PublicKey(root));
+                    LiveLine.CareKeyLost = false;
+                }
+                else
+                    Native.RemoteCare.Switch(root, !Native.RemoteCare.Read(root).On);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException) { _state.Text = "Kaydedilemedi: " + ex.Message; }
             Look();
         };
         connect.Click += (_, _) =>
@@ -71,10 +86,10 @@ internal sealed class LiveForm : Form
                 _state.Text = text;
             (connect.Enabled, off.Enabled) = (!mine, link.Set);
             var looked = mine ? null : Native.RemoteCare.Read(root);
-            string word = looked == null ? "🛠  Uzaktan bakım: ana bilgisayar" : looked.On ? "🛠  Uzaktan bakım açık" + (looked.Key.Length > 0 ? $" (ana bilgisayar {Native.RemoteCare.Print(looked.Key)})" : "") + " — kapat" : "🛠  Uzaktan bakım kapalı — aç";
+            string word = looked == null ? LiveLine.CareKeyLost ? "🛠  Uzaktan bakım anahtarı açılamıyor — yenile" : "🛠  Uzaktan bakım: ana bilgisayar" : looked.On ? "🛠  Uzaktan bakım açık" + (looked.Key.Length > 0 ? $" (ana bilgisayar {Native.RemoteCare.Print(looked.Key)})" : "") + " — kapat" : "🛠  Uzaktan bakım kapalı — aç";
             if (care.Text != word)
                 care.Text = word;
-            care.Enabled = looked != null;
+            care.Enabled = looked != null || LiveLine.CareKeyLost;
         }
     }
 

@@ -467,6 +467,9 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
     /// <summary>For the settings page, on the server's computer: is it reached from outside.</summary>
     public static volatile string ServerStatus = "";
 
+    /// <summary>On the server's computer: the key for looking after the machines can't be opened by this Windows.</summary>
+    public static volatile bool CareKeyLost;
+
     /// <summary>On the computer the user chose: the server and its tunnel, kept up; a new address is written for the pool.</summary>
     private static async Task ServeAsync()
     {
@@ -492,10 +495,18 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
                 await Task.Delay(5000);
                 continue;
             }
-            try { link = LiveLink.Signed(root, link, CareDesk.PublicKey(root)); }
+            try
+            {
+                link = LiveLink.Signed(root, link, CareDesk.PublicKey(root));
+                CareKeyLost = false;
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or System.Security.Cryptography.CryptographicException)
             {
-                Background.Quiet("Uzaktan bakım anahtarı", ex); // the line works without it
+                // The line works without it; the machines can't be looked after until the user has it made anew.
+                if (!CareKeyLost && ex is (FormatException or System.Security.Cryptography.CryptographicException))
+                    Said?.Invoke("⚠ Uzaktan bakım anahtarı açılamıyor (Windows yeniden kurulmuş olabilir). \"Anlık takip\" penceresinden yenileyebilirsin.");
+                CareKeyLost = ex is FormatException or System.Security.Cryptography.CryptographicException;
+                Background.Quiet("Uzaktan bakım anahtarı", ex);
             }
             LiveHost? host = null;
             var left = LiveTunnel.Left(root, out int port);
@@ -548,7 +559,7 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
                     await host.DisposeAsync();
             }
 
-            bool Still() => LiveLink.Read(root) with { Host = "" } == link with { Host = "" };
+            bool Still() => LiveLink.Read(root) with { Host = "", Care = "" } == link with { Host = "", Care = "" };
         }
     }
 

@@ -53,6 +53,26 @@ public class RemoteCareTests : IDisposable
     }
 
     [Fact]
+    public async Task ARenewedKeyIsTakenOnOnlyAfterTheUserSwitchedTheMachineOffAndOn()
+    {
+        Named();
+        var machine = Machine();
+        Assert.True((await machine.TakeAsync(Desk(_main, machine).Sign(new("1", "calisma1", "liste", "veri"))))?.Ok);
+        // Another Windows: the key can't be opened, and no new one is made by itself.
+        string key = Path.Combine(_main, CareDesk.KeyFile);
+        File.WriteAllText(key, "dpapi:AAAA");
+        Assert.Throws<CryptographicException>(() => CareDesk.PublicKey(_main));
+        CareDesk.Renew(_main);
+        Assert.Equal("dpapi:AAAA", File.ReadAllText(key + ".eski"));
+        LiveLink.Signed(_there, LiveLink.Read(_there), CareDesk.PublicKey(_main));
+        Assert.Null(await machine.TakeAsync(Desk(_main, machine).Sign(new("2", "calisma1", "liste", "veri"))));
+        Assert.Contains(_log, l => l.Contains("kapatıp aç", StringComparison.Ordinal));
+        RemoteCare.Switch(_there, false);
+        RemoteCare.Switch(_there, true);
+        Assert.True((await machine.TakeAsync(Desk(_main, machine).Sign(new("3", "calisma1", "liste", "veri"))))?.Ok);
+    }
+
+    [Fact]
     public async Task FilesComeAndGoWholeAndNothingIsLost()
     {
         Named();

@@ -69,7 +69,7 @@ internal sealed record LiveLink(string Host, string User, string Password, strin
     public static bool Moved(string root, LiveLink link, string address)
     {
         var now = Read(root);
-        if (now with { Host = "" } != link with { Host = "" })
+        if (now with { Host = "", Care = "" } != link with { Host = "", Care = "" })
             return false;
         if (now.Host != address)
             Write(root, now with { Host = address });

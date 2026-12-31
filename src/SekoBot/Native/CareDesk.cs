@@ -39,6 +39,15 @@ internal sealed class CareDesk(string root, Func<CareOrder, Func<CareSaid, bool>
     internal static string PublicKey(string root) =>
         Convert.ToBase64String(new CareDesk(root, (_, _, _) => Task.FromResult(false), "").Key().ExportSubjectPublicKeyInfo());
 
+    /// <summary>A new key; the old one (this Windows can't open it) is put aside. Machines that know the old one have to be
+    /// told: switched off and on there.</summary>
+    internal static void Renew(string root)
+    {
+        string path = System.IO.Path.Combine(root, KeyFile);
+        if (System.IO.File.Exists(path))
+            System.IO.File.Move(path, path + ".eski", overwrite: true);
+    }
+
     internal CareOrder Sign(CareAsk ask)
     {
         var body = JsonSerializer.SerializeToUtf8Bytes(ask);

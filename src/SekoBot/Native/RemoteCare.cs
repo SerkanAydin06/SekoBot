@@ -87,7 +87,9 @@ internal sealed class RemoteCare(string root, string run, Func<string> name, Act
                 else if (now.Key != order.Key)
                 {
                     if (_refused != order.Key)
-                        log($"⛔ Uzaktan bakım: başka bir bilgisayarın ({Print(order.Key)}) emri reddedildi.");
+                        log(UI.LiveLink.Read(root).Care == order.Key
+                            ? $"⛔ Uzaktan bakım: ana bilgisayarın anahtarı değişmiş ({Print(order.Key)}). Bunu sen yaptıysan bu makinede \"Anlık takip\" penceresinden uzaktan bakımı bir kez kapatıp aç."
+                            : $"⛔ Uzaktan bakım: başka bir bilgisayarın ({Print(order.Key)}) emri reddedildi.");
                     _refused = order.Key;
                     return null;
                 }
