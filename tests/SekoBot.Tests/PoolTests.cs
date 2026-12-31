@@ -233,6 +233,48 @@ public sealed class PoolTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_held_by_another_program_is_not_taken_for_deleted()
+    {
+        var pool = new FakePool();
+        Write("A", "engeller.json", """{"a":1}""");
+        var a = Sync("A", pool);
+        await a.RoundAsync();
+        using (new FileStream(Path.Combine(Pc("A"), "engeller.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            await a.RoundAsync();
+        SameJson("""{"a":1}""", pool.Text("engeller.json"));
+        await a.RoundAsync();
+        SameJson("""{"a":1}""", Read("A", "engeller.json"));
+    }
+
+    [Fact]
+    public async Task Half_a_file_goes_to_nobody_and_is_made_whole_from_the_pool()
+    {
+        var pool = new FakePool();
+        Write("A", "npc-yerleri.json", """{"a":1}""");
+        PoolSync a = Sync("A", pool), b = Sync("B", pool);
+        await a.RoundAsync();
+        await b.RoundAsync();
+        _now += TimeSpan.FromHours(1);
+        Write("A", "npc-yerleri.json", """{"a":1,"b":""");
+        await a.RoundAsync();
+        SameJson("""{"a":1}""", pool.Text("npc-yerleri.json"));
+        SameJson("""{"a":1}""", Read("A", "npc-yerleri.json"));
+        Assert.Equal("""{"a":1,"b":""", Read("A", "npc-yerleri.json.bozuk"));
+        await b.RoundAsync();
+        SameJson("""{"a":1}""", Read("B", "npc-yerleri.json"));
+        // Never in the pool yet: it waits until it is whole.
+        Write("A", "ulasilamaz.json", "{");
+        await a.RoundAsync();
+        Assert.Null(pool.Text("ulasilamaz.json"));
+    }
+
+    [Theory]
+    [InlineData(@"haritalar/..\..\x.exe")]
+    [InlineData("haritalar/../x.exe")]
+    [InlineData("haritalar/x:y")]
+    public void A_name_in_the_pool_never_leads_out_of_the_data_folder(string name) => Assert.Null(PoolFiles.RuleOf(name));
+
+    [Fact]
     public async Task A_deleted_farm_area_goes_from_every_computer()
     {
         var pool = new FakePool();

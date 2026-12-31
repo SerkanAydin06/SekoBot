@@ -32,7 +32,8 @@ internal sealed record PoolRule(string Pattern, PoolKind Kind, TimeSpan Gap, boo
         return path.Length >= head.Length + tail.Length
                && path.StartsWith(head, StringComparison.OrdinalIgnoreCase)
                && path.EndsWith(tail, StringComparison.OrdinalIgnoreCase)
-               && !path[head.Length..^tail.Length].Contains('/');
+               // No folder in the name, Windows' own kind neither: a name in the pool never leads out of the data folder.
+               && path[head.Length..^tail.Length].IndexOfAny(['/', '\\', ':']) < 0;
     }
 }
 
@@ -97,7 +98,8 @@ internal static class PoolFiles
     /// <summary>The rule for a path (the first that fits); null: not pooled.</summary>
     public static PoolRule? RuleOf(string path)
     {
-        if (path.EndsWith(".lock", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+        if (path.EndsWith(".lock", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith(".bozuk", StringComparison.OrdinalIgnoreCase))
             return null;
         return Rules.FirstOrDefault(r => r.Matches(path));
     }

@@ -122,18 +122,42 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private static byte[]? Read(string file)
+    /// <summary>False: the file is there but another program holds it. Taken for "not there", it went out of the pool and off
+    /// every other computer.</summary>
+    /// <param name="content">Null with true: there is no such file.</param>
+    private static bool TryRead(string file, out byte[]? content)
     {
-        try
-        {
-            if (!File.Exists(file))
-                return null;
-            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var memory = new MemoryStream();
-            stream.CopyTo(memory);
-            return memory.ToArray();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+        content = null;
+        for (int i = 0; i < 5; i++)
+            try
+            {
+                if (!File.Exists(file))
+                    return true;
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var memory = new MemoryStream();
+                stream.CopyTo(memory);
+                content = memory.ToArray();
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(40); }
+        return false;
+    }
+
+    private static byte[]? Read(string file) => TryRead(file, out var content) ? content : null;
+
+    /// <summary>Half a file, or one the disk lost: neither sent nor taken.</summary>
+    private static bool Broken(PoolRule rule, byte[] content) => rule.Kind != PoolKind.Whole && PoolMerge.Parse(content) == null;
+
+    /// <summary>This computer's copy is broken: put aside, the pool's in its place.</summary>
+    private bool Heal(string path, PoolRule rule, byte[] pooled, string? rawId)
+    {
+        try { File.Copy(FileOf(path), FileOf(path) + ".bozuk", overwrite: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        if (!Put(path, pooled, rawId))
+            return false;
+        KeepBase(path, rule, pooled);
+        Trouble.Tell($"Bozuk dosya ortak havuzdaki sağlamıyla değiştirildi: {path}");
+        return true;
     }
 
     /// <summary>Writes a file the pool brought, unless the bot changed it meanwhile (then it waits a round).</summary>
@@ -148,8 +172,7 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
             using var gate = json ? Bot.SharedFile.Hold(file + ".lock") : null;
             if (json && gate == null)
                 return false;
-            var now = Read(file);
-            if ((now == null ? null : GitId.Of(now)) != wasId)
+            if (!TryRead(file, out var now) || (now == null ? null : GitId.Of(now)) != wasId)
                 return false;
             if (content == null)
                 File.Delete(file);
@@ -235,7 +258,8 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
         {
             if (PoolFiles.RuleOf(path) is not { } rule)
                 continue;
-            byte[]? local = Read(FileOf(path));
+            if (!TryRead(FileOf(path), out byte[]? local))
+                continue; // held by another program just now: the next round
             string? rawId = RawId(local), localId = PoolId(rule, local, rawId);
             string? remoteId = _state.Tree.GetValueOrDefault(path);
             string? baseId = _state.Base.GetValueOrDefault(path);
@@ -249,6 +273,12 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
             if (!hereChanged)
             {
                 byte[]? pooled = await FetchAsync(rule, remoteId, cancel);
+                if (pooled != null && Broken(rule, pooled))
+                {
+                    if (local != null && !Broken(rule, local))
+                        send[path] = local; // the whole one goes back
+                    continue;
+                }
                 if (Put(path, pooled, rawId))
                 {
                     KeepBase(path, rule, pooled);
@@ -261,6 +291,19 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
                 // Changed on both sides.
                 byte[]? pooled = await FetchAsync(rule, remoteId, cancel);
                 byte[]? result;
+                bool brokenHere = local != null && Broken(rule, local);
+                if (pooled != null && Broken(rule, pooled))
+                {
+                    if (local != null && !brokenHere)
+                        send[path] = local;
+                    continue;
+                }
+                if (brokenHere)
+                {
+                    if (pooled != null && Heal(path, rule, pooled, rawId))
+                        came.Add(path);
+                    continue;
+                }
                 if (local == null || pooled == null)
                     result = local ?? pooled; // taken out on one side, changed on the other: the changed one stays
                 else if (rule.Kind == PoolKind.PoolFirst && baseId == null)
@@ -288,6 +331,12 @@ internal sealed class PoolSync(string root, IPoolRemote remote, Func<DateTime>? 
             }
             if (_state.Sent.TryGetValue(path, out var last) && now - last < rule.Gap && remoteId != null)
                 continue; // sent a short while ago: the bot writes it often
+            if (local != null && Broken(rule, local))
+            {
+                if (await FetchAsync(rule, remoteId, cancel) is { } whole && !Broken(rule, whole) && Heal(path, rule, whole, rawId))
+                    came.Add(path);
+                continue;
+            }
             send[path] = local;
         }
         var went = new List<string>();
