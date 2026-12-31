@@ -186,6 +186,20 @@ internal static class UpdateService
     }
 
     /// <summary>
+    /// cmd started on the script. All of it in one more pair of quotes (/S takes just those off): a list of arguments leaves cmd
+    /// to take the script's own quotes off, and with a space in the temp folder's path ("C:\Users\Ali Can\…") it ran nothing:
+    /// PARDUS closed for the update and never came back.
+    /// </summary>
+    internal static ProcessStartInfo Installer(string script, string executable, string replacement, int pid) => new()
+    {
+        FileName = "cmd.exe",
+        Arguments = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"/D /S /C \"\"{script}\" \"{executable}\" \"{replacement}\" {pid}\""),
+        UseShellExecute = false,
+        CreateNoWindow = true,
+        WorkingDirectory = Path.GetDirectoryName(executable)!,
+    };
+
+    /// <summary>
     /// An EXE cannot reliably replace itself while running. Launch Windows cmd
     /// to wait until this process (by PID) has exited, swap verified files, and restart.
     /// </summary>
@@ -242,24 +256,12 @@ exit /B 0
 """;
 
         File.WriteAllText(updaterFile, script, new UTF8Encoding(false));
-        var launch = new ProcessStartInfo
-        {
-            FileName = "cmd.exe",
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = Path.GetDirectoryName(executable)!
-        };
+        var launch = Installer(updaterFile, executable, update.FilePath, Environment.ProcessId);
         if (update.TelegramChat is { } chat)
         {
             launch.Environment["SEKOBOT_UPDATED_CHAT"] = chat;
             launch.Environment["SEKOBOT_UPDATED_VERSION"] = update.Version;
         }
-        launch.ArgumentList.Add("/D");
-        launch.ArgumentList.Add("/C");
-        launch.ArgumentList.Add(updaterFile);
-        launch.ArgumentList.Add(executable);
-        launch.ArgumentList.Add(update.FilePath);
-        launch.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
         using var updater = Process.Start(launch)
             ?? throw new InvalidOperationException("Windows güncelleme işlemi başlatılamadı.");
