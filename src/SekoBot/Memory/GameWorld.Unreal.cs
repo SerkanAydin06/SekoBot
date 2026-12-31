@@ -199,6 +199,7 @@ internal sealed partial class GameWorldReader
     /// <summary>An Unreal FString (pointer to UTF-16 text, length with the closing zero).</summary>
     /// <summary>Where each of the game's texts is (number → its FString), read once; null until read.</summary>
     private Dictionary<int, long>? _texts;
+    private (long Data, int Count) _textsAt;
     private const int TextEntrySize = 32; // TSetElement<TPair<int, FString>>: key, pad, FString (16), hash next / index
 
     /// <summary>A message as the game shows it: its own "SYSTEM" messages are text numbers (see <see cref="GameTexts"/>).</summary>
@@ -207,14 +208,14 @@ internal sealed partial class GameWorldReader
     /// <summary>One of the game's texts by its number (m2data.Locale); null when there is none.</summary>
     private string? GameText(int id)
     {
-        if (_texts == null)
+        long instance = Pointer(_moduleBase + _gameInstance);
+        long map = instance + Offset(Pointer(instance + ObjClass), "m2data_C", "Locale");
+        long data = Pointer(map);
+        int count = Int32(map + 8) ?? 0;
+        // Read while the game was still loading its texts, the list was short or has moved since: read again.
+        if (_texts == null || _textsAt != (data, count))
         {
             var texts = new Dictionary<int, long>();
-            long instance = Pointer(_moduleBase + _gameInstance);
-            long cls = Pointer(instance + ObjClass);
-            long map = instance + Offset(cls, "m2data_C", "Locale");
-            long data = Pointer(map);
-            int count = Int32(map + 8) ?? 0;
             if (MemoryReads.IsPointer(data) && count is > 0 and < 100_000)
             {
                 var bytes = new byte[count * TextEntrySize];
@@ -225,6 +226,7 @@ internal sealed partial class GameWorldReader
             if (texts.Count == 0)
                 return null; // not read yet (loading): tried again next time
             _texts = texts;
+            _textsAt = (data, count);
         }
         return _texts.TryGetValue(id, out long at) ? ReadFString(at, 400) is { Length: > 0 } text ? text : null : null;
     }
