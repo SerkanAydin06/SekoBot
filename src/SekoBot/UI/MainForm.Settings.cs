@@ -402,6 +402,9 @@ internal sealed partial class MainForm
         OnOff(safe, "GM görünce dur", "", () => _profile.StopNearGm, v => _profile.StopNearGm = v);
         OnOff(safe, "Şehre girince dur", "", () => _profile.StopInSafeZone, v => _profile.StopInSafeZone = v);
         OnOff(safe, "IP değişirse oyunu kapat", "Oyundayken dış IP değişince.", () => _profile.QuitOnIpChange, v => _profile.QuitOnIpChange = v);
+        OnOff(safe, "Aynı IP'den girişi yasakla", "Kapalıysa aynı IP'den birden fazla oyuna izin verilir.", () => _profile.ForbidSameIp, v => _profile.ForbidSameIp = v,
+            "Açıkken: başka makinen aynı IP ile oyundaysa bu oyun açılmaz ve giriş yapılmaz; ikisi de oyundaysa sonradan giren kapatılır. " +
+            "Kapalıyken: aynı IP'den istediğin kadar oyun açık kalabilir. Her botta ayrı ayarlanır.");
         // The character's kingdom: players of another one count as a danger (the game doesn't tell its own while playing).
         Choice(safe, "Irkım", "Başka ırktan oyuncu tehlike sayılır.", ["Seçilmedi", "Kırmızı", "Sarı", "Mavi"], () => _profile.Empire, v =>
         {

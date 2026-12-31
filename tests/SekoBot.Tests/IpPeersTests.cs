@@ -33,6 +33,28 @@ public class IpPeersTests
     }
 
     [Fact]
+    public void The_same_address_is_forbidden_unless_the_user_allows_it()
+    {
+        Assert.True(new SekoBot.Config.BotProfile().ForbidSameIp);
+        // A profile saved before the setting keeps the rule it had.
+        Assert.True(System.Text.Json.JsonSerializer.Deserialize<SekoBot.Config.BotProfile>("{}")!.ForbidSameIp);
+        var others = new[] { Heard(Note("B#1", "1.2.3.4", true, 5)) };
+        Assert.Equal("B#1", IpPeers.Blocks(true, others, "1.2.3.4")?.Key);
+        Assert.Null(IpPeers.Blocks(false, others, "1.2.3.4"));
+    }
+
+    [Fact]
+    public void A_game_closed_for_a_clash_returns_when_the_address_is_free_or_allowed()
+    {
+        var now = new DateTime(2027, 1, 1, 12, 0, 0);
+        var steady = TimeSpan.FromMinutes(3);
+        Assert.False(IpPeers.MayReturn(true, DateTime.MinValue, now, steady));
+        Assert.False(IpPeers.MayReturn(true, now.AddMinutes(-2), now, steady));
+        Assert.True(IpPeers.MayReturn(true, now.AddMinutes(-3), now, steady));
+        Assert.True(IpPeers.MayReturn(false, DateTime.MinValue, now, steady));
+    }
+
+    [Fact]
     public void Notes_go_and_come_whole_and_strangers_are_not_taken()
     {
         var n = Note("A#1", "1.2.3.4", true, 3);

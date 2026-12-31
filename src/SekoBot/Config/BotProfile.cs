@@ -188,6 +188,9 @@ internal sealed class BotProfile
     public bool StopInSafeZone { get; set; } = false;
     /// <summary>The internet address changing while in the game closes the game (a VPN dropping, the modem reconnecting).</summary>
     public bool QuitOnIpChange { get; set; } = false;
+    /// <summary>One internet address, one game: no login while another of the user's machines is in its game with the same address,
+    /// and of two in with one address the one in later is closed. Off: several games may be in with one address.</summary>
+    public bool ForbidSameIp { get; set; } = true;
 
     /// <summary>The named profile this PARDUS plays with (see <see cref="NamedProfiles"/>; empty: before profiles).</summary>
     public string ActiveProfile { get; set; } = "";

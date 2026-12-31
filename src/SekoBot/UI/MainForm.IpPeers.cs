@@ -7,7 +7,8 @@ namespace SekoBot.UI;
 /// One internet address, one game (the user 2026-12-21): this PARDUS tells the user's other machines its address and
 /// hears theirs (<see cref="IpPeers"/>). While another machine is in its game with the same address this one doesn't
 /// open the game, log in or choose its character; two in with one address: the one in later is stopped and closed, and
-/// opened again (the same character and work) once no other machine has been on its address for a while.
+/// opened again (the same character and work) once no other machine has been on its address for a while. Only with the
+/// setting "Aynı IP'den girişi yasakla" (<see cref="Config.BotProfile.ForbidSameIp"/>, on unless turned off).
 /// </summary>
 internal sealed partial class MainForm
 {
@@ -80,7 +81,7 @@ internal sealed partial class MainForm
             WriteLog(heard.Length > 0 ? $"🌐 IP denetimi: öbür makineler duyuluyor ({heard})." : "🌐 IP denetimi: başka makine duyulmuyor.");
         }
 
-        var with = IpPeers.InWith(others, link.PublicIp);
+        var with = IpPeers.Blocks(_profile.ForbidSameIp, others, link.PublicIp);
         if (with == null)
         {
             _clashSince = DateTime.MinValue;
@@ -105,12 +106,12 @@ internal sealed partial class MainForm
 
         // Closed for a clash: opened again once the address has been ours alone for a while.
         if (_clashClosed && _engine == null && _restart == RestartStage.None && !_closeOnly && _ipBack == null
-            && _ipFreeSince != DateTime.MinValue && now - _ipFreeSince >= IpSteadyFor && link.PublicIp.Length > 0)
+            && IpPeers.MayReturn(_profile.ForbidSameIp, _ipFreeSince, now, IpSteadyFor) && link.PublicIp.Length > 0)
         {
             _clashClosed = false;
             var (mode, work, who, _) = _clashWork;
-            string reply = OpenGameCommand(work, "IP artık başka makinede yok", mode, who) ?? "Oyun zaten bağlı.";
-            string text = $"🌐 IP ({link.PublicIp}) {IpSteadyFor.TotalMinutes:0} dk başka makinede görülmedi. " + reply;
+            string reply = OpenGameCommand(work, _profile.ForbidSameIp ? "IP artık başka makinede yok" : "aynı IP'ye izin verildi", mode, who) ?? "Oyun zaten bağlı.";
+            string text = (_profile.ForbidSameIp ? $"🌐 IP ({link.PublicIp}) {IpSteadyFor.TotalMinutes:0} dk başka makinede görülmedi. " : "🌐 Aynı IP'den girişe izin verildi. ") + reply;
             WriteLog(text);
             TellTelegram(text);
         }
@@ -132,7 +133,7 @@ internal sealed partial class MainForm
         _closingCharacter = character;
         StopBot("IP başka makineyle aynı", byUser: true);
         CloseGameNow(game);
-        string text = $"🔴 IP aynı: {Who(with)} de {ip} ile oyunda (o daha önce girmişti). Bu oyun kapatılıyor; " +
+        string text = $"🔴 IP aynı: {Who(with)} de {ip} ile oyunda (o daha önce girmişti). Bu oyun kapatılıyor (ayar: Aynı IP'den girişi yasakla); " +
                       $"IP {IpSteadyFor.TotalMinutes:0} dk başka makinede görülmezse oyun açılıp " +
                       (work ? $"{ModeName(mode)} devam edecek." : "girilecek (bot çalışmıyordu; başlatılmayacak).");
         WriteLog(text);
@@ -151,13 +152,13 @@ internal sealed partial class MainForm
         if (_peers is not { } peers || _link is not { PublicIp.Length: > 0 } link)
             return false;
         var heard = peers.Others(now);
-        if (IpPeers.InWith(heard.Concat(MachineNotes.AsPeers(_papers, heard, now)), link.PublicIp) is not { } with)
+        if (IpPeers.Blocks(_profile.ForbidSameIp, heard.Concat(MachineNotes.AsPeers(_papers, heard, now)), link.PublicIp) is not { } with)
             return false;
         string key = with.Key + link.PublicIp;
         if (_takenTold != key)
         {
             _takenTold = key;
-            string text = $"⛔ IP aynı: {Who(with)} de {link.PublicIp} ile oyunda; {what}. IP farklı olunca devam edilecek.";
+            string text = $"⛔ IP aynı: {Who(with)} de {link.PublicIp} ile oyunda; {what}. IP farklı olunca devam edilecek (ayar: Aynı IP'den girişi yasakla).";
             WriteLog(text);
             TellTelegram(text);
         }

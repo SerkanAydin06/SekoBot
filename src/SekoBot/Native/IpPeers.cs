@@ -62,6 +62,13 @@ internal sealed class IpPeers : IDisposable
     internal static Note? InWith(IEnumerable<Peer> others, string ip) =>
         ip.Length == 0 ? null : others.Select(p => p.Said).Where(n => n.InGame && n.Ip == ip).OrderBy(n => n.InSinceUtc).FirstOrDefault();
 
+    /// <summary>The machine this one has to give way to by the user's setting (null: none, or several games allowed on one address).</summary>
+    internal static Note? Blocks(bool forbidden, IEnumerable<Peer> others, string ip) => forbidden ? InWith(others, ip) : null;
+
+    /// <summary>Closed for a clash: whether to open again (the address ours alone long enough, or one address allowed again).</summary>
+    internal static bool MayReturn(bool forbidden, DateTime freeSince, DateTime now, TimeSpan steady) =>
+        !forbidden || freeSince != DateTime.MinValue && now - freeSince >= steady;
+
     /// <summary>Both in with one address: the one in later goes (in at the same moment: the later key).</summary>
     internal static bool Yields(Note me, Note other) =>
         me.InSinceUtc > other.InSinceUtc || me.InSinceUtc == other.InSinceUtc && string.CompareOrdinal(me.Key, other.Key) > 0;

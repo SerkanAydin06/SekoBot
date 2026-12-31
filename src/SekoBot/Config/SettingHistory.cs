@@ -66,7 +66,7 @@ internal static class SettingHistory
         [nameof(BotProfile.AttackersFirst)] = "Önce bana saldıranı kes", [nameof(BotProfile.MaxMobLevel)] = "En yüksek mob seviyesi", [nameof(BotProfile.OnlyMobs)] = "Sadece bu moblar", [nameof(BotProfile.SkipMobs)] = "Bu mobları atla",
         [nameof(BotProfile.Metins)] = "Metin taşları", [nameof(BotProfile.PickUpDrops)] = "Yerdeki eşyaları topla", [nameof(BotProfile.LootYang)] = "Yang topla", [nameof(BotProfile.LootPotions)] = "İksir topla",
         [nameof(BotProfile.LootEquipment)] = "Silah / zırh topla", [nameof(BotProfile.LootOther)] = "Diğer eşyaları topla", [nameof(BotProfile.DropRangeMetres)] = "Eşyaya gitme uzaklığı (metre)",
-        [nameof(BotProfile.StopInSafeZone)] = "Şehre girince dur", [nameof(BotProfile.QuitOnIpChange)] = "IP değişirse oyunu kapat", [nameof(BotProfile.Breaks)] = "Ara sıra kısa mola ver",
+        [nameof(BotProfile.StopInSafeZone)] = "Şehre girince dur", [nameof(BotProfile.QuitOnIpChange)] = "IP değişirse oyunu kapat", [nameof(BotProfile.ForbidSameIp)] = "Aynı IP'den girişi yasakla", [nameof(BotProfile.Breaks)] = "Ara sıra kısa mola ver",
         [nameof(BotProfile.BreakEveryMin)] = "Kısa mola aralığı (dk)", [nameof(BotProfile.BreakSeconds)] = "Kısa mola süresi (sn)", [nameof(BotProfile.LogoutBreaks)] = "Belli aralıkla oyundan çık",
         [nameof(BotProfile.LogoutPlayMin)] = "Çalışma süresi (dk)", [nameof(BotProfile.LogoutRestMin)] = "Mola süresi (dk)", [nameof(BotProfile.StopAtLevel)] = "Bu seviyede dur", [nameof(BotProfile.StopAfterHours)] = "Şu kadar saat sonra dur",
         [nameof(BotProfile.StopNearGm)] = "GM görünce dur", [nameof(BotProfile.LootEquipmentMinGold)] = "Silah / zırh satış fiyatı en az", [nameof(BotProfile.LootBonuses)] = "Efsun listesi",
