@@ -452,6 +452,31 @@ public class GameWorldTests
     }
 
     [Fact]
+    public void Reads_every_kind_of_mob_of_the_game()
+    {
+        var (game, level, actors, _) = World(out long gameData);
+        SetActors(game, level, actors);
+        game.Memory.WriteLong(gameData + GameWorldReader.ObjClass, game.Class("m2data_C", ("mobs", 0x1180)));
+        const int stride = 0x198;
+        long data = game.Alloc(3 * stride);
+        foreach (var (i, key, vnum) in new[] { (0, 101, 101), (1, 8001, 8001), (2, 5, 77) }) // the last isn't a mob
+        {
+            game.Int(data + i * stride, key);
+            game.Int(data + i * stride + 8, vnum);
+            game.FString(data + i * stride + 8 + 8, "Tür " + vnum);
+            game.Int(data + i * stride + 8 + 0x3C, 9);
+            game.Int(data + i * stride + 8 + 0xB4, 250);
+        }
+        game.Memory.WriteLong(gameData + 0x1180, data);
+        game.Int(gameData + 0x1188, 3);
+        using var reader = new GameWorldReader(game.Memory, Module);
+        reader.Read();
+        var kinds = reader.ReadMobKinds();
+        Assert.Equal([101, 8001], kinds.Keys.Order());
+        Assert.Equal(("Tür 8001", 9, 250), (kinds[8001].Name, kinds[8001].Level, kinds[8001].Traits!.MaxHp));
+    }
+
+    [Fact]
     public void The_botter_window_is_told_only_while_it_shows()
     {
         var (game, level, actors, _) = World(out long gameData);

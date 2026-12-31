@@ -15,6 +15,55 @@ internal sealed partial class GameWorldReader
 {
     private const int MoverKind = 0xC;
 
+    // TMap<int, mob> element: key (padded to 8), mob, hash links.
+    private const int KindStride = 8 + MobStride + 8;
+
+    /// <summary>Every kind of mob and Metin stone in the game by its number (m2data.mobs, 1726 of them), whatever map it is
+    /// on; empty when it can't be read. Each entry is checked (its key is the kind's own number).</summary>
+    public Dictionary<int, MobInfo> ReadMobKinds()
+    {
+        var kinds = new Dictionary<int, MobInfo>();
+        if (!_located)
+            return kinds;
+        long instance = Pointer(_moduleBase + _gameInstance);
+        long instanceClass = Pointer(instance + ObjClass);
+        if (ClassName(instanceClass) != "m2data_C" || Offset(instanceClass, "m2data_C", "mobs") is not (> 0 and var offset))
+            return kinds;
+        long data = Pointer(instance + offset);
+        int count = Int32(instance + offset + 8) ?? 0;
+        if (!MemoryReads.IsPointer(data) || count is <= 0 or > 50_000)
+            return kinds;
+        var chunk = new byte[64 * KindStride];
+        for (int first = 0; first < count; first += 64)
+        {
+            int n = Math.Min(64, count - first);
+            if (!_memory.Read(data + (long)first * KindStride, chunk, n * KindStride))
+                continue;
+            for (int i = 0; i < n; i++)
+            {
+                int at = i * KindStride, vnum = BitConverter.ToInt32(chunk, at);
+                if (vnum > 0 && vnum == BitConverter.ToInt32(chunk, at + 8)
+                    && ReadMobKind(data + (long)(first + i) * KindStride + 8, chunk, at + 8) is { } kind)
+                    kinds[vnum] = kind;
+            }
+        }
+        return kinds;
+    }
+
+    /// <summary>The game's "mob" struct at <paramref name="mob"/>, its bytes at <paramref name="at"/>; null without a name.</summary>
+    private MobInfo? ReadMobKind(long mob, byte[] bytes, int at)
+    {
+        string name = ReadFString(mob + 0x8, 64);
+        if (name.Length == 0)
+            return null;
+        int Int(int offset) => BitConverter.ToInt32(bytes, at + offset);
+        return new MobInfo(Int(0), name, Int(0x3C), Int(0xC8), Int(0xC0), Int(0xC4), Int(0xE4), 1)
+        {
+            Traits = new MobTraits(ReadFString(mob + 0x18, 32), ReadFString(mob + 0x58, 128), ReadFString(mob + 0x48, 128),
+                Int(0xCC), Int(0xAC), Int(0xB0), Int(0xB4), Int(0xDC), Int(0xF4), Int(0xF8)),
+        };
+    }
+
     /// <summary>Every mob the game knows on this map; null when it can't be read.</summary>
     public List<MapMob>? ReadMapMobs() => ReadMovers("mobs");
 

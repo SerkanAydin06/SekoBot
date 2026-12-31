@@ -5,9 +5,8 @@ using SekoBot.Memory;
 namespace SekoBot.Bot;
 
 /// <summary>
-/// "En iyi alanı bul": the character looks around (where it stands, then a short walk ~30 m to
-/// each side, about a minute), every mob seen is remembered, and <see cref="FarmSpotFinder"/>
-/// picks the best place. It is saved in the profile; with "Kayıtlı alanda başla" the bot walks
+/// "En iyi alanı bul": <see cref="FarmSpotFinder"/> picks the best place from the game's list of the whole map, at once.
+/// Without the list the character looks around (where it stands, then a short walk ~30 m to each side, about a minute). It is saved in the profile; with "Kayıtlı alanda başla" the bot walks
 /// there before it starts farming.
 /// </summary>
 internal sealed partial class BotEngine
@@ -51,8 +50,42 @@ internal sealed partial class BotEngine
 
     public void StopAreaScan() => _scanCts?.Cancel();
 
+    /// <summary>How far the best place is looked for on the whole map (world units, 300 m).</summary>
+    private const double WholeMapReach = 30_000;
+
+    /// <summary>The best place on the whole map the character can walk to and whose mobs it can take; null when none is known.</summary>
+    private FarmSpot? BestOnMap(WorldSnapshot world, CancellationToken token)
+    {
+        var profile = Profile;
+        var now = DateTime.Now;
+        var mobs = WholeMap(world).Where(m => !MobFit.TooHard(m, profile, world.Level) && !_noGo.Blocked(world.MapName, m.Position, now)).ToList();
+        var terrain = _terrain.Of(world.MapName);
+        var shut = new List<Vec3>();
+        for (int i = 0; i < 6; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var spot = FarmSpotFinder.Best(mobs, profile, world.Player, world.MapName, world.AttackPower, WholeMapReach, RespawnSeconds,
+                at => shut.All(s => s.DistanceXY(at) > 2000), world.Level);
+            if (spot == null || terrain == null || terrain.WayTo(world.Player, spot.Position, room: WholeMapReach, roads: true) is { Count: > 0 })
+                return spot;
+            shut.Add(spot.Position); // behind a wall or a cliff: the next best
+        }
+        return null;
+    }
+
+    private string SpotFound(FarmSpot spot, Vec3 from, string where)
+    {
+        Profile.FarmSpot = spot;
+        string found = $"En iyi farm alanı bulundu ✓ ({where}, {spot.Position.DistanceXY(from) / 100:0} m uzakta): 15 m içinde {spot.Mobs} mob — {spot.Names}. ";
+        return found + (Profile.MySpot is { } mine && mine.MapName == spot.MapName
+            ? "Kendi kaydettiğin alan öncelikli: bot buraya gitsin istersen onu sil."
+            : "\"Kayıtlı alanda başla\" işaretliyse bot başlayınca oraya gider.");
+    }
+
     private async Task<string> ScanAreaAsync(CancellationToken token)
     {
+        if (World is { } here && BestOnMap(here, token) is { } best)
+            return SpotFound(best, here.Player, "bütün haritaya bakıldı");
         var seen = new Dictionary<int, WorldMob>();
         void Look()
         {
@@ -79,10 +112,7 @@ internal sealed partial class BotEngine
         var spot = FarmSpotFinder.Best(seen.Values, Profile, start, startWorld.MapName, World?.AttackPower ?? 0, respawn: RespawnSeconds, level: startWorld.Level);
         if (spot == null)
             return "En iyi alan bulunamadı: çevrede uygun mob görülmedi (Hedef sekmesindeki filtrelere de bak).";
-        Profile.FarmSpot = spot;
-        double metres = spot.Position.DistanceXY(World?.Player ?? start) / 100;
-        return $"En iyi farm alanı bulundu ✓ ({metres:0} m uzakta): 15 m içinde {spot.Mobs} mob — {spot.Names}. " +
-               "\"Kayıtlı alanda başla\" işaretliyse bot başlayınca oraya gider.";
+        return SpotFound(spot, World?.Player ?? start, "yakın çevreye bakıldı");
     }
 
     /// <summary>Walks to a world point with W/A/S/D (directions from the camera), looking around on the way.</summary>

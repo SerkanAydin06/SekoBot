@@ -17,12 +17,37 @@ internal sealed partial class BotEngine
             (mobs, metins) = (_world?.ReadMapMobs(), _world?.ReadMapMetins());
         if (mobs == null)
             return;
-        var kinds = MapMobs;
-        var names = new Dictionary<int, string>();
-        foreach (var kind in kinds)
-            names[kind.Vnum] = kind.Name;
-        foreach (string line in _census.Look(world.MapName, world.Player, mobs, metins ?? [], vnum => names.GetValueOrDefault(vnum, ""), now))
+        var kinds = MobKinds();
+        foreach (string line in _census.Look(world.MapName, world.Player, mobs, metins ?? [], vnum => kinds.GetValueOrDefault(vnum)?.Name ?? "", now))
             _log(line);
+    }
+
+    private Dictionary<int, MobInfo> _mobKinds = [];
+    private IReadOnlyList<MobInfo>? _mobKindsFrom;
+
+    /// <summary>Every kind of the game, and this map's as the map lists them.</summary>
+    private Dictionary<int, MobInfo> MobKinds()
+    {
+        var here = MapMobs;
+        lock (_worldGate)
+        {
+            if (_mobKinds.Count > 0 && ReferenceEquals(here, _mobKindsFrom))
+                return _mobKinds;
+            var kinds = _world?.ReadMobKinds() ?? [];
+            foreach (var kind in here)
+                kinds[kind.Vnum] = kind;
+            _mobKindsFrom = here;
+            return _mobKinds = kinds;
+        }
+    }
+
+    /// <summary>The mobs and Metin stones of the whole map, as the farm-spot finder takes them; empty when the list can't be read.</summary>
+    private List<WorldMob> WholeMap(WorldSnapshot world)
+    {
+        List<MapMob> all;
+        lock (_worldGate)
+            all = [.. _world?.ReadMapMobs() ?? [], .. _world?.ReadMapMetins() ?? []];
+        return MapCensus.Fightable(all, MobKinds(), world.Stats?.MaxHp ?? 0);
     }
 
     /// <summary>

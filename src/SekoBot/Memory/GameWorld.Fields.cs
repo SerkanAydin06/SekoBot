@@ -165,6 +165,7 @@ internal sealed partial class GameWorldReader
         // Every mob and Metin stone of the map (seen 2027-01-01); 0: found by name only.
         ("gameManager", "mobs", 0),
         ("gameManager", "metins", 0),
+        ("m2data_C", "mobs", 0), // every kind of mob in the game (number → mob)
         ("m2data_C", "botter", 0),
         ("m2data_C", "iskillData", 0x460),
         ("m2data_C", "PrivateShopView", 0x1428),

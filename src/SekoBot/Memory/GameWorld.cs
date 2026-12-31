@@ -216,10 +216,13 @@ internal sealed partial class GameWorldReader : IDisposable
         }
         var progress = ReadProgress(loader);
         // The mobs of this map: read when the map changes (and again a little later if still empty).
-        if (mapName.Length > 0 && (mapName != _mobsMap || MapMobs.Count == 0 && DateTime.UtcNow - _mobsTriedAt > TimeSpan.FromSeconds(30)))
+        // The game fills the list as it goes (seen 2027-01-01: read on arrival it had a third of the kinds): read again when it grew.
+        if (mapName.Length > 0 && (mapName != _mobsMap || DateTime.UtcNow - _mobsTriedAt > TimeSpan.FromSeconds(30)
+                && (MapMobs.Count == 0 || MobTableCount(loader) > _mobsCount * 1.2)))
         {
             _mobsMap = mapName;
             _mobsTriedAt = DateTime.UtcNow;
+            _mobsCount = MobTableCount(loader);
             MapMobs = ReadMobTable(loader);
         }
         // The game's list of every item (names, types, prices): read once, then every item is known.
@@ -439,6 +442,11 @@ internal sealed partial class GameWorldReader : IDisposable
 
     private const int MobStride = 0x188;   // the game's "mob" struct (vnum … Height at 0x180)
 
+    private int MobTableCount(long loader) =>
+        MemoryReads.IsPointer(loader) ? Int32(loader + Offset(Pointer(loader + ObjClass), "loader", "tempData1") + 8) ?? 0 : 0;
+
+    private int _mobsCount;
+
     /// <summary>
     /// The mobs placed on the map (loader.tempData1: one entry per placed mob, ~41 000 here, 77 kinds),
     /// grouped by kind. Each entry is checked (a number and a name), so a wrong place reads nothing.
@@ -468,16 +476,8 @@ internal sealed partial class GameWorldReader : IDisposable
                     mobs[vnum] = known with { Spawns = known.Spawns + 1 };
                     continue;
                 }
-                string name = ReadFString(data + (long)(first + i) * MobStride + 0x8, 64);
-                if (name.Length == 0)
-                    continue;
-                int Int(int offset) => BitConverter.ToInt32(chunk, at + offset);
-                long mob = data + (long)(first + i) * MobStride;
-                mobs[vnum] = new MobInfo(vnum, name, Int(0x3C), Int(0xC8), Int(0xC0), Int(0xC4), Int(0xE4), 1)
-                {
-                    Traits = new MobTraits(ReadFString(mob + 0x18, 32), ReadFString(mob + 0x58, 128), ReadFString(mob + 0x48, 128),
-                        Int(0xCC), Int(0xAC), Int(0xB0), Int(0xB4), Int(0xDC), Int(0xF4), Int(0xF8)),
-                };
+                if (ReadMobKind(data + (long)(first + i) * MobStride, chunk, at) is { } kind)
+                    mobs[vnum] = kind;
             }
         }
         return [.. mobs.Values.OrderBy(m => m.Level).ThenBy(m => m.Name)];

@@ -207,7 +207,7 @@ internal sealed partial class MainForm
             : _profile.FarmSpot is { } farm
             ?$"Kayıtlı alan ({farm.MapName}, {farm.FoundAt:dd.MM HH:mm}): {farm.Mobs} mob — {farm.Names}" +
               (world != null && world.MapName == farm.MapName ? $" · {farm.Position.DistanceXY(world.Player) / 100:0} m uzakta" : "")
-            : "Kayıtlı alan yok. \"En iyi alanı bul\": karakter ~1 dk çevrede dolaşıp en verimli yeri bulur.";
+            : "Kayıtlı alan yok. \"En iyi alanı bul\": bütün haritadaki moblara bakıp en verimli yeri bulur.";
         string scanText = _engine.ScanningArea ? "■  Taramayı durdur" : _profile.FarmSpot != null ? "🔄  Alanı güncelle" : "📍  En iyi alanı bul";
         if (_findArea.Text != scanText)
             _findArea.Text = scanText;

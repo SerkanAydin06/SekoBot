@@ -78,6 +78,23 @@ internal sealed class MapCensus
         return lines;
     }
 
+    /// <summary>The listed ones that can be fought, with what the game's table says of their kind. Townsfolk are in the list too:
+    /// mobs are numbered under 8000, Metin stones 8000–8999.</summary>
+    /// <param name="myHp">The character's full HP (0: not known).</param>
+    public static List<WorldMob> Fightable(IEnumerable<MapMob> all, IReadOnlyDictionary<int, MobInfo> kinds, int myHp)
+    {
+        var mobs = new List<WorldMob>();
+        foreach (var m in all)
+            if (m.Vnum is > 0 and < 9000 && kinds.TryGetValue(m.Vnum, out var kind) && kind.Traits is { MaxHp: > 0 } t)
+                mobs.Add(new WorldMob(m.Id, m.Vnum, kind.Name, kind.Level, t.MaxHp, t.MaxHp, m.Body ?? new Vec3(m.X, m.Y, 0),
+                    IsMetin: m.Vnum >= 8000, Exp: kind.Exp, DamageMax: t.DamageMax)
+                {
+                    Boss = GameWorldReader.IsBossRank(t.Rank),
+                    HitsHard = myHp > 0 && t.DamageMax >= myHp * WorldMob.HeavyHit,
+                });
+        return mobs;
+    }
+
     private void Forget()
     {
         _near.Clear();

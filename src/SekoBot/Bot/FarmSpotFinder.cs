@@ -81,6 +81,19 @@ internal static class FarmSpotFinder
             return null;
         // Experience an hour from a group of mobs farmed together.
         double PerHour(List<WorldMob> around) => PerHourAround(around, profile, attackPower, respawn);
+        // By squares as wide as the radius: with the whole map's mobs, only those around a spot are looked at.
+        var squares = wanted.ToLookup(m => (X: Math.Floor(m.Position.X / Radius), Y: Math.Floor(m.Position.Y / Radius)));
+        List<WorldMob> Around(Vec3 spot)
+        {
+            var near = new List<WorldMob>();
+            double cx = Math.Floor(spot.X / Radius), cy = Math.Floor(spot.Y / Radius);
+            for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+                foreach (var m in squares[(cx + dx, cy + dy)])
+                    if (m.Position.DistanceXY(spot) <= Radius)
+                        near.Add(m);
+            return near;
+        }
         double minX = wanted.Min(m => m.Position.X), maxX = wanted.Max(m => m.Position.X);
         double minY = wanted.Min(m => m.Position.Y), maxY = wanted.Max(m => m.Position.Y);
         Vec3? best = null;
@@ -90,7 +103,7 @@ internal static class FarmSpotFinder
             var spot = new Vec3(x, y, from.Z);
             if (spot.DistanceXY(from) > maxDistance || allowed != null && !allowed(spot))
                 continue;
-            double score = PerHour(wanted.Where(m => m.Position.DistanceXY(spot) <= Radius).ToList());
+            double score = PerHour(Around(spot));
             if (score > bestScore)
             {
                 bestScore = score;
@@ -99,7 +112,7 @@ internal static class FarmSpotFinder
         }
         if (best is not Vec3 b)
             return null;
-        var around = wanted.Where(m => m.Position.DistanceXY(b) <= Radius).ToList();
+        var around = Around(b);
         return new FarmSpot
         {
             MapName = map,
