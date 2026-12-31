@@ -35,6 +35,10 @@ internal sealed class CareDesk(string root, Func<CareOrder, Func<CareSaid, bool>
         return _key = key;
     }
 
+    /// <summary>What the machines know this computer by (its key made the first time).</summary>
+    internal static string PublicKey(string root) =>
+        Convert.ToBase64String(new CareDesk(root, (_, _, _) => Task.FromResult(false), "").Key().ExportSubjectPublicKeyInfo());
+
     internal CareOrder Sign(CareAsk ask)
     {
         var body = JsonSerializer.SerializeToUtf8Bytes(ask);

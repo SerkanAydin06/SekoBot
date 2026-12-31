@@ -492,6 +492,11 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
                 await Task.Delay(5000);
                 continue;
             }
+            try { link = LiveLink.Signed(root, link, CareDesk.PublicKey(root)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or System.Security.Cryptography.CryptographicException)
+            {
+                Background.Quiet("Uzaktan bakım anahtarı", ex); // the line works without it
+            }
             LiveHost? host = null;
             var left = LiveTunnel.Left(root, out int port);
             try

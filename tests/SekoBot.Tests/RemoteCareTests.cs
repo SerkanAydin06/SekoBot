@@ -16,14 +16,22 @@ public class RemoteCareTests : IDisposable
     private RemoteCare Machine() => new(_there, "calisma1", () => "Ali", t => { lock (_log) _log.Add(t); });
     private static CareDesk Desk(string root, RemoteCare machine) => new(root, async (order, hear, _) => await machine.TakeAsync(order) is { } said && hear(said), "ev");
 
+    /// <summary>The pool brought the main computer's key.</summary>
+    private void Named() => LiveLink.Signed(_there, LiveLink.TurnOn(_there, "ANA"), CareDesk.PublicKey(_main));
+
     [Fact]
-    public async Task OnlyTheFirstMainComputerIsObeyedAndOnlyOnce()
+    public async Task OnlyTheMainComputerThePoolNamesIsObeyedAndOnlyOnce()
     {
         var machine = Machine();
         string other = Directory.CreateTempSubdirectory("baska").FullName;
         try
         {
             CareDesk mine = Desk(_main, machine), foreign = Desk(other, machine);
+            // Nobody is known yet, then only the one the pool names: being the first to ask isn't enough.
+            Assert.Null(await machine.TakeAsync(foreign.Sign(new("0", "calisma1", "liste", "veri"))));
+            Named();
+            Assert.Null(await machine.TakeAsync(foreign.Sign(new("0", "calisma1", "liste", "veri"))));
+            Assert.Equal("", RemoteCare.Read(_there).Key);
             var order = mine.Sign(new("1", "calisma1", "liste", "veri"));
             Assert.True((await machine.TakeAsync(order))?.Ok);
             Assert.Null(await machine.TakeAsync(order)); // played again
@@ -47,6 +55,7 @@ public class RemoteCareTests : IDisposable
     [Fact]
     public async Task FilesComeAndGoWholeAndNothingIsLost()
     {
+        Named();
         var desk = Desk(_main, Machine());
         var bytes = RandomNumberGenerator.GetBytes(RemoteCare.Part * 2 + 77);
         string here = Path.Combine(_main, "gidecek.bin"), back = Path.Combine(_main, "gelen.bin"), there = Path.Combine(_there, "alt", "dosya.bin");
@@ -72,6 +81,7 @@ public class RemoteCareTests : IDisposable
     [Fact]
     public async Task WhatMustStayStays()
     {
+        Named();
         var machine = Machine();
         var desk = Desk(_main, machine);
         foreach (string path in new[] { @"C:\", @"C:\Windows", @"C:\Windows\System32\x.dll", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"C:\Users", "veri", _there, @"veri\anlik.json", @"veri\bakim.json", @"veri\alt\..\bakim.json" })
@@ -97,6 +107,7 @@ public class RemoteCareTests : IDisposable
     public async Task OverTheRealLine()
     {
         var link = LiveLink.TurnOn(_main, "EV");
+        LiveLink.Signed(_there, LiveLink.TurnOn(_there, "EV"), CareDesk.PublicKey(_main));
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         await using var server = await LiveHost.StartAsync(link);
         var up = new CountdownEvent(2);

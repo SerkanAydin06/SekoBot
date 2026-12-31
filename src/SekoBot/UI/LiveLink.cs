@@ -12,7 +12,9 @@ namespace SekoBot.UI;
 /// computer it runs on (<see cref="LiveHost"/>), the address the others reach it at now, a login made here and a key: what
 /// goes over the line is encrypted. The private pool brings it to the other computers.
 /// </summary>
-internal sealed record LiveLink(string Host, string User, string Password, string Key, string Server)
+/// <param name="Care">The main computer's public key for looking after the machines (<see cref="Native.RemoteCare"/>): a machine
+/// takes on only that one.</param>
+internal sealed record LiveLink(string Host, string User, string Password, string Key, string Server, string Care = "")
 {
     /// <summary>In the data folder; shared through the pool.</summary>
     public const string FileName = "anlik.json";
@@ -57,7 +59,7 @@ internal sealed record LiveLink(string Host, string User, string Password, strin
         var old = Read(root);
         string Made(int size) => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(size));
         var link = KeyBytes(old.Key) != null && old.User.Length > 0 && old.Password.Length > 0
-            ? old with { Server = machine, Host = "" }
+            ? old with { Server = machine, Host = "", Care = "" }
             : new LiveLink("", Made(6), Made(24), Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), machine);
         Write(root, link);
         return link;
@@ -72,6 +74,15 @@ internal sealed record LiveLink(string Host, string User, string Password, strin
         if (now.Host != address)
             Write(root, now with { Host = address });
         return true;
+    }
+
+    /// <summary>The server's computer: the key its orders to the machines are signed with, for them to know it by.</summary>
+    public static LiveLink Signed(string root, LiveLink link, string care)
+    {
+        if (link.Care == care)
+            return link;
+        Write(root, link = link with { Care = care });
+        return link;
     }
 
     /// <summary>Off on every computer (the pool brings the empty address to them).</summary>

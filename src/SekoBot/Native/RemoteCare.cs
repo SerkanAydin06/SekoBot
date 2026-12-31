@@ -19,7 +19,8 @@ internal sealed record CareSaid(string Id, string Run, string Name, string Machi
 /// <summary>
 /// The user's machines looked after from the main computer (the user 2026-12-25: "dosya silip ekleyebilmen, tüm işlemleri
 /// yapabilmen"): files, the state of Windows, commands. Beside the line's own encryption (every machine has that key) each
-/// order is signed with a key only the main computer has; a machine keeps the first one it hears and obeys no other. The
+/// order is signed with a key only the main computer has; a machine takes on the one the shared pool names (<see
+/// cref="UI.LiveLink.Care"/>: knowing the line's login isn't enough), keeps it and obeys no other. The
 /// main computer itself obeys nobody. What is deleted or written over goes to a backup folder first, and everything done
 /// stands in the machine's log.
 /// </summary>
@@ -70,6 +71,16 @@ internal sealed class RemoteCare(string root, string run, Func<string> name, Act
                     return null;
                 if (now.Key.Length == 0)
                 {
+                    string main = UI.LiveLink.Read(root).Care;
+                    if (main != order.Key)
+                    {
+                        // Told once while the key is awaited and once more when it turns out to be somebody else's.
+                        if (_refused != main + "|" + order.Key)
+                            log(main.Length == 0 ? "🛠 Uzaktan bakım: ana bilgisayarın anahtarı ortak havuzdan bekleniyor; emir yapılmadı."
+                                : $"⛔ Uzaktan bakım: ana bilgisayar olmayan birinin ({Print(order.Key)}) emri reddedildi.");
+                        _refused = main + "|" + order.Key;
+                        return null;
+                    }
                     Trouble.WriteSafely(Path.Combine(root, SettingsFile), JsonSerializer.Serialize(now with { Key = order.Key }));
                     log($"🛠 Uzaktan bakım açıldı: ana bilgisayar tanındı ({Print(order.Key)}). Yalnız o bilgisayarın emirleri yapılır.");
                 }
