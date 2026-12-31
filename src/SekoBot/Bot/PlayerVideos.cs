@@ -61,7 +61,9 @@ internal sealed class PlayerVideos(Action<string> log)
             (_from, _lastNear) = (now, now);
             string file = Path.Combine(Folder, UI.AllLogs.SafeName($"{DateTime.Now:yyyy-MM-dd HH.mm.ss} - {(me.Length > 0 ? me : "bot")} - {who}.mp4"));
             _video = new VideoFile(file, frame.Width, frame.Height);
-            log($"🎬 {who} {StaysFor.TotalSeconds:0} sn'dir yanımızda; video kaydı başladı{About(world.Players!.First(p => string.Equals(p.Name, who, StringComparison.OrdinalIgnoreCase)))}.");
+            // Two looks at the same moment: they may be gone from the second one (2026-12-24: the bot's whole look was lost by it).
+            var player = world.Players?.FirstOrDefault(p => string.Equals(p.Name, who, StringComparison.OrdinalIgnoreCase));
+            log($"🎬 {who} {StaysFor.TotalSeconds:0} sn'dir yanımızda; video kaydı başladı{(player == null ? "" : About(player))}.");
         }
         if (_video == null)
             return;
