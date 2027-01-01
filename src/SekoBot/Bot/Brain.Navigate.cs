@@ -978,7 +978,7 @@ internal sealed partial class Brain
 
     /// <summary>"0,4 m; Z 7 kez; istenen 38 px; …": how it stood with the item gone for.</summary>
     private string DropScene(GameState state, GroundSpot drop) =>
-        (state.Position is Vec3 me && drop.At is Vec3 at ? $"{me.DistanceXY(at) / 100:0.0} m; " : "") + $"Z {_dropPresses} kez; {PickScene(state, drop.Spot)}{WayScene(state, drop)}";
+        (state.Position is Vec3 me && drop.At is Vec3 at ? $"{me.DistanceXY(at) / 100:0.0} m; " : "") + $"Z {_dropPresses} kez; {PickScene(state, drop.Spot)}{WayScene(state, drop)}{(state.FreeSlots is int free ? $"; çantada {free} boş yer" : "")}";
 
     /// <summary>"; yol: köşeden, engel 0,9 m, uyuyan mob 1,2 m, duruyordu": what was in the way of an item not got to.</summary>
     private string WayScene(GameState state, GroundSpot drop)
@@ -1157,7 +1157,7 @@ internal sealed partial class Brain
                     _dropId = 0;
                 _ignoredDrops[tried.Id] = now + Ms(NoRoomMs);
                 _noRoomDrops[tried.Id] = state.FreeSlots ?? 0;
-                actions.Add(new NoteAction("Eşya çantaya sığmıyor (oyun \"yeterli boşluk yok\" dedi); çantada yer açılana kadar bırakıldı."));
+                actions.Add(new NoteAction($"Eşya çantaya sığmıyor (oyun \"yer yok\" dedi; bizim sayımızla {state.FreeSlots?.ToString() ?? "?"} boş); çantada yer açılana kadar bırakıldı."));
             }
         }
         if (Interlocked.Exchange(ref _notOursHeard, 0) > 0 && now - _lastDropTap < Ms(4000))

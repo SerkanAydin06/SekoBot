@@ -564,6 +564,9 @@ public class MemoryTripTests
         watch.Update(Social(), p, 28, DateTime.Now);
         watch.Update(Social(new ChatLine(-1, "", 0, "Envanterde yeterli boşluk yok."), new ChatLine(12, "Mert", 30, "Envanterde yeterli boşluk yok.")), p, 28, DateTime.Now);
         Assert.Equal(1, watch.NoRooms);
+        // The other way the game says it (2027-01-01: a book pressed for 47 times).
+        watch.Update(Social(new ChatLine(-1, "", 0, "Envanterin dolu. Eşyayı koyacak yer yok.")), p, 28, DateTime.Now);
+        Assert.Equal(1, watch.NoRooms);
     }
 
     [Fact]

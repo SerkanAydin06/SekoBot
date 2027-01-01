@@ -281,7 +281,8 @@ internal sealed class SocialWatch
         // The game's own lines the bot acts on.
         NotOurs = social.NewChat.Count(IsNotOurs);
         SkillWaits = social.NewChat.Count(IsSkillWait);
-        NoRooms = social.NewChat.Count(l => FromGame(l) && SekoBot.Vision.ChatTally.NoRoom(l.Message));
+        // "Envanterin dolu" as well: a book was pressed for 47 times with a bag our count still saw room in (2027-01-01).
+        NoRooms = social.NewChat.Count(l => FromGame(l) && (SekoBot.Vision.ChatTally.NoRoom(l.Message) || SekoBot.Vision.ChatTally.BagFull(l.Message)));
         foreach (var line in social.NewChat)
             if (KillOf(line) is var (killer, victim))
                 Kills.Add((killer, victim, now));
