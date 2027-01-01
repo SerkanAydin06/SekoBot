@@ -284,9 +284,8 @@ internal sealed partial class BotEngine
                 else if (StepsRound(tries, far))
                 {
                     // Not opening from here (a mob, a player or the game's bar in the way): a few steps round it.
-                    var c = NpcNow();
-                    double angle = tries * 2.1;
-                    await WalkUpTo(c with { X = c.X + Math.Cos(angle) * 220, Y = c.Y + Math.Sin(angle) * 220 }, 80);
+                    if (World is { } here)
+                        await WalkRouteAsync(input, StepPoint(NpcNow(), here.Player, tries), StepLimit, token, near: 80);
                 }
                 // The character standing still first (a click while it still walks up went to the ground: seen
                 // 2026-12-01, the first click at 2,1 m didn't open the shop, the second did).
@@ -552,7 +551,7 @@ internal sealed partial class BotEngine
     /// <summary>Walking up to the NPC: this close.</summary>
     internal const double NpcNear = 180;
 
-    /// <summary>A short walk at the NPC (up to it, a few steps round it).</summary>
+    /// <summary>A short walk at the NPC (up to it).</summary>
     internal static readonly TimeSpan NpcWalkLimit = TimeSpan.FromSeconds(20);
 
     /// <summary>The game's windows of a sale itself: the bag, the equipment and an item's menu ("Sat").</summary>
@@ -633,6 +632,20 @@ internal sealed partial class BotEngine
     /// <summary>The shop didn't open from here: a few steps round the seller first. Standing right on it the click seldom
     /// gets through (2026-12-25: 7 of 10 failures at 0,7 m, ~6 s each), so there after the first one already.</summary>
     internal static bool StepsRound(int tries, double far) => tries is 3 or 6 || tries is 1 or 2 && far < 100;
+
+    /// <summary>
+    /// Where a step round the seller goes: 2,2 m from it, first on the side the character stands on (it came from there, so the
+    /// ground is free), then to one side of that and to the other. Before, the places were fixed: where a wall stood on the
+    /// first one, the walk ran against it until its time was up (2027-01-01 and 02: 3 of 3 steps took 40 s).
+    /// </summary>
+    internal static Vec3 StepPoint(Vec3 seller, Vec3 me, int tries)
+    {
+        double angle = Math.Atan2(me.Y - seller.Y, me.X - seller.X) + tries switch { 1 => 0, 2 => 1, 3 => -1, _ => 2 };
+        return seller with { X = seller.X + Math.Cos(angle) * 220, Y = seller.Y + Math.Sin(angle) * 220 };
+    }
+
+    /// <summary>The time for such a step; a walk may take twice its time.</summary>
+    internal static readonly TimeSpan StepLimit = TimeSpan.FromSeconds(3);
 
     /// <summary>The game's menu open this long while walking to or from the shop: closed.</summary>
     internal static readonly TimeSpan MenuOnWay = TimeSpan.FromSeconds(1.5);

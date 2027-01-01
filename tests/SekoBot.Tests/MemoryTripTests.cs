@@ -311,6 +311,19 @@ public class MemoryTripTests
     }
 
     [Fact]
+    public void The_first_step_from_the_seller_goes_back_where_the_character_came_from()
+    {
+        var seller = new Vec3(1000, 1000, 50);
+        var me = new Vec3(1000, 930, 50); // 0,7 m off, on its south side
+        var first = BotEngine.StepPoint(seller, me, 1);
+        Assert.Equal(1000, first.X, 3);
+        Assert.Equal(780, first.Y, 3);
+        var points = new[] { 1, 2, 3, 6 }.Select(t => BotEngine.StepPoint(seller, me, t)).ToList();
+        Assert.All(points, p => Assert.Equal(220, p.DistanceXY(seller), 3));
+        Assert.All(points.Skip(1), p => Assert.True(p.DistanceXY(first) > 150)); // another place each time
+    }
+
+    [Fact]
     public void Attacked_by_several_close_to_home_the_walk_ends()
     {
         Assert.True(BotEngine.HomeFoughtFor(3000, 3, 1));
