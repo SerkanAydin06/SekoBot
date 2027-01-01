@@ -138,6 +138,15 @@ internal sealed class SlopeMap
         return g == short.MinValue ? null : g;
     }
 
+    /// <summary>How much the ground rises or falls per unit at the world point (0: flat, outside or not known).</summary>
+    public double Rise(double x, double y)
+    {
+        double k = Cell;
+        double? l = Ground(x - k, y), r = Ground(x + k, y), u = Ground(x, y - k), d = Ground(x, y + k);
+        double gx = l is { } a && r is { } b ? b - a : 0, gy = u is { } c && d is { } e ? e - c : 0;
+        return Math.Sqrt(gx * gx + gy * gy) / (2 * k);
+    }
+
     /// <summary>The share (0…1) of the square around (x, y), <paramref name="size"/> wide, that is steep.</summary>
     public double SteepIn(double x, double y, double size)
     {

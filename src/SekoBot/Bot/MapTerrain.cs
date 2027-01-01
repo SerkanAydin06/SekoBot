@@ -102,6 +102,15 @@ internal sealed class MapTerrain
     /// <summary>The map's roads (off the M map); ways keep to them where they can. Null: not known.</summary>
     public RoadMap? Roads { get; set; }
 
+    /// <summary>The ground the characters walked on this map; null: not known.</summary>
+    public Func<WalkedGround?>? Trodden { get; set; }
+
+    /// <summary>What makes a step dearer (never shut): ground nobody walked yet, right beside something solid (held up on its
+    /// corners), and up or down a slope (per unit of rise).</summary>
+    internal const float UnknownCost = 1.5f, BesideCost = 1.6f, RiseCost = 0.8f;
+    /// <summary>This close to something solid, past the character's own width, is beside it (world units).</summary>
+    internal const double Beside = 60;
+
     /// <summary>Walking off the roads costs this much more (a way along a road may be this much longer and is still taken).</summary>
     internal const float OffRoadCost = 10f;
     /// <summary>Ways longer than this (world units, 30 m) follow the roads when asked to.</summary>
@@ -208,25 +217,26 @@ internal sealed class MapTerrain
     /// <param name="mobs">Mobs to keep away from: walked round on the road, and where they fill it, round them on firm
     /// ground beside it (at most <see cref="OffRoadMost"/> off the road). One the character stands by doesn't count.</param>
     public List<Vec3>? WayTo(Vec3 from, Vec3 to, double margin = Margin, double room = 12000, IReadOnlyList<Circle>? avoid = null, bool roads = false,
-        IReadOnlyList<Circle>? mobs = null)
+        IReadOnlyList<Circle>? mobs = null, CrowdMap? crowd = null)
     {
         // One the character stands in still counts (it got stuck right there): not walked into again.
         var learned = avoid?.Where(c => !c.Holds(to, margin)).ToList();
         var nearMobs = mobs?.Where(c => !c.Holds(to, margin) && !c.Holds(from, margin)).ToList();
         var keep = nearMobs is { Count: > 0 } ? [.. learned ?? [], .. nearMobs] : learned;
         bool alongRoads = roads && Roads != null && from.DistanceXY(to) > RoadsFrom;
-        if (!alongRoads && LineClear(from, to, margin, keep))
+        bool straight = !alongRoads && LineClear(from, to, margin, keep);
+        if (straight && crowd?.On(from, to) != true)
             return [to];
         // The road way is chosen without the mobs: they move, and with two ways about as long the choice flipped with
         // them every moment (seen 2026-11-28: walked east and west on the same road for 6 minutes, twice, never reaching
         // the shop; out of potions, the bot stopped). They are walked round only where they are, near on the way.
-        if (alongRoads && RoadOnlyWay(from, to, margin, learned) is { } byRoad)
+        if (alongRoads && RoadOnlyWay(from, to, margin, learned, crowd) is { } byRoad)
             return nearMobs is { Count: > 0 } ? AroundMobs(from, byRoad, nearMobs, keep, margin) : byRoad;
         // Looked for close around the two points first; a long wall needs more room to get round.
         foreach (double r in Rooms.Where(r => r <= room))
-            if (WayWithin(from, to, margin, r, keep) is { } way)
+            if (WayWithin(from, to, margin, r, keep, crowd) is { } way)
                 return way;
-        return null;
+        return straight ? [to] : null;
     }
 
     /// <summary>Round mobs that fill the road: at most this far off it (world units, 10 m; the user: option A).</summary>
@@ -372,7 +382,7 @@ internal sealed class MapTerrain
     /// places the bot got stuck on the road are walked round on the road, never by leaving it. Null: no road near
     /// either end, the two not joined by road, or the road no help (the way to it and back longer than the trip).
     /// </summary>
-    private List<Vec3>? RoadOnlyWay(Vec3 from, Vec3 to, double margin, IReadOnlyList<Circle>? avoid)
+    private List<Vec3>? RoadOnlyWay(Vec3 from, Vec3 to, double margin, IReadOnlyList<Circle>? avoid, CrowdMap? crowd = null)
     {
         if (Roads is not { } roads)
             return null;
@@ -385,7 +395,7 @@ internal sealed class MapTerrain
             return false;
         }
         var slow = avoid?.Select(c => (c.X, c.Y, c.R + margin)).ToList();
-        var along = roads.WayAlong(from, to, RoadReach, slow, Blocked);
+        var along = roads.WayAlong(from, to, RoadReach, slow, Blocked, crowd: crowd);
         if (along is not { Count: > 0 })
             return null;
         // Far round from the nearest road: another one close by, straight over free ground, may lead there much sooner
@@ -393,7 +403,7 @@ internal sealed class MapTerrain
         double length = Length(from, along) + along[^1].DistanceXY(to);
         if (length > from.DistanceXY(to) * JoinWhenLonger && length > from.DistanceXY(to) + JoinGain
             && roads.CellsAround(from, JoinReach).Where(p => LineClear(from, p, margin, avoid)).ToList() is { Count: > 0 } joins
-            && roads.WayAlong(from, to, RoadReach, slow, Blocked, joins) is { Count: > 0 } other
+            && roads.WayAlong(from, to, RoadReach, slow, Blocked, joins, crowd) is { Count: > 0 } other
             && Length(from, other) + other[^1].DistanceXY(to) + JoinGain < length)
             along = other;
         var onto = along[0];
@@ -457,7 +467,7 @@ internal sealed class MapTerrain
     /// <summary>How far around the two points a way is looked for, in turn (world units).</summary>
     private static readonly double[] Rooms = [1500, 5000, 12000];
 
-    private List<Vec3>? WayWithin(Vec3 from, Vec3 to, double margin, double room, IReadOnlyList<Circle>? avoid = null)
+    private List<Vec3>? WayWithin(Vec3 from, Vec3 to, double margin, double room, IReadOnlyList<Circle>? avoid = null, CrowdMap? crowd = null)
     {
         double span = Math.Max(Math.Abs(to.X - from.X), Math.Abs(to.Y - from.Y)) + 2 * room;
         double cell = Math.Max(Cell, span / MaxCells);
@@ -492,13 +502,15 @@ internal sealed class MapTerrain
         {
             double share = cell <= RoadMap.Cell * 1.5 ? 0.5 : 0.6;
             double clear = TerrainBook.MountainClear + cell;
+            var walkedOver = Trodden?.Invoke();
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
                 {
                     double px = ox + (x + 0.5) * cell, py = oy + (y + 0.5) * cell;
                     if (solid[y * w + x] || Math.Abs(px - from.X) + Math.Abs(py - from.Y) < clear || Math.Abs(px - to.X) + Math.Abs(py - to.Y) < clear)
                         continue;
-                    if (mountains.MountainShareIn(px, py, cell) >= share)
+                    // (Walked there all the same: the picture's rock is a little off.)
+                    if (mountains.MountainShareIn(px, py, cell) >= share && walkedOver?.Has(px, py) != true)
                         solid[y * w + x] = true;
                 }
         }
@@ -544,13 +556,41 @@ internal sealed class MapTerrain
             goal = best;
         }
         // Off the roads a step costs more: ways go along the roads where they can.
-        float[]? stepCost = null;
+        float[]? roadCost = null;
         if (Roads is { } roads)
         {
-            stepCost = new float[w * h];
+            roadCost = new float[w * h];
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
-                    stepCost[y * w + x] = roads.CostIn(ox + (x + 0.5) * cell, oy + (y + 0.5) * cell, cell) is > 0 and var onRoad ? onRoad : OffRoadCost;
+                    roadCost[y * w + x] = roads.CostIn(ox + (x + 0.5) * cell, oy + (y + 0.5) * cell, cell) is > 0 and var onRoad ? onRoad : OffRoadCost;
+        }
+        // And by what is known of the ground itself; each cell's worked out when the search first comes to it.
+        var walkedGround = Trodden?.Invoke() is { Count: > 0 } known ? known : null;
+        int beside = Math.Max(1, (int)Math.Round(Beside / cell));
+        var stepCosts = new float[w * h];
+        float StepCost(int i)
+        {
+            if (stepCosts[i] > 0)
+                return stepCosts[i];
+            int cx = i % w, cy = i / w;
+            double px = ox + (cx + 0.5) * cell, py = oy + (cy + 0.5) * cell;
+            float c = roadCost?[i] ?? 1f;
+            bool off = roadCost == null || c >= OffRoadCost;
+            if (off && walkedGround?.Has(px, py) == false)
+                c *= UnknownCost;
+            if (Slopes?.Rise(px, py) is > 0.15 and var rise)
+                c *= 1 + RiseCost * (float)Math.Min(rise, 1.5);
+            for (int y = Math.Max(0, cy - beside); y <= Math.Min(h - 1, cy + beside); y++)
+                for (int x = Math.Max(0, cx - beside); x <= Math.Min(w - 1, cx + beside); x++)
+                    if (solid[y * w + x])
+                    {
+                        c *= BesideCost;
+                        goto found;
+                    }
+            found:
+            if (crowd != null)
+                c *= crowd.Cost(px, py);
+            return stepCosts[i] = c;
         }
         var cost = new float[w * h];
         Array.Fill(cost, float.MaxValue);
@@ -585,7 +625,7 @@ internal sealed class MapTerrain
                     // Diagonals don't cut a corner.
                     if (solid[n] || dx != 0 && dy != 0 && (solid[y * w + nx] || solid[ny * w + x]))
                         continue;
-                    float c = cost[i] + (dx != 0 && dy != 0 ? 1.4142f : 1f) * (stepCost?[n] ?? 1f);
+                    float c = cost[i] + (dx != 0 && dy != 0 ? 1.4142f : 1f) * StepCost(n);
                     if (c >= cost[n])
                         continue;
                     cost[n] = c;
@@ -603,7 +643,7 @@ internal sealed class MapTerrain
         // A shortcut between two corners mustn't leave the road the way follows (cutting across the fields again).
         bool KeepsToRoad(int k, int j)
         {
-            if (stepCost == null || !cells.Skip(k).Take(j - k + 1).Any(c => stepCost[c] < OffRoadCost))
+            if (roadCost == null || !cells.Skip(k).Take(j - k + 1).Any(c => roadCost[c] < OffRoadCost))
                 return true;
             // Kept as near the road's middle as the way itself is there: each point of the shortcut no worse than the
             // way's step at the same share of the stretch (a shortcut across a bend would reach the edge or the fields).
@@ -616,8 +656,25 @@ internal sealed class MapTerrain
                 int x = (int)((a.X + (b.X - a.X) * t - ox) / cell), y = (int)((a.Y + (b.Y - a.Y) * t - oy) / cell);
                 if (x < 0 || y < 0 || x >= w || y >= h)
                     continue;
-                float there = stepCost[cells[Math.Clamp(k + (int)Math.Round(t * (j - k)), k, j)]];
-                if (stepCost[y * w + x] > Math.Max(RoadMap.MiddleCost, there) + 0.01f)
+                float there = roadCost[cells[Math.Clamp(k + (int)Math.Round(t * (j - k)), k, j)]];
+                if (roadCost[y * w + x] > Math.Max(RoadMap.MiddleCost, there) + 0.01f)
+                    return false;
+            }
+            return true;
+        }
+        // Nor lead over dearer ground than the way found does (past a wall's corner, over unknown ground, up a slope).
+        bool NoDearer(int k, int j)
+        {
+            var a = k == 0 ? from : At(cells[k - 1]);
+            var b = At(cells[j]);
+            double length = a.DistanceXY(b) / cell, most = (cost[cells[j]] - (k == 0 ? 0 : cost[cells[k - 1]])) * 1.03 + 1, sum = 0;
+            int steps = Math.Max(1, (int)Math.Ceiling(length));
+            for (int i = 1; i <= steps; i++)
+            {
+                double t = (double)i / steps;
+                int x = Math.Clamp((int)((a.X + (b.X - a.X) * t - ox) / cell), 0, w - 1), y = Math.Clamp((int)((a.Y + (b.Y - a.Y) * t - oy) / cell), 0, h - 1);
+                sum += StepCost(y * w + x) * length / steps;
+                if (sum > most)
                     return false;
             }
             return true;
@@ -630,7 +687,7 @@ internal sealed class MapTerrain
         {
             int far = k;
             for (int j = cells.Count - 1; j > k; j--)
-                if (GridClear(solid, w, cell, ox, oy, here, At(cells[j])) && KeepsToRoad(k, j))
+                if (GridClear(solid, w, cell, ox, oy, here, At(cells[j])) && KeepsToRoad(k, j) && NoDearer(k, j))
                 {
                     far = j;
                     break;
@@ -781,6 +838,9 @@ internal sealed class TerrainBook(string? folder = null)
 
     public string Folder { get; } = folder ?? MapTerrain.Folder;
 
+    /// <summary>The ground walked on a map (set by the engine).</summary>
+    public Func<string, WalkedGround?>? Trodden { get; set; }
+
     public MapTerrain? Of(string map)
     {
         if (map.Length == 0)
@@ -793,7 +853,10 @@ internal sealed class TerrainBook(string? folder = null)
                 if (terrain != null && _slopes.TryGetValue(map, out var s))
                     terrain.Slopes = s;
                 if (terrain != null)
+                {
                     terrain.Roads = RoadsOfLocked(map);
+                    terrain.Trodden = () => Trodden?.Invoke(map);
+                }
             }
             return terrain;
         }
@@ -807,6 +870,7 @@ internal sealed class TerrainBook(string? folder = null)
             if (_slopes.TryGetValue(map, out var s))
                 terrain.Slopes = s;
             terrain.Roads = RoadsOfLocked(map);
+            terrain.Trodden = () => Trodden?.Invoke(map);
             _maps[map] = terrain;
         }
         return terrain;

@@ -691,6 +691,7 @@ internal sealed partial class BotEngine
         var lastMove = started;
         var stuckHere = new List<MapTerrain.Circle>();
         _onTaught = false;
+        _tripCrowd = World is { } setOut ? await Task.Run(() => TripCrowd(setOut, target), token) : null;
         _tripWalking = true;
         Vec3? last = null;
         List<Vec3>? way = null, walked = null;
@@ -1066,8 +1067,9 @@ internal sealed partial class BotEngine
         // A mob right by the character is kept away from too, with a smaller circle (it was left out, the character
         // walked into it and got held up): never one the character stands in, which the way would leave out.
         var mobs = InTheWay(world, reach);
-        return map.WayTo(me, target, avoid: learned, roads: true, mobs: mobs)
-               ?? map.WayTo(me, target, avoid: learned, roads: true)
+        var crowd = _tripCrowd;
+        return map.WayTo(me, target, avoid: learned, roads: true, mobs: mobs, crowd: crowd)
+               ?? map.WayTo(me, target, avoid: learned, roads: true, crowd: crowd)
                ?? map.WayTo(me, target, avoid: stuckHere)
                ?? map.WayTo(me, target);
     }

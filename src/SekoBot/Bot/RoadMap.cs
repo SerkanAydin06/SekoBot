@@ -167,9 +167,10 @@ internal sealed partial class RoadMap
     /// </summary>
     /// <param name="blocked">Whether a point (world units) is shut by what stands there (a wall, a bridge's railing —
     /// seen: the road drawn over a bridge's railing, the character pressed against it for minutes); null: nothing.</param>
+    /// <param name="crowd">Where the map's mobs stand thick: dearer.</param>
     /// <param name="joins">Places on the roads the way may start at instead of the nearest one, each as dear as the walk there.</param>
     internal List<Vec3>? WayAlong(Vec3 from, Vec3 to, double reach, IReadOnlyList<(double X, double Y, double R)>? slow = null,
-        Func<double, double, bool>? blocked = null, IReadOnlyList<Vec3>? joins = null)
+        Func<double, double, bool>? blocked = null, IReadOnlyList<Vec3>? joins = null, CrowdMap? crowd = null)
     {
         int w = Columns, h = Rows;
         double X(int i) => StartX + (i % w + 0.5) * Cell;
@@ -239,7 +240,7 @@ internal sealed partial class RoadMap
                     int n = ny * w + nx;
                     if (!_road[n] || Shut(n))
                         continue;
-                    float c = cost[i] + (dx != 0 && dy != 0 ? 1.4142f : 1f) * costs[n] * Slow(n);
+                    float c = cost[i] + (dx != 0 && dy != 0 ? 1.4142f : 1f) * costs[n] * Slow(n) * (crowd?.Cost(X(n), Y(n)) ?? 1f);
                     if (c < cost[n])
                     {
                         cost[n] = c;

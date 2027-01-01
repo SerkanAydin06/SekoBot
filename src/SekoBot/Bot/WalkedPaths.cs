@@ -81,6 +81,33 @@ internal sealed class WalkedPaths
         }
     }
 
+    private readonly Dictionary<string, (int Links, DateTime At, WalkedGround Ground)> _ground = [];
+
+    /// <summary>The cells walked on the map (taken anew when more are known, at most every 20 s).</summary>
+    public WalkedGround? Ground(string map)
+    {
+        lock (_gate)
+        {
+            if (!_maps.TryGetValue(map, out var links) || links.Count == 0)
+                return null;
+            if (_ground.TryGetValue(map, out var kept) && (kept.Links == links.Count || DateTime.UtcNow - kept.At < TimeSpan.FromSeconds(20)))
+                return kept.Ground;
+            var cells = new HashSet<(int, int)>();
+            foreach (string link in links)
+            {
+                var p = link.Split(',');
+                if (p.Length == 4 && int.TryParse(p[0], out int a) && int.TryParse(p[1], out int b) && int.TryParse(p[2], out int c) && int.TryParse(p[3], out int d))
+                {
+                    cells.Add((a, b));
+                    cells.Add((c, d));
+                }
+            }
+            var ground = new WalkedGround(cells);
+            _ground[map] = (links.Count, DateTime.UtcNow, ground);
+            return ground;
+        }
+    }
+
     public int Count(string map)
     {
         lock (_gate)

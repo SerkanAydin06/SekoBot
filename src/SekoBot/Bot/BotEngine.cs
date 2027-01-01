@@ -76,6 +76,7 @@ internal sealed partial class BotEngine : IDisposable
     public BotEngine(WindowInfo window, BotProfile profile, Action<string> log)
     {
         _window = window;
+        _terrain.Trodden = _walked.Ground;
         _cleaner = new BagCleaner(ReadBagNow);
         _whisper = new WhisperSender(ReadMessagesNow);
         _messageCloser = new WhisperSender(ReadMessagesNow);
