@@ -18,7 +18,8 @@ internal sealed partial class BotEngine
     /// <summary>The names of the character's skills, learned or not (for the settings; empty until read).</summary>
     public IReadOnlyList<string> SkillChoices => _skillChoices;
 
-    internal static readonly TimeSpan PointsLookEvery = TimeSpan.FromSeconds(10), PointsPause = TimeSpan.FromMinutes(10), PointsPauseAfterHit = TimeSpan.FromSeconds(30);
+    internal static readonly TimeSpan PointsLookEvery = TimeSpan.FromSeconds(10), PointsPause = TimeSpan.FromMinutes(10), PointsPauseAfterHit = TimeSpan.FromSeconds(30),
+        PointsPauseBlocked = TimeSpan.FromMinutes(3);
     /// <summary>After this many failures in a row it isn't tried again until the bot is started anew.</summary>
     internal const int PointsMostFailures = 3;
 
@@ -95,10 +96,11 @@ internal sealed partial class BotEngine
         if (_points.Problem is { } problem)
         {
             bool hit = problem == "saldırı geldi";
-            _pointsFailures = hit ? _pointsFailures : _pointsFailures + 1;
-            _pointsPauseUntil = now + (hit ? PointsPauseAfterHit : PointsPause);
+            _pointsFailures = hit || _points.Blocked ? _pointsFailures : _pointsFailures + 1;
+            var pause = hit ? PointsPauseAfterHit : _points.Blocked ? PointsPauseBlocked : PointsPause;
+            _pointsPauseUntil = now + pause;
             bool last = _points.Wrong || _pointsFailures >= PointsMostFailures;
-            string text = $"⬆ Puan dağıtma yarıda kaldı ({problem}); " + (last ? "bot yeniden başlatılana kadar denenmeyecek." : $"{WaitWords(hit ? PointsPauseAfterHit : PointsPause)} sonra yeniden denenecek.");
+            string text = $"⬆ Puan dağıtma yarıda kaldı ({problem}); " + (last ? "bot yeniden başlatılana kadar denenmeyecek." : $"{WaitWords(pause)} sonra yeniden denenecek.");
             _log(text);
             if (last)
                 Notify(text);

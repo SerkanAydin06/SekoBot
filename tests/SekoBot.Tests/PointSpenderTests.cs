@@ -108,6 +108,40 @@ public class PointSpenderTests
     }
 
     [Fact]
+    public void Clicks_never_made_are_no_failure_of_the_button()
+    {
+        // The game couldn't be brought to the front: the executor ends the click unsent.
+        var game = new Game(6, 0);
+        var p = new BotProfile();
+        var spender = new PointSpender();
+        int refused = 0;
+        void Run(bool front)
+        {
+            spender.Start(TimeSpan.Zero);
+            for (double t = 0; t < 60 && spender.Active; t += 0.05)
+                foreach (var action in spender.Tick(TimeSpan.FromSeconds(t), game.View, p, () => game.View))
+                    if (!front && action is ClickAction click)
+                    {
+                        refused++;
+                        click.Completion!.TrySetResult(false);
+                    }
+                    else
+                    {
+                        game.Do(action, p.Keys);
+                        action.Completion?.TrySetResult(true);
+                    }
+        }
+        Run(front: false);
+        Assert.True(spender.Blocked);
+        Assert.Contains("öne getirilemediği", spender.Problem);
+        Assert.Equal((2, 6, false), (refused, game.Stat, game.Character));
+        Run(front: true);
+        Assert.False(spender.Blocked);
+        Assert.Null(spender.Problem);
+        Assert.Equal(0, game.Stat);
+    }
+
+    [Fact]
     public void An_attack_closes_the_windows_without_another_point()
     {
         var game = new Game(6, 2);

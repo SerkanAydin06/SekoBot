@@ -73,6 +73,8 @@ internal sealed class PointSpender
     private TimeSpan _started, _waitUntil, _clickedAt;
     private int _opens, _skillOpens, _misses, _closes, _unread;
     private PointsView? _before;
+    private ClickAction? _click;
+    private int _refused;
     private StatKind _stat;
     private int _skill;
     private readonly SortedDictionary<string, int> _given = [];
@@ -82,6 +84,8 @@ internal sealed class PointSpender
     public string? Problem { get; private set; }
     /// <summary>A point went elsewhere than it should: not tried again.</summary>
     public bool Wrong { get; private set; }
+    /// <summary>Ended because the clicks couldn't be made at all (the user's own window in front): no failure of the spending.</summary>
+    public bool Blocked { get; private set; }
     /// <summary>What was given, in words ("Saldırı (STR) +6, Güçlü beden +2"); empty: nothing.</summary>
     public string Given => string.Join(", ", _given.Select(g => $"{g.Key} +{g.Value}"));
 
@@ -90,8 +94,9 @@ internal sealed class PointSpender
         Active = true;
         _step = Step.Open;
         _started = _waitUntil = now;
-        _opens = _skillOpens = _misses = _closes = _unread = 0;
+        _opens = _skillOpens = _misses = _closes = _unread = _refused = 0;
         _before = null;
+        Blocked = false;
         _given.Clear();
         Problem = null;
         Wrong = false;
@@ -211,7 +216,8 @@ internal sealed class PointSpender
         (_stat, _skill) = (stat, skill);
         _clickedAt = now;
         _waitUntil = now + AfterClick;
-        return [new ClickAction(BagCleaner.ClickPoint(plus), Slow: true, StillWanted: wanted)];
+        _click = new ClickAction(BagCleaner.ClickPoint(plus), Slow: true, StillWanted: wanted) { Completion = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        return [_click];
     }
 
     /// <summary>Whether the last click is settled: its point counted where it should, or given up on. False: still waited for.</summary>
@@ -234,8 +240,20 @@ internal sealed class PointSpender
         if (mine > 0)
         {
             _given[name] = _given.GetValueOrDefault(name) + mine;
-            _misses = 0;
+            _misses = _refused = 0;
             _before = null;
+            return true;
+        }
+        // Never clicked: nothing to wait for, and not the button's fault (2027-01-02 01:11: the game couldn't be brought to
+        // the front twice, told as "clicked but not given"; after three such times no point was given until a new start).
+        if (_click?.Completion is { } done && done.Ended() && !done.Sent())
+        {
+            _before = null;
+            if (++_refused >= 2)
+            {
+                Blocked = true;
+                Finish("oyun penceresi öne getirilemediği için tıklanamadı");
+            }
             return true;
         }
         if (now - _clickedAt < ClickCounts)
