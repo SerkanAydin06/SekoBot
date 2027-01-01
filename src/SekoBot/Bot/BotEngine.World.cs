@@ -108,6 +108,8 @@ internal sealed partial class BotEngine
             if (snapshot != null)
                 lock (_thrownPiles)
                     snapshot = MarkThrown(snapshot, _thrownPiles, now);
+            if (snapshot != null && SellLootNow(snapshot, now))
+                snapshot = snapshot with { SellLoot = true };
             Volatile.Write(ref _snapshot, snapshot);
             return snapshot;
         }

@@ -458,6 +458,9 @@ internal sealed record WorldSnapshot(Vec3 Player, CameraView? Camera, IReadOnlyL
     /// <summary>The game's "botter" window, while it shows (0: it doesn't).</summary>
     public long BotCheck { get; init; }
 
+    /// <summary>The bot is short of yang for potions: things worth selling are picked up too (set by the engine).</summary>
+    public bool SellLoot { get; init; }
+
     /// <summary>Dead, and "Burada yeniden başla" can be clicked.</summary>
     public bool ReviveReady => Dead && ReviveIn is <= 0;
 

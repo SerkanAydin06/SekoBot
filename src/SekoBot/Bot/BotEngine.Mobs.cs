@@ -57,7 +57,7 @@ internal sealed partial class BotEngine
         if (profile.PickUpDrops)
             // What can't go into the bag any more isn't walked to (a full bag: only yang and items adding to a stack),
             // nor what is someone else's still (the game says whose; it is gone for once it is free).
-            foreach (var item in (world.Drops ?? []).Where(d => WantedLoot(d, profile, world.Progress?.FreeSlots()) && d.Takeable != false && world.Progress?.Fits(d.Vnum) != false && !Dumped(d, profile, avoid))
+            foreach (var item in (world.Drops ?? []).Where(d => Takes(d, world, profile) && d.Takeable != false && world.Progress?.Fits(d.Vnum) != false && !Dumped(d, profile, avoid))
                          .OrderBy(d => d.Position.DistanceXY(world.Player)))
             {
                 double away = item.Position.DistanceXY(world.Player);
@@ -257,7 +257,7 @@ internal sealed partial class BotEngine
     /// </summary>
     /// <summary>An item on the ground the bot doesn't want (or one lying where items were thrown away).</summary>
     internal static bool IsJunk(GroundItem item, WorldSnapshot world, BotProfile profile, Vec3? dump) =>
-        !IdlePotion(item, profile) && !(WantedLoot(item, profile, world.Progress?.FreeSlots()) && item.Takeable != false && world.Progress?.Fits(item.Vnum) != false) ||
+        !IdlePotion(item, profile) && !(Takes(item, world, profile) && item.Takeable != false && world.Progress?.Fits(item.Vnum) != false) ||
         Dumped(item, profile, dump);
 
     /// <summary>A potion the user doesn't want gone for (2026-12-24: "boşuna zaman kaybetmeyelim"): walked round or left yang lying

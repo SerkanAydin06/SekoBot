@@ -45,7 +45,7 @@ internal sealed partial class BotEngine
     private int ThrowCount(WorldSnapshot world, BotProfile profile) =>
         profile.NavigateMode ? (world.Progress?.Inventory ?? []).Count(i => ShouldThrow(i, profile, BotPicked)) : 0;
 
-    private bool JunkInBag() => Profile.ThrowWhenInventoryFull && _world != null && World is { } world &&
+    private bool JunkInBag() => World?.SellLoot != true /* sold instead, every yang counts */ && Profile.ThrowWhenInventoryFull && _world != null && World is { } world &&
                                 ThrowCount(world, Profile) is var n && (n > 0 && BagTight(world) || n >= ThrowInBreakFrom);
 
     /// <summary>With the junk thrown this many slots are free: no trip to the market NPC (the user, 2026-12-19: "atılacaklar
@@ -62,7 +62,7 @@ internal sealed partial class BotEngine
     private bool ThrowingIsEnough(WorldSnapshot world, BotProfile profile)
     {
         var picked = BotPicked;
-        return profile.ThrowWhenInventoryFull && profile.NavigateMode && world.Progress is { } progress &&
+        return !world.SellLoot && profile.ThrowWhenInventoryFull && profile.NavigateMode && world.Progress is { } progress &&
                ThrowingIsEnough(progress, i => ShouldThrow(i, profile, picked));
     }
 
@@ -115,6 +115,8 @@ internal sealed partial class BotEngine
                 if (!KeepPicked(item, profile) && !IdlePotion(new GroundItem(0, default, item.Vnum), profile))
                     _log(WantedLoot(new GroundItem(0, default, item.Vnum), profile)
                         ? $"🔍 Efsununa bakmak için alındı: {ItemBook.NameOf(item.Vnum)}; istenen efsun yoksa elden çıkarılacak."
+                        : world.SellLoot && WorthSelling(item.Vnum, profile)
+                        ? $"💰 Satmak için alındı: {ItemBook.NameOf(item.Vnum)} ({ItemBook.Get(item.Vnum)?.Sell:N0} yang)."
                         : $"🗑 İstenmeyen eşya alındı: {ItemBook.NameOf(item.Vnum)} (toplama tuşu: {_brain.LastPickupWhy}" +
                           (_brain.LastPickupScene.Length > 0 ? $"; Z anında {_brain.LastPickupScene}" : "") + "); sakin bir yerde atılacak.");
             _lootedItems.UseCharacter(_world?.CharacterName ?? "");
