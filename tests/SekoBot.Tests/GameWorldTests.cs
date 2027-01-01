@@ -208,6 +208,56 @@ public class GameWorldTests
     }
 
     [Fact]
+    public void Lists_the_games_fields_and_numbers_but_no_texts()
+    {
+        var game = new FakeGame();
+        long Kinded(string name, params (string Name, string Kind, int Offset, long Type)[] fields)
+        {
+            long cls = game.Class(name, [.. fields.Select(f => (f.Name, f.Offset))]);
+            var at = new byte[8];
+            long property = cls + GameWorldReader.StructProperties - GameWorldReader.FieldNext;
+            foreach (var f in fields)
+            {
+                game.Memory.Read(property + GameWorldReader.FieldNext, at, 8);
+                property = BitConverter.ToInt64(at);
+                long kind = game.Alloc(0x10);
+                game.Int(kind, game.Name(f.Kind));
+                game.Memory.WriteLong(property + GameWorldReader.FieldClass, kind);
+                if (f.Type != 0)
+                    game.Memory.WriteLong(property + GameWorldReader.StructPropertyType, f.Type);
+            }
+            return cls;
+        }
+        long charData = Kinded("charData", ("str", "IntProperty", 0x10, 0), ("Name", "StrProperty", 0x20, 0), ("token", "IntProperty", 0x30, 0));
+        long loaderClass = Kinded("loader", ("charData", "StructProperty", 0x40, charData));
+        long gmClass = Kinded("gameManager", ("weather", "IntProperty", 0x50, 0));
+        long instance = game.Object(Kinded("m2data_C", ("gm", "ObjectProperty", 0x1F8, gmClass), ("loader", "ObjectProperty", 0x200, loaderClass)), 0x1200);
+        game.Memory.WriteLong(Module + GameWorldReader.GameInstanceOffset, instance);
+        long gm = game.Object(gmClass, 0xE00), loader = game.Object(loaderClass, 0x200);
+        game.Memory.WriteLong(instance + 0x1F8, gm);
+        game.Memory.WriteLong(instance + 0x200, loader);
+        game.Int(gm + 0x50, 3);
+        game.Int(loader + 0x40 + 0x10, 27);
+        game.FString(loader + 0x40 + 0x20, "gizli");
+        game.Int(loader + 0x40 + 0x30, 99);
+
+        using var reader = new GameWorldReader(game.Memory, Module);
+        var classes = reader.FieldList();
+        var numbers = reader.FieldNumbers();
+
+        Assert.NotNull(classes);
+        Assert.Contains("charData : ", classes);
+        Assert.Contains("  0x40 charData (Struct charData)", classes);
+        Assert.Contains("  0x20 Name (Str)", classes);
+        Assert.NotNull(numbers);
+        Assert.Equal("27", numbers["charData.str"]);
+        Assert.Equal("3", numbers["gameManager.weather"]);
+        Assert.DoesNotContain("charData.Name", numbers.Keys);  // texts are never read
+        Assert.DoesNotContain("charData.token", numbers.Keys); // nor private numbers
+        Assert.DoesNotContain("gizli", GameWorldReader.FieldReport("x", [numbers], classes));
+    }
+
+    [Fact]
     public void A_nameless_player_is_looked_at_again_after_a_second()
     {
         var (game, level, actors, npc) = World();

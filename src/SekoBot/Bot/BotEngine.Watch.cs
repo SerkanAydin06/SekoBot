@@ -97,6 +97,7 @@ internal sealed partial class BotEngine
 
         MobBook.Learn(MapMobs);
         CensusTick(world, now);
+        FieldListTick();
         lock (_journal)
         {
             _journal.Update(world, now);
