@@ -20,8 +20,6 @@ internal sealed partial class LiveMap : Drawn
     private readonly Func<string, RoadMap?> _roadsOf;
     private readonly Func<BotProfile> _profile;
     private Bitmap? _ground;
-    private string _groundMap = "";
-    private int _groundRoads = -1;
     private RoadMap? _roads;
 
     /// <summary>The ground picture's pixels per road cell (sharp at every zoom, the roads soft-edged).</summary>
@@ -81,6 +79,8 @@ internal sealed partial class LiveMap : Drawn
     {
         _saved = () => screen() && engine() is not { BotRunning: true } ? SavedScene(profile()) : null;
         _engine = engine;
+        TerrainOf = map => engine()?.TerrainOf(map);
+        BuildAside = true;
     }
 
     /// <summary>
@@ -173,7 +173,8 @@ internal sealed partial class LiveMap : Drawn
             return (null, "Harita okunuyor…");
         if (BotEngine.IsLoginScreen(world.MapName))
             return (null, "Oyun giriş ekranında");
-        return (FromWorld(world, engine.WayNow, profile), "");
+        return (WithMap(FromWorld(world, engine.WayNow, profile), world,
+            profile.MapFarMobs ? engine.FarMobs(world) : [], profile.MapLearned ? engine.LearnedObstacles(world.MapName) : []), "");
     }
 
     /// <summary>BELLEK: the scene from the game's memory.</summary>
@@ -263,7 +264,7 @@ internal sealed partial class LiveMap : Drawn
     private readonly Func<BotEngine?>? _engine;
     /// <summary>A route kept or taken away, the heat map cleared: the words for the log.</summary>
     public event Action<string>? RouteNote;
-    private bool OnButton(Point p) => !_eventsButton.IsEmpty && _eventsButton.Contains(p) || !_centerButton.IsEmpty && _centerButton.Contains(p) || !_obstacleButton.IsEmpty && _obstacleButton.Contains(p)
+    private bool OnButton(Point p) => !_layersButton.IsEmpty && _layersButton.Contains(p) || !_eventsButton.IsEmpty && _eventsButton.Contains(p) || !_centerButton.IsEmpty && _centerButton.Contains(p) || !_obstacleButton.IsEmpty && _obstacleButton.Contains(p)
                                       || !_heatButton.IsEmpty && _heatButton.Contains(p)
                                       || !_routesButton.IsEmpty && _routesButton.Contains(p) || !_heatClearButton.IsEmpty && _heatClearButton.Contains(p)
                                       || _routeButtons.Any(b => !b.IsEmpty && b.Contains(p))
@@ -412,7 +413,7 @@ internal sealed partial class LiveMap : Drawn
                 EditObstacles = false;
             Invalidate();
         }
-        else if (click && EventsClick(e.Location)) { }
+        else if (click && (EventsClick(e.Location) || LayersClick(e.Location))) { }
         else if (click && !_heatClearButton.IsEmpty && _heatClearButton.Contains(e.Location))
             ClearHeat();
         else if (click && _routes && e.Button == MouseButtons.Left && _routeMap.Length > 0 && _scale > 0)
@@ -516,16 +517,20 @@ internal sealed partial class LiveMap : Drawn
 
     // ── The ground: the game's own map picture, the mountains and the roads, drawn once per map ──
 
-    private Bitmap? Ground(string map)
+    /// <summary>The ground's picture: the game's own map, the hills over it, then the mountains and the roads.</summary>
+    private static Bitmap BuildGround(string map, RoadMap? roads, SlopeMap? slopes, Area area)
     {
-        var roads = _roadsOf(map);
-        _roads = roads;
         if (roads == null)
-            return null;
-        if (_ground != null && _groundMap == map && _groundRoads == roads.RoadCells)
-            return _ground;
-        _ground?.Dispose();
-        _ground = null;
+        {
+            // No roads read yet: the hills alone.
+            double unit = Math.Max(RoadMap.Cell / Detail, Math.Max(area.Width, area.Height) / 2400);
+            var bare = new Bitmap(Math.Max(1, (int)(area.Width / unit)), Math.Max(1, (int)(area.Height / unit)), PixelFormat.Format32bppPArgb);
+            using var on = Graphics.FromImage(bare);
+            on.Clear(Color.FromArgb(38, 48, 42));
+            if (slopes != null)
+                DrawRelief(on, slopes, area, bare.Width, bare.Height);
+            return bare;
+        }
         int w = roads.Columns, h = roads.Rows;
         // Masks a pixel a cell: the roads, the mountains.
         // Smooth outlines (the cells' steps blurred and drawn sharp again): roads and mountains as drawn by hand.
@@ -561,6 +566,8 @@ internal sealed partial class LiveMap : Drawn
                 }
             }
             catch (Exception ex) when (ex is IOException or ArgumentException or OutOfMemoryException) { }
+            if (slopes != null)
+                DrawRelief(g, slopes, area, ground.Width, ground.Height);
             // A mask drawn in a colour (its white made that colour, soft at its edges).
             void Tinted(Bitmap mask, Color color, int dx = 0, int dy = 0)
             {
@@ -585,9 +592,6 @@ internal sealed partial class LiveMap : Drawn
             Tinted(roadMask, Color.FromArgb(235, 176, 150, 104));
             Tinted(roadMask, Color.FromArgb(60, 236, 214, 160), 0, -1);
         }
-        _ground = ground;
-        _groundMap = map;
-        _groundRoads = roads.RoadCells;
         return ground;
     }
 
@@ -753,33 +757,30 @@ internal sealed partial class LiveMap : Drawn
         }
         _editMap = scene.Screen ? scene.Map : "";
         _routeMap = scene.Map;
-        var ground = scene.Map.Length > 0 ? Ground(scene.Map) : null;
-        if (scene.Map.Length == 0)
-            _roads = null;
+        var ground = Ground(scene);
         var me = (scene.X, scene.Y);
         // World → screen: the character in the middle (or where it was dragged to, or the whole map); Y downwards.
-        if (_whole && _roads != null)
+        if (_whole && _area is { } extent)
         {
-            double mw = _roads.Columns * RoadMap.Cell, mh = _roads.Rows * RoadMap.Cell;
+            double mw = extent.Width, mh = extent.Height;
             _scale = Math.Min((Width - 24 * u) / mw, (Height - 24 * u) / mh);
-            (_cx, _cy) = (_roads.StartX + mw / 2, _roads.StartY + mh / 2);
+            (_cx, _cy) = (extent.X + mw / 2, extent.Y + mh / 2);
         }
         else
         {
             _scale = Math.Min(Width, Height) / 2.0 / (_radius * 100);
             if (_pan is { } pan)
-                _pan = KeepOnMap(pan, _roads == null ? null
-                    : new RectangleF((float)_roads.StartX, (float)_roads.StartY, (float)(_roads.Columns * RoadMap.Cell), (float)(_roads.Rows * RoadMap.Cell)),
+                _pan = KeepOnMap(pan, _area?.Box,
                     (me.X, me.Y), 300 * 100);
             (_cx, _cy) = _pan ?? (me.X, me.Y);
         }
         double scale = _scale;
         PointF At(double x, double y) => new((float)(Width / 2.0 + (x - _cx) * scale), (float)(Height / 2.0 + (y - _cy) * scale));
         bool near = scale * 100 >= 3.2; // close enough for names
-        if (ground != null && _roads != null)
+        if (ground != null && _area is { } drawn)
         {
-            var tl = At(_roads.StartX, _roads.StartY);
-            var size = new SizeF((float)(_roads.Columns * RoadMap.Cell * scale), (float)(_roads.Rows * RoadMap.Cell * scale));
+            var tl = At(drawn.X, drawn.Y);
+            var size = new SizeF((float)(drawn.Width * scale), (float)(drawn.Height * scale));
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             g.DrawImage(ground, new RectangleF(tl, size));
@@ -787,7 +788,7 @@ internal sealed partial class LiveMap : Drawn
             using var edge = new Pen(Color.FromArgb(90, Theme.BorderStrong), 1.5f * u);
             g.DrawRectangle(edge, tl.X, tl.Y, size.Width, size.Height);
         }
-        else
+        if (_roads == null)
         {
             using var note = Sized(0.95f);
             TextRenderer.DrawText(g, scene.Map.Length == 0 ? "Hangi haritada olunduğu henüz bilinmiyor (M haritasına bakılınca yollar görünür)."
@@ -820,6 +821,10 @@ internal sealed partial class LiveMap : Drawn
                 g.FillPath(back, path);
             TextRenderer.DrawText(g, text, label, Rectangle.Round(box), color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
+
+        if (_terrainNow is { } terrain && _profile().MapSolids)
+            DrawSolids(g, terrain, At, scale, u);
+        DrawLearned(g, scene, At, scale, u);
 
         // The saved farm area: a gold ring, softly filled.
         if (scene.Farm is { } spot)
@@ -977,6 +982,8 @@ internal sealed partial class LiveMap : Drawn
             using (var pinDot = new SolidBrush(Color.White))
                 g.FillEllipse(pinDot, end.X - pin * 0.4f, end.Y - pin * 0.4f, pin * 0.8f, pin * 0.8f);
         }
+
+        DrawFar(g, scene, At, u, Tag);
 
         // Items on the ground: gold diamonds, outlined.
         using (var item = new SolidBrush(Theme.GoldLight))
@@ -1202,6 +1209,7 @@ internal sealed partial class LiveMap : Drawn
             buttonTop = b.Bottom + 6 * u;
         }
         buttonTop = DrawEventsButton(g, scene, Glass, u, buttonTop);
+        buttonTop = DrawLayersButton(g, scene, Glass, u, buttonTop);
         if (ShowCenterButton && !Following)
         {
             // Back to the character (under the compass).
@@ -1470,15 +1478,25 @@ internal sealed partial class LiveMap : Drawn
             ("Yol", at => { using var b = new SolidBrush(Color.FromArgb(176, 150, 104)); g.FillRectangle(b, at.X - 7 * u, at.Y - 3 * u, 14 * u, 6 * u); }),
             ("Dağ / su (girilmez)", at => { using var b = new SolidBrush(Color.FromArgb(120, 70, 150)); g.FillRectangle(b, at.X - 7 * u, at.Y - 4 * u, 14 * u, 8 * u); }),
             ("Engel", at => { using var b = new SolidBrush(Color.FromArgb(150, Theme.Red)); g.FillEllipse(b, at.X - 5 * u, at.Y - 5 * u, 10 * u, 10 * u); }),
+            ("Dik yamaç (girilmez)", at => { using var b = new HatchBrush(HatchStyle.BackwardDiagonal, Color.FromArgb(214, 96, 58), Color.FromArgb(92, 40, 30)); g.FillRectangle(b, at.X - 7 * u, at.Y - 4 * u, 14 * u, 8 * u); }),
+            ("Duvar / yapı", at => { using var b = new SolidBrush(Look(Stands.Wall).Fill); using var h = new SolidBrush(Look(Stands.House).Fill); g.FillRectangle(b, at.X - 7 * u, at.Y - 4 * u, 7 * u, 8 * u); g.FillRectangle(h, at.X, at.Y - 4 * u, 7 * u, 8 * u); }),
+            ("Kaya", at => { using var b = new SolidBrush(Look(Stands.Rock).Edge); g.FillPolygon(b, [new PointF(at.X - 6 * u, at.Y + 4 * u), new PointF(at.X - 2 * u, at.Y - 4 * u), new PointF(at.X + 3 * u, at.Y - 2 * u), new PointF(at.X + 6 * u, at.Y + 4 * u)]); }),
+            ("Ağaç", at => { using var b = new SolidBrush(Color.FromArgb(120, 62, 138, 74)); using var t = new SolidBrush(Color.FromArgb(96, 150, 84)); g.FillEllipse(b, at.X - 6 * u, at.Y - 6 * u, 12 * u, 12 * u); g.FillEllipse(t, at.X - 2 * u, at.Y - 2 * u, 4 * u, 4 * u); }),
+            ("Uzaktaki mob", at => { using var b = new SolidBrush(Color.FromArgb(165, 226, 160, 62)); g.FillEllipse(b, at.X - 2 * u, at.Y - 2 * u, 4 * u, 4 * u); }),
         ];
         // GÖRÜNTÜ: the screen tells no one hitting, no Metin, no players apart; the caught spots only there.
-        string[] memoryOnly = ["Sana vuran mob", "Metin taşı", "Oyuncu / düşman"];
-        var keys = screen ? all.Where(k => !memoryOnly.Contains(k.Text)).ToArray() : all.Where(k => k.Text is not ("Engel" or "Öğretilen rota" or "Satıcıya gideceği yol")).ToArray();
+        string[] ground = ["Dik yamaç (girilmez)", "Duvar / yapı", "Kaya", "Ağaç", "Uzaktaki mob"];
+        string[] memoryOnly = ["Sana vuran mob", "Metin taşı", "Oyuncu / düşman", .. ground];
+        var keys = screen ? all.Where(k => !memoryOnly.Contains(k.Text)).ToArray() : all.Where(k => k.Text is not ("Öğretilen rota" or "Satıcıya gideceği yol")).ToArray();
         float row = small.Height + 5 * u, colW = 0;
         foreach (var k in keys)
             colW = Math.Max(colW, TextRenderer.MeasureText(k.Text, small).Width);
-        int perCol = (int)Math.Ceiling(keys.Length / 2.0);
-        float itemW = 26 * u + colW, boxW = 2 * itemW + 20 * u, boxH = perCol * row + 14 * u;
+        // Three columns where there is room; a small map leaves the ground's marks out before it drops the whole legend.
+        int cols = Width >= (3 * (26 * u + colW) + 20 * u) * 1.6f ? 3 : 2;
+        if (!screen && cols == 2)
+            keys = [.. keys.Where(k => !ground.Contains(k.Text))];
+        int perCol = (int)Math.Ceiling(keys.Length / (double)cols);
+        float itemW = 26 * u + colW, boxW = cols * itemW + 20 * u, boxH = perCol * row + 14 * u;
         if (Width < boxW * 1.6f || Height < boxH * 2.2f)
             return;
         var box = new RectangleF(10 * u, Height - boxH - 10 * u, boxW, boxH);
@@ -1494,7 +1512,10 @@ internal sealed partial class LiveMap : Drawn
     protected override void Dispose(bool disposing)
     {
         if (disposing)
+        {
+            DropBuilding();
             _ground?.Dispose();
+        }
         base.Dispose(disposing);
     }
 }

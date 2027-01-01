@@ -21,7 +21,16 @@ internal sealed record MapScene(string Map, string Head, string Sub, double X, d
     /// <summary>The way the bot would take to the seller from where it is (shown when not on a trip): from, corners, where it came from.</summary>
     public ((double X, double Y) From, IReadOnlyList<(double X, double Y)> Corners, string Source)? Planned { get; init; }
 
-    internal readonly record struct Mob(double X, double Y, bool Hits = false, bool Metin = false, bool Target = false);
+    /// <summary>BELLEK: the mobs of the whole map the game doesn't draw now.</summary>
+    public IReadOnlyList<Mob> Far { get; init; } = [];
+
+    /// <summary>BELLEK: places the bot learned to keep away from (world units).</summary>
+    public IReadOnlyList<(double X, double Y, double Radius)> Learned { get; init; } = [];
+
+    internal readonly record struct Mob(double X, double Y, bool Hits = false, bool Metin = false, bool Target = false)
+    {
+        public string Name { get; init; } = "";
+    }
     /// <param name="Why">Why it is dangerous ("" not): "başka ırk", "saldırı modunda", "seni hedef aldı".</param>
     internal readonly record struct Player(double X, double Y, string Name, bool Enemy, bool Gm,
         int Level = 0, string Class = "", string Guild = "", int Empire = 0, string Why = "");

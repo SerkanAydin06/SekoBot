@@ -41,7 +41,7 @@ internal sealed class MapBlock
     private bool _tree;
 
     /// <summary>A tree's trunk: a circle in the middle of its outline (world units).</summary>
-    private double TrunkRadius
+    internal double TrunkRadius
     {
         get
         {

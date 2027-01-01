@@ -325,6 +325,11 @@ internal sealed class BotProfile
     public string AccentColor { get; set; } = "Altın";
     /// <summary>The last day's deaths, dear items and stuck places on the live map.</summary>
     public bool MapEvents { get; set; }
+    /// <summary>The live map's layers: hills and steep sides, walls/houses/rocks/trees, the learned obstacles, every mob of the map.</summary>
+    public bool MapRelief { get; set; } = true;
+    public bool MapSolids { get; set; } = true;
+    public bool MapLearned { get; set; } = true;
+    public bool MapFarMobs { get; set; } = true;
     public bool MarketOwnTell { get; set; } = true;
     /// <summary>Send a Telegram message when a shop read sells something that would bring at least <see cref="MarketFlipLeast"/> yang.</summary>
     public bool MarketFlipTell { get; set; } = true;
