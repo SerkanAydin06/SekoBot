@@ -55,6 +55,12 @@ internal static class Theme
     [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     private static extern int SetWindowTheme(nint hwnd, string? app, string? idList);
 
+    /// <summary>A list's header dark where no column is (over the scroll bar it stayed white).</summary>
+    public static void DarkHeader(nint header)
+    {
+        try { SetWindowTheme(header, "DarkMode_ItemsView", null); } catch (DllNotFoundException) { } catch (EntryPointNotFoundException) { }
+    }
+
     /// <summary>Dark scroll bars on a list or text box (Windows 10/11's own dark look; the default ones are white).</summary>
     public static void DarkScrollBars(Control control)
     {

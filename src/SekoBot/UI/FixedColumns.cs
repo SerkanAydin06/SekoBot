@@ -114,6 +114,7 @@ internal static class FixedColumns
         nint header = Native.Win32.SendMessage(list.Handle, 0x101F /* LVM_GETHEADER */, 0, 0);
         if (header == 0)
             return;
+        Theme.DarkHeader(header);
         state.Header = new Header();
         state.Header.AssignHandle(header);
     }

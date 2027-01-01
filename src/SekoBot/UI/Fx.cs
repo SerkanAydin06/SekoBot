@@ -91,9 +91,13 @@ internal static class Fx
                     DarkList(box);
                 // Lists and tables: their columns fixed, fitted to them (nothing the user has to drag wider).
                 if (c is ListView list)
+                {
+                    DarkLists.View(list);
                     FixedColumns.Lock(list);
+                }
                 if (c is DataGridView grid)
                 {
+                    DarkLists.Grid(grid);
                     grid.AllowUserToResizeColumns = false;
                     grid.AllowUserToResizeRows = false;
                     grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;

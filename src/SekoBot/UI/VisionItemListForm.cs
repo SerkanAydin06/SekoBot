@@ -69,9 +69,9 @@ internal sealed class VisionItemListForm : Form
         }
 
         Theme.Label(this, "Ara:", new Rectangle(12, 12, 40, 26), 9f, Theme.Muted);
-        _search = new TextBox { Bounds = new Rectangle(52, 12, 220, 26), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle };
+        _search = new TextBox { BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, PlaceholderText = "Eşya adı" };
         _search.TextChanged += (_, _) => Filter();
-        Controls.Add(_search);
+        Controls.Add(new Field(_search) { Bounds = new Rectangle(52, 11, 220, 28) });
         _type = new ComboBox
         {
             Bounds = new Rectangle(282, 12, 150, 26), DropDownStyle = ComboBoxStyle.DropDownList,
@@ -82,10 +82,10 @@ internal sealed class VisionItemListForm : Form
         _type.SelectedIndex = 0;
         _type.SelectedIndexChanged += (_, _) => Filter();
         Controls.Add(_type);
-        _onlyMet = new CheckBox { Text = "Sadece botun aldıkları", Bounds = new Rectangle(442, 12, 160, 26), ForeColor = Theme.Text, BackColor = BackColor, Checked = met.Count > 0 };
+        _onlyMet = new Toggle { Text = "Sadece botun aldıkları", Bounds = new Rectangle(442, 12, 160, 26), ForeColor = Theme.Text, BackColor = BackColor, Checked = met.Count > 0 };
         _onlyMet.CheckedChanged += (_, _) => Filter();
         Controls.Add(_onlyMet);
-        _onlyTicked = new CheckBox { Text = "Sadece işaretliler", Bounds = new Rectangle(606, 12, 130, 26), ForeColor = Theme.Text, BackColor = BackColor };
+        _onlyTicked = new Toggle { Text = "Sadece işaretliler", Bounds = new Rectangle(606, 12, 130, 26), ForeColor = Theme.Text, BackColor = BackColor };
         _onlyTicked.CheckedChanged += (_, _) => Filter();
         Controls.Add(_onlyTicked);
         _count = Theme.Label(this, "", new Rectangle(12, 40, 836, 18), 8f, Theme.Muted);

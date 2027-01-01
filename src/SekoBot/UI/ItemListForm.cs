@@ -58,9 +58,9 @@ internal sealed class ItemListForm : Form
         }
 
         Theme.Label(this, "Ara:", new Rectangle(12, 12, 40, 26), 9f, Theme.Muted);
-        _search = new TextBox { Bounds = new Rectangle(52, 12, 260, 26), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle };
+        _search = new TextBox { BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, PlaceholderText = "Eşya adı ya da numarası" };
         _search.TextChanged += (_, _) => Filter();
-        Controls.Add(_search);
+        Controls.Add(new Field(_search) { Bounds = new Rectangle(52, 11, 260, 28) });
         _type = new ComboBox
         {
             Bounds = new Rectangle(324, 12, 160, 26), DropDownStyle = ComboBoxStyle.DropDownList,
@@ -71,7 +71,7 @@ internal sealed class ItemListForm : Form
         _type.SelectedIndex = 0;
         _type.SelectedIndexChanged += (_, _) => Filter();
         Controls.Add(_type);
-        _onlyTicked = new CheckBox { Text = "Sadece işaretliler", Bounds = new Rectangle(494, 12, 130, 26), ForeColor = Theme.Text, BackColor = BackColor };
+        _onlyTicked = new Toggle { Text = "Sadece işaretliler", Bounds = new Rectangle(494, 12, 130, 26), ForeColor = Theme.Text, BackColor = BackColor };
         _onlyTicked.CheckedChanged += (_, _) => Filter();
         Controls.Add(_onlyTicked);
         _count = Theme.Label(this, "", new Rectangle(626, 12, 190, 26), 8f, Theme.Muted);
@@ -102,6 +102,8 @@ internal sealed class ItemListForm : Form
         {
             foreach (DataGridViewColumn column in _grid.Columns)
                 column.ReadOnly = column.Name is not ("Topla" or "Alma" or "At");
+            foreach (string tick in new[] { "Topla", "Alma", "At" })
+                _grid.Columns[tick]!.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
             _grid.Columns["Topla"]!.FillWeight = 12;
             _grid.Columns["Alma"]!.FillWeight = 12;
             _grid.Columns["At"]!.FillWeight = 10;

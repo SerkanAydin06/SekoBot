@@ -43,6 +43,7 @@ internal sealed class LootPresetForm : Form
             BorderStyle = BorderStyle.FixedSingle,
             Font = new Font("Segoe UI", 10f),
         };
+        DarkLists.Names(_list);
         Controls.Add(_list);
         var load = Theme.Button(this, "📂  Yükle", new Rectangle(354, 94, 154, 32), Theme.Primary, Theme.PrimaryHover);
         var delete = Theme.Button(this, "🗑  Sil", new Rectangle(354, 134, 154, 32), Theme.Secondary, Theme.SecondaryHover);
@@ -51,13 +52,12 @@ internal sealed class LootPresetForm : Form
         Theme.Label(this, "İsim", new Rectangle(12, 338, 40, 26), 9f, Theme.Muted);
         _name = new TextBox
         {
-            Bounds = new Rectangle(56, 338, 286, 26),
             Text = suggestedName,
             BackColor = Theme.Inset,
             ForeColor = Theme.Text,
-            BorderStyle = BorderStyle.FixedSingle,
+            BorderStyle = BorderStyle.None,
         };
-        Controls.Add(_name);
+        Controls.Add(new Field(_name) { Bounds = new Rectangle(56, 336, 286, 30) });
         var save = Theme.Button(this, "💾  Kaydet", new Rectangle(354, 336, 154, 30), Theme.Primary, Theme.PrimaryHover);
         _note = Theme.Label(this, "", new Rectangle(12, 370, 496, 24), 9f, Theme.Text);
 

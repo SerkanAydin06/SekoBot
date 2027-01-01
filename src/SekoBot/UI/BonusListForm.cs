@@ -31,7 +31,8 @@ internal sealed class BonusListForm : Form
     private readonly FlowLayoutPanel _values;
     private readonly RadioButton _allItems, _someItems;
     private readonly TextBox _filter;
-    private readonly CheckedListBox _items;
+    private readonly Field _filterBox;
+    private readonly TickList _items;
     private readonly Label _allNote;
     private readonly NumericUpDown _maxLevel;
     private Choice? _current;
@@ -123,20 +124,19 @@ internal sealed class BonusListForm : Form
         _values = new FlowLayoutPanel { Bounds = new Rectangle(x, 128, 480, 64), BackColor = Theme.Background, WrapContents = true, AutoScroll = true };
         Controls.Add(_values);
         Theme.Label(this, "HANGİ EŞYALARDA", new Rectangle(x, 198, 200, 18), 8f, Theme.Accent, FontStyle.Bold);
-        _allItems = new RadioButton { Text = "Hepsi (bu efsunun gelebildiği her eşya)", Bounds = new Rectangle(x, 218, 300, 24), ForeColor = Theme.Text, Checked = true };
-        _someItems = new RadioButton { Text = "Sadece seçtiklerim", Bounds = new Rectangle(x + 300, 218, 180, 24), ForeColor = Theme.Text };
+        _allItems = new Radio { Text = "Hepsi (bu efsunun gelebildiği her eşya)", Bounds = new Rectangle(x, 218, 300, 24), ForeColor = Theme.Text, Checked = true };
+        _someItems = new Radio { Text = "Sadece seçtiklerim", Bounds = new Rectangle(x + 300, 218, 180, 24), ForeColor = Theme.Text };
         Controls.Add(_allItems);
         Controls.Add(_someItems);
         _filter = new TextBox
         {
-            Bounds = new Rectangle(x, 246, 480, 24), BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle,
+            BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None,
             PlaceholderText = "Listede ara (ör. deri)",
         };
-        Controls.Add(_filter);
-        _items = new CheckedListBox
+        Controls.Add(_filterBox = new Field(_filter) { Bounds = new Rectangle(x, 244, 480, 28), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right });
+        _items = new TickList
         {
-            Bounds = new Rectangle(x, 274, 480, 292), CheckOnClick = true, BackColor = Theme.Inset, ForeColor = Theme.Text,
-            BorderStyle = BorderStyle.FixedSingle, IntegralHeight = false,
+            Bounds = new Rectangle(x, 278, 480, 288), CheckOnClick = true,
             Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
         };
         Controls.Add(_items);
@@ -190,10 +190,10 @@ internal sealed class BonusListForm : Form
             AnchorStyles.Bottom | AnchorStyles.Left;
         _maxLevel = new NumericUpDown
         {
-            Bounds = new Rectangle(622, 580, 66, 26), Minimum = 0, Maximum = 120, Value = Math.Clamp(profile.LootBonusMaxLevel, 0, 120),
-            BackColor = Theme.Inset, ForeColor = Theme.Text, Anchor = AnchorStyles.Bottom | AnchorStyles.Left,
+            BorderStyle = BorderStyle.None, Minimum = 0, Maximum = 120, Value = Math.Clamp(profile.LootBonusMaxLevel, 0, 120),
+            BackColor = Theme.Inset, ForeColor = Theme.Text,
         };
-        Controls.Add(_maxLevel);
+        Controls.Add(new Field(_maxLevel) { Bounds = new Rectangle(618, 578, 74, 28), Anchor = AnchorStyles.Bottom | AnchorStyles.Left });
         FormClosing += (_, _) => Save();
 
         // Start on the first ticked bonus (else the most seen one).
@@ -301,7 +301,7 @@ internal sealed class BonusListForm : Form
         _items.EndUpdate();
         // "All of them": no list to tick, just what that means.
         bool list = c != null && _someItems.Checked;
-        _items.Visible = _filter.Visible = list;
+        _items.Visible = _filterBox.Visible = list;
         _allNote.Visible = c != null && !list;
         if (c != null && !list && _book != null)
             _allNote.Text = $"Bu efsunun gelebildiği bütün eşyalar alınır: {string.Join(", ", _book.GroupsOf(c.Name).Select(BonusBook.GroupName))}.\n" +
