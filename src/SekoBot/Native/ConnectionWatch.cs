@@ -34,6 +34,11 @@ internal sealed class ConnectionWatch : IDisposable
     internal sealed record NetCard(string Name, string Mac);
     /// <summary>The address this computer is seen with on the internet ("" until known).</summary>
     public string PublicIp { get; private set; } = "";
+    private long _addressReadAt;
+    /// <summary>The internet answered within the last minute.</summary>
+    public bool Online => Volatile.Read(ref _addressReadAt) is > 0 and var at && Environment.TickCount64 - at < 60_000;
+    /// <summary>The game's connections were looked at (until then an empty <see cref="Server"/> says nothing).</summary>
+    public bool Looked { get; private set; }
     /// <summary>The outside address changed (old, new): raised on the watch's own thread.</summary>
     public event Action<string, string>? AddressChanged;
 
@@ -116,6 +121,7 @@ internal sealed class ConnectionWatch : IDisposable
                 if (DateTime.UtcNow - _vpnAt > TimeSpan.FromMinutes(1))
                     (_vpnAt, Vpn, Card) = (DateTime.UtcNow, VpnHere(), CardHere());
                 Server = server;
+                Looked = true;
                 if (server.Length > 0)
                 {
                     var reply = await ping.SendPingAsync(server, 2000);
@@ -147,6 +153,7 @@ internal sealed class ConnectionWatch : IDisposable
                     PublicIp = now;
                     if (before.Length > 0 && before != now)
                         AddressChanged?.Invoke(before, now);
+                    Volatile.Write(ref _addressReadAt, Environment.TickCount64);
                 }
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException) { }

@@ -173,6 +173,26 @@ internal sealed partial class MainForm
             WriteLog("🔄 Oyun yeniden açılamadı: " + said);
     }
 
+    private readonly SekoBot.Native.LostLine _lostLine = new();
+
+    /// <summary>The game without its server but still showing the world (no login screen comes): closed and opened anew, the work gone on with.</summary>
+    private void LostLineTick(BotEngine e, DateTime now)
+    {
+        if (_link is not { Looked: true } link || _restart != RestartStage.None)
+            return;
+        var world = e.World;
+        bool playing = !Vision && !_updating && !_updatingAll && (e.BotRunning || e.Fishing || e.ScanningMarket)
+            && world is { MapName.Length: > 0 } && !BotEngine.IsLoginScreen(world.MapName) && !world.MapName.StartsWith('_');
+        if (_lostLine.Tick(now, e.Window.ProcessId, playing, link.Server, world?.Progress?.Exp, link.Online) is not { } gone)
+            return;
+        string text = $"🔌 Oyunun sunucu bağlantısı kopmuş ({gone.TotalSeconds:0} saniyedir bağlantı yok, EXP değişmiyor) ama giriş ekranına düşmedi.";
+        WriteLog(text);
+        string said = RestartGameCommand(work: true, atOnce: true);
+        e.Notify(text + "\n" + said);
+        if (_restart == RestartStage.None && _resume == null)
+            WriteLog("🔌 Oyun yeniden açılamadı: " + said);
+    }
+
     private static IReadOnlyList<string> LastLogLines()
     {
         try
