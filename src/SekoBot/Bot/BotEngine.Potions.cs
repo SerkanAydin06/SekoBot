@@ -99,7 +99,7 @@ internal sealed partial class BotEngine
     }
 
     /// <summary>Potions are saved from this many HP potions on, until there are this many again.</summary>
-    internal const int SaveBelow = 60, SaveUntil = 100;
+    internal const int SaveBelow = 30, SaveUntil = 60;
     private bool _savePotions;
     private TimeSpan _saveLookedAt = TimeSpan.FromDays(-1);
 
@@ -113,7 +113,9 @@ internal sealed partial class BotEngine
             return _savePotions;
         _saveLookedAt = now;
         int left = KindCount(world.Progress!, "HP");
-        return _savePotions = left < (_savePotions ? SaveUntil : SaveBelow) && PotionShop(world) != null && !PotionsWorthTrip(world, p);
+        return _savePotions = left < Math.Min(_savePotions ? SaveUntil : SaveBelow, p.BuyPotionsBelow) && PotionShop(world) != null && !PotionsWorthTrip(world, p);
+        // Under the line to go (BuyPotionsBelow) in any case: above it no trip is due yet, which says nothing about the yang
+        // (seen 2027-01-01: saving from 59 potions on, a third of the mobs an hour, with the line at 50).
     }
 
     /// <summary>What a potion cost at the shop, once seen (kind and size → yang for one).</summary>

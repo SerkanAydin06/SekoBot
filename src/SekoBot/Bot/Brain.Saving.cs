@@ -11,10 +11,12 @@ namespace SekoBot.Bot;
 internal sealed partial class Brain
 {
     /// <summary>At most this many mobs gathered, a potion only under this HP, and the next group only from this HP on.</summary>
-    internal const int SavingMobs = 3;
-    internal const double SavingDrinkBelow = 0.5, SavingRestTo = 0.9;
+    /// <remarks>2027-01-01: with 3 mobs and rests up to 90 % HP a quarter of the mobs an hour were left — and of the yang the
+    /// potions are to be bought with. A mob brings ~15 yang and costs ~9 in HP potions, so it pays to go on killing.</remarks>
+    internal const int SavingMobs = 4;
+    internal const double SavingDrinkBelow = 0.55, SavingRestTo = 0.75;
     /// <summary>One rest lasts this long at most (HP that doesn't come back), then it farms this long before another.</summary>
-    internal const int SavingRestMs = 60_000, SavingRestAgainMs = 20_000;
+    internal const int SavingRestMs = 25_000, SavingRestAgainMs = 20_000;
     private bool _saving;
     private TimeSpan _restSince = Never, _restEndedAt = Never;
 
