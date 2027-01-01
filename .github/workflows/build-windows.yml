@@ -54,7 +54,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Built before
+        # Built again only when its source or the SDK (the number in the key) changes: the package mirror being down held
+        # releases that didn't touch the board (runs 2687 and 53146814110).
+        id: built
+        uses: actions/cache@v4
+        with:
+          path: build-kart/kart.uf2
+          key: kart-sdk1.5.1-${{ hashFiles('firmware/kart/**') }}
+
       - name: Toolchain
+        if: steps.built.outputs.cache-hit != 'true'
         # The package mirror hangs now and then (run 2687: 15 minutes, no release): cut off and tried again.
         run: |
           net="-o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=3 -o DPkg::Lock::Timeout=30"
@@ -69,11 +79,13 @@ jobs:
           exit 1
 
       - name: Pico SDK
+        if: steps.built.outputs.cache-hit != 'true'
         run: |
           git clone -q --depth 1 --branch 1.5.1 https://github.com/raspberrypi/pico-sdk.git "$HOME/pico-sdk"
           git -C "$HOME/pico-sdk" submodule update -q --init --depth 1 lib/tinyusb
 
       - name: Build
+        if: steps.built.outputs.cache-hit != 'true'
         run: |
           cmake -S firmware/kart -B build-kart -DPICO_SDK_PATH="$HOME/pico-sdk" -DPICO_BOARD=waveshare_rp2040_zero
           cmake --build build-kart -j 4
