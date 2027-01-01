@@ -17,6 +17,13 @@ internal sealed partial class Brain
     internal const double SavingDrinkBelow = 0.55, SavingRestTo = 0.75;
     /// <summary>One rest lasts this long at most (HP that doesn't come back), then it farms this long before another.</summary>
     internal const int SavingRestMs = 25_000, SavingRestAgainMs = 20_000;
+    /// <summary>With this few left HP has to do without them: nearly full before every fight, however long that takes (within
+    /// reason), smaller groups. Seen 2027-01-01 05:53: none left, rests of 25 s only, dead three times in four minutes —
+    /// revived, 30 s waited, and into the next fight with a quarter of the HP.</summary>
+    internal const int LastPotions = 20, LastMobs = 3, LastRestMs = 240_000;
+    internal const double LastRestTo = 0.95;
+    private static bool Last(GameState state) => state.SavePotions && state.HpPotionsLeft < LastPotions;
+    private bool _lastPotions;
     private bool _saving;
     private TimeSpan _restSince = Never, _restEndedAt = Never;
 
@@ -24,6 +31,7 @@ internal sealed partial class Brain
     private bool SavingTick(GameState state, BotProfile p, List<BotAction> actions)
     {
         var now = state.Time;
+        _lastPotions = Last(state);
         if (state.SavePotions != _saving)
         {
             _saving = state.SavePotions;
@@ -33,7 +41,7 @@ internal sealed partial class Brain
                 : "🧪 İdareli farm bitti; normal farma dönülüyor."));
         }
         // Not among mobs that hit us, nor with something to pick up lying here.
-        if (!_saving || !p.NavigateMode || state.Hp is not double hp || hp >= SavingRestTo || state.Drops.Count > 0
+        if (!_saving || !p.NavigateMode || state.Hp is not double hp || hp >= (_lastPotions ? LastRestTo : SavingRestTo) || state.Drops.Count > 0
             || state.Attackers.Count > 0 || state.Targets.Any(t => t.AttacksMe)
             || _restEndedAt != Never && now - _restEndedAt < Ms(SavingRestAgainMs))
         {
@@ -47,7 +55,7 @@ internal sealed partial class Brain
             SetAttack(false, p, actions, refresh: false);
             ReleaseTimedKeys(actions);
         }
-        if (now - _restSince < Ms(SavingRestMs))
+        if (now - _restSince < Ms(_lastPotions ? LastRestMs : SavingRestMs))
             return true;
         _restSince = Never;
         _restEndedAt = now;

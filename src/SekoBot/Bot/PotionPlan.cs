@@ -17,6 +17,8 @@ internal static class PotionPlan
     internal const int KnownFrom = 30;
     /// <summary>A walk is worth this many potions; nearly out of HP potions fewer will do.</summary>
     internal const int WorthHp = 70, WorthMp = 60, WorthLastHp = 40, LastHp = 20;
+    /// <summary>None left at all, which is deadly: even this many are worth the walk.</summary>
+    internal const int WorthNoHp = 20, NoHp = 5;
 
     /// <summary>HP potions come first up to this many: without them the bot can't farm at all, without mana it can.
     /// Not more: with 200 a level 12 came home with 200 HP and 19 mana potions, and the mana was gone in 15 minutes.</summary>
@@ -60,7 +62,7 @@ internal static class PotionPlan
         for (int i = 0; i < kinds.Count; i++)
         {
             var k = kinds[i];
-            int enough = k.Name != "HP" ? WorthMp : k.Have <= LastHp ? WorthLastHp : WorthHp;
+            int enough = k.Name != "HP" ? WorthMp : k.Have <= NoHp ? WorthNoHp : k.Have <= LastHp ? WorthLastHp : WorthHp;
             // A small target ("Şu sayıya tamamla"): most of what is missing is enough.
             if (k.Have < below && targets[i] - k.Have >= Math.Max(1, Math.Min(enough, (k.Want - k.Have) * 8 / 10)))
                 return true;

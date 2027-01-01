@@ -178,7 +178,7 @@ public class RetreatTests
         {
             var all = new List<BotAction>();
             for (double t = from; t < to; t += 100)
-                all.AddRange(brain.Tick(State(t, 3, [mob], attackers) with { Hp = hp, SavePotions = true }));
+                all.AddRange(brain.Tick(State(t, 25, [mob], attackers) with { Hp = hp, SavePotions = true }));
             return all;
         }
         // HP not full, nothing hitting us: stands, drinks nothing, doesn't stop.
@@ -194,6 +194,27 @@ public class RetreatTests
         Assert.Contains(Run(15000, 18000, 0.95), a => a is KeyDownAction);
         Assert.Contains(Run(18000, 90000, 0.7), a => a is KeyDownAction);
         Assert.Equal(Brain.SavingMobs, brain.PullCap(p));
+    }
+
+    [Fact]
+    public void With_the_last_potions_gone_hp_is_waited_for_much_longer()
+    {
+        var (brain, p) = Ready();
+        var mob = new Point(Center.X + 120, Center.Y);
+        for (double t = 0; t < 3000; t += 100)
+            brain.Tick(State(t, 40, [mob]));
+        List<BotAction> Run(double from, double to, double hp)
+        {
+            var all = new List<BotAction>();
+            for (double t = from; t < to; t += 100)
+                all.AddRange(brain.Tick(State(t, 0, [mob]) with { Hp = hp, SavePotions = true }));
+            return all;
+        }
+        Assert.DoesNotContain(Run(3000, 200_000, 0.8), a => a is KeyDownAction);
+        Assert.Equal(Brain.LastMobs, brain.PullCap(p));
+        Assert.Contains(Run(200_000, 205_000, 0.96), a => a is KeyDownAction);
+        // Not for ever, should HP not come back.
+        Assert.Contains(Run(205_000, 460_000, 0.8), a => a is KeyDownAction);
     }
 
     [Fact]

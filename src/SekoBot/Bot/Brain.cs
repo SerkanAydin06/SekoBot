@@ -492,7 +492,7 @@ internal sealed partial class Brain
         // character killed again and again where the mobs are aggressive (seen). Potions go on as in a fight.
         bool attacked = state.Attackers.Count > 0 || state.Targets.Any(t => t.AttacksMe);
         bool done = attacked || (state.Hp is double hp
-            ? hp >= p.ReviveHealTo || waited >= Ms(p.ReviveHealMaxMs)
+            ? hp >= p.ReviveHealTo || waited >= Ms(Last(state) ? Math.Max(LastRestMs, p.ReviveHealMaxMs) : p.ReviveHealMaxMs)
             : waited >= Ms(5000)); // HP bar unknown: just give it a moment
         if (done)
         {
