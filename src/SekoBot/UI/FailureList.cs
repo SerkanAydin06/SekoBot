@@ -65,7 +65,7 @@ internal sealed class FailureList(string? path)
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(_entries));
+            Config.Trouble.WriteSafely(path, JsonSerializer.Serialize(_entries));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

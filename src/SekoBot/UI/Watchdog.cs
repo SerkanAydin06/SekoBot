@@ -123,7 +123,7 @@ internal static class Watchdog
             return;
         try
         {
-            File.WriteAllText(WorkFile(Instance.Number), JsonSerializer.Serialize(now));
+            Config.Trouble.WriteSafely(WorkFile(Instance.Number), JsonSerializer.Serialize(now));
             _written = now;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

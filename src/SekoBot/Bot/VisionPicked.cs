@@ -33,9 +33,7 @@ internal sealed class VisionPicked(string? path = null)
     {
         try
         {
-            string tmp = _path + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(_items));
-            File.Move(tmp, _path, overwrite: true);
+            Config.Trouble.WriteSafely(_path, JsonSerializer.Serialize(_items));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }

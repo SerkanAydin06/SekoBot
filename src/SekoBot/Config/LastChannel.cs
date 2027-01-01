@@ -64,7 +64,7 @@ internal sealed class LastChannel
         else if (Channel != channel && now - _seenAt >= Stays)
         {
             Channel = channel;
-            File.WriteAllText(_file, JsonSerializer.Serialize(channel));
+            Trouble.WriteSafely(_file, JsonSerializer.Serialize(channel));
         }
         return 0;
     }

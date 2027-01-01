@@ -188,8 +188,7 @@ internal static class Plans
             change(plans);
             try
             {
-                System.IO.File.WriteAllText(file + ".yeni", JsonSerializer.Serialize(plans));
-                System.IO.File.Move(file + ".yeni", file, true);
+                Trouble.WriteSafely(file, JsonSerializer.Serialize(plans));
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

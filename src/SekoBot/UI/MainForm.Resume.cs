@@ -39,7 +39,7 @@ internal sealed partial class MainForm
                 if (value == null)
                     File.Delete(ResumeFile);
                 else
-                    File.WriteAllText(ResumeFile, JsonSerializer.Serialize(new SavedResume(value.Character, value.Mode, value.Since, _gameFolder, value.Rest)));
+                    Trouble.WriteSafely(ResumeFile, JsonSerializer.Serialize(new SavedResume(value.Character, value.Mode, value.Since, _gameFolder, value.Rest)));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Trouble.Tell("Devam notu yazılamadı", ex); }
         }

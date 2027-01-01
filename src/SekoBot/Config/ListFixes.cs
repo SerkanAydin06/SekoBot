@@ -48,7 +48,7 @@ internal static class ListFixes
                 files.AddRange(System.IO.Directory.GetFiles(characters, "*.json"));
             foreach (var file in files.Where(File.Exists))
                 if (Changed(File.ReadAllText(file), todo) is { } json)
-                    File.WriteAllText(file, json);
+                    Trouble.WriteSafely(file, json);
             File.AppendAllLines(done, todo.Select(f => f.Id));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
@@ -75,7 +75,7 @@ internal static class ListFixes
                     if (file.StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && File.Exists(file))
                     {
                         File.Copy(file, file + ".onceki", true);
-                        File.WriteAllText(file, Ordered(File.ReadAllText(file), what));
+                        Trouble.WriteSafely(file, Ordered(File.ReadAllText(file), what));
                     }
                 }
             File.Move(order, order + ".yapildi", true);
