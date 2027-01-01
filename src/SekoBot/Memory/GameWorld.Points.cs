@@ -80,9 +80,17 @@ internal sealed partial class GameWorldReader
         if (!_widgetFields.TryGetValue(cls, out var fields))
             _widgetFields[cls] = fields = ObjectFields(cls);
         var buttons = new List<Rectangle>();
+        var numbers = new List<(int Number, Rectangle At)>();
         Rectangle? opens = null;
         foreach (var (name, offset) in fields)
         {
+            if (name.EndsWith('T') || name.StartsWith("TextBlock", StringComparison.Ordinal))
+            {
+                long block = Pointer(window + offset);
+                if (Showing(block) && ClassName(Pointer(block + ObjClass)) == "TextBlock" && LeadingNumber(WidgetText(block)) is int number && DrawnAt(block) is { } place)
+                    numbers.Add((number, place));
+                continue;
+            }
             bool raises = name.StartsWith("arti", StringComparison.Ordinal);
             if (!raises && name != "skillBut")
                 continue;
@@ -103,12 +111,11 @@ internal sealed partial class GameWorldReader
                 continue;
             string words = WidgetText(text);
             seen.Add($"{kind}={words}@{r.X},{r.Y},{r.Width}x{r.Height}");
-            // The number beside the "+" has to be this stat's own (not readable: the row alone decides, the points are checked after the click).
-            if (words.Length == 0 || LeadingNumber(words) == stats[kind])
-                texts[kind] = r;
+            texts[kind] = r;
         }
+        seen.Add("sayılar: " + string.Join(" ", numbers.Select(n => $"{n.Number}@{n.At.X},{n.At.Y}")));
         seen.Add("artı: " + string.Join(" ", buttons.Select(b => $"{b.X},{b.Y},{b.Width}x{b.Height}")));
-        return (MatchRows(texts, buttons), opens, string.Join(" · ", seen));
+        return (Trusted(MatchRows(texts, buttons), stats, numbers), opens, string.Join(" · ", seen));
     }
 
     /// <summary>The number a text begins with ("31 (+5)": 31); null: none.</summary>
@@ -134,6 +141,24 @@ internal sealed partial class GameWorldReader
             foreach (var (kind, _) in shared.ToList())
                 found.Remove(kind);
         return found;
+    }
+
+    /// <summary>
+    /// The buttons without those the window's own numbers speak against: a stat's points (when no other stat has as many) written
+    /// beside another stat's "+" and not beside its own. The text a button is found by shows something else ("0" for every stat
+    /// of a character with 30 in one; seen in the game, 2027-01-01), so it can't be compared itself.
+    /// </summary>
+    internal static Dictionary<StatKind, Rectangle> Trusted(Dictionary<StatKind, Rectangle> plus, IReadOnlyDictionary<StatKind, int> stats, IReadOnlyList<(int Number, Rectangle At)> numbers)
+    {
+        static bool Beside(Rectangle text, Rectangle button) => Math.Abs(text.Y + text.Height / 2.0 - button.Y - button.Height / 2.0) <= Math.Min(text.Height, button.Height) / 2.0;
+        return plus.Where(own =>
+        {
+            int points = stats.GetValueOrDefault(own.Key);
+            if (points == 0 || stats.Count(s => s.Value == points) > 1)
+                return true;
+            var written = numbers.Where(n => n.Number == points).ToList();
+            return written.Any(n => Beside(n.At, own.Value)) || !written.Any(n => plus.Any(other => other.Key != own.Key && Beside(n.At, other.Value)));
+        }).ToDictionary(p => p.Key, p => p.Value);
     }
 
     /// <summary>A TextBlock's words (an FText: its data keeps the string at +0x28, seen in the game); empty when not readable.</summary>

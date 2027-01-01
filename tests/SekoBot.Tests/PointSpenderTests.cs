@@ -146,6 +146,20 @@ public class PointSpenderTests
     }
 
     [Fact]
+    public void The_game_s_own_window_is_read_right()
+    {
+        // As drawn for a character with 4 points to give (seen 2027-01-01).
+        var texts = new Dictionary<StatKind, Rectangle> { [StatKind.Attack] = new(272, 305, 10, 10), [StatKind.Hp] = new(275, 276, 5, 10), [StatKind.Mana] = new(258, 291, 5, 10), [StatKind.Defence] = new(258, 320, 5, 10) };
+        Rectangle hp = new(234, 275, 13, 13), mana = new(274, 289, 13, 13), attack = new(232, 304, 13, 13), defence = new(274, 319, 13, 13);
+        var plus = GameWorldReader.MatchRows(texts, [hp, mana, attack, defence]);
+        Assert.Equal((hp, mana, attack, defence), (plus[StatKind.Hp], plus[StatKind.Mana], plus[StatKind.Attack], plus[StatKind.Defence]));
+        var stats = Stats(40);
+        Assert.Equal(4, GameWorldReader.Trusted(plus, stats, [(0, texts[StatKind.Attack])]).Count); // the points written nowhere
+        Assert.Equal(4, GameWorldReader.Trusted(plus, stats, [(40, new(200, 305, 12, 10)), (40, new(200, 276, 12, 10))]).Count);
+        Assert.False(GameWorldReader.Trusted(plus, stats, [(40, new(200, 276, 12, 10))]).ContainsKey(StatKind.Attack)); // beside HP's "+" only
+    }
+
+    [Fact]
     public void Each_number_gets_the_button_on_its_own_line()
     {
         var texts = new Dictionary<StatKind, Rectangle> { [StatKind.Hp] = new(250, 200, 30, 16), [StatKind.Attack] = new(250, 240, 30, 16), [StatKind.Mana] = new(250, 300, 30, 16) };

@@ -162,7 +162,9 @@ internal sealed class PointSpender
             {
                 if (view.StatPlus?.TryGetValue(stat, out var plus) == true)
                     return Click(now, view, plus, stat, 0, When(v => v.CharacterOpen && v.StatPoints == view.StatPoints && v.StatPlus?.GetValueOrDefault(stat) == plus));
-                Finish($"{PointPlan.Name(stat)} artısının yeri bulunamadı [{view.Note}]");
+                // The skills don't wait for it.
+                Problem ??= $"{PointPlan.Name(stat)} artısının yeri bulunamadı [{view.Note}]";
+                _step = Step.OpenSkills;
             }
             else
                 _step = Step.OpenSkills;
@@ -191,7 +193,7 @@ internal sealed class PointSpender
                 return Click(now, view, plus, StatKind.None, skill.Id, When(v => v.SkillsOpen && v.SkillPoints == view.SkillPoints
                     && v.Skills.FirstOrDefault(s => s.Id == skill.Id)?.Plus == plus));
             else
-                Finish($"{skill.Name} (Sv {skill.Level}) artısı görünmüyor");
+                Finish($"{skill.Name} (Sv {skill.Level}) artısı görünmüyor [{string.Join(" · ", view.Skills.Select(s => $"{s.Id} {s.Name} {s.Level} {(s.Plus is { } r ? $"{r.X},{r.Y},{r.Width}x{r.Height}" : "-")}"))}]");
         }
         if (view is { CharacterOpen: false, SkillsOpen: false } || _closes >= 5)
         {
