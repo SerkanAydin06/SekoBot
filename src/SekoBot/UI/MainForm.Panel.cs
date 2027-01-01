@@ -285,6 +285,13 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         Bring(_viewWindow);
     }
 
+    /// <summary>The network card's MAC address under the connection's IP (the user 2027-01-01: "oraya mac bilgileri de yazsın").</summary>
+    private static void AddCard(List<StatusSummary.Tile> tiles, SekoBot.Native.ConnectionWatch link)
+    {
+        if (link.Card is var (name, mac))
+            tiles.Add(new(SidePanel.CardCaption, mac, name, Icon: "screen"));
+    }
+
     private void OpenMachineWindow()
     {
         if (_machineWindow == null)
@@ -510,6 +517,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
             string address = link.PublicIp.Length > 0 ? "IP " + link.PublicIp : "";
             tiles.Add(new("BAĞLANTI", ms is int m ? $"{m} ms · {words}" : inGame ? "ölçülüyor" : "—", address,
                 level switch { 3 => Tone.Red, 2 => Tone.Amber, _ => Tone.Neutral }, ms != null ? bars : null, "globe"));
+            AddCard(tiles, link);
         }
         // The run's goal (set on Güvenlik · Mola).
         if (GoalTile() is { } goal)
@@ -632,6 +640,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
             var (words, bars, level) = SekoBot.Native.ConnectionWatch.Quality(link.PingMs);
             tiles.Add(new("BAĞLANTI", link.PingMs is int m ? $"{m} ms · {words}" : "—", link.PublicIp.Length > 0 ? "IP " + link.PublicIp : "",
                 level switch { 3 => Tone.Red, 2 => Tone.Amber, _ => Tone.Neutral }, link.PingMs != null ? bars : null, "globe"));
+            AddCard(tiles, link);
         }
         string runTime = stats is { } st && (e!.BotRunning || st.BotUptime > TimeSpan.Zero) ? Duration(st.BotUptime) : "";
         var run = e == null ? null : new List<(string, string, Tone)>
@@ -827,6 +836,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
             var (words, bars, level) = SekoBot.Native.ConnectionWatch.Quality(ms);
             tiles.Add(new("BAĞLANTI", ms is int m ? $"{m} ms · {words}" : inGame ? "ölçülüyor" : "—", link.PublicIp.Length > 0 ? "IP " + link.PublicIp : "",
                 level switch { 3 => Tone.Red, 2 => Tone.Amber, _ => Tone.Neutral }, ms != null ? bars : null, "globe"));
+            AddCard(tiles, link);
         }
         return new SidePanel.Summary(now, tone, tiles, runTime, run, pace) { InputMode = InputModeDisplay };
     }

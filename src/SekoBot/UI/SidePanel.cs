@@ -1259,8 +1259,11 @@ internal sealed partial class SidePanel : Form
     {
         float s = S, gap = 8 * s, head = 26 * s, rowH = 19 * s, padY = 6 * s;
         // The connection (ping, IP) at the very bottom as on the farm's and fishing's DURUM (the user 2026-12-21).
-        if (_now.Tiles.FirstOrDefault(t => t.Caption == "BAĞLANTI") is { } link && area.Height > 240 * s)
+        // The MAC address under it: placed first, from the bottom up.
+        foreach (string caption in (string[])[CardCaption, "BAĞLANTI"])
         {
+            if (_now.Tiles.FirstOrDefault(t => t.Caption == caption) is not { } link || area.Height <= 240 * s)
+                continue;
             area = area with { Height = area.Height - 38 * s };
             var linkRow = new RectangleF(area.X, area.Bottom + gap, area.Width, 30 * s);
             Clickable(linkRow, TabOf(link.Caption));
@@ -1797,6 +1800,9 @@ internal sealed partial class SidePanel : Form
         return card.Bottom;
     }
 
+    /// <summary>The tile with the network card's MAC address, a slim row under the connection's.</summary>
+    internal const string CardCaption = "MAC ADRESİ";
+
     /// <summary>The DURUM tiles (two a row) and the slim rows under them: the connection, the break when it is off.</summary>
     private (List<StatusSummary.Tile> Tiles, List<StatusSummary.Tile> Slim) StatusTiles()
     {
@@ -1805,7 +1811,7 @@ internal sealed partial class SidePanel : Form
             tiles.Add(new("SON 10 DAKİKA", _info.Exp10.Length > 0 ? _info.Exp10 + " EXP" : "—", _info.Exp10.Length > 0 ? (_info.Exp10Average.Length > 0 ? _info.Exp10Average : "bu sürede kazanılan") : "ölçülüyor", Icon: "bolt"));
         if (_now.BagView != null)
             tiles.RemoveAll(t => t.Caption == "ÇANTA");
-        var slim = tiles.Where(t => t.Caption is "BAĞLANTI" or "HEDEF" || t.Caption == "ÇIKIŞ MOLASI" && t.Value == "Kapalı")
+        var slim = tiles.Where(t => t.Caption is "BAĞLANTI" or CardCaption or "HEDEF" || t.Caption == "ÇIKIŞ MOLASI" && t.Value == "Kapalı")
             .OrderBy(t => t.Caption == "HEDEF" ? 0 : 1).ToList();
         tiles.RemoveAll(slim.Contains);
         if (_now.Bonus is { } bonus)

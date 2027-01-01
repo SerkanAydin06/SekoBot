@@ -29,6 +29,9 @@ internal sealed class ConnectionWatch : IDisposable
     /// <summary>The VPN on this computer by its network card's name ("" none seen).</summary>
     public string Vpn { get; private set; } = "";
     private DateTime _vpnAt;
+    /// <summary>The network card this computer goes out with: its name and MAC address (null until read, or none).</summary>
+    public NetCard? Card { get; private set; }
+    internal sealed record NetCard(string Name, string Mac);
     /// <summary>The address this computer is seen with on the internet ("" until known).</summary>
     public string PublicIp { get; private set; } = "";
     /// <summary>The outside address changed (old, new): raised on the watch's own thread.</summary>
@@ -70,6 +73,23 @@ internal sealed class ConnectionWatch : IDisposable
         catch (NetworkInformationException) { return ""; }
     }
 
+    private static NetCard? CardHere()
+    {
+        try
+        {
+            return CardOf(NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
+                .Select(n => (n.Name, n.GetPhysicalAddress().ToString(), n.GetIPProperties().GatewayAddresses.Any(a => !a.Address.Equals(IPAddress.Any)))));
+        }
+        catch (NetworkInformationException) { return null; }
+    }
+
+    /// <summary>The card with a way out (a gateway) first: VMware's own cards on the computer have none. A VPN's card without a
+    /// MAC address is left out.</summary>
+    internal static NetCard? CardOf(IEnumerable<(string Name, string Mac, bool Gateway)> cards) =>
+        cards.Where(c => c.Mac.Length == 12 && c.Mac.Any(x => x != '0')).OrderByDescending(c => c.Gateway)
+            .Select(c => new NetCard(c.Name, UI.MachineInfo.Mac(c.Mac))).FirstOrDefault();
+
     /// <summary>Which VPN made one of these network cards.</summary>
     internal static string VpnOf(IEnumerable<string> cards)
     {
@@ -94,7 +114,7 @@ internal sealed class ConnectionWatch : IDisposable
                 uint pid = _gamePid();
                 string server = pid != 0 ? GameServer(pid) : "";
                 if (DateTime.UtcNow - _vpnAt > TimeSpan.FromMinutes(1))
-                    (_vpnAt, Vpn) = (DateTime.UtcNow, VpnHere());
+                    (_vpnAt, Vpn, Card) = (DateTime.UtcNow, VpnHere(), CardHere());
                 Server = server;
                 if (server.Length > 0)
                 {
