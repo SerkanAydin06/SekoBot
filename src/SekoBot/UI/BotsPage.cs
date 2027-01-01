@@ -182,14 +182,14 @@ internal sealed class BotsPage : Panel
         if (names.Count == 0 || AskBefore(what, "", all: true) is { } ask && !AskBox.Ask(FindForm(), "Bütün botlar", ask))
             return;
         foreach (string name in names)
-            _ = OrderAsync(name, what);
+            Background.Forget(OrderAsync(name, what), "Bota emir");
     }
 
     private void Tell(string name, string what)
     {
         if (AskBefore(what, name, all: false) is { } ask && !AskBox.Ask(FindForm(), name, ask, kind: what == "kapat" ? AskBox.Kind.Danger : AskBox.Kind.Question))
             return;
-        _ = OrderAsync(name, what);
+        Background.Forget(OrderAsync(name, what), "Bota emir");
     }
 
     private async Task OrderAsync(string name, string what)

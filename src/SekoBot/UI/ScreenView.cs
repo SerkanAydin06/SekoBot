@@ -79,7 +79,7 @@ internal sealed class ScreenView : Form
             else
                 Close();
         };
-        _timer.Tick += (_, _) => Look();
+        _timer.Tick += (_, _) => Background.Step("Ekranlar penceresi", Look);
         Shown += (_, _) => { Look(); _timer.Start(); };
         FormClosed += (_, _) =>
         {

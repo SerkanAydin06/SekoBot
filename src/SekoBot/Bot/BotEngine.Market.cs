@@ -520,7 +520,7 @@ internal sealed partial class BotEngine
             bool wasKnown = book.Has(open.Id);
             book.Add(open, DateTime.Now);
             _log($"🛒 Açılan dükkan listeye {(wasKnown ? "işlendi (güncellendi)" : "eklendi")}: {open.Owner}, {open.Items.Count} ürün.");
-            _ = TakePicturesAsync(open, CancellationToken.None);
+            Background.Forget(TakePicturesAsync(open, CancellationToken.None), "Eşya resimleri");
         }
         lock (_marketGate)
             if (_market is { Changed: true } changed && now - _marketSavedAt >= TimeSpan.FromMinutes(1))

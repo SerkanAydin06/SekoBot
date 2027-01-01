@@ -72,7 +72,7 @@ internal sealed class LiveForm : Form
             LiveLink.Off(root);
             LiveLine.Again();
         };
-        _look.Tick += (_, _) => Look();
+        _look.Tick += (_, _) => Background.Step("Anlık takip penceresi", Look);
         _look.Start();
         Load += (_, _) => Fx.Polish(this);
         Look();

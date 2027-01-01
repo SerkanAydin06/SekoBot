@@ -64,7 +64,7 @@ internal sealed class AccountsForm : Form
         Controls.Add(_list);
         Load += (_, _) => { Fx.Polish(this); Arrange(); Fill(); _timer.Start(); };
         Resize += (_, _) => Arrange();
-        _timer.Tick += (_, _) => Fill();
+        _timer.Tick += (_, _) => Background.Step("Hesaplar penceresi", Fill);
         FormClosed += (_, _) => { _timer.Dispose(); _bold.Dispose(); _text.Dispose(); _small.Dispose(); };
     }
 

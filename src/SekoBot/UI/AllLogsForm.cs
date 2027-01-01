@@ -70,7 +70,7 @@ internal sealed class AllLogsForm : Form
         };
         // The folder given: the tests' / a trial's; else the machines' logs are taken from now on.
         if (folder == null)
-            _ = Task.Run(() => { AllLogsNet.Allow(); AllLogs.Listen(); });
+            Background.Forget(Task.Run(() => { AllLogsNet.Allow(); AllLogs.Listen(); }), "Tüm günlükler (dinleme)");
         _timer.Tick += async (_, _) => await Background.StepAsync("Tüm günlükler", LookAsync);
         Shown += async (_, _) => { await Background.StepAsync("Tüm günlükler", LookAsync); _timer.Start(); };
         FormClosed += (_, _) => _timer.Dispose();

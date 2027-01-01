@@ -79,7 +79,10 @@ internal sealed class InputExecutor : IDisposable
                 try
                 {
                     if (front != 0 && Win32.GetWindowThreadProcessId(front, out uint frontPid) != 0)
-                        who = System.Diagnostics.Process.GetProcessById((int)frontPid).ProcessName;
+                    {
+                        using var program = System.Diagnostics.Process.GetProcessById((int)frontPid);
+                        who = program.ProcessName;
+                    }
                 }
                 catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
                 _log($"Oyun penceresi öne alınamadı (öndeki program: {who}); tekrar denenecek.");

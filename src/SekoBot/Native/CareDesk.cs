@@ -153,13 +153,13 @@ internal sealed class CareDesk(string root, Func<CareOrder, Func<CareSaid, bool>
                 }
                 catch (IOException) { continue; } // being written
                 string name = System.IO.Path.GetFileNameWithoutExtension(file);
-                _ = Task.Run(async () =>
+                Background.Forget(Task.Run(async () =>
                 {
                     Reply reply;
                     try { reply = wish == null ? new(false, "İstek okunamadı ya da eskiydi.") : await DoAsync(wish, System.IO.Path.Combine(answers, name + ".bin")); }
                     catch (Exception ex) { reply = new(false, ex.Message); }
                     Trouble.WriteSafely(System.IO.Path.Combine(answers, name + ".json"), JsonSerializer.Serialize(reply, Plain));
-                }, CancellationToken.None);
+                }, CancellationToken.None), "Uzaktan bakım isteği");
             }
     }
 }

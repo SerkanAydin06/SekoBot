@@ -68,7 +68,7 @@ internal sealed class LiveHost : IAsyncDisposable
             await host.DisposeAsync();
             throw;
         }
-        _ = Task.Run(host.DoorAsync);
+        Background.Forget(Task.Run(host.DoorAsync), "Anlık takip sunucusu");
         return host;
     }
 
@@ -94,7 +94,7 @@ internal sealed class LiveHost : IAsyncDisposable
                 await Task.Delay(500);
                 continue;
             }
-            _ = Task.Run(async () =>
+            Background.Forget(Task.Run(async () =>
             {
                 using (guest)
                     try
@@ -104,7 +104,7 @@ internal sealed class LiveHost : IAsyncDisposable
                     }
                     catch (Exception ex) when (ex is IOException or SocketException or WebSocketException or OperationCanceledException or ObjectDisposedException or InvalidOperationException) { }
                     finally { Interlocked.Decrement(ref _guests); }
-            });
+            }), "Anlık takip sunucusu");
         }
     }
 

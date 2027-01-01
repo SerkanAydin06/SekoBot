@@ -14,16 +14,16 @@ internal static class OldPictures
     private const string Needed = "pazar-okunamadi-";
 
     /// <summary>Now and every six hours, on another thread.</summary>
-    public static void KeepClean(string data) => _ = Task.Run(async () =>
+    public static void KeepClean(string data) => Background.Run(() => Background.SuperviseAsync(async stop =>
     {
         while (true)
         {
             Clean(data, DateTime.UtcNow);
             if (Directory.Exists(PlayerVideos.Folder))
                 PlayerVideos.Trim(PlayerVideos.Folder, PlayerVideos.MostBytes);
-            await Task.Delay(Every);
+            await Task.Delay(Every, stop);
         }
-    });
+    }, "Eski resimleri temizleme", CancellationToken.None), "Eski resimleri temizleme");
 
     /// <summary>Deletes the pictures older than <see cref="KeepFor"/>; returns how many.</summary>
     internal static int Clean(string data, DateTime nowUtc)

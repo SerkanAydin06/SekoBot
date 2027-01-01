@@ -746,15 +746,16 @@ internal sealed partial class BotEngine
             if (!second)
             {
                 var hpPieces = ScreenCharacter.CutHp(frame);
-                _ = Task.Run(async () =>
+                Background.Run(async () =>
                 {
                     try
                     {
                         if (await ScreenCharacter.ReadHp(hpPieces) is int hpRead)
                             brain?.CharacterHp(hpRead);
                     }
-                    catch (Exception) { }
-                });
+                    // Looked at every minute: a read that fails changes nothing, the next one comes.
+                    catch (Exception ex) { Background.Quiet("Karakter penceresinden can okuma", ex); }
+                }, "Karakter penceresinden can okuma");
             }
             bool peek = name.EndsWith("-exp", StringComparison.Ordinal);
             var before = second ? _charFirstRead : null;

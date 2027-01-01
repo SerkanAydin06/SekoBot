@@ -218,7 +218,7 @@ internal sealed partial class InsightForm : Form
         BuildPing();
 
         void Later() { if (_filling) return; _typing.Stop(); _typing.Start(); }
-        _typing.Tick += (_, _) => { _typing.Stop(); if (_tab == Tab.Mobs) FillMobs(); else if (_tab == Tab.Players) FillPlayers(); else FillSales(); };
+        _typing.Tick += (_, _) => { _typing.Stop(); Background.Step("Analiz araması", () => { if (_tab == Tab.Mobs) FillMobs(); else if (_tab == Tab.Players) FillPlayers(); else FillSales(); }); };
         _mobFind.TextChanged += (_, _) => Later();
         _saleFind.TextChanged += (_, _) => Later();
         foreach (var box in new[] { _mobMap, _mobSort })

@@ -63,7 +63,7 @@ internal sealed partial class MainForm
             return;
         }
         // The logs are taken from now on, as when "Tüm günlükler" is opened.
-        _ = Task.Run(TakeLogs);
+        Background.Forget(Task.Run(TakeLogs), "Günlükleri alma");
         var center = _center = new CenterForm(new((name, what) => HubOrderAsync(name, what, _engine?.CharacterName ?? ""), CenterMarket,
             key => _engine?.MarketJunk(key) == true || _engine == null && ThrownAway(key), BecomeBot, text => PostUi(() => WriteLog(text)))
         {

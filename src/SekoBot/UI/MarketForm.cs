@@ -246,7 +246,7 @@ internal sealed partial class MarketForm : Form
         // Filters search while typing / picking.
         FillGroups();
         FillBonuses();
-        _typing.Tick += (_, _) => { _typing.Stop(); if (_tab == Tab.Prices) FillPrices(); else Search(); };
+        _typing.Tick += (_, _) => { _typing.Stop(); Background.Step("Pazar araması", () => { if (_tab == Tab.Prices) FillPrices(); else Search(); }); };
         void Later() { if (_filling) return; _typing.Stop(); _typing.Start(); }
         foreach (var box in new[] { _find, _seller, _least, _min, _max, _priceFind })
             box.TextChanged += (_, _) => Later();

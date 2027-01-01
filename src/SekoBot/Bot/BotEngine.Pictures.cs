@@ -43,7 +43,7 @@ internal sealed partial class BotEngine
                 return;
             }
             handed = true;
-            _ = Task.Run(() => CutPictures(frame, slots), CancellationToken.None);
+            Background.Forget(Task.Run(() => CutPictures(frame, slots), CancellationToken.None), "Eşya resimleri");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -178,7 +178,7 @@ internal static class AllLogs
     public static void Listen()
     {
         if (Interlocked.Exchange(ref _listening, 1) == 0)
-            _ = Task.Run(() => AllLogsNet.ListenAsync(HostFolder));
+            Background.Forget(Task.Run(() => AllLogsNet.ListenAsync(HostFolder)), "Tüm günlükler (dinleme)");
     }
 
     private static void Loop()

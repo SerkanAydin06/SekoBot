@@ -50,22 +50,22 @@ internal sealed class MachinesForm : Form
             Controls.Add(button);
             return button;
         }
-        _open = Button("Aç", "play", ButtonKind.Gold, () => { if (Chosen is { } r) _ = DoAsync(() => _care.OpenAsync(r.Machine)); });
+        _open = Button("Aç", "play", ButtonKind.Gold, () => { if (Chosen is { } r) Background.Forget(DoAsync(() => _care.OpenAsync(r.Machine)), "Makineler"); });
         _close = Button("Kapat", "stop", ButtonKind.Ghost, () =>
         {
             if (Chosen is { } r && AskBox.Ask(this, r.Machine.Name, "Bu makine kapatılsın mı?", "Bot durur, oyun kapanır, Windows normal şekilde kapanır."))
-                _ = DoAsync(async () => (await _care.CloseAsync(r, cut: false)).Text);
+                Background.Forget(DoAsync(async () => (await _care.CloseAsync(r, cut: false)).Text), "Makineler");
         });
         _cut = Button("Gücünü kes", "bolt", ButtonKind.Danger, () =>
         {
             if (Chosen is { } r && AskBox.Ask(this, r.Machine.Name, "Makinenin gücü kesilsin mi?", "Fişi çekmek gibidir: kaydedilmemiş ne varsa gider. Yalnız normal kapanmıyorsa kullan.", kind: AskBox.Kind.Danger))
-                _ = DoAsync(async () => (await _care.CloseAsync(r with { Bot = null }, cut: true)).Text);
+                Background.Forget(DoAsync(async () => (await _care.CloseAsync(r with { Bot = null }, cut: true)).Text), "Makineler");
         });
         _all = Button("Hepsini kapat", "stop", ButtonKind.Danger, () =>
         {
             var on = _rows.Where(r => r.Machine.On && r.Doing.Length == 0).ToList();
             if (on.Count > 0 && AskBox.Ask(this, "Bütün makineler", $"Açık {on.Count} makinenin hepsi kapatılsın mı?", "Windows normal şekilde kapanır; iki dakikada kapanmayanın gücü kesilir.", kind: AskBox.Kind.Danger))
-                _ = DoAsync(async () => string.Join("  ", (await Task.WhenAll(on.Select(r => _care.CloseAsync(r, cut: true)))).Select(t => t.Text)));
+                Background.Forget(DoAsync(async () => string.Join("  ", (await Task.WhenAll(on.Select(r => _care.CloseAsync(r, cut: true)))).Select(t => t.Text))), "Makineler");
         });
         _said = new Label { AutoSize = false, AutoEllipsis = true, ForeColor = Theme.GoldLight, Font = _small, TextAlign = ContentAlignment.MiddleLeft };
         Controls.Add(_said);

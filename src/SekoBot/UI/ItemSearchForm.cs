@@ -61,7 +61,7 @@ internal sealed class ItemSearchForm : Form
         _box.Text = _last;
         _box.SelectAll();
         _box.TextChanged += (_, _) => { _late.Stop(); _late.Start(); };
-        _late.Tick += (_, _) => { _late.Stop(); Search(); };
+        _late.Tick += (_, _) => { _late.Stop(); Background.Step("Eşya arama", Search); };
         _go.Click += (_, _) => Act(() => Tell(GoThere, shut: true));
         _want.Click += (_, _) => Act(() => Tell(WantIt, shut: false));
         _open.Click += (_, _) => Act(OpenChosen);

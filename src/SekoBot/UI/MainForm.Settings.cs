@@ -588,7 +588,7 @@ internal sealed partial class MainForm
                       "Üstüne gelince bütün efsunlar görünür. Birini seçip \"🚶 Dükkana götür\"e bas.";
         }
         var searchTimer = new System.Windows.Forms.Timer { Interval = 350 };
-        searchTimer.Tick += (_, _) => { searchTimer.Stop(); Search(); };
+        searchTimer.Tick += (_, _) => { searchTimer.Stop(); Background.Step("Ayar arama", Search); };
         findBox.TextChanged += (_, _) => { searchTimer.Stop(); searchTimer.Start(); };
         groupPick.SelectedIndexChanged += (_, _) => { FillBonuses(); Search(); };
         bonusPick.SelectedIndexChanged += (_, _) =>
@@ -821,6 +821,8 @@ internal sealed partial class MainForm
                 return "✅ USB kart hazır: klavye ve fare olarak tuş gönderebilir.";
             }
             catch (InvalidOperationException ex) { return ex.Message; }
+            // The port busy, refused, pulled out meanwhile: told; an error here (async void) would close PARDUS.
+            catch (Exception ex) { Background.Quiet("USB kart denemesi", ex); return "⚠ USB kart açılamadı: " + ex.Message; }
         });
         WriteLog(told);
     }

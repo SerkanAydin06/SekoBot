@@ -202,12 +202,12 @@ internal sealed class RemoteCare(string root, string run, Func<string> name, Act
                 }
                 case "pardus":
                     log("🛠 Uzaktan bakım: PARDUS yeniden başlatılıyor; bekçi açıp işine devam ettirecek.");
-                    _ = Task.Run(async () =>
+                    Background.Forget(Task.Run(async () =>
                     {
                         await Task.Delay(3000); // the answer and the log go first
                         using var me = Process.GetCurrentProcess();
                         me.Kill();
-                    });
+                    }), "Uzaktan yeniden başlatma");
                     return Said(true, "PARDUS 3 sn sonra kapanıyor; bekçi yeniden açacak (yarım saatte en çok 3 kez).");
                 default: return Said(false, "Bilinmeyen iş: " + ask.Do);
             }

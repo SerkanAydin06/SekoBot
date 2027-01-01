@@ -139,7 +139,7 @@ internal static class AllLogsNet
             while (!stop.IsCancellationRequested)
             {
                 var client = await listener.AcceptTcpClientAsync(stop);
-                _ = Task.Run(() => TakeAsync(client, folder, stop), CancellationToken.None);
+                Background.Forget(Task.Run(() => TakeAsync(client, folder, stop), CancellationToken.None), "Tüm günlükler (bot bağlantısı)");
             }
     }
 

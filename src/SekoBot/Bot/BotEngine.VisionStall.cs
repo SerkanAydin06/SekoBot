@@ -43,7 +43,7 @@ internal sealed partial class BotEngine
         }
         var cts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
         _stallCts = cts;
-        _ = Task.Run(async () =>
+        Background.Forget(Task.Run(async () =>
         {
             string message;
             try { message = await ReadStallAsync(cts.Token); }
@@ -54,7 +54,7 @@ internal sealed partial class BotEngine
             Volatile.Write(ref _stallReading, 0);
             _log(message);
             StallReadFinished?.Invoke(message);
-        });
+        }), "Dükkân okuma");
         return true;
     }
 

@@ -25,7 +25,7 @@ internal sealed partial class MainForm
         TakeSharedSettings();
         _poolTimer.Tick += (_, _) =>
         {
-            TakeSharedSettings();
+            Background.Step("Ortak ayarlar", TakeSharedSettings);
             Background.Forget(PoolRoundAsync(byUser: false), "Ortak havuz");
         };
         _poolTimer.Start();

@@ -326,12 +326,12 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
                 // Not waited for: the line goes on meanwhile.
                 if (link.Open<Order>(bytes, topic) is { Id.Length: > 0, Text.Length: > 0 and <= 1000, From.Length: > 0 } order && order.From != _run && Me() is { Length: > 0 } mine
                     && string.Equals(order.Name, mine, StringComparison.OrdinalIgnoreCase))
-                    _ = Task.Run(() => ObeyAsync(client, order, stop), CancellationToken.None);
+                    Background.Forget(Task.Run(() => ObeyAsync(client, order, stop), CancellationToken.None), "Anlık takip emri");
             }
             else if (topic == CareTopic)
             {
                 if (Care is { } care && link.Open<CareOrder>(bytes, topic) is { Body: not null, Sign: not null, Key: not null, From.Length: > 0 } wanted && wanted.From != _run)
-                    _ = Task.Run(async () =>
+                    Background.Forget(Task.Run(async () =>
                     {
                         try
                         {
@@ -342,7 +342,7 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
                         }
                         catch (Exception ex) when (Broken(ex)) { }
                         catch (Exception ex) { Background.Fault("Uzaktan bakım", ex); }
-                    }, CancellationToken.None);
+                    }, CancellationToken.None), "Anlık takip");
             }
             else if (topic == CaredTopic(_run))
             {
@@ -442,8 +442,8 @@ internal sealed class LiveLine(LiveLink link, string folder, string machine, Fun
     {
         if (Interlocked.Exchange(ref _started, 1) == 0)
         {
-            _ = Task.Run(KeepUpAsync);
-            _ = Task.Run(ServeAsync);
+            Background.Forget(Task.Run(KeepUpAsync), "Anlık takip bağlantısı");
+            Background.Forget(Task.Run(ServeAsync), "Anlık takip sunucusu");
         }
     }
 

@@ -55,7 +55,7 @@ internal sealed class HistoryForm : Form
         Controls.Add(_list);
         Load += (_, _) => { Fx.Polish(this); Arrange(); Fill(); _timer.Start(); };
         Resize += (_, _) => Arrange();
-        _timer.Tick += (_, _) => Fill();
+        _timer.Tick += (_, _) => Background.Step("Ayar geçmişi", Fill);
         FormClosed += (_, _) => { _timer.Dispose(); _bold.Dispose(); _text.Dispose(); _small.Dispose(); };
     }
 
