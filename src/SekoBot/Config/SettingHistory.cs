@@ -57,6 +57,8 @@ internal static class SettingHistory
     internal static readonly Dictionary<string, string> Titles = new()
     {
         [nameof(BotProfile.SkillEverySec)] = "Beceri aralıkları (sn)", [nameof(BotProfile.AutoSkills)] = "Becerileri kendisi kullansın", [nameof(BotProfile.AreaSkillMinMobs)] = "Alan becerisi: en az mob",
+        [nameof(BotProfile.SpendStats)] = "Statü puanlarını dağıt", [nameof(BotProfile.StatFirst)] = "Statü puanı: 1. sıra", [nameof(BotProfile.StatSecond)] = "Statü puanı: 2. sıra", [nameof(BotProfile.StatThird)] = "Statü puanı: 3. sıra",
+        [nameof(BotProfile.SpendSkills)] = "Beceri puanlarını dağıt", [nameof(BotProfile.SkillFirst)] = "Beceri puanı: 1. sıra", [nameof(BotProfile.SkillSecond)] = "Beceri puanı: 2. sıra", [nameof(BotProfile.SkillThird)] = "Beceri puanı: 3. sıra",
         [nameof(BotProfile.RetreatAtPotions)] = "Kaç HP iksiri kalınca kaç", [nameof(BotProfile.FleeAtHp)] = "Kaçma sınırı (can %)", [nameof(BotProfile.FleeUntilHp)] = "Kaçınca dolacak can",
         [nameof(BotProfile.SkillGapMs)] = "Beceriler arası (ms)", [nameof(BotProfile.SkillCastMs)] = "Beceri süresi (ms)", [nameof(BotProfile.PotionHpBelow)] = "HP iksiri (%)", [nameof(BotProfile.PotionMpBelow)] = "MP iksiri (%)",
         [nameof(BotProfile.PotionCooldownMs)] = "İksir arası (ms)", [nameof(BotProfile.PullGroups)] = "Mobları toplayıp birden kes", [nameof(BotProfile.PullMaxMobs)] = "En fazla mob",

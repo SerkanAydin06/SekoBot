@@ -196,7 +196,7 @@ internal sealed partial class BotEngine : IDisposable
     /// <summary>Killing mobs from memory, nothing of the screen looked at: not dead, not at the bag, the shop, a video…</summary>
     private bool PlainFarm(WorldSnapshot? world, BotProfile profile) =>
         !profile.ScreenPlay && world is { Dead: false, ReviveReady: false } && BotRunning && !ScanningMarket && !Fishing && !SellingNow && !_selling
-        && !_cleaner.Active && !_refill.Active && !_tidying && !_whisper.Active && _channelSince == null && _playerVideos?.Filming != true && _stuckVideos?.Filming != true
+        && !_cleaner.Active && !_refill.Active && !_points.Active && !_tidying && !_whisper.Active && _channelSince == null && _playerVideos?.Filming != true && _stuckVideos?.Filming != true
         && DateTime.Now > _noticeLookUntil && Volatile.Read(ref _recorder) == null;
 
     private LoadMeter? _load;
@@ -498,15 +498,15 @@ internal sealed partial class BotEngine : IDisposable
                 // nearly so with mobs on it: the trip is given up, the brain revives / fights (the sale is tried later).
                 if (_selling && (state.Dead || state.Hp is < SellAbortHp && (state.Attackers.Count > 0 || state.Targets.Any(t => t.AttacksMe))))
                     AbortSellTrip(state.Dead ? "karakter öldü" : "can çok azaldı, moblar saldırıyor");
-                bool guard = !state.Dead && !_selling && !_cleaner.Active && !_refill.Active && !_tidying
+                bool guard = !state.Dead && !_selling && !_cleaner.Active && !_refill.Active && !_points.Active && !_tidying
                     && !(_leftoverCheckUntil > DateTime.Now && _bagLayout is { } remaining && LeftOpen(remaining))
                     && !_whisper.Active && _channelSince == null && (state.WindowsUnreadable || state.PopupTarget != null || state.Typing);
-                actions = !state.Dead && NoticeTick(state) is { } notice ? notice : LeftMessageTick(state) is { } closing ? closing : guard ? _brain.Tick(state) : _selling ? _tripWalking ? _brain.PotionTick(state) : [] : PvpTick(state, Profile) ?? CrowdTick(state, Profile) ?? WhisperTick(state, Profile) ?? RefillTick(state, Profile) ?? CleanTick(state, Profile) ?? _brain.Tick(state);
+                actions = !state.Dead && NoticeTick(state) is { } notice ? notice : LeftMessageTick(state) is { } closing ? closing : guard ? _brain.Tick(state) : _selling ? _tripWalking ? _brain.PotionTick(state) : [] : PvpTick(state, Profile) ?? CrowdTick(state, Profile) ?? WhisperTick(state, Profile) ?? RefillTick(state, Profile) ?? PointsTick(state, Profile) ?? CleanTick(state, Profile) ?? _brain.Tick(state);
             }
             phase = _brain.Phase;
             // Throwing items away, putting a potion on its key: the game (and the cursor) stay for all the clicks,
             // not back and forth for each.
-            _input.HoldFront = _cleaner.Active || _refill.Active || _channelSince != null;
+            _input.HoldFront = _cleaner.Active || _refill.Active || _points.Active || _channelSince != null;
             // Nothing (left) to do with the screen: the turn goes to the next bot.
             if (!_brain.WantsClean && !_tidying && FrontTurn.Shared.Mine)
                 LetGoTurn();
@@ -706,6 +706,7 @@ internal sealed partial class BotEngine : IDisposable
             }
             _cleaner.Abort(null, Profile, "");
             ForgetRefill();
+            ForgetPoints();
             _whisper.Abort("");
             _pendingWhisper = null;
             _cleanTries = 0;

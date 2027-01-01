@@ -20,7 +20,7 @@ internal static class NamedProfiles
         nameof(BotProfile.Version), nameof(BotProfile.ActiveProfile), nameof(BotProfile.GameWindowTitle),
         nameof(BotProfile.TelegramEnabled), nameof(BotProfile.TelegramToken), nameof(BotProfile.TelegramChatId), nameof(BotProfile.TelegramCommands), nameof(BotProfile.TelegramReport), nameof(BotProfile.TelegramWatch),
         nameof(BotProfile.SingleGame), nameof(BotProfile.SingleGameWidth), nameof(BotProfile.SingleGameHeight), nameof(BotProfile.KeepGameInFront),
-        nameof(BotProfile.ScreenPlay), nameof(BotProfile.UiMode), nameof(BotProfile.AccentColor), nameof(BotProfile.MapEvents), nameof(BotProfile.MapRelief), nameof(BotProfile.MapSolids),
+        nameof(BotProfile.ScreenPlay), nameof(BotProfile.UiMode), nameof(BotProfile.AccentColor), nameof(BotProfile.MapEvents), nameof(BotProfile.MapRelief), nameof(BotProfile.MapThree), nameof(BotProfile.MapSolids),
         nameof(BotProfile.MapLearned), nameof(BotProfile.MapFarMobs), nameof(BotProfile.MiniMode), nameof(BotProfile.MarketResume),
         nameof(BotProfile.AutoStart), nameof(BotProfile.LastCharacter), nameof(BotProfile.LastGameFolder),
         nameof(BotProfile.AutoLogin), nameof(BotProfile.AutoLoginMinutes),

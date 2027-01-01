@@ -348,7 +348,7 @@ internal sealed partial class BotEngine
     /// <summary>The turn is let go (the bag emptied, the trip over, the message sent).</summary>
     private void LetGoTurn()
     {
-        if (!_cleaner.Active && !_refill.Active && !_selling && !_whisper.Active)
+        if (!_cleaner.Active && !_refill.Active && !_points.Active && !_selling && !_whisper.Active)
             FrontTurn.Shared.LetGo();
     }
 
@@ -407,6 +407,7 @@ internal sealed partial class BotEngine
     {
         _bagLayout = _cleaner.Active || _refill.Active || _brain.ReadyToClean || _tidying || DateTime.Now < _leftoverCheckUntil ? _world?.ReadBagLayout() : null;
         _quickRects = _refill.Active ? _world?.ReadQuickSlotRects() : null;
+        LookAtPoints();
     }
 
     // ── The screen left clean before the turn goes to another bot ──

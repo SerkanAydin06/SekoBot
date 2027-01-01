@@ -168,7 +168,7 @@ internal sealed partial class BotEngine
             return actions;
         }
         // Also on the way to the farm area (the user: "alanın dışında olsa bile önce potlarını kontrol etsin").
-        if (attacked || _cleaner.Active || _selling || _tidying || _brain.WantsClean || _whisper.Active
+        if (attacked || _cleaner.Active || _points.Active || _selling || _tidying || _brain.WantsClean || _whisper.Active
             || World is not { } world || !BagRead(world))
             return null;
         if (RefillWanted(world, p, state.Time) is not var (kind, key, vnum, early))

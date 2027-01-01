@@ -58,6 +58,17 @@ internal sealed class BotProfile
     /// <summary>Use the skills on the quick slots by what the game says they do (buffs kept up,
     /// area attacks on groups, single attacks while fighting). Off: F1–F5 every N seconds.</summary>
     public bool AutoSkills { get; set; } = true;
+    /// <summary>Stat points put in as chosen (the user, 2027-01-01): the first stat until it is full, then the second, then
+    /// the third (a <see cref="Memory.StatKind"/> each). First 0: what the character has most of by far; second, third 0: none.</summary>
+    public bool SpendStats { get; set; } = true;
+    public int StatFirst { get; set; }
+    public int StatSecond { get; set; }
+    public int StatThird { get; set; }
+    /// <summary>Skill points the same way, by the skills' names (empty: none; one the character doesn't have is passed over).</summary>
+    public bool SpendSkills { get; set; } = true;
+    public string SkillFirst { get; set; } = "Güçlü beden";
+    public string SkillSecond { get; set; } = "";
+    public string SkillThird { get; set; } = "";
     /// <summary>An area skill is used when at least this many mobs are around.</summary>
     public int AreaSkillMinMobs { get; set; } = 5;
     /// <summary>With this many HP potions left (or fewer), get away from the mobs and stop in a quiet
@@ -328,6 +339,8 @@ internal sealed class BotProfile
     /// <summary>The live map's layers: hills and steep sides, walls/houses/rocks/trees, the learned obstacles, every mob of the map.</summary>
     public bool MapRelief { get; set; } = true;
     public bool MapSolids { get; set; } = true;
+    /// <summary>The live map shown in three dimensions (memory mode, once the map's heights are read).</summary>
+    public bool MapThree { get; set; }
     public bool MapLearned { get; set; } = true;
     public bool MapFarMobs { get; set; } = true;
     public bool MarketOwnTell { get; set; } = true;
@@ -704,6 +717,8 @@ internal static class CharacterSettings
     internal static readonly string[] Names =
     [
         nameof(BotProfile.AutoSkills), nameof(BotProfile.SkillEverySec), nameof(BotProfile.AreaSkillMinMobs),
+        nameof(BotProfile.SpendStats), nameof(BotProfile.StatFirst), nameof(BotProfile.StatSecond), nameof(BotProfile.StatThird),
+        nameof(BotProfile.SpendSkills), nameof(BotProfile.SkillFirst), nameof(BotProfile.SkillSecond), nameof(BotProfile.SkillThird),
         nameof(BotProfile.RetreatAtPotions), nameof(BotProfile.FleeAtHp), nameof(BotProfile.FleeUntilHp),
         nameof(BotProfile.PotionHpBelow), nameof(BotProfile.PotionMpBelow), nameof(BotProfile.ReviveOnDeath),
         nameof(BotProfile.BuyHpPotionSize), nameof(BotProfile.BuyMpPotionSize), nameof(BotProfile.StopAtLevel),

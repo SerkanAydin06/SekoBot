@@ -176,6 +176,7 @@ internal sealed partial class MainForm
         Number(skills, "Alan becerisi: en az mob", "", 1, 15, () => _profile.AreaSkillMinMobs, 0, 1,
             v => _profile.AreaSkillMinMobs = (int)v, when: () => _profile.AutoSkills);
         _skillList = Live(skills, "", 3);
+        PointRows(page);
     }
 
     /// <summary>A potion size to buy (Küçük / Orta / Büyük) for one kind.</summary>
