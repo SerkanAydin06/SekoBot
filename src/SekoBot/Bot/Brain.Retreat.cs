@@ -366,8 +366,10 @@ internal sealed partial class Brain
     {
         if (p.RetreatAtPotions <= 0 || state.HpPotionsLeft is not int left)
             return false;
-        if (state.SavePotions)
-            return _retreating = false; // farmed on sparingly until there is yang for more (see SavingTick)
+        // Farmed on sparingly until there is yang for more (see SavingTick), or a trip for them is about to begin. Seen 2027-01-01
+        // 06:57: the yang was there but the trip had just failed (stuck on the way) — not saving, so stopped for good at 4 potions.
+        if (state.SavePotions || state.BuysPotions)
+            return _retreating = false;
         if (left > p.RetreatAtPotions)
         {
             _potionsWereEnough = true;

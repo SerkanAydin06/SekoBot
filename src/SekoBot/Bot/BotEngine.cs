@@ -356,6 +356,7 @@ internal sealed partial class BotEngine : IDisposable
                             HpPotionsLeft = world is null || !BagRead(world) ? null
                                 : Math.Max(Potion(world, profile.Keys.HpPotion)?.Drinkable ?? 0, KindCount(world.Progress!, "HP")),
                             SavePotions = BotRunning && !vision && SavePotions(world, profile, now),
+                            BuysPotions = !vision && profile.BuyPotions && world != null && PotionShop(world) != null,
                             AnalysisMs = watch.Elapsed.TotalMilliseconds,
                         };
                         WorkShare.Add("görünüm", viewFrom);

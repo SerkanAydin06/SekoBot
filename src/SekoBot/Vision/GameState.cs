@@ -130,6 +130,9 @@ internal sealed record GameState(
     /// <summary>Few HP potions left and none to be had for now (the yang doesn't reach): farm sparingly.</summary>
     public bool SavePotions { get; init; }
 
+    /// <summary>The bot buys its potions itself, at a shop it knows here: running out is no reason to stop.</summary>
+    public bool BuysPotions { get; init; }
+
     /// <summary>Items on the ground close to the character (on screen).</summary>
     public IReadOnlyList<GroundSpot> Drops { get; init; } = [];
 

@@ -113,7 +113,8 @@ internal sealed partial class BotEngine
             return _savePotions;
         _saveLookedAt = now;
         int left = KindCount(world.Progress!, "HP");
-        return _savePotions = left < Math.Min(_savePotions ? SaveUntil : SaveBelow, p.BuyPotionsBelow) && PotionShop(world) != null && !PotionsWorthTrip(world, p);
+        return _savePotions = left < Math.Min(_savePotions ? SaveUntil : SaveBelow, p.BuyPotionsBelow) && PotionShop(world) != null && (SellWaiting || !PotionsWorthTrip(world, p));
+        // After a trip that failed none begins for a while: saved then too, whatever the yang.
         // Under the line to go (BuyPotionsBelow) in any case: above it no trip is due yet, which says nothing about the yang
         // (seen 2027-01-01: saving from 59 potions on, a third of the mobs an hour, with the line at 50).
     }

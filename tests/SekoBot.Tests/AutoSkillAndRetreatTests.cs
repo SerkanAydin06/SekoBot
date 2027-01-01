@@ -197,6 +197,16 @@ public class RetreatTests
     }
 
     [Fact]
+    public void A_bot_that_buys_its_potions_doesnt_stop_for_want_of_them()
+    {
+        var (brain, _) = Ready();
+        var all = new List<BotAction>();
+        for (double t = 0; t < 12_000; t += 100)
+            all.AddRange(brain.Tick(State(t, t < 3000 ? 40 : 4, []) with { BuysPotions = true }));
+        Assert.DoesNotContain(all, a => a is StopAction);
+    }
+
+    [Fact]
     public void With_the_last_potions_gone_hp_is_waited_for_much_longer()
     {
         var (brain, p) = Ready();
