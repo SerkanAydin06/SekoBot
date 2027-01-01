@@ -62,7 +62,8 @@ internal sealed partial class GameWorldReader
     /// </summary>
     /// <summary>The character's name (read every few seconds); empty until known.</summary>
     public string CharacterName { get; private set; } = "";
-    private DateTime _nameReadAt = DateTime.MinValue;
+    private DateTime _nameReadAt = DateTime.MinValue, _nameMapAt = DateTime.MinValue;
+    private string _nameMap = "";
 
     public BagLayout? ReadBagLayout()
     {

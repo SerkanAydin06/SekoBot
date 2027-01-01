@@ -207,7 +207,10 @@ internal sealed partial class GameWorldReader : IDisposable
             for (int i = 0; i < mobs.Count; i++)
                 if (mobs[i].DamageMax >= own.MaxHp * WorldMob.HeavyHit)
                     mobs[i] = mobs[i] with { HitsHard = true };
-        if (MemoryReads.IsPointer(loader) && DateTime.UtcNow - _nameReadAt > TimeSpan.FromSeconds(5))
+        // Another map may be another character come in (a change of accounts): the name read at once, and every second for a while.
+        if (mapName != _nameMap)
+            (_nameMap, _nameMapAt, _nameReadAt) = (mapName, DateTime.UtcNow, DateTime.MinValue);
+        if (MemoryReads.IsPointer(loader) && DateTime.UtcNow - _nameReadAt > TimeSpan.FromSeconds(DateTime.UtcNow - _nameMapAt < TimeSpan.FromSeconds(30) ? 1 : 5))
         {
             _nameReadAt = DateTime.UtcNow;
             string name = ReadFString(loader + Offset(Pointer(loader + ObjClass), "loader", "charData.playerid"), 64);

@@ -1,3 +1,4 @@
+using SekoBot.Bot;
 using SekoBot.Native;
 
 namespace SekoBot.UI;
@@ -98,7 +99,7 @@ internal sealed partial class MainForm
         {
             if (_visionInGameSince == DateTime.MinValue)
                 _visionInGameSince = now;
-            if (now - _visionInGameSince < SettleInGame)
+            if (now - _visionInGameSince < Arrival.Settle)
                 return;
             _visionOut = false;
             // An Enter pressed at the character select while the game still loaded opens its chat box once in: closed first

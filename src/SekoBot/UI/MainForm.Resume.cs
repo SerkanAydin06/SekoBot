@@ -109,7 +109,7 @@ internal sealed partial class MainForm
     private DateTime _pickedAt = DateTime.MinValue;
     /// <summary>On the character select this long without "Başla" pressed: why, told.</summary>
     internal static readonly TimeSpan SelectStuckAfter = TimeSpan.FromSeconds(45);
-    private DateTime _startPressedAt = DateTime.MinValue, _inGameSince = DateTime.MinValue, _gameGoneAt = DateTime.MinValue;
+    private DateTime _startPressedAt = DateTime.MinValue, _gameGoneAt = DateTime.MinValue;
     private DateTime _launcherAt = DateTime.MinValue, _closeAskedAt = DateTime.MinValue;
     private bool _wrongCharTold, _outdatedTold, _launcherStarted;
     private int _launches, _startPresses;
@@ -137,8 +137,7 @@ internal sealed partial class MainForm
     private string? _updateExe;
     private DateTime _updateExeTime, _noUpdateUntil = DateTime.MinValue, _unreadableSince = DateTime.MinValue;
     private uint _updatePid, _unreadablePid;
-    /// <summary>In the game this long (loaded, the screens settled) before the work starts again.</summary>
-    internal static readonly TimeSpan SettleInGame = TimeSpan.FromSeconds(8);
+    private readonly Arrival _arrival = new();
 
     /// <summary>Every 2 s (with the login): notes the character and the work, and goes back to it when needed.</summary>
     private void ResumeTick()
@@ -256,7 +255,7 @@ internal sealed partial class MainForm
         {
             // The user (or the resume) started work: nothing to go back to.
             _resume = null;
-            _inGameSince = DateTime.MinValue;
+            _arrival.Reset();
             return;
         }
         if (e.KickedWhileWorking && _resume == null)
@@ -267,7 +266,7 @@ internal sealed partial class MainForm
         // The character select: "Başla" with the same character.
         if (e.CharSelectNow() is { } select)
         {
-            _inGameSince = DateTime.MinValue;
+            _arrival.Reset();
             if (_selectSince == DateTime.MinValue)
                 _selectSince = now;
             // An account's first time, or one without the character meant: the one the game shows.
@@ -342,22 +341,22 @@ internal sealed partial class MainForm
         // In the game with the character: the work starts again once the game has settled.
         if (!inGame)
         {
-            _inGameSince = DateTime.MinValue;
+            _arrival.Reset();
             return;
         }
-        if (resume.Character.Length > 0 && e.CharacterName.Length > 0 && !e.CharacterName.Equals(resume.Character, StringComparison.Ordinal))
+        var seen = _arrival.Look(resume.Character, e.CharacterName, now);
+        if (seen == Arrival.Seen.Wait)
+            return;
+        _arrival.Reset();
+        _resume = null;
+        if (seen == Arrival.Seen.Other)
         {
             // Another character came in (the user chose it): not the work of this one.
-            WriteLog($"Oyuna {e.CharacterName} ile girildi ({resume.Character} değil); bot kendiliğinden başlamıyor.");
-            _resume = null;
+            string other = $"Oyuna {e.CharacterName} ile girildi ({resume.Character} değil); bot kendiliğinden başlamıyor.";
+            WriteLog(other);
+            e.Notify("⚠ " + other);
             return;
         }
-        if (_inGameSince == DateTime.MinValue)
-            _inGameSince = now;
-        if (now - _inGameSince < SettleInGame)
-            return;
-        _resume = null;
-        _inGameSince = DateTime.MinValue;
         _wrongCharTold = _outdatedTold = false;
         // Back in the game (whoever started it: the launcher by us, the user, a restart from Telegram): the small mode
         // and the windows put in their place ("Yerleştir") before the work goes on — a game opened again opens big

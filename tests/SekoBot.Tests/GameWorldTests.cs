@@ -340,6 +340,26 @@ public class GameWorldTests
     }
 
     [Fact]
+    public void The_name_is_read_again_at_once_on_another_map()
+    {
+        var (game, level, actors, _) = World(out long gameData);
+        SetActors(game, level, actors);
+        long gm = BitConverter.ToInt64(Read(game, gameData + 0x1F8, 8));
+        long loader = game.Object(game.Class("loader"), 0x900);
+        game.Memory.WriteLong(gameData + 0x1188, loader);
+        game.FString(loader + 0x778, "BigBoshy");
+        using var reader = new GameWorldReader(game.Memory, Module);
+        reader.Read();
+        Assert.Equal("BigBoshy", reader.CharacterName);
+
+        // The next account's character comes in (2027-01-01: the one before was read for seconds after).
+        game.FString(loader + 0x778, "Germenyum");
+        game.FString(gm + 0x958, "c1");
+        Assert.Equal("c1", reader.Read()!.MapName);
+        Assert.Equal("Germenyum", reader.CharacterName);
+    }
+
+    [Fact]
     public void Reads_experience_money_inventory_and_quick_slots()
     {
         var (game, level, actors, _) = World(out long gameData);

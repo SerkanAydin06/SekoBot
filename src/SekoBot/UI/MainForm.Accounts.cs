@@ -130,6 +130,9 @@ internal sealed partial class MainForm
             if (_boxName.Length > 0 && _accounts.SignedIn.Length == 0)
                 _accounts.SignedIn = _boxName;
             _boxName = "";
+            // While the one meant is waited for, the name read may still be the character's before: not this account's.
+            if (_resume is { Character.Length: > 0 } meant && meant.Character != e.CharacterName)
+                return;
             try { _accounts.Entered(e.CharacterName); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Trouble.Tell("Hesap listesi yazılamadı", ex); }
         }
