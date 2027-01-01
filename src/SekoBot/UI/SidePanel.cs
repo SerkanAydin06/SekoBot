@@ -1439,16 +1439,10 @@ internal sealed partial class SidePanel : Form
         }
     }
 
-    /// <summary>A big number shortened for a narrow column: "4.001.603" → "4,00 M", "55.109" → "55,1 B".</summary>
+    /// <summary>A big number shortened for a narrow column: "4.001.603" → "4 Mn", "55.109" → "55,1 bin".</summary>
     internal static string Shorten(string text)
     {
-        var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
-        if (!long.TryParse(text.Replace(".", "").Replace(",", ""), out long n))
-            return text;
-        return n >= 1_000_000_000 ? (n / 1e9).ToString("0.00", tr) + " Mr"
-            : n >= 1_000_000 ? (n / 1e6).ToString("0.00", tr) + " M"
-            : n >= 10_000 ? (n / 1e3).ToString("0.0", tr) + " B"
-            : text;
+        return long.TryParse(text.Replace(".", "").Replace(",", ""), out long n) && n >= 10_000 ? Numbers.Short(n) : text;
     }
 
     private void DrawStatus(Graphics g, RectangleF area, Font bold, Font small, Font tiny)
@@ -1482,7 +1476,7 @@ internal sealed partial class SidePanel : Form
             {
                 var (caption, text, tone) = run[i];
                 var col = new RectangleF(hx + i * colW, vy, colW, 24 * s);
-                // Too wide for its column: a smaller font, else the number shortened ("4,00 M").
+                // Too wide for its column: a smaller font, else the number shortened ("4 Mn").
                 var font = number;
                 if (TextRenderer.MeasureText(g, text, number, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width > colW - 4 * s)
                 {

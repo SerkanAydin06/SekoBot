@@ -271,7 +271,7 @@ internal sealed class AllLogsForm : Form
         return minutes < 5 || sum <= 0 ? null : sum * 60 / minutes;
     }
 
-    internal static string Big(long n) => n >= 1_000_000 ? $"{n / 1e6:0.##} M" : n >= 10_000 ? $"{n / 1e3:0.#} B" : n.ToString("N0");
+    internal static string Big(long n) => Numbers.Short(n);
 
     private void Arrange()
     {

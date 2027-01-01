@@ -45,7 +45,9 @@ internal sealed class HomePage : Panel
         SetStyle(ControlStyles.ResizeRedraw, true);
         _askCard = new Card();
         Controls.Add(_askCard);
-        _ask = new TextBox { BorderStyle = BorderStyle.None, BackColor = Theme.Inset, ForeColor = Theme.Text, Font = new Font("Segoe UI", 12.5f), PlaceholderText = "Ne yapayım?   ali farma başla  ·  dolunay +8 ara  ·  09:00 makineleri kapat" };
+        _ask = new TextBox { BorderStyle = BorderStyle.None, BackColor = Theme.Inset, ForeColor = Theme.Text, Font = new Font("Segoe UI", 12.5f) };
+        // It has the keyboard as the window opens: its hint must stay then.
+        StayingHint.Give(_ask, "Ne yapayım?   ali farma başla  ·  dolunay +8 ara  ·  09:00 makineleri kapat");
         _ask.KeyDown += Typed;
         _askField = new Field(_ask);
         _askCard.Controls.Add(_askField);
@@ -325,7 +327,7 @@ internal sealed class HomePage : Panel
     }
 
     /// <summary>"19,4 Mn": short enough for a narrow tile.</summary>
-    internal static string Brief(double value) => value >= 1e9 ? (value / 1e9).ToString("0.##", Turkish) + " Mr" : value >= 1e6 ? (value / 1e6).ToString("0.#", Turkish) + " Mn" : value >= 1e4 ? (value / 1e3).ToString("0", Turkish) + " bin" : value.ToString("N0", Turkish);
+    internal static string Brief(double value) => Numbers.Short(value);
 
     /// <summary>Telegram's little pictures that stand for a word, as the word: "🎒 14 boş" → "çanta 14 boş".</summary>
     internal static string Worded(string text)

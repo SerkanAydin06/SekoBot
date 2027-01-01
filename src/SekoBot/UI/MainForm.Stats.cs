@@ -294,13 +294,7 @@ internal sealed partial class MainForm
         }
     }
 
-    /// <summary>Big numbers short: 1.234 · 12,3 B · 1,23 Mn.</summary>
-    private static string Short(long value) => Math.Abs(value) switch
-    {
-        < 100_000 => value.ToString("N0"),
-        < 1_000_000 => (value / 1000.0).ToString("0") + " B",
-        _ => (value / 1_000_000.0).ToString("0.##") + " Mn",
-    };
+    private static string Short(long value) => Numbers.Short(value);
 
     private static string Count(int? value) => value?.ToString("N0") ?? "?";
 

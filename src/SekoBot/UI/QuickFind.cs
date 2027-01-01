@@ -127,13 +127,7 @@ internal sealed class QuickFindForm : Form
         Controls.Add(_list);
         _box.TextChanged += (_, _) => Search();
         // The hint stays while the box has the keyboard (PlaceholderText goes away then, and here it always has it).
-        _box.HandleCreated += (_, _) =>
-        {
-            const uint setCueBanner = 0x1501;
-            nint hint = System.Runtime.InteropServices.Marshal.StringToHGlobalUni("Ayar, sayfa, pencere, eşya ya da yapılacak iş ara…");
-            Native.Win32.SendMessage(_box.Handle, setCueBanner, 1, hint);
-            System.Runtime.InteropServices.Marshal.FreeHGlobal(hint);
-        };
+        StayingHint.Give(_box, "Ayar, sayfa, pencere, eşya ya da yapılacak iş ara…");
         Deactivate += (_, _) => Shut();
     }
 

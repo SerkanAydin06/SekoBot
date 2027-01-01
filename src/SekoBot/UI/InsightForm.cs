@@ -525,14 +525,7 @@ internal sealed partial class InsightForm : Form
     private static double Value(Metric m, Growth.Sum s) => m switch { Metric.Exp => s.Exp, Metric.Kills => s.Kills, Metric.Yang => s.Yang, Metric.Deaths => s.Deaths, _ => s.Farm / 60 };
     private static string Say(Metric m, double v) => m == Metric.Hours ? v.ToString(v < 10 ? "0.#" : "0", Tr) + " sa" : m is Metric.Deaths or Metric.Kills && v < 10_000 ? v.ToString("N0", Tr) : Short(v);
 
-    /// <summary>"12,3 Mn", "840 B": the main window's way.</summary>
-    internal static string Short(double v) => v switch
-    {
-        >= 1e9 => (v / 1e9).ToString("0.##", Tr) + " Mr",
-        >= 999_500 => (v / 1e6).ToString(v < 1e7 ? "0.##" : "0.#", Tr) + " Mn",
-        >= 1e4 => (v / 1e3).ToString(v < 1e5 ? "0.#" : "0", Tr) + " B",
-        _ => v.ToString("N0", Tr),
-    };
+    internal static string Short(double v) => Numbers.Short(v);
 
     internal static string Span(double minutes) => minutes < 60 ? $"{minutes:0} dk" : $"{(int)(minutes / 60)} sa {(int)(minutes % 60)} dk";
 
