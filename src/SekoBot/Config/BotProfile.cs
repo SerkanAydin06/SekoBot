@@ -517,9 +517,14 @@ internal static class ProfileStore
     internal static string OldDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SekoBot");
 
     internal const string FolderName = "veri";
+    /// <summary>An environment variable naming another folder for the data (set by the tests).</summary>
+    internal const string FolderVariable = "PARDUS_VERI";
 
     private static string PickDirectory()
     {
+        // The tests' own folder: they wrote their errors into the real log in the old place.
+        if (Environment.GetEnvironmentVariable(FolderVariable) is { Length: > 0 } given)
+            return given;
         string old = OldDirectory;
         string? exe = Environment.ProcessPath;
         string name = Path.GetFileNameWithoutExtension(exe ?? "");

@@ -10,7 +10,11 @@ internal static class TrialsForTests
 {
     /// <summary>The tests never read the real efsun-denemeleri.json.</summary>
     [ModuleInitializer]
-    internal static void Init() => BotEngine.Trials = new BonusTrials();
+    internal static void Init()
+    {
+        TestFolders.Use(); // first: what is touched below settles where the data is
+        BotEngine.Trials = new BonusTrials();
+    }
 }
 
 [Collection("BonusKnowledge")]
