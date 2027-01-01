@@ -40,9 +40,12 @@ public class PotionPlanTests
     [Fact]
     public void Hp_potions_come_first_while_there_are_few()
     {
-        Assert.Equal([150, 10], PotionPlan.Targets([Hp(50), Mp(10)], 3_000));
-        var t = PotionPlan.Targets([Hp(50), Mp(10)], 9_300);
-        Assert.Equal([200, 50], t);
+        Assert.Equal([90, 10], PotionPlan.Targets([Hp(50), Mp(10)], 1_200));
+        Assert.Equal([100, 50], PotionPlan.Targets([Hp(50), Mp(10)], 6_300));
+        // MyRaven 2027-01-01 04:32, as it drinks: mana for the same while as HP.
+        var t = PotionPlan.Targets([Hp(49, used: 440), Mp(14, used: 100)], 5_852);
+        Assert.InRange(t[0], 140, 160);
+        Assert.InRange(t[1], 33, 40);
     }
 
     [Fact]

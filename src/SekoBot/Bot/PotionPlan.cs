@@ -16,10 +16,11 @@ internal static class PotionPlan
     /// <summary>With fewer drunk than this the pace isn't known: the same count of each.</summary>
     internal const int KnownFrom = 30;
     /// <summary>A walk is worth this many potions; nearly out of HP potions fewer will do.</summary>
-    internal const int WorthHp = 100, WorthMp = 60, WorthLastHp = 40, LastHp = 20;
+    internal const int WorthHp = 70, WorthMp = 60, WorthLastHp = 40, LastHp = 20;
 
-    /// <summary>HP potions come first up to this many: without them the bot can't farm at all, without mana it can.</summary>
-    internal const int HpFirst = 200;
+    /// <summary>HP potions come first up to this many: without them the bot can't farm at all, without mana it can.
+    /// Not more: with 200 a level 12 came home with 200 HP and 19 mana potions, and the mana was gone in 15 minutes.</summary>
+    internal const int HpFirst = 100;
 
     /// <summary>How many of each to have after buying with <paramref name="yang"/> (never less than there are).</summary>
     public static int[] Targets(IReadOnlyList<Kind> kinds, long yang)
