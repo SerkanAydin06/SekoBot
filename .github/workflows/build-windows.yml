@@ -50,14 +50,23 @@ jobs:
     # The USB board's program (RP2040), put inside PARDUS ("Kartı programla" copies it to the board).
     name: USB board firmware
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
       - name: Toolchain
+        # The package mirror hangs now and then (run 2687: 15 minutes, no release): cut off and tried again.
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q gcc-arm-none-eabi libnewlib-arm-none-eabi cmake build-essential
+          net="-o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=3 -o DPkg::Lock::Timeout=30"
+          for try in 1 2 3; do
+            if sudo timeout -k 10 60 apt-get $net update -q &&
+               sudo timeout -k 10 180 apt-get $net install -y -q gcc-arm-none-eabi libnewlib-arm-none-eabi cmake build-essential
+            then exit 0; fi
+            echo "::warning title=Araçlar indirilemedi::Deneme $try olmadı."
+            sudo timeout -k 10 60 dpkg --configure -a || true
+            sleep 5
+          done
+          exit 1
 
       - name: Pico SDK
         run: |
