@@ -48,7 +48,7 @@ internal sealed partial class MainForm
         _mList.Show(
             new("store", "DÜKKÂN", book == null ? "—" : (onMap > 0 ? onMap : book.Shops).ToString("N0"), "pazar listesinde", Theme.Blue),
             new("bag", "ÜRÜN", book == null ? "—" : book.Items.ToString("N0"), "satışta", Theme.Text),
-            new("clock", "EN ESKİ BİLGİ", oldest is DateTime old ? Ago(old).Replace(" önce", "") : "—", "önce okundu", oldest is DateTime o && DateTime.Now - o > TimeSpan.FromHours(6) ? Theme.Yellow : Theme.Violet),
+            new("clock", "EN ESKİ", oldest is DateTime old ? Ago(old).Replace(" önce", "") : "—", "önce okundu", oldest is DateTime o && DateTime.Now - o > TimeSpan.FromHours(6) ? Theme.Yellow : Theme.Violet),
             new("search", "OKUNMAMIŞ", onMap > 0 ? never.ToString("N0") : "—", "dükkân", never > 0 ? Theme.Yellow : Theme.Muted));
 
         List<FindLine> rows;

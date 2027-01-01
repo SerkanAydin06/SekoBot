@@ -171,7 +171,7 @@ internal sealed partial class MainForm
         Number(danger, "Kaçma sınırı (can %)", "0 = kapalı.", 0, 90, () => Math.Round(_profile.FleeAtHp * 100), 0, 5, v => _profile.FleeAtHp = v / 100,
             "Can bu yüzdenin altına düşer ve en az 3 mob saldırırsa bot vurmayı bırakıp moblardan uzaklaşır (iksir içmeye devam eder); can %60'ı " +
             "geçince ya da 2 sn kimse saldırmayınca (en çok 20 sn) dövüşe döner.");
-        var skills = Group(page, "Beceriler", "bolt", 1);
+        var skills = Group(page, "Beceriler", "spark", 0);
         OnOff(skills, "Becerileri kendisi kullansın", "", () => _profile.AutoSkills, v => _profile.AutoSkills = v);
         Number(skills, "Alan becerisi: en az mob", "", 1, 15, () => _profile.AreaSkillMinMobs, 0, 1,
             v => _profile.AreaSkillMinMobs = (int)v, when: () => _profile.AutoSkills);
@@ -740,7 +740,8 @@ internal sealed partial class MainForm
         OnOff(people, "Fısıltı (özel mesaj)", "", () => _profile.NotifyWhispers, v => _profile.NotifyWhispers = v,
             "Fısıltı, istek, adının geçmesi ve GM yazması uyarı sesiyle de bildirilir; hepsi günlüğe de yazılır.");
         OnOff(people, "Takas / grup / arkadaş isteği", "", () => _profile.NotifyRequests, v => _profile.NotifyRequests = v);
-        OnOff(people, "Sohbette adım, GM ya da yanımızda yazan", "Farmda yanımızdaki bir oyuncunun yazdığı da bildirilir (aynı oyuncudan 10 dakikada en çok 3 satır).", () => _profile.NotifyMentions, v => _profile.NotifyMentions = v);
+        OnOff(people, "Sohbette adım, GM ya da yanımızda yazan", "Farmda yanında yazan oyuncu da bildirilir.", () => _profile.NotifyMentions, v => _profile.NotifyMentions = v,
+            "Aynı oyuncudan 10 dakikada en çok 3 satır bildirilir.");
         OnOff(people, "Ban mesajı", "Sohbet banları hariç.", () => _profile.NotifyBans, v => _profile.NotifyBans = v);
         var game = Group(page, "Oyundaki olaylar", "bell", 1);
         OnOff(game, "Karakter sıkışıp bot durunca", "", () => _profile.NotifyStuck, v => _profile.NotifyStuck = v);

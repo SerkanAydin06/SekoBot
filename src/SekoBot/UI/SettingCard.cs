@@ -50,6 +50,8 @@ internal sealed class SettingCard : Card
 
     public string Title { get; }
     public string Icon { get; }
+    /// <summary>Not for the mode played in: no place on the page.</summary>
+    public bool Off { get; set; }
     /// <summary>0: the left column, 1: the right one, 2: across both.</summary>
     public int Column { get; }
     public IReadOnlyList<Row> Rows => _rows;
@@ -265,7 +267,9 @@ internal static class SettingBoard
 {
     public static void Arrange(Panel page)
     {
-        var cards = page.Controls.OfType<SettingCard>().ToList();
+        foreach (var card in page.Controls.OfType<SettingCard>())
+            card.Visible = !card.Off;
+        var cards = page.Controls.OfType<SettingCard>().Where(c => !c.Off).ToList();
         if (cards.Count == 0 || page.Width < 40)
             return;
         page.SuspendLayout();

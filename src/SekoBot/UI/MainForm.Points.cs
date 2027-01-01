@@ -7,10 +7,11 @@ namespace SekoBot.UI;
 internal sealed partial class MainForm
 {
     private const string NoSkill = "Yok";
+    private SettingCard _pointsCard = null!;
 
     private void PointRows(Panel page)
     {
-        var card = Group(page, "Puanlar", "bolt", 0);
+        var card = _pointsCard = Group(page, "Puanlar", "bolt", 1);
         OnOff(card, "Statü puanlarını dağıt", "1. sıradaki dolunca 2.'ye, o da dolunca 3.'ye geçer.", () => _profile.SpendStats, v => _profile.SpendStats = v,
             "Otomatik: karakterin şimdiye kadar açık farkla en çok puan verilen statüsü. Belli değilse puan verilmez, günlüğe yazılır. Verilen puan geri alınamaz.");
         card.Add(new() { When = () => _profile.SpendStats, Controls =
@@ -23,9 +24,9 @@ internal sealed partial class MainForm
             "Liste, bot oyunu okuyunca karakterin becerileriyle dolar. Verilen puan geri alınamaz.");
         card.Add(new() { When = () => _profile.SpendSkills, Controls =
         [
-            SkillBox("1. beceri", () => _profile.SkillFirst, v => _profile.SkillFirst = v),
-            SkillBox("2. beceri", () => _profile.SkillSecond, v => _profile.SkillSecond = v),
-            SkillBox("3. beceri", () => _profile.SkillThird, v => _profile.SkillThird = v),
+            SkillBox(1, () => _profile.SkillFirst, v => _profile.SkillFirst = v),
+            SkillBox(2, () => _profile.SkillSecond, v => _profile.SkillSecond = v),
+            SkillBox(3, () => _profile.SkillThird, v => _profile.SkillThird = v),
         ] });
     }
 
@@ -42,10 +43,12 @@ internal sealed partial class MainForm
     }
 
     /// <summary>The character's skills by name, read when the list is opened; the one chosen stays in it.</summary>
-    private ComboBox SkillBox(string name, Func<string> value, Action<string> apply)
+    private ComboBox SkillBox(int place, Func<string> value, Action<string> apply)
     {
         var box = NewList();
-        box.AccessibleName = name;
+        string before = place + ": ";
+        string Named(int i) => ((string)box.Items[i]!)[before.Length..];
+        box.AccessibleName = place + ". beceri";
         bool filling = false;
         void Fill()
         {
@@ -53,11 +56,11 @@ internal sealed partial class MainForm
             string now = value();
             box.BeginUpdate();
             box.Items.Clear();
-            box.Items.Add(NoSkill);
+            box.Items.Add(before + NoSkill);
             foreach (string skill in _engine?.SkillChoices ?? [])
-                box.Items.Add(skill);
-            int at = now.Length == 0 ? 0 : Enumerable.Range(1, box.Items.Count - 1).FirstOrDefault(i => PointPlan.SameSkill((string)box.Items[i]!, now), -1);
-            box.SelectedIndex = at >= 0 ? at : box.Items.Add(now);
+                box.Items.Add(before + skill);
+            int at = now.Length == 0 ? 0 : Enumerable.Range(1, box.Items.Count - 1).FirstOrDefault(i => PointPlan.SameSkill(Named(i), now), -1);
+            box.SelectedIndex = at >= 0 ? at : box.Items.Add(before + now);
             box.EndUpdate();
             filling = false;
         }
@@ -66,7 +69,7 @@ internal sealed partial class MainForm
         box.SelectedIndexChanged += (_, _) =>
         {
             if (_reloading || filling) return;
-            apply(box.SelectedIndex <= 0 ? "" : (string)box.SelectedItem!);
+            apply(box.SelectedIndex <= 0 ? "" : Named(box.SelectedIndex));
             SaveProfile();
         };
         _reloads.Add(Fill);

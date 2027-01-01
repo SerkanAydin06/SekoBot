@@ -72,6 +72,13 @@ internal sealed partial class MainForm
         if (_settingsCard == null)
             return;
         bool screen = Vision;
+        // The points are read and given through the game's memory only.
+        if (_pointsCard.Off != screen)
+        {
+            _pointsCard.Off = screen;
+            if (_pointsCard.Parent is Panel page)
+                SettingBoard.Arrange(page);
+        }
         // BALIKÇILIK needs memory: its tab hidden (and left if open). PAZAR has its own page in GÖRÜNTÜ (shops read from the screen).
         _modeButtons[FishingMode].Visible = !screen;
         _modeButtons[SettingsMode].Left = screen ? _modeButtons[MarketMode].Right + 2 : _modeButtons[FishingMode].Right + 2;

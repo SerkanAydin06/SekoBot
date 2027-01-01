@@ -1183,7 +1183,7 @@ internal sealed partial class MarketForm : Form
             new("bag", "ÜRÜN", book == null ? "—" : book.Items.ToString("N0"), _data == null ? "" : $"{_data.Vnums.Count:N0} çeşit", Theme.Text),
             new("tag", "KELEPİR", _data == null ? "—" : _data.Deals.ToString("N0"), $"en az %{Math.Clamp(_profile.MarketDealPercent, 10, 90)} ucuz", Theme.Green),
             new("target", "ARANAN", wanted == 0 ? "—" : $"{hits} / {wanted}", wanted == 0 ? "henüz yok" : "fiyatı uygun", Theme.Gold),
-            new("clock", "EN ESKİ BİLGİ", oldest is DateTime o ? Ago(o).Replace(" önce", "") : "—", oldest != null ? "önce okundu" : "",
+            new("clock", "EN ESKİ", oldest is DateTime o ? Ago(o).Replace(" önce", "") : "—", oldest != null ? "önce okundu" : "",
                 oldest is DateTime old && DateTime.Now - old > TimeSpan.FromHours(6) ? Theme.Yellow : Theme.Violet));
         _tabs[1].Badge = "";
         _wantedList.Invalidate();
@@ -1234,7 +1234,7 @@ internal sealed class MarketStrip : Drawn
     {
         Cursor = Cursors.Hand;
         Show([new("store", "DÜKKÂN", "—", "", Theme.Blue), new("bag", "ÜRÜN", "—", "", Theme.Text), new("tag", "KELEPİR", "—", "", Theme.Green),
-              new("target", "ARANAN", "—", "", Theme.Gold), new("clock", "EN ESKİ BİLGİ", "—", "", Theme.Violet)]);
+              new("target", "ARANAN", "—", "", Theme.Gold), new("clock", "EN ESKİ", "—", "", Theme.Violet)]);
     }
 
     public void Show(params Tile[] tiles)
