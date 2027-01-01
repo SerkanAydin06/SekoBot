@@ -91,6 +91,31 @@ public class AccountTests
     }
 
     [Fact]
+    public void Turns_need_two_accounts_and_go_on_with_the_one_playing()
+    {
+        string folder = Directory.CreateTempSubdirectory().FullName, file = Path.Combine(folder, AccountBook.FileName);
+        try
+        {
+            var book = AccountBook.Load(file);
+            Assert.Null(book.Put("a", ""));
+            Assert.Null(book.Put("b", ""));
+            Assert.True(book.CanRotate);
+            book.Find("a")!.Hours = 0;
+            Assert.False(book.CanRotate);
+            book.Find("a")!.Hours = 3;
+            book.Find("b")!.Character = "Veli";
+
+            book.SetRotate(true, "Veli");
+            Assert.Equal("b", book.Chosen);
+            Assert.True(AccountBook.Load(file).Rotate);
+            book.SetRotate(false, "Veli");
+            Assert.Equal("b", book.Chosen);
+            Assert.False(AccountBook.Load(file).Rotate);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
     public void The_account_played_is_known_by_its_character()
     {
         var book = new AccountBook { Accounts = [new() { Name = "a", Character = "Ali" }, new() { Name = "b", Character = "Veli" }], Chosen = "a" };

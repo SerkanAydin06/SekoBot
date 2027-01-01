@@ -100,15 +100,12 @@ internal sealed class AccountsForm : Form
     /// <summary>The accounts played in turn: turned on or off.</summary>
     private void Turns() => Try(() =>
     {
-        if (!_book.Rotate && _book.Accounts.Count(a => a.Hours > 0 && a.Closed == null) < 2)
+        if (!_book.Rotate && !_book.CanRotate)
         {
             Say("Sırayla oynamak için listede süresi olan en az iki hesap gerekir.", true);
             return;
         }
-        _book.Rotate = !_book.Rotate;
-        if (_book.Rotate && _book.Current == null)
-            _book.Chosen = (_book.Playing(_character()) ?? _book.Accounts.First(a => a.Hours > 0 && a.Closed == null)).Name;
-        _book.Save();
+        _book.SetRotate(!_book.Rotate, _character());
         _changed();
         Say(_book.Rotate ? "Açıldı. Süresi dolan hesaptan çıkılıp sıradakiyle girilir; her karakter kendi farm alanında kasar (BELLEK modunda)."
             : "Kapatıldı. Oynayan hesapla devam edilir.");

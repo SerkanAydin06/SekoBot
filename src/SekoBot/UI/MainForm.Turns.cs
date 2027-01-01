@@ -110,11 +110,35 @@ internal sealed partial class MainForm
         return new("HESAP SIRASI", $"{Duration(TimeSpan.FromMinutes(left))} kaldı", after, Bar: Math.Clamp(now.PlayedMinutes / (now.Hours * 60), 0, 1), Icon: "users");
     }
 
+    /// <summary>The card for the accounts on the page "Güvenlik · Mola".</summary>
+    private void AccountRows(Panel page)
+    {
+        var card = Group(page, "Hesaplar", "swap", 1);
+        Toggle turns = null!;
+        turns = OnOff(card, "Hesapları sırayla oyna", "Süresi dolan hesaptan çıkılıp sıradakiyle girilir.", () => _accounts.Rotate, v =>
+        {
+            if (v && !_accounts.CanRotate)
+            {
+                WriteLog("🔁 Sırayla oynamak için süresi olan en az iki hesap gerekir; Hesaplar penceresinden ekle.");
+                turns.Checked = false;
+                OpenAccounts();
+                return;
+            }
+            if (v == _accounts.Rotate)
+                return;
+            try { _accounts.SetRotate(v, _engine?.CharacterName ?? ""); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Trouble.Tell("Hesap listesi yazılamadı", ex); }
+            TurnsChanged();
+        }, "Her hesap kendi saati kadar, kendi farm alanında kasar. Kalan süre bot durunca, güncellenince ya da bilgisayar kapanınca sıfırlanmaz.");
+        Buttons(card, "Hesap listesi", "Ekle, saat ver, girilecek hesabı seç.", 120, ("Hesaplar", false, OpenAccounts));
+    }
+
     /// <summary>The list's "Sırayla oyna" was turned on or off.</summary>
     private void TurnsChanged()
     {
         _turnFailed.Clear();
         _turnNotBefore = default;
+        ReloadSettings(); // the switch on the page
         if (!_accounts.Rotate || _profile.AutoLogin)
             return;
         // Without it nobody would press the login after the change.

@@ -98,6 +98,18 @@ internal sealed class AccountBook
         return null;
     }
 
+    /// <summary>Turns can be taken: at least two accounts with hours that can be played.</summary>
+    public bool CanRotate => Accounts.Count(a => a.Hours > 0 && a.Closed == null) >= 2;
+
+    /// <summary>"Sırayla oyna" on or off (and saved); on: the one playing now, else the first, is the one to go on with.</summary>
+    public void SetRotate(bool on, string character)
+    {
+        Rotate = on;
+        if (on && Current == null)
+            Chosen = (Playing(character) ?? Accounts.First(a => a.Hours > 0 && a.Closed == null)).Name;
+        Save();
+    }
+
     public void Remove(string name)
     {
         Accounts.RemoveAll(a => a.Name.Equals(name, StringComparison.Ordinal));
