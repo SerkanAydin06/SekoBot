@@ -197,7 +197,7 @@ internal sealed class AccountsForm : Form
                     break;
                 }
                 Cells.Line(g, hours, _bold, r with { Y = r.Y + P(6), Height = P(20) }, color);
-                Cells.Line(g, Time(a.PlayedMinutes) + " oynadı", _small, r with { Y = r.Y + P(25), Height = P(18) }, Theme.GoldLight);
+                Cells.Line(g, Time(Math.Max(0, a.Hours * 60 - a.PlayedMinutes)) + " kaldı", _small, r with { Y = r.Y + P(25), Height = P(18) }, Theme.GoldLight);
                 break;
             }
             case 3:
