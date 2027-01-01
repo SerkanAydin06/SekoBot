@@ -704,7 +704,7 @@ internal sealed partial class BotEngine : IDisposable
                 GoOnFromDisk = false;
             }
             _cleaner.Abort(null, Profile, "");
-            _refill.Reset();
+            ForgetRefill();
             _whisper.Abort("");
             _pendingWhisper = null;
             _cleanTries = 0;
