@@ -150,7 +150,7 @@ internal sealed partial class MainForm
             if (character.Length > 0)
             {
                 var note = new WorkBeforeUpdate { Mode = running ? runningMode : _mode, Running = running, At = DateTime.Now };
-                if (SharedFile.Update<Dictionary<string, WorkBeforeUpdate>>(AfterUpdateFile, all => all[character] = note) == null)
+                if (SharedFile.Update<Dictionary<string, WorkBeforeUpdate>>(AfterUpdateFile, all => NoteWork(all, character, note)) == null)
                 {
                     await UpdateNoticeAsync(telegramChat, "Güncelleme ertelendi; devam kaydı yazılamadı.");
                     try { File.Delete(update.FilePath); } catch (IOException) { } catch (UnauthorizedAccessException) { }
@@ -199,6 +199,17 @@ internal sealed partial class MainForm
             await ApplyUpdateAsync(update);
         }
         finally { _updatingAll = false; }
+    }
+
+    /// <summary>
+    /// A character's work noted for after the update. The work of an update before that hasn't started again yet stays noted
+    /// as running: the bot stands still only because it waits to go on, not because the user stopped it.
+    /// </summary>
+    internal static void NoteWork(Dictionary<string, WorkBeforeUpdate> all, string character, WorkBeforeUpdate note)
+    {
+        if (!note.Running && all.TryGetValue(character, out var waiting) && waiting.Running && note.At - waiting.At <= AfterUpdateFor)
+            (note.Running, note.Mode) = (true, waiting.Mode);
+        all[character] = note;
     }
 
     private DateTime _afterUpdateInGame = DateTime.MinValue;

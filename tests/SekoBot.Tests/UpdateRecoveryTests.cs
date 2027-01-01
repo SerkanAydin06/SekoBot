@@ -35,6 +35,23 @@ public class UpdateRecoveryTests
         Assert.NotEqual(first, UpdateService.DownloadPath(target));
     }
 
+    [Theory]
+    [InlineData(true, 10, true)]   // still waiting to go on: kept as running, in its own mode
+    [InlineData(true, 30, false)]  // too old: forgotten
+    [InlineData(false, 10, false)] // stopped by the user before: stays stopped
+    public void A_second_update_keeps_work_that_has_not_started_again(bool before, int minutes, bool running)
+    {
+        var now = DateTime.Now;
+        var notes = new Dictionary<string, MainForm.WorkBeforeUpdate>
+        {
+            ["Ali"] = new() { Running = before, Mode = 1, At = now.AddMinutes(-minutes) }
+        };
+        MainForm.NoteWork(notes, "Ali", new() { Running = false, Mode = 0, At = now });
+        Assert.Equal(running, notes["Ali"].Running);
+        Assert.Equal(running ? 1 : 0, notes["Ali"].Mode);
+        Assert.Equal(now, notes["Ali"].At);
+    }
+
     [Fact]
     public void Failed_resume_retries_but_concurrent_and_completed_attempts_do_not_start_twice()
     {

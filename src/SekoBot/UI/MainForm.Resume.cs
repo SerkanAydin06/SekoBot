@@ -400,20 +400,30 @@ internal sealed partial class MainForm
         _ => e.StartBot(dryRun, background: true, out error)
     };
 
+    private string? _startRefusedTold;
+
     private bool StartWork(BotEngine e, int mode, string why = "Oyuna yeniden girildi", bool updated = false)
     {
         // Going on by itself: the "how to play" question (shown on opening) answered with the last choice.
         if (_chooser.Visible)
             Choose(Vision);
+        // Minimized meanwhile: opened again without taking the focus, as while the bot runs (RenderPreview). Seen 2027-01-01
+        // 16:27: the start after an update was refused every 6 s for that, until its note ran out.
+        WindowService.RestoreQuietly(e.Window);
         // Going on by itself: the run's counts kept on disk gone on with (a start by the user begins from 0).
         e.GoOnFromDisk = true;
         bool ok = TryStartMode(e, mode, false, out string error);
         e.GoOnFromDisk = false;
         string text = ok ? $"🟢 {why}; kaldığı yerden devam ediliyor ({ModeName(mode)})."
                          : $"{why} ama iş başlatılamadı: {error}";
-        WriteLog(text);
-        if (!ok || !updated || _profile.NotifyUpdates)
-            e.Notify(text);
+        // Tried again every few seconds after an update: the same refusal told once.
+        if (ok || text != _startRefusedTold)
+        {
+            WriteLog(text);
+            if (!ok || !updated || _profile.NotifyUpdates)
+                e.Notify(text);
+        }
+        _startRefusedTold = ok ? null : text;
         LetGoGameTurn();
         _launches = 0;
         UpdateControls();
