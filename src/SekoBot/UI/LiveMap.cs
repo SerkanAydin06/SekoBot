@@ -264,7 +264,7 @@ internal sealed partial class LiveMap : Drawn
     private readonly Func<BotEngine?>? _engine;
     /// <summary>A route kept or taken away, the heat map cleared: the words for the log.</summary>
     public event Action<string>? RouteNote;
-    private bool OnButton(Point p) => !_layersButton.IsEmpty && _layersButton.Contains(p) || !_eventsButton.IsEmpty && _eventsButton.Contains(p) || !_centerButton.IsEmpty && _centerButton.Contains(p) || !_obstacleButton.IsEmpty && _obstacleButton.Contains(p)
+    private bool OnButton(Point p) => !_threeButton.IsEmpty && _threeButton.Contains(p) || !_layersButton.IsEmpty && _layersButton.Contains(p) || !_eventsButton.IsEmpty && _eventsButton.Contains(p) || !_centerButton.IsEmpty && _centerButton.Contains(p) || !_obstacleButton.IsEmpty && _obstacleButton.Contains(p)
                                       || !_heatButton.IsEmpty && _heatButton.Contains(p)
                                       || !_routesButton.IsEmpty && _routesButton.Contains(p) || !_heatClearButton.IsEmpty && _heatClearButton.Contains(p)
                                       || _routeButtons.Any(b => !b.IsEmpty && b.Contains(p))
@@ -334,6 +334,8 @@ internal sealed partial class LiveMap : Drawn
         if (_scale <= 0)
             return;
         // Editing: the left button draws a shape, the right one moves the map; else the left one moves it.
+        if (ThreeDown(e))
+            return;
         bool draw = _editObstacles && e.Button == MouseButtons.Left && _editMap.Length > 0 && !OnButton(e.Location);
         if (draw)
         {
@@ -362,6 +364,8 @@ internal sealed partial class LiveMap : Drawn
         }
         if (_dragFrom is not { } from || _scale <= 0)
             return;
+        if (ThreeDrag(e, from))
+            return;
         if (_drawFrom != null)
         {
             _drawTo = World(e.Location);
@@ -380,6 +384,7 @@ internal sealed partial class LiveMap : Drawn
         base.OnMouseUp(e);
         bool click = _dragFrom is { } from && Math.Abs(e.X - from.X) + Math.Abs(e.Y - from.Y) < 3;
         _dragFrom = null;
+        _turning = false;
         var drawn = _drawFrom;
         _drawFrom = null;
         int tool = Array.FindIndex(_toolButtons, b => !b.IsEmpty && b.Contains(e.Location));
@@ -413,7 +418,7 @@ internal sealed partial class LiveMap : Drawn
                 EditObstacles = false;
             Invalidate();
         }
-        else if (click && (EventsClick(e.Location) || LayersClick(e.Location))) { }
+        else if (click && (EventsClick(e.Location) || LayersClick(e.Location) || ThreeClick(e.Location))) { }
         else if (click && !_heatClearButton.IsEmpty && _heatClearButton.Contains(e.Location))
             ClearHeat();
         else if (click && _routes && e.Button == MouseButtons.Left && _routeMap.Length > 0 && _scale > 0)
@@ -733,47 +738,10 @@ internal sealed partial class LiveMap : Drawn
         }
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    /// <summary>The map seen straight from above: the ground, what stands on it, everything on it and the names.</summary>
+    private void PaintFlat(Graphics g, MapScene scene, Bitmap? ground, float u)
     {
-        var g = e.Graphics;
-        g.Clear(Theme.Inset);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        float u = Math.Max(1f, Font.Height / 15f);
-        var (scene, empty) = _scene();
-        // The bot not playing (GÖRÜNTÜ): the saved map, picked by hand (the last live picture would stand still).
-        if (_saved?.Invoke() is { } saved)
-            scene = saved;
-        if (scene == null)
-        {
-            using var big = Sized(1.2f, FontStyle.Bold);
-            // What will be here, under the reason (an empty dark box said nothing).
-            var top = ClientRectangle with { Height = Height / 2 + big.Height / 2 };
-            TextRenderer.DrawText(g, empty, big, top, Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.Bottom | TextFormatFlags.SingleLine);
-            TextRenderer.DrawText(g, "Oyun açılınca harita, karakter ve moblar burada görünür.", Font,
-                new Rectangle(8, top.Bottom + 4, Width - 16, Font.Height * 3), Theme.Faint,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak);
-            Counts = "";
-            return;
-        }
-        _editMap = scene.Screen ? scene.Map : "";
-        _routeMap = scene.Map;
-        var ground = Ground(scene);
         var me = (scene.X, scene.Y);
-        // World → screen: the character in the middle (or where it was dragged to, or the whole map); Y downwards.
-        if (_whole && _area is { } extent)
-        {
-            double mw = extent.Width, mh = extent.Height;
-            _scale = Math.Min((Width - 24 * u) / mw, (Height - 24 * u) / mh);
-            (_cx, _cy) = (extent.X + mw / 2, extent.Y + mh / 2);
-        }
-        else
-        {
-            _scale = Math.Min(Width, Height) / 2.0 / (_radius * 100);
-            if (_pan is { } pan)
-                _pan = KeepOnMap(pan, _area?.Box,
-                    (me.X, me.Y), 300 * 100);
-            (_cx, _cy) = _pan ?? (me.X, me.Y);
-        }
         double scale = _scale;
         PointF At(double x, double y) => new((float)(Width / 2.0 + (x - _cx) * scale), (float)(Height / 2.0 + (y - _cy) * scale));
         bool near = scale * 100 >= 3.2; // close enough for names
@@ -1074,6 +1042,54 @@ internal sealed partial class LiveMap : Drawn
         DrawEvents(g, scene, At, scale, u);
         foreach (var draw in labels)
             draw();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Theme.Inset);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        float u = Math.Max(1f, Font.Height / 15f);
+        var (scene, empty) = _scene();
+        // The bot not playing (GÖRÜNTÜ): the saved map, picked by hand (the last live picture would stand still).
+        if (_saved?.Invoke() is { } saved)
+            scene = saved;
+        if (scene == null)
+        {
+            using var big = Sized(1.2f, FontStyle.Bold);
+            // What will be here, under the reason (an empty dark box said nothing).
+            var top = ClientRectangle with { Height = Height / 2 + big.Height / 2 };
+            TextRenderer.DrawText(g, empty, big, top, Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.Bottom | TextFormatFlags.SingleLine);
+            TextRenderer.DrawText(g, "Oyun açılınca harita, karakter ve moblar burada görünür.", Font,
+                new Rectangle(8, top.Bottom + 4, Width - 16, Font.Height * 3), Theme.Faint,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak);
+            Counts = "";
+            return;
+        }
+        _editMap = scene.Screen ? scene.Map : "";
+        _routeMap = scene.Map;
+        var ground = Ground(scene);
+        var me = (scene.X, scene.Y);
+        // World → screen: the character in the middle (or where it was dragged to, or the whole map); Y downwards.
+        if (_whole && _area is { } extent)
+        {
+            double mw = extent.Width, mh = extent.Height;
+            _scale = Math.Min((Width - 24 * u) / mw, (Height - 24 * u) / mh);
+            (_cx, _cy) = (extent.X + mw / 2, extent.Y + mh / 2);
+        }
+        else
+        {
+            _scale = Math.Min(Width, Height) / 2.0 / (_radius * 100);
+            if (_pan is { } pan)
+                _pan = KeepOnMap(pan, _area?.Box,
+                    (me.X, me.Y), 300 * 100);
+            (_cx, _cy) = _pan ?? (me.X, me.Y);
+        }
+        double scale = _scale;
+        if (ThreeNow(scene))
+            PaintThree(g, scene, ground, u);
+        else
+            PaintFlat(g, scene, ground, u);
 
         // ── On top: where (top left), the compass (top right), the legend (bottom left), the scale (bottom right) ──
         void Glass(RectangleF r)
@@ -1088,7 +1104,7 @@ internal sealed partial class LiveMap : Drawn
         using var small = Sized(0.82f);
         {
             string head = scene.Head;
-            string sub = scene.Sub + (Following ? "" : "   ·   serbest bakış (Ortala ile geri dön)");
+            string sub = scene.Sub + (Following ? "" : "   ·   serbest bakış (Ortala ile geri dön)") + (_threeShown ? "   ·   sol tuş kaydır, sağ tuş döndür, tekerlek yakınlaştır" : "");
             int tw = Math.Max(TextRenderer.MeasureText(head, title).Width, TextRenderer.MeasureText(sub, small).Width) + (int)(22 * u);
             var box = new RectangleF(10 * u, 10 * u, tw, title.Height + small.Height + 14 * u);
             Glass(box);
@@ -1116,8 +1132,10 @@ internal sealed partial class LiveMap : Drawn
             Glass(new RectangleF(c.X - r, c.Y - r, 2 * r, 2 * r));
             using var north = new SolidBrush(Theme.Red);
             using var south = new SolidBrush(Theme.Muted);
-            g.FillPolygon(north, [new PointF(c.X, c.Y - r * 0.72f), new PointF(c.X + r * 0.22f, c.Y), new PointF(c.X - r * 0.22f, c.Y)]);
-            g.FillPolygon(south, [new PointF(c.X, c.Y + r * 0.72f), new PointF(c.X + r * 0.22f, c.Y), new PointF(c.X - r * 0.22f, c.Y)]);
+            double turn = _threeShown ? -_yaw * Math.PI / 180 : 0;
+            PointF Needle(float x, float y) => new((float)(c.X + x * Math.Cos(turn) - y * Math.Sin(turn)), (float)(c.Y + x * Math.Sin(turn) + y * Math.Cos(turn)));
+            g.FillPolygon(north, [Needle(0, -r * 0.72f), Needle(r * 0.22f, 0), Needle(-r * 0.22f, 0)]);
+            g.FillPolygon(south, [Needle(0, r * 0.72f), Needle(r * 0.22f, 0), Needle(-r * 0.22f, 0)]);
             TextRenderer.DrawText(g, "K", small, new Rectangle((int)(c.X - r), (int)(c.Y + r + 2 * u), (int)(2 * r), small.Height), Theme.Muted, TextFormatFlags.HorizontalCenter);
         }
         _centerButton = RectangleF.Empty;
@@ -1210,6 +1228,7 @@ internal sealed partial class LiveMap : Drawn
         }
         buttonTop = DrawEventsButton(g, scene, Glass, u, buttonTop);
         buttonTop = DrawLayersButton(g, scene, Glass, u, buttonTop);
+        buttonTop = DrawThreeButton(g, scene, Glass, u, buttonTop);
         if (ShowCenterButton && !Following)
         {
             // Back to the character (under the compass).
@@ -1344,6 +1363,7 @@ internal sealed partial class LiveMap : Drawn
             }
         }
         DrawLegend(g, small, u, Glass, scene.Screen);
+        if (!_threeShown)
         {
             double metres = Math.Pow(10, Math.Floor(Math.Log10(Math.Max(1, 80 * u / (scale * 100)))));
             foreach (double k in new[] { 5, 2, 1 })
@@ -1514,6 +1534,7 @@ internal sealed partial class LiveMap : Drawn
         if (disposing)
         {
             DropBuilding();
+            DropThree();
             _ground?.Dispose();
         }
         base.Dispose(disposing);
