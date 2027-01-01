@@ -11,6 +11,28 @@ namespace SekoBot.Tests;
 public class CharacterTests
 {
     [Fact]
+    public void Each_character_keeps_its_own_farm_area()
+    {
+        string before = CharacterSettings.Folder, folder = CharacterSettings.Folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var p = new BotProfile { UseFarmSpot = true, LeashMeters = 35, MySpot = new FarmSpot { MapName = "c2", X = 100, Y = 200 } };
+            CharacterSettings.Save("Ali", p);
+            (p.MySpot, p.LeashMeters) = (new FarmSpot { MapName = "c3", X = 900, Y = 800 }, 60);
+            CharacterSettings.Save("Veli", p);
+            Assert.True(CharacterSettings.Load("Ali", p));
+            Assert.Equal(("c2", 100.0, 35.0), (p.MySpot!.MapName, p.MySpot.X, p.LeashMeters));
+            Assert.True(CharacterSettings.Load("Veli", p));
+            Assert.Equal(("c3", 900.0, 60.0), (p.MySpot!.MapName, p.MySpot.X, p.LeashMeters));
+        }
+        finally
+        {
+            CharacterSettings.Folder = before;
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
     public void A_character_brings_its_own_settings_page_and_keys_but_not_the_bots_telegram()
     {
         var strong = new BotProfile { PullMaxMobs = 15, PotionHpBelow = 0.6, LootYang = false, LootPick = [1, 2], TelegramToken = "a", UiMode = 1 };
