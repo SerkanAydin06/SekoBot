@@ -138,7 +138,33 @@ jobs:
           "SekoBot.exe: $size bytes, sha256 $hash"
 
       - name: Publish rolling preview release
+        id: release
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        continue-on-error: true # tried once more below
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: preview
+          target_commitish: ${{ github.sha }}
+          name: SekoBot - Güncel Windows Sürümü
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            publish/SekoBot.exe
+            publish/SekoBot.manifest.json
+          body: |
+            Tek dosyalı Windows x64 SekoBot. Kurulum gerekmez; açılışta kendini otomatik günceller.
+            Kod commit'i: ${{ github.sha }}
+
+      # GitHub refused a release within a second after all tests had passed (2027-01-01): one more try a minute later.
+      - name: Wait before publishing again
+        if: steps.release.outcome == 'failure'
+        shell: bash
+        run: sleep 60
+
+      - name: Publish rolling preview release (second try)
+        if: steps.release.outcome == 'failure'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: preview
