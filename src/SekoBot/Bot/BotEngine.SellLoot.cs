@@ -39,6 +39,12 @@ internal sealed partial class BotEngine
         return Math.Max(0, want - hp) * hpPrice + Math.Max(0, want - mp) * mpPrice;
     }
 
+    /// <summary>
+    /// Too little yang for the potions. Once short, a quarter more than they cost ends it: right at the line every potion drunk
+    /// turned it round (2027-01-01 18:07: four times in 25 s), and what was picked up to sell was junk to throw in between.
+    /// </summary>
+    internal static bool YangShort(bool was, long have, long cost) => have < (was ? cost + cost / 4 : cost);
+
     private bool SellLootNow(WorldSnapshot world, TimeSpan now)
     {
         var p = Profile;
@@ -49,7 +55,7 @@ internal sealed partial class BotEngine
         _sellLootLookedAt = now;
         int hp = KindCount(world.Progress!, "HP"), mp = KindCount(world.Progress!, "MP");
         long cost = PotionsCost(hp, mp, p.BuyPotionsUpTo, PlanKind(new("HP", 0, hp, 0), p, null).Price, PlanKind(new("MP", 0, mp, 0), p, null).Price);
-        bool tooLittle = PotionShop(world) != null && SpareYang(world, p) + SaleValue(world, p) < cost;
+        bool tooLittle = PotionShop(world) != null && YangShort(_sellLoot, SpareYang(world, p) + SaleValue(world, p), cost);
         if (tooLittle != _sellLoot)
             _log(tooLittle ? $"💰 İksir için yang yetmiyor: yerdeki {SellLootFrom} yang ve üstü silah / zırhlar da satmak için toplanıyor."
                         : "💰 İksir için yang yetiyor; yerden yalnız ayarlardaki eşyalar toplanıyor.");

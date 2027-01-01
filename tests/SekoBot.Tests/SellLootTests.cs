@@ -25,6 +25,18 @@ public class SellLootTests
             Progress = new CharacterProgress(0, 0, 0, [.. Enumerable.Range(CharacterProgress.FirstBagSlot, items).Select(s => new InventoryItem(s, 30070, 1))], [], InventoryEnd: 58),
         };
 
+    [Theory]
+    [InlineData(false, 999, true)]
+    [InlineData(false, 1000, false)]
+    [InlineData(true, 1000, true)]  // a potion drunk at the line doesn't turn it round
+    [InlineData(true, 1249, true)]
+    [InlineData(true, 1250, false)]
+    public void Short_of_yang_ends_only_with_some_to_spare(bool was, long have, bool isShort) =>
+        Assert.Equal(isShort, BotEngine.YangShort(was, have, 1000));
+
+    [Fact]
+    public void Potions_all_there_is_never_short() => Assert.False(BotEngine.YangShort(true, 0, 0));
+
     [Fact]
     public void Worth_selling_is_taken_only_while_yang_is_short()
     {
