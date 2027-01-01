@@ -7,6 +7,8 @@ namespace SekoBot.Native;
 /// </summary>
 internal sealed class LostLine
 {
+    /// <summary>How its log line begins ("Analiz" → Ping counts it as thrown out of the game).</summary>
+    internal const string Told = "🔌 Oyunun sunucu bağlantısı kopmuş";
     /// <summary>Gone this long: a change of map or channel connects anew within seconds.</summary>
     internal static readonly TimeSpan After = TimeSpan.FromSeconds(90);
     /// <summary>No connection ever seen for this game (PARDUS just started, or it can't be read on this computer): only after

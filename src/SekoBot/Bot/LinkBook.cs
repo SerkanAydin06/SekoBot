@@ -185,7 +185,7 @@ internal sealed class LinkBook
         {
             bool move = line.Contains("🌐 IP değişti:", StringComparison.Ordinal);
             bool drop = !move && (line.Contains("Bot bekliyor: oyundan atıldı", StringComparison.Ordinal) || line.Contains("🎣 Oyundan atıldı", StringComparison.Ordinal)
-                || line.Contains("🔌 Oyundan düşüldü (", StringComparison.Ordinal));
+                || line.Contains("🔌 Oyundan düşüldü (", StringComparison.Ordinal) || line.Contains(Native.LostLine.Told, StringComparison.Ordinal));
             if (!move && !drop || line.Length < 21
                 || !DateTime.TryParseExact(line[..21], "yyyy-MM-dd '['HH:mm:ss']'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal | DateTimeStyles.AdjustToUniversal, out var at))
                 continue;

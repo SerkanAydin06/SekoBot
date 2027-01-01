@@ -27,6 +27,14 @@ public class LostLineTests
     }
 
     [Fact]
+    public void It_counts_as_thrown_out_of_the_game_on_the_ping_page()
+    {
+        var book = new SekoBot.Bot.LinkBook();
+        Assert.True(book.FromLines(["2027-01-02 [00:49:25] " + LostLine.Told + " (92 saniyedir bağlantı yok, EXP değişmiyor) ama giriş ekranına düşmedi."]));
+        Assert.Equal(1, Assert.Single(book.Steps).Drops);
+    }
+
+    [Fact]
     public void A_change_of_channel_or_experience_still_coming_in_is_no_lost_line()
     {
         var line = new LostLine();

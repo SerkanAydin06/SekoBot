@@ -185,7 +185,7 @@ internal sealed partial class MainForm
             && world is { MapName.Length: > 0 } && !BotEngine.IsLoginScreen(world.MapName) && !world.MapName.StartsWith('_');
         if (_lostLine.Tick(now, e.Window.ProcessId, playing, link.Server, world?.Progress?.Exp, link.Online) is not { } gone)
             return;
-        string text = $"🔌 Oyunun sunucu bağlantısı kopmuş ({gone.TotalSeconds:0} saniyedir bağlantı yok, EXP değişmiyor) ama giriş ekranına düşmedi.";
+        string text = $"{SekoBot.Native.LostLine.Told} ({gone.TotalSeconds:0} saniyedir bağlantı yok, EXP değişmiyor) ama giriş ekranına düşmedi.";
         WriteLog(text);
         string said = RestartGameCommand(work: true, atOnce: true);
         e.Notify(text + "\n" + said);
