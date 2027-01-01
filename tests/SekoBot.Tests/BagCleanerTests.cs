@@ -289,6 +289,26 @@ public class CleanSpotTests
         };
 
     [Fact]
+    public void A_special_item_is_picked_up_before_the_bag_is_emptied()
+    {
+        var p = new BotProfile { LeashMeters = 0, SkillEverySec = new int[5], AutoSkills = false, PickUpDrops = true };
+        var brain = new Brain(() => p);
+        brain.Start(TimeSpan.Zero);
+        brain.WantsClean = true;
+        var book = new GroundSpot(7, new Point(Center.X + 300, Center.Y), Special: true);
+        var seen = new List<BotAction>();
+        for (double t = 0; t < 4000; t += 100)
+            seen.AddRange(brain.Tick(State(t, []) with { Drops = [book] }));
+        Assert.DoesNotContain(seen, a => a is NoteAction n && n.Text.Contains("sakin"));
+        Assert.Contains(seen, a => a is KeyDownAction d && d.Key == p.Keys.MoveRight);
+        Assert.False(brain.ReadyToClean);
+        // Picked up: off to empty the bag.
+        for (double t = 4000; t < 9000; t += 100)
+            brain.Tick(State(t, []));
+        Assert.True(brain.ReadyToClean);
+    }
+
+    [Fact]
     public void Fights_what_attacks_then_gets_to_a_quiet_spot()
     {
         var p = new BotProfile { LeashMeters = 0, SkillEverySec = new int[5], AutoSkills = false };

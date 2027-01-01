@@ -201,11 +201,33 @@ internal sealed partial class Brain
     internal const int QuietHpMostMs = 30_000;
     private TimeSpan _quietHpSince = Never;
 
+    /// <summary>A special item in sight is picked up before going off to empty the bag (for at most this long): 2027-01-01 06:32 a
+    /// skill book fell 8 s after the bot left for a quiet spot, 90 s of throwing later it was gone.</summary>
+    internal const int SpecialFirstMs = 45_000;
+    private TimeSpan _specialFirstSince = Never;
+
+    private bool SpecialFirst(GameState state, BotProfile p)
+    {
+        if (ReadyToClean || !p.PickUpDrops || !state.Drops.Concat(state.FarDrops.Where(d => NearArea(d, p))).Any(d => d.Special && !_ignoredDrops.ContainsKey(d.Id)))
+            return false;
+        if (_specialFirstSince == Never)
+            _specialFirstSince = state.Time;
+        return state.Time - _specialFirstSince < Ms(SpecialFirstMs);
+    }
+
     /// <returns>True when this tick was spent getting to a quiet spot for throwing items away.</returns>
     private bool CleanTick(GameState state, BotProfile p, List<BotAction> actions)
     {
         if (!WantsClean && WantsQuietFor == null || !p.NavigateMode)
+        {
+            _specialFirstSince = Never;
             return false;
+        }
+        if (SpecialFirst(state, p))
+        {
+            _quietSince = Never;
+            return false;
+        }
         // Whatever attacks us is fought first (the usual fighting; nothing new is gathered).
         if (state.Attackers.Count > 0 || state.Targets.Any(t => t.AttacksMe))
         {
