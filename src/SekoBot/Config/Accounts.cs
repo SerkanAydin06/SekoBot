@@ -118,9 +118,11 @@ internal sealed class AccountBook
         return shown.Length > 0 && (meant.Length == 0 || ours && has.Count > 0 && !has.Contains(meant)) ? shown : meant;
     }
 
-    /// <summary>The account being played: the character's, else the one PARDUS logged in with, else the chosen one.</summary>
+    /// <summary>The account being played: the character's, else the one logged in with, else the chosen one — unless that one
+    /// is known to play another character (logged in by hand: its time isn't this one's).</summary>
     public Account? Playing(string character) =>
-        (character.Length > 0 ? Accounts.Find(a => a.Character.Equals(character, StringComparison.Ordinal)) : null) ?? Find(SignedIn) ?? Current;
+        (character.Length > 0 ? Accounts.Find(a => a.Character.Equals(character, StringComparison.Ordinal)) : null) ?? Find(SignedIn)
+        ?? (character.Length > 0 && Current is { Character.Length: > 0 } ? null : Current);
 
     /// <summary>Whose turn comes after the account <paramref name="name"/>; null: no other one can be played.</summary>
     public Account? After(string name, IReadOnlySet<string>? without = null)
@@ -132,10 +134,11 @@ internal sealed class AccountBook
         return null;
     }
 
-    /// <summary>The account's turn begins: every turn counted from 0, this one chosen to log in with.</summary>
+    /// <summary>The account's turn begins: chosen to log in with. Only turns that were played out are counted from 0 again; one
+    /// cut short (stopped, an update, a login that failed) goes on with the time it has left.</summary>
     public void BeginTurn(Account next)
     {
-        foreach (var a in Accounts)
+        foreach (var a in Accounts.Where(a => a.TurnDone))
             a.PlayedMinutes = 0;
         Chosen = next.Name;
     }

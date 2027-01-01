@@ -21,6 +21,15 @@ internal sealed partial class BotEngine
         return (await WriteAccountAsync(name, password), false);
     }
 
+    /// <summary>Which of these accounts' names stands in the login screen's box; null: none of them, or it can't be read.</summary>
+    public async Task<string?> AccountInBoxAsync(IReadOnlyList<string> names)
+    {
+        if (WithLatestFrame(frame => ScreenLogin.Boxes(frame) is { } b ? ScreenLoginText.Cut(frame, ScreenLoginText.Inside(b.Name)) : null) is not { } piece)
+            return null;
+        string read = string.Concat((await ScreenLoginText.Read(piece)).Select(l => l.Text));
+        return names.FirstOrDefault(n => ScreenLoginText.SameName(read, n, names));
+    }
+
     /// <summary>
     /// The channel chosen in the login screen's list (the game always shows the one chosen there last, not the one the
     /// character went to in the game). What came of it, for the log; Done: it stands in the box.

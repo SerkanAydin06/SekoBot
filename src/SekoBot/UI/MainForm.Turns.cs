@@ -28,13 +28,16 @@ internal sealed partial class MainForm
     {
         if (!TakingTurns || !e.BotRunning || _mode != FarmMode || _accounts.Playing(e.CharacterName ?? "") is not { } playing)
         {
+            // Stopped: the time played is on disk at once (an update or a closed PARDUS goes on from there).
+            if (_turnTickAt != default)
+                SaveAccounts();
             _turnTickAt = default;
             return false;
         }
         if (_turnTickAt != default)
             playing.PlayedMinutes += Math.Min((now - _turnTickAt).TotalMinutes, 10 / 60.0);
         _turnTickAt = now;
-        if (now - _turnSavedAt >= TimeSpan.FromMinutes(1))
+        if (now - _turnSavedAt >= TimeSpan.FromSeconds(15))
         {
             _turnSavedAt = now;
             SaveAccounts();

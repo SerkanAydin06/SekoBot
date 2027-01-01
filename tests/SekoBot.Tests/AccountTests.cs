@@ -79,6 +79,13 @@ public class AccountTests
             Assert.Equal("d", book.Chosen);
             Assert.Equal(0, first.PlayedMinutes);
             Assert.False(book.Find("b")!.TurnDone);
+
+            // The user, 2027-01-01: stopped, updated or changed over half way, the time left stays.
+            book.Find("d")!.PlayedMinutes = 70;
+            book.BeginTurn(first);
+            Assert.Equal(70, book.Find("d")!.PlayedMinutes);
+            book.BeginTurn(book.Find("d")!);
+            Assert.Equal(70, book.Find("d")!.PlayedMinutes);
         }
         finally { Directory.Delete(folder, true); }
     }
@@ -88,7 +95,9 @@ public class AccountTests
     {
         var book = new AccountBook { Accounts = [new() { Name = "a", Character = "Ali" }, new() { Name = "b", Character = "Veli" }], Chosen = "a" };
         Assert.Equal("b", book.Playing("Veli")!.Name); // logged in by hand, another one chosen
-        Assert.Equal("a", book.Playing("Yeni")!.Name);
+        Assert.Null(book.Playing("Yeni")); // not Ali: some other account, logged in by hand
+        book.Accounts[0].Character = "";
+        Assert.Equal("a", book.Playing("Yeni")!.Name); // the chosen one was never in the game yet
         book.SignedIn = "b"; // its first time in the game
         Assert.Equal("b", book.Playing("Yeni")!.Name);
         Assert.Null(new AccountBook().Playing("Ali"));

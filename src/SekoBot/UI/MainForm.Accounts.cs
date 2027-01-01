@@ -99,12 +99,37 @@ internal sealed partial class MainForm
         e.Notify(text);
     }
 
-    /// <summary>Every look: the character noted with its account; a login by hand forgets which account it was.</summary>
+    /// <summary>Logging in by hand: the listed account whose name was last seen in the login screen's box ("": none).</summary>
+    private string _boxName = "";
+    private Task<string?>? _boxRead;
+    private DateTime _boxAt;
+    private static readonly TimeSpan BoxEvery = TimeSpan.FromSeconds(3);
+
+    private void ReadBox(BotEngine e)
+    {
+        if (_boxRead is { IsCompleted: true } read)
+        {
+            _boxName = read.IsCompletedSuccessfully ? read.Result ?? "" : "";
+            _boxRead = null;
+        }
+        if (_boxRead != null || _accounts.Accounts.Count == 0 || DateTime.Now - _boxAt < BoxEvery)
+            return;
+        _boxAt = DateTime.Now;
+        string[] names = [.. _accounts.Accounts.Select(a => a.Name)];
+        _boxRead = Task.Run(() => e.AccountInBoxAsync(names));
+    }
+
+    /// <summary>Every look: the character noted with its account; a login by hand is known by the name in the box.</summary>
     private void AccountTick(BotEngine e, bool inGame, bool onLogin)
     {
+        if (onLogin && _signing == null && _accounts.SignedIn.Length == 0)
+            ReadBox(e);
         if (inGame && e.CharacterName.Length > 0)
         {
             _typed = null;
+            if (_boxName.Length > 0 && _accounts.SignedIn.Length == 0)
+                _accounts.SignedIn = _boxName;
+            _boxName = "";
             try { _accounts.Entered(e.CharacterName); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Trouble.Tell("Hesap listesi yazılamadı", ex); }
         }
