@@ -16,6 +16,7 @@ internal sealed partial class BotEngine
 
     private void TimeUseTick(TimeSpan now)
     {
+        TimeUse.Whose(CharacterName);
         if (!BotRunning || Profile.ScreenPlay)
         {
             TimeUse.Pause();

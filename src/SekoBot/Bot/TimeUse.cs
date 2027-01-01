@@ -1,7 +1,7 @@
 namespace SekoBot.Bot;
 
 /// <summary>What the farming time goes on, added up out of what the bot says it is doing (the user 2026-12-24: to see whether a
-/// change was worth it). Minutes since PARDUS started; the computer that shows every bot puts them into hours (<see cref="Growth"/>).</summary>
+/// change was worth it). Minutes since PARDUS started or the character changed; the computer that shows every bot puts them into hours (<see cref="Growth"/>).</summary>
 internal sealed class TimeUse
 {
     internal enum Kind { Fight, Gather, Walk, Loot, Wait, Trip, Other }
@@ -12,6 +12,23 @@ internal sealed class TimeUse
 
     private readonly double[] _minutes = new double[Names.Length], _told = new double[Names.Length];
     private TimeSpan? _last;
+    private string _whose = "";
+
+    /// <summary>Another character plays now: its minutes begin at nothing (2027-01-02 02:13, the accounts taking turns: the
+    /// second one's first 4 minutes were told with the 20 of the one before it). An unread name ("") changes nothing.</summary>
+    public void Whose(string character)
+    {
+        if (character.Length == 0 || character == _whose)
+            return;
+        if (_whose.Length > 0)
+        {
+            lock (_minutes)
+                Array.Clear(_minutes);
+            Array.Clear(_told);
+            _last = null;
+        }
+        _whose = character;
+    }
 
     /// <summary>The time since the last look went on <paramref name="kind"/>. Returns the hour's summary when one is full.</summary>
     public string? Tick(TimeSpan now, Kind kind)

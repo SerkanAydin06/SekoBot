@@ -6,6 +6,28 @@ namespace SekoBot.Tests;
 public class TimeUseTests
 {
     [Fact]
+    public void Another_character_begins_at_nothing()
+    {
+        var use = new TimeUse();
+        int second = 0;
+        void Play(string who, int seconds)
+        {
+            for (int end = second + seconds; second < end; second++)
+            {
+                use.Whose(who);
+                use.Tick(TimeSpan.FromSeconds(second), TimeUse.Kind.Fight);
+            }
+        }
+        Play("Ali", 121);
+        Assert.Equal(2, use.Minutes.Sum(), 2);
+        Play("", 60); // the name unread for a moment (a loading screen)
+        Play("Ali", 60);
+        Assert.Equal(4, use.Minutes.Sum(), 2);
+        Play("Veli", 61);
+        Assert.Equal(1, use.Minutes.Sum(), 2);
+    }
+
+    [Fact]
     public void Every_look_counts_for_what_was_done_and_an_hour_is_told()
     {
         var use = new TimeUse();
