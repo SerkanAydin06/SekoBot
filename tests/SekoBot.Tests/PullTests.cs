@@ -407,6 +407,33 @@ public class PullSizeTests
         Run(4000, 4500, 0, 0.75);
         Assert.Equal(5, brain.PullCap(p));
     }
+
+    [Fact]
+    public void A_second_danger_with_mobs_on_us_all_along_lowers_the_number_again()
+    {
+        var p = new BotProfile { LeashMeters = 0, SkillEverySec = new int[5], AutoSkills = false, PullGroups = true, PullMaxMobs = 12 };
+        p.PullLearned["c2"] = 12;
+        var brain = new Brain(() => p);
+        brain.Start(TimeSpan.Zero);
+        void Run(double from, double to, int attackers, double hp)
+        {
+            for (double t = from; t < to; t += 100)
+                brain.Tick(Fight(t, attackers, hp) with { MapName = "c2" });
+        }
+        Run(0, 1000, 6, 0.8);
+        Run(1000, 2000, 6, 0.35);
+        Assert.Equal(10, brain.PullCap(p));
+        Run(2000, 3000, 8, 0.3);        // the same danger still: once
+        Run(3000, 4000, 8, 0.5);        // not healed yet
+        Run(4000, 5000, 8, 0.3);
+        Assert.Equal(10, brain.PullCap(p));
+        Run(5000, 6000, 3, 0.9);        // healed, never without a mob on us (2027-01-01 20:44)
+        Run(6000, 7000, 8, 0.27);
+        Assert.Equal(6, brain.PullCap(p));
+        Run(7000, 8000, 3, 0.9);        // the healing isn't taken for an easy fight
+        Run(8000, 9000, 0, 0.9);
+        Assert.Equal(6, brain.PullCap(p));
+    }
 }
 
 public class PullUnreachableTests

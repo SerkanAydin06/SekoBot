@@ -170,6 +170,15 @@ internal sealed partial class Brain
         }
         if (attackers > 0)
         {
+            // Healed up after a danger with mobs still on us: what goes wrong next is another one. The number was lowered once until
+            // nobody attacked any more (2027-01-01: five dangers in two minutes, 10 mobs allowed all along; in the logs 53 of 231
+            // dangers were like that, half of them with the next one within three minutes).
+            if (_fightLowered && state.Hp >= PullSafeHp)
+            {
+                _fightLowered = false;
+                _fightMostAttackers = 0;
+                _fightLowHp = 1;
+            }
             _fightMostAttackers = Math.Max(_fightMostAttackers, attackers);
             if (state.Hp is double hp)
                 _fightLowHp = Math.Min(_fightLowHp, hp);
