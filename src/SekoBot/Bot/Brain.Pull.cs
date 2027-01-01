@@ -123,6 +123,21 @@ internal sealed partial class Brain
     /// <summary>How many mobs are gathered at most now (lowered after a fight that went badly).</summary>
     public int PullCap(BotProfile p) => _saving ? Math.Min(_lastPotions ? LastMobs : SavingMobs, LearntCap(p)) : LearntCap(p);
 
+    /// <summary>A character that can take only this many (or fewer): groups are chosen by how many would come, too.</summary>
+    /// <remarks>2027-01-01, five characters: 94 of 129 dangers came with the number at 3 or 4, nearly all with 2–9 more on it
+    /// than that: a three was gone for with two others lying right beside it.</remarks>
+    internal const int WeakCap = 5;
+    /// <summary>A sleeping group this close to the one hit (world units, 3 m) is woken with it by the swings.</summary>
+    internal const double WokenWith = 300;
+
+    /// <summary>How many come when <paramref name="group"/> is hit: its own and the sleeping ones right beside it.</summary>
+    internal static int WouldCome(IReadOnlyList<TargetInfo> targets, IEnumerable<TargetInfo> group)
+    {
+        var own = group.ToList();
+        return own.Count + targets.Count(t => !t.AttacksMe && t.Group != own[0].Group && t.Position is { } at
+            && own.Any(m => m.Position is { } here && here.DistanceXY(at) <= WokenWith));
+    }
+
     private int LearntCap(BotProfile p) => _pullCap is > 0 ? Math.Min(_pullCap, p.PullMaxMobs) : p.PullMaxMobs;
 
     /// <summary>
@@ -378,13 +393,19 @@ internal sealed partial class Brain
         // Mobs after us: the next group only when it is close (else they are fought now).
         if (chasing > 0 && _pullGroup == 0)
             fresh = [.. fresh.Where(g => g.Min(t => t.Distance) <= PullNextWithChasers)];
+        bool weak = PullCap(p) <= WeakCap;
+        // Few can be taken: no further group that brings more than one over that (the one being hit stays).
+        if (weak && chasing > 0)
+            fresh = [.. fresh.Where(g => g.Key == _pullGroup || chasing + WouldCome(state.Targets, g) <= PullCap(p) + 1)];
         if (fresh.Count == 0)
             return EndPull(actions, chasing > 0 ? $"Bu bölgede başka grup yok; toplanan {chasing} mob kesiliyor.{NearestSleeping(state)}" : null);
 
         double dps = Math.Max(50, state.AttackPower);
         double Worth(IGrouping<int, TargetInfo> g) =>
             g.Sum(t => (t.Exp > 0 ? t.Exp : t.MaxHp * 0.3) / (t.Hp / dps + 1)) / (1 + g.Min(t => t.Distance) / PullNearWeight)
-            * (1 - PullTurn * Back(state, g.MinBy(t => t.Distance)!.Position));
+            * (1 - PullTurn * Back(state, g.MinBy(t => t.Distance)!.Position))
+            // Alone rather than in a crowd, for one that can take only a few.
+            * (weak ? Math.Min(1, Math.Pow((PullCap(p) + 1.0) / WouldCome(state.Targets, g), 2)) : 1);
         // Keep the group being pulled; else the first one by worth, the next ones nearest to us.
         var group = fresh.FirstOrDefault(g => g.Key == _pullGroup)
                     ?? (_pullAnchor == null ? fresh.MaxBy(Worth)! : NextOfRound(state, p, fresh));

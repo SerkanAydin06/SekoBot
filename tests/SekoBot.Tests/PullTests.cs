@@ -134,7 +134,7 @@ public class PullTests
         for (double t = 1000; t < 2500; t += 100)
             actions.AddRange(brain.Tick(new GameState(TimeSpan.FromMilliseconds(t), W, H, 1, 1, 0, 1)
             {
-                Targets = [.. coming, .. next], Walking = true, AttackPower = 189, Position = new Vec3(0, 0, 0),
+                Targets = [.. coming, .. next], Walking = true, AttackPower = 189,
                 FarDrops = [new GroundSpot(9, new Point(2900, 540), special, new Vec3(2000, 0, 0), Far: true, Name: "Anahtar", Valuable: !special)],
             }));
         Assert.Equal(gathersOn, actions.Any(x => x is KeyDownAction d && d.Key == p.Keys.MoveLeft));
@@ -284,6 +284,32 @@ public class PullTests
 
 public class PullSizeTests
 {
+    /// <summary>2027-01-01: the number at 3, five to seven on it: the next group was gone for whatever it brought.</summary>
+    [Theory]
+    [InlineData(3, 2, false)]  // 2 after us + 3 = 5, more than one over
+    [InlineData(5, 2, true)]
+    [InlineData(5, 3, false)]  // another three lies right beside the group
+    [InlineData(12, 3, true)]  // a strong one gathers as before
+    public void A_weak_character_leaves_a_group_that_brings_too_many(int most, int after, bool goes)
+    {
+        TargetInfo Mob(int id, int group, double x, bool attacks = false) => new(id, new Point(960 + (int)(x / 2), 540), Math.Abs(x), 130, 103,
+            305, 305, 56, attacks, attacks, group, new Vec3(x, 0, 0));
+        var p = new BotProfile { LeashMeters = 0, SkillEverySec = new int[5], AutoSkills = false, PickUpDrops = false, PullMaxMobs = most, PullAreaMetres = 15 };
+        var brain = new Brain(() => p);
+        brain.Start(TimeSpan.Zero);
+        TargetInfo[] sleeping = [Mob(20, 20, -900), Mob(21, 20, -920), Mob(22, 20, -940)];
+        TargetInfo[] beside = after == 3 ? [Mob(30, 30, -1000), Mob(31, 30, -1010), Mob(32, 30, -1020)] : [];
+        var walked = new List<BotAction>();
+        for (double t = 0; t < 2500; t += 100)
+            walked.AddRange(brain.Tick(new GameState(TimeSpan.FromMilliseconds(t), 1920, 1080, 1, 1, 0, 1)
+            {
+                // The first group wakes after half a second.
+                Targets = [.. Enumerable.Range(0, after).Select(i => Mob(10 + i, 10, 100 + 10 * i, t >= 500)), .. sleeping, .. beside],
+                Walking = true, AttackPower = 189,
+            }));
+        Assert.Equal(goes, walked.OfType<KeyDownAction>().Any(k => k.Key == p.Keys.MoveLeft));
+    }
+
     private static GameState Fight(double ms, int attackers, double hp)
     {
         var center = new Point(960, 540);
