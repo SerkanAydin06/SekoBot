@@ -90,6 +90,8 @@ internal sealed partial class MainForm
         _writeAnyway = true;
         PutGameBack(e);
         _visionOut = _loginSeen = false;
+        if (SkipAccount(e, why))
+            return;
         e.KickedWhileWorking = false;
         CancelGoingOn(why);
         string text = $"⚠ Giriş yapılamadı: {why}. Giriş denemesi bırakıldı.";
@@ -125,5 +127,6 @@ internal sealed partial class MainForm
         _signAgainAt = default;
         _typed = null; // the password may be a new one
         _writeAnyway = true;
-    });
+        TurnsChanged();
+    }, () => _engine?.CharacterName ?? "");
 }

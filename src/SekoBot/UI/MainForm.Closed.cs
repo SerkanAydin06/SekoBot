@@ -55,6 +55,8 @@ internal sealed partial class MainForm
         _typed = null;
         PutGameBack(e);
         _visionOut = _loginSeen = false;
+        if (SkipAccount(e, "oyun \"Bu hesap engellendi.\" diyor"))
+            return;
         e.KickedWhileWorking = false;
         CancelGoingOn("hesap engellendi");
         string text = $"⛔ {(name.Length > 0 ? name + ": o" : "O")}yun \"Bu hesap engellendi.\" diyor. Giriş denemesi bırakıldı, bot durdu; hesabı yalnız oyunun yönetimi açabilir.";

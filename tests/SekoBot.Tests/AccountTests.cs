@@ -51,6 +51,73 @@ public class AccountTests
     }
 
     [Fact]
+    public void The_accounts_take_turns_in_the_lists_order()
+    {
+        string folder = Directory.CreateTempSubdirectory().FullName, file = Path.Combine(folder, AccountBook.FileName);
+        try
+        {
+            var book = AccountBook.Load(file);
+            foreach (string name in new[] { "a", "b", "c", "d" })
+                Assert.Null(book.Put(name, ""));
+            book.Find("b")!.Hours = 0; // left out
+            book.Find("c")!.Closed = DateTime.Now;
+            Assert.Equal("d", book.After("a")!.Name);
+            Assert.Equal("a", book.After("d")!.Name);
+            Assert.Null(book.After("a", new HashSet<string> { "d" })); // the only other one couldn't be logged in with
+            Assert.Equal("a", book.After("")!.Name);
+
+            var first = book.Find("a")!;
+            Assert.Equal(3, first.Hours); // the user's own example, until changed
+            first.PlayedMinutes = 179;
+            Assert.False(first.TurnDone);
+            first.PlayedMinutes = 180;
+            Assert.True(first.TurnDone);
+            book.Save();
+            Assert.Equal(180, AccountBook.Load(file).Find("a")!.PlayedMinutes); // goes on after a restart
+
+            book.BeginTurn(book.Find("d")!);
+            Assert.Equal("d", book.Chosen);
+            Assert.Equal(0, first.PlayedMinutes);
+            Assert.False(book.Find("b")!.TurnDone);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public void The_account_played_is_known_by_its_character()
+    {
+        var book = new AccountBook { Accounts = [new() { Name = "a", Character = "Ali" }, new() { Name = "b", Character = "Veli" }], Chosen = "a" };
+        Assert.Equal("b", book.Playing("Veli")!.Name); // logged in by hand, another one chosen
+        Assert.Equal("a", book.Playing("Yeni")!.Name);
+        book.SignedIn = "b"; // its first time in the game
+        Assert.Equal("b", book.Playing("Yeni")!.Name);
+        Assert.Null(new AccountBook().Playing("Ali"));
+    }
+
+    [Fact]
+    public void Each_character_keeps_its_own_farm_area()
+    {
+        string before = CharacterSettings.Folder;
+        CharacterSettings.Folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var p = new BotProfile { UseFarmSpot = true, LeashMeters = 35, MySpot = new FarmSpot { MapName = "c2", X = 100, Y = 200 } };
+            CharacterSettings.Save("Ali", p);
+            (p.MySpot, p.LeashMeters) = (new FarmSpot { MapName = "c3", X = 900, Y = 800 }, 60);
+            CharacterSettings.Save("Veli", p);
+            Assert.True(CharacterSettings.Load("Ali", p));
+            Assert.Equal(("c2", 100.0, 35.0), (p.MySpot!.MapName, p.MySpot.X, p.LeashMeters));
+            Assert.True(CharacterSettings.Load("Veli", p));
+            Assert.Equal(("c3", 900.0, 60.0), (p.MySpot!.MapName, p.MySpot.X, p.LeashMeters));
+        }
+        finally
+        {
+            Directory.Delete(CharacterSettings.Folder, true);
+            CharacterSettings.Folder = before;
+        }
+    }
+
+    [Fact]
     public void The_name_and_password_boxes_are_found()
     {
         using var frame = ScreenWindowTests.Screen(("giris-ekrani.png", 1150, 150));

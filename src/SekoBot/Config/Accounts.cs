@@ -13,6 +13,13 @@ internal sealed class Account
     public string Character { get; set; } = "";
     /// <summary>When the game said the account is closed.</summary>
     public DateTime? Closed { get; set; }
+    /// <summary>Hours of farming in one turn when the accounts are played in turn; 0: left out.</summary>
+    public double Hours { get; set; } = 3;
+    /// <summary>Farmed in the turn going on.</summary>
+    public double PlayedMinutes { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool TurnDone => Hours > 0 && PlayedMinutes >= Hours * 60;
 }
 
 /// <summary>
@@ -28,6 +35,9 @@ internal sealed class AccountBook
     public string Chosen { get; set; } = "";
     /// <summary>The one PARDUS typed in at the last login.</summary>
     public string SignedIn { get; set; } = "";
+
+    /// <summary>Played one after the other, each its <see cref="Account.Hours"/>, in the list's order, over and over.</summary>
+    public bool Rotate { get; set; }
 
     private string? _file;
     /// <summary>The file was there but couldn't be read: what is in it isn't known, so it isn't written over.</summary>
@@ -106,6 +116,28 @@ internal sealed class AccountBook
     {
         bool ours = SignedIn.Length > 0 && SignedIn == Chosen;
         return shown.Length > 0 && (meant.Length == 0 || ours && has.Count > 0 && !has.Contains(meant)) ? shown : meant;
+    }
+
+    /// <summary>The account being played: the character's, else the one PARDUS logged in with, else the chosen one.</summary>
+    public Account? Playing(string character) =>
+        (character.Length > 0 ? Accounts.Find(a => a.Character.Equals(character, StringComparison.Ordinal)) : null) ?? Find(SignedIn) ?? Current;
+
+    /// <summary>Whose turn comes after the account <paramref name="name"/>; null: no other one can be played.</summary>
+    public Account? After(string name, IReadOnlySet<string>? without = null)
+    {
+        int at = Accounts.FindIndex(a => a.Name.Equals(name, StringComparison.Ordinal));
+        for (int i = 1; i <= Accounts.Count; i++)
+            if (Accounts[(at + i) % Accounts.Count] is { Hours: > 0, Closed: null } next && next.Name != name && without?.Contains(next.Name) != true)
+                return next;
+        return null;
+    }
+
+    /// <summary>The account's turn begins: every turn counted from 0, this one chosen to log in with.</summary>
+    public void BeginTurn(Account next)
+    {
+        foreach (var a in Accounts)
+            a.PlayedMinutes = 0;
+        Chosen = next.Name;
     }
 
     /// <summary>In the game with this character: noted for the account PARDUS logged in with.</summary>

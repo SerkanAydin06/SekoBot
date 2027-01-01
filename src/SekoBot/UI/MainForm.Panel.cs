@@ -486,6 +486,8 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
         else if (hp is int)
             lasts = "ölçülüyor";
         tiles.Add(new("İKSİR YETER", lasts, hp is int || mp is int ? $"HP {hp?.ToString("N0") ?? "—"} · MP {mp?.ToString("N0") ?? "—"}" : "", lastsTone, Icon: "flask"));
+        if (TurnTile() is { } turn)
+            tiles.Add(turn);
         // The break out of the game.
         if (!_profile.LogoutBreaks)
             tiles.Add(new("ÇIKIŞ MOLASI", "Kapalı", "ayarlardan açılır", Icon: "pause"));

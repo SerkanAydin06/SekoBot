@@ -51,6 +51,13 @@ internal sealed partial class MainForm
                     e.Notify(leaving);
                     return;
                 }
+                if (TurnOver(e, now))
+                {
+                    _rest = RestStage.Quieting;
+                    _restStageAt = now;
+                    _quietLongTold = false;
+                    return;
+                }
                 if (!_profile.LogoutBreaks)
                 {
                     _played = TimeSpan.Zero;
@@ -82,18 +89,18 @@ internal sealed partial class MainForm
                     EndRest(null);
                     return;
                 }
-                if (!e.QuietFor("☕ Oyundan çıkış molası"))
+                if (!e.QuietFor(_turnTo != null ? "🔁 Hesap değişimi" : "☕ Oyundan çıkış molası"))
                 {
                     if (!_quietLongTold && now - _restStageAt > TimeSpan.FromMinutes(5))
                     {
                         _quietLongTold = true;
-                        WriteLog("☕ Mola için sakin an bekleniyor: moblar hâlâ saldırıyor; bot dövüşmeye devam ediyor.");
+                        WriteLog("☕ Oyundan çıkmak için sakin an bekleniyor: moblar hâlâ saldırıyor; bot dövüşmeye devam ediyor.");
                     }
                     return;
                 }
                 Remember(e);
                 e.QuietFor(null);
-                StopBot("oyundan çıkış molası", hold: true);
+                StopBot(_turnTo != null ? "hesap değişimi" : "oyundan çıkış molası", hold: true);
                 _rest = RestStage.LoggingOut;
                 _restStageAt = now;
                 _logoutPressedAt = DateTime.MinValue;
@@ -101,6 +108,14 @@ internal sealed partial class MainForm
                 return;
 
             case RestStage.LoggingOut:
+                if (onLogin && _turnTo is { } next)
+                {
+                    int mode = _resume?.Mode ?? FarmMode;
+                    EndRest(null);
+                    _turnTo = next;
+                    TakeTurn(e, mode);
+                    return;
+                }
                 if (onLogin)
                 {
                     _rest = RestStage.Resting;
@@ -114,7 +129,9 @@ internal sealed partial class MainForm
                 }
                 if (now - _restStageAt > LogoutTimeout)
                 {
-                    WriteLog("☕ Oyundan çıkılamadı ('Oturumu kapat' görünmedi ya da çalışmadı); mola atlandı, farma devam.");
+                    WriteLog("☕ Oyundan çıkılamadı ('Oturumu kapat' görünmedi ya da çalışmadı); " +
+                             (_turnTo != null ? $"bu hesapla farma devam, hesap değişimi {TurnAgainAfter.TotalMinutes:0} dakika sonra yeniden denenecek." : "mola atlandı, farma devam."));
+                    _turnNotBefore = now + TurnAgainAfter;
                     if (e.GameMenuButton(BotEngine.LogoutKey) != null)
                         e.OpenGameMenu(); // the menu shut again
                     _resume = null;
@@ -168,6 +185,7 @@ internal sealed partial class MainForm
     /// <summary>What it waits for, in words.</summary>
     private string WaitingText() =>
         _rest == RestStage.Resting ? $"☕ Molada · {_restUntil:HH:mm}'de oyuna girilip devam edilecek"
+        : _turnTo != null ? "🔁 Sıradaki hesaba geçiliyor"
         : _rest == RestStage.LoggingOut ? "☕ Mola için oyundan çıkılıyor"
         : "⏳ Oyuna yeniden girilip kaldığı yerden devam edilecek";
 
@@ -175,6 +193,7 @@ internal sealed partial class MainForm
     private bool CancelGoingOn(string reason)
     {
         PinnedCancel();
+        _turnTo = null;
         if (!WaitingToGoOn && GoingBack)
         {
             _resume = null;
@@ -209,6 +228,7 @@ internal sealed partial class MainForm
         _rest = RestStage.None;
         _played = TimeSpan.Zero;
         _lastPlayTick = DateTime.MinValue;
+        _turnTo = null;
         if (farmOn != null)
             StartWork(farmOn, FarmMode, "Mola yapılamadı");
     }
