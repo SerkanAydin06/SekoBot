@@ -91,7 +91,11 @@ internal sealed class VisionTeachForm : Form
             Bounds = new Rectangle(14, y, 100, 150),
             SizeMode = PictureBoxSizeMode.Zoom,
             BackColor = Color.FromArgb(14, 17, 22),
-            BorderStyle = BorderStyle.FixedSingle,
+        };
+        _picture.Paint += (_, e) =>
+        {
+            using var edge = new Pen(Theme.Border);
+            e.Graphics.DrawRectangle(edge, 0, 0, _picture.Width - 1, _picture.Height - 1);
         };
         Controls.Add(_picture);
         _ask = Theme.Label(this, "", new Rectangle(130, y, 316, 64), 10f, Theme.Text, FontStyle.Bold, ContentAlignment.TopLeft);
@@ -119,12 +123,7 @@ internal sealed class VisionTeachForm : Form
         return box;
     }
 
-    private NumericUpDown Number(Rectangle bounds, int most)
-    {
-        var box = new NumericUpDown { Bounds = bounds, Minimum = 1, Maximum = most, Value = 1, BackColor = Theme.Inset, ForeColor = Theme.Text };
-        Controls.Add(box);
-        return box;
-    }
+    private NumericUpDown Number(Rectangle bounds, int most) => Theme.Number(this, bounds, 1, most, 1);
 
     /// <summary>The name picked: one of the list (typed in full, any case), else null.</summary>
     private string? PickedName()

@@ -39,7 +39,8 @@ internal sealed class HistoryForm : Form
         MinimizeBox = false;
         ClientSize = new Size(P(980), P(600));
         MinimumSize = new Size(P(620), P(360));
-        _find = new TextBox { BorderStyle = BorderStyle.None, BackColor = Theme.Inset, ForeColor = Theme.Text, Font = new Font("Segoe UI", 10f), PlaceholderText = "Ayar, eşya ya da bilgisayar ara" };
+        _find = new TextBox { BorderStyle = BorderStyle.None, BackColor = Theme.Inset, ForeColor = Theme.Text, Font = new Font("Segoe UI", 10f) };
+        StayingHint.Give(_find, "Ayar, eşya ya da bilgisayar ara"); // it has the keyboard as the window opens
         _find.TextChanged += (_, _) => Fill();
         _findField = new Field(_find);
         Controls.Add(_findField);

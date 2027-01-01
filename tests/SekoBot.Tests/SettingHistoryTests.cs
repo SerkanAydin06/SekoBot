@@ -1,5 +1,6 @@
 using SekoBot.Bot;
 using SekoBot.Config;
+using SekoBot.Memory;
 using Xunit;
 
 namespace SekoBot.Tests;
@@ -38,6 +39,15 @@ public class SettingHistoryTests
         Assert.Contains("\"X\"", Of("Keys.Pickup"));
         p.MarketWanted[0].MaxPrice = 80000;
         Assert.Contains("Hamur ≤ 80.000, en çok 500 tane al", SettingHistory.Line([.. SettingHistory.Differences(before, NamedProfiles.ToJson(p)).Where(c => c.Name == "MarketWanted")]));
+    }
+
+    [Fact]
+    public void The_stat_chosen_is_told_by_its_name()
+    {
+        string With(StatKind first) => NamedProfiles.ToJson(new() { StatFirst = (int)first });
+        string Told(StatKind from, StatKind to) => SettingHistory.Words(Assert.Single(SettingHistory.Differences(With(from), With(to))));
+        Assert.Equal("seçilmedi → Saldırı (STR)", Told(StatKind.None, StatKind.Attack));
+        Assert.Equal($"Saldırı (STR) → {SekoBot.Bot.PointPlan.Name(StatKind.Hp)}", Told(StatKind.Attack, StatKind.Hp));
     }
 
     [Fact]

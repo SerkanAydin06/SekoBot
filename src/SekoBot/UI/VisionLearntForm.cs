@@ -66,7 +66,7 @@ internal sealed class VisionLearntForm : Form
             DefaultCellStyle = { NullValue = null, BackColor = Color.FromArgb(14, 17, 22) },
         });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = Name_, HeaderText = Name_, FillWeight = 44 });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = State, HeaderText = State, FillWeight = 34 });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = State, HeaderText = State, FillWeight = 44, DefaultCellStyle = { WrapMode = DataGridViewTriState.True } });
         _grid.Columns.Add(new DataGridViewButtonColumn
         {
             Name = Remove, HeaderText = "", Text = "Sil", UseColumnTextForButtonValue = true, FillWeight = 12,

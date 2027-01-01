@@ -225,6 +225,9 @@ internal static class SettingHistory
                 return "yok";
             case JsonValue one when one.TryGetValue(out bool on):
                 return on ? "açık" : "kapalı";
+            // Kept as the number of the choice ("0 → 1" told nothing).
+            case JsonValue one when name is nameof(BotProfile.StatFirst) or nameof(BotProfile.StatSecond) && one.TryGetValue(out int stat):
+                return stat == (int)StatKind.None ? "seçilmedi" : Bot.PointPlan.Name((StatKind)stat);
             case JsonValue one when one.TryGetValue(out double number):
                 return Shares.Contains(name) ? "%" + (number * 100).ToString("0", Turkish) : number.ToString("#,0.##", Turkish);
             case JsonValue one when one.TryGetValue(out string? text):
