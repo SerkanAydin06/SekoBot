@@ -33,6 +33,14 @@ public class WalkedPathsTests
     }
 
     [Fact]
+    public void The_walked_way_is_taken_on_a_map_with_roads_once_the_ground_held_us_up_again_and_again()
+    {
+        Assert.True(BotEngine.TakesWalkedWay(roadsKnown: false, groundStucks: 0));
+        Assert.False(BotEngine.TakesWalkedWay(roadsKnown: true, groundStucks: 2));
+        Assert.True(BotEngine.TakesWalkedWay(roadsKnown: true, groundStucks: 3));
+    }
+
+    [Fact]
     public void A_spot_the_character_got_stuck_at_takes_the_walked_way_around_it_or_none()
     {
         var paths = new WalkedPaths();

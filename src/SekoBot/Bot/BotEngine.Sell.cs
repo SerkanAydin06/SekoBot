@@ -697,7 +697,7 @@ internal sealed partial class BotEngine
         // The way we were on when something held us up (see KeepsWay).
         List<Vec3>? heldWay = null;
         var wayAt = TimeSpan.FromDays(-1);
-        int stuck = 0;
+        int stuck = 0, groundStucks = 0;
         TimeSpan? menuSince = null;
         var menuEscAt = TimeSpan.FromDays(-1);
         // Every 30 s a line in the log (2026-12-21: the way back from the shop took 1 to 6 minutes, nothing said why).
@@ -879,6 +879,8 @@ internal sealed partial class BotEngine
                     var aheadSpot = new Vec3(sx, sy, me.Z);
                     bool someone = (world.Players ?? []).Any(p => p.Position.DistanceXY(me) < Brain.MobFreeAround || p.Position.DistanceXY(aheadSpot) < Brain.MobFreeAround)
                                    || (world.TownNpcs ?? []).Any(n => n.Position.DistanceXY(me) < PassNpcsBy || n.Position.DistanceXY(aheadSpot) < PassNpcsBy);
+                    if (blocker == null && !someone)
+                        groundStucks++;
                     // Nothing there and held up long (or again here): the ground itself — learned at once, for every trip
                     // after (the user: "madem orda takılıyor bidakine takılmadan geçtiği yeri denesin").
                     bool longHold = _clock.Elapsed - stillSince >= TimeSpan.FromSeconds(8);
@@ -965,7 +967,7 @@ internal sealed partial class BotEngine
                     // A route the user taught before everything else.
                     var taught = await Task.Run(() => Taught(world, target, avoid), token);
                     _onTaught = taught != null;
-                    walked = taught != null || _terrain.Of(world.MapName)?.Roads != null ? null : _walked.Way(world.MapName, me, target, shun);
+                    walked = taught != null || !TakesWalkedWay(_terrain.Of(world.MapName)?.Roads != null, groundStucks) ? null : _walked.Way(world.MapName, me, target, shun);
                     var before = way ?? heldWay;
                     bool steady = heldWay != null || avoid.Count == wayStucks;
                     heldWay = null;
@@ -1028,6 +1030,14 @@ internal sealed partial class BotEngine
     /// (2026-12-27: held up once by a sleeping mob, the way drawn anew led 120-150 m back over another road, 5 trips of 8).
     /// </summary>
     internal static bool KeepsWay(int atSpot, bool someone) => atSpot <= (someone ? 2 : 1);
+
+    /// <summary>
+    /// Whether a way the characters really walked goes before the drawn one: where the map's roads aren't known, and where the
+    /// ground itself held us up this often on the trip (a wall the map doesn't show). Seen 2027-01-01 06:54: the drawn way
+    /// (362 m) led through a 16 m wall, tried every 2 m for 88 s and given up, with a walked way of 142 m known.
+    /// </summary>
+    internal static bool TakesWalkedWay(bool roadsKnown, int groundStucks) => !roadsKnown || groundStucks >= WalkedWayAfter;
+    internal const int WalkedWayAfter = 3;
 
     /// <summary>Further than 15 m from every stretch of the way: off it.</summary>
     private static bool OffTheWay(List<Vec3> way, Vec3 me)
