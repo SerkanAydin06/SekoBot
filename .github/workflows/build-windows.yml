@@ -122,7 +122,20 @@ jobs:
           Set-Content -Path src/SekoBot/BuildInfo.cs -Value $code -Encoding utf8
 
       - name: Test
-        run: dotnet test tests/SekoBot.Tests/SekoBot.Tests.csproj -c Release
+        run: dotnet test tests/SekoBot.Tests/SekoBot.Tests.csproj -c Release --logger trx --results-directory results
+
+      # The log itself needs a sign-in to read; an annotation doesn't.
+      - name: Name the failed tests
+        if: failure()
+        shell: pwsh
+        run: |
+          foreach ($file in Get-ChildItem results -Filter *.trx -ErrorAction SilentlyContinue) {
+            ([xml](Get-Content $file.FullName -Raw)).TestRun.Results.UnitTestResult | Where-Object outcome -eq 'Failed' | Select-Object -First 9 | ForEach-Object {
+              $why = "$($_.Output.ErrorInfo.Message)`n$($_.Output.ErrorInfo.StackTrace)"
+              $why = $why.Substring(0, [Math]::Min(1500, $why.Length)) -replace '%', '%25' -replace "`r", '' -replace "`n", '%0A'
+              "::error title=$($_.testName -replace '[,:]', ' ')::$why"
+            }
+          }
 
       - name: Publish single-file EXE
         shell: pwsh
