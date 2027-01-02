@@ -53,6 +53,24 @@ public class UpdateRecoveryTests
     }
 
     [Fact]
+    public void Only_the_character_whose_work_goes_on_is_told_to_wait_for_it()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
+        var now = DateTime.Now;
+        Assert.False(MainForm.WaitsToGoOn(path, "Ali", now));
+        try
+        {
+            File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, MainForm.WorkBeforeUpdate>
+            {
+                ["Ali"] = new() { Running = true, At = now }, ["Can"] = new() { Running = false, At = now },
+                ["Eski"] = new() { Running = true, At = now.AddHours(-1) },
+            }));
+            Assert.Equal([true, false, false, false], new[] { "Ali", "Can", "Eski", "Yok" }.Select(c => MainForm.WaitsToGoOn(path, c, now)));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void Failed_resume_retries_but_concurrent_and_completed_attempts_do_not_start_twice()
     {
         string dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));

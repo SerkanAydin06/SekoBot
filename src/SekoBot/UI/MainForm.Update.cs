@@ -213,6 +213,19 @@ internal sealed partial class MainForm
     }
 
     private DateTime _afterUpdateInGame = DateTime.MinValue;
+    /// <summary>Back in the game after an update, this character's work about to go on.</summary>
+    private bool _afterUpdateWaits;
+
+    /// <summary>Whether <paramref name="character"/>'s work is noted to go on after the update (the file holds the others' too).</summary>
+    internal static bool WaitsToGoOn(string path, string character, DateTime now)
+    {
+        try
+        {
+            return File.Exists(path) && JsonSerializer.Deserialize<Dictionary<string, WorkBeforeUpdate>>(File.ReadAllText(path)) is { } all
+                && all.TryGetValue(character, out var note) && note.Running && now - note.At <= AfterUpdateFor;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return false; }
+    }
 
     /// <summary>
     /// Whose work is noted over an update: the character's name; in GÖRÜNTÜ mode (memory not read, the name not
@@ -230,10 +243,14 @@ internal sealed partial class MainForm
             || e.BotRunning || e.ScanningMarket || e.Fishing || !File.Exists(AfterUpdateFile))
         {
             _afterUpdateInGame = DateTime.MinValue;
+            _afterUpdateWaits = false;
             return;
         }
         if (_afterUpdateInGame == DateTime.MinValue)
+        {
             _afterUpdateInGame = DateTime.Now;
+            _afterUpdateWaits = WaitsToGoOn(AfterUpdateFile, character, DateTime.Now);
+        }
         // A mob on us already: no settling down, fought at once.
         bool attacked = world != null && world.Mobs.Any(m => m.AttacksMe && m.Position.DistanceXY(world.Player) <= BotEngine.AttackerRange);
         if (DateTime.Now - _afterUpdateInGame < TimeSpan.FromSeconds(attacked ? 1 : 6))
@@ -243,6 +260,7 @@ internal sealed partial class MainForm
             work => Vision && e.VisionLoginButton() != null
                 ? VisionStillOut(e)
                 : StartWork(e, Math.Clamp(work.Mode, FarmMode, FishingMode), $"PARDUS {BuildInfo.Version} sürümüne güncellendi", updated: true));
+        _afterUpdateWaits = _afterUpdateWaits && WaitsToGoOn(AfterUpdateFile, character, DateTime.Now);
     }
 
     internal static void TryResume(string path, string character, DateTime now, Func<WorkBeforeUpdate, bool> start)

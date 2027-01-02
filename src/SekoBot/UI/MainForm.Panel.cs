@@ -443,6 +443,7 @@ _liveMap.EditObstacles = !_liveMap.EditObstacles); // the button follows Editing
             : _rest == RestStage.Resting ? ($"☕ Çıkış molası: {Math.Max(1, (int)Math.Ceiling((_restUntil - DateTime.Now).TotalMinutes))} dk sonra yeniden girilecek", Tone.Amber)
             : _rest is RestStage.Quieting or RestStage.LoggingOut ? ("☕ Çıkış molasına hazırlanıyor", Tone.Amber)
             : WaitingToGoOn || GoingBack ? (WaitingText(), Tone.Amber)
+            : _afterUpdateWaits && !e.BotRunning && !e.Fishing && !e.ScanningMarket ? ("⏳ Güncellendi; birazdan kaldığı yerden devam edilecek", Tone.Amber)
             : !visionFarm && onLogin ? ("Oyun giriş ekranında", Tone.Amber)
             : !visionFarm && !inGame ? ("Oyun yükleniyor", Tone.Amber)
             : e.BotRunning ? (e.ActivityText, Tone.Green)
