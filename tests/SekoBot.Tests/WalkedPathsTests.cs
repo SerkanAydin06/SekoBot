@@ -71,6 +71,43 @@ public class WalkedPathsTests
     }
 
     [Fact]
+    public void A_gap_the_learned_spots_would_close_is_walked_through_before_a_much_longer_way()
+    {
+        var paths = new WalkedPaths();
+        void Walk(double x1, double y1, double x2, double y2)
+        {
+            int n = (int)(Math.Max(Math.Abs(x2 - x1), Math.Abs(y2 - y1)) / 150) + 1;
+            for (int i = 0; i <= n; i++)
+                paths.Saw("c2", new Vec3(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n, 0));
+        }
+        // Through a gate 4 cells wide at x 5000, and a way round it of some 700 m.
+        for (int lane = 0; lane < 4; lane++)
+        {
+            Walk(100, 100 + lane * 200, 9900, 100 + lane * 200);
+            Walk(9900, 100 + lane * 200, 100, 100 + lane * 200);
+        }
+        Walk(100, 100, 100, 30000);
+        Walk(100, 30000, 9900, 30000);
+        Walk(9900, 30000, 9900, 100);
+        Vec3 from = new(100, 300, 0), to = new(9900, 300, 0);
+        MapTerrain.Circle[] post = [new(5000, 900, 500)], here = [new(4900, 300, 160)];
+        // The learned post's wide circle and this trip's close the gate…
+        var wide = paths.Way("c2", from, to, [.. post, .. here]);
+        Assert.Contains(wide!, p => p.Y > 20000);
+        // …yet it is walked through, past the very spot that held us up.
+        var (way, narrow) = paths.WayPast("c2", from, to, post, here, narrowStucks: 0);
+        Assert.True(narrow);
+        Assert.DoesNotContain(way!, p => p.Y > 1000);
+        Assert.DoesNotContain(way!, p => Math.Abs(p.X - 4900) < 100 && Math.Abs(p.Y - 300) < 100);
+        // Held up there again and again: the long way after all.
+        (way, narrow) = paths.WayPast("c2", from, to, post, here, WalkedPaths.NarrowStucks);
+        Assert.False(narrow);
+        Assert.Contains(way!, p => p.Y > 20000);
+        // Nothing closed: the way past all that is known, as before.
+        Assert.False(paths.WayPast("c2", from, to, [], here, 0).Narrow);
+    }
+
+    [Fact]
     public void Sell_trips_that_fail_in_a_row_wait_longer()
     {
         Assert.Equal(10, BotEngine.SellWaitAfter(1).TotalMinutes);

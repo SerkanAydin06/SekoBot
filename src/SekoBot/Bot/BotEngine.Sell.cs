@@ -711,7 +711,8 @@ internal sealed partial class BotEngine
         // The way we were on when something held us up (see KeepsWay).
         List<Vec3>? heldWay = null;
         var wayAt = TimeSpan.FromDays(-1);
-        int stuck = 0, groundStucks = 0;
+        int stuck = 0, groundStucks = 0, narrowStucks = 0;
+        bool narrow = false; // the walked way leads through a gap the learned spots would close (WalkedPaths.WayPast)
         TimeSpan? menuSince = null;
         var menuEscAt = TimeSpan.FromDays(-1);
         // Every 30 s a line in the log (2026-12-21: the way back from the shop took 1 to 6 minutes, nothing said why).
@@ -894,7 +895,11 @@ internal sealed partial class BotEngine
                     bool someone = (world.Players ?? []).Any(p => p.Position.DistanceXY(me) < Brain.MobFreeAround || p.Position.DistanceXY(aheadSpot) < Brain.MobFreeAround)
                                    || (world.TownNpcs ?? []).Any(n => n.Position.DistanceXY(me) < PassNpcsBy || n.Position.DistanceXY(aheadSpot) < PassNpcsBy);
                     if (blocker == null && !someone)
+                    {
                         groundStucks++;
+                        if (narrow)
+                            narrowStucks++;
+                    }
                     // Nothing there and held up long (or again here): the ground itself — learned at once, for every trip
                     // after (the user: "madem orda takılıyor bidakine takılmadan geçtiği yeri denesin").
                     bool longHold = _clock.Elapsed - stillSince >= TimeSpan.FromSeconds(8);
@@ -976,12 +981,13 @@ internal sealed partial class BotEngine
                     // The walked ways leave out the spots learned to hold us up too (not only this trip's): the way
                     // round them, once walked, is taken instead.
                     var shun = _obstacles.Sized(world.MapName, me, me.DistanceXY(target) + 3000)
-                        .Select(o => new MapTerrain.Circle(o.X, o.Y, o.Radius)).Concat(stuckHere).ToList();
+                        .Select(o => new MapTerrain.Circle(o.X, o.Y, o.Radius)).ToList();
                     var avoid = stuckHere.ToList();
                     // A route the user taught before everything else.
                     var taught = await Task.Run(() => Taught(world, target, avoid), token);
                     _onTaught = taught != null;
-                    walked = taught != null || !TakesWalkedWay(_terrain.Of(world.MapName)?.Roads != null, groundStucks) ? null : _walked.Way(world.MapName, me, target, shun);
+                    (walked, narrow) = taught != null || !TakesWalkedWay(_terrain.Of(world.MapName)?.Roads != null, groundStucks)
+                        ? (null, false) : _walked.WayPast(world.MapName, me, target, shun, avoid, narrowStucks);
                     var before = way ?? heldWay;
                     bool steady = heldWay != null || avoid.Count == wayStucks;
                     heldWay = null;

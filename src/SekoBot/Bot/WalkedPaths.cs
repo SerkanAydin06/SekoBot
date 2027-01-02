@@ -183,6 +183,34 @@ internal sealed class WalkedPaths
         return way;
     }
 
+    /// <summary>Held up by the ground this often on the narrow way (see <see cref="WayPast"/>): the wide one from then on.</summary>
+    public const int NarrowStucks = 4;
+    /// <summary>The wide way is taken unless it is this much longer than the narrow one (and half as long again).</summary>
+    public const double MuchLonger = 5000;
+    /// <summary>A spot of this trip on the narrow way: the cells right at it, not the whole gap it lies in.</summary>
+    private const double NarrowSpot = 60;
+
+    /// <summary>
+    /// The walked way past everything known to hold the characters up; where that is much longer, the one that leaves out only
+    /// the very spots of this trip (<paramref name="narrowStucks"/>: how often the ground held us up on it already).
+    /// The learned spots' circles grow up to 5 m: round an 8 m gate they closed it, though the characters go through it all
+    /// the time (2027-01-02 02:57, c2's town gate: 771 m walked instead of 179, six minutes instead of two).
+    /// </summary>
+    public (List<Vec3>? Way, bool Narrow) WayPast(string map, Vec3 from, Vec3 to, IReadOnlyList<MapTerrain.Circle> known,
+        IReadOnlyList<MapTerrain.Circle> trip, int narrowStucks)
+    {
+        var wide = Way(map, from, to, [.. known, .. trip]);
+        if (narrowStucks >= NarrowStucks)
+            return (wide, false);
+        var narrow = Way(map, from, to, [.. trip.Select(c => c with { R = Math.Min(c.R, NarrowSpot) })]);
+        if (narrow == null)
+            return (wide, false);
+        if (wide == null)
+            return (narrow, true);
+        double shortest = MapTerrain.Length(from, narrow);
+        return MapTerrain.Length(from, wide) > shortest * 1.5 + MuchLonger ? (narrow, true) : (wide, false);
+    }
+
     public static WalkedPaths Load(string? path = null)
     {
         try
