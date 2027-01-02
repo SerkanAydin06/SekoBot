@@ -22,7 +22,7 @@ internal static class TelegramNotifier
         : new { inline_keyboard = rows.Select(row => row.Where(b => System.Text.Encoding.UTF8.GetByteCount(b.Command) is > 0 and <= 64)
             .Select(b => new { text = b.Text, callback_data = b.Command }).ToArray()).Where(row => row.Length > 0).ToArray() };
 
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
+    private static readonly HttpClient Http = new(KnownAddresses.Handler()) { Timeout = TimeSpan.FromSeconds(15) };
 
     private static string Url(string token, string method) => $"https://api.telegram.org/bot{token.Trim()}/{method}";
 
@@ -176,7 +176,7 @@ internal static class TelegramNotifier
         }
     }
 
-    private static readonly HttpClient LongHttp = new() { Timeout = TimeSpan.FromSeconds(45) };
+    private static readonly HttpClient LongHttp = new(KnownAddresses.Handler()) { Timeout = TimeSpan.FromSeconds(45) };
 
     /// <summary>
     /// Messages written to the bot since <paramref name="offset"/>, waiting up to

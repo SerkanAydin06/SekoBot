@@ -24,7 +24,7 @@ internal static class UpdateService
 
     private static HttpClient CreateClient()
     {
-        var client = new HttpClient { Timeout = DownloadMost };
+        var client = new HttpClient(KnownAddresses.Handler()) { Timeout = DownloadMost };
         client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("SekoBot", "0.4"));
         // Never get a cached manifest that still names the previous build.
         client.DefaultRequestHeaders.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };

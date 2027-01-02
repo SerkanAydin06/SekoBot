@@ -71,7 +71,7 @@ internal sealed class GitHubPool : IPoolRemote
 
     private static HttpClient MakeClient()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+        var client = new HttpClient(Update.KnownAddresses.Handler()) { Timeout = TimeSpan.FromMinutes(3) };
         client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("PARDUS", "1"));
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return client;
