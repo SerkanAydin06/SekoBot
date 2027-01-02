@@ -118,7 +118,7 @@ internal sealed partial class InsightForm : Form
         Controls.Add(_head);
         (string Name, string Icon)[] tabs = [("Özet", "clock"), ("Gelişim", "trend"), ("Servet", "coin"), ("Moblar", "skull"), ("Satış", "tag"), ("Oyuncular", "user"), ("Ölümler", "shield"), ("Hedefler", "target"), ("Etkinlik", "spark"), ("Ping", "globe")];
         _tabs = [.. tabs.Select((t, i) => Segment(_head, t.Name, t.Icon, () => Show((Tab)i)))];
-        string[] spans = ["Bugün", "Dün", "7 gün", "30 gün"];
+        string[] spans = ["Bugün", "Dün", "7 gün", "30 gün", "Toplam"];
         _spans = [.. spans.Select((t, i) => Segment(_head, t, "", () => { _span = (Growth.Span)i; ShowGrowth(); FillDay(); }))];
 
         _excel = Segment(_head, "Excel", "table", OpenRuns);
@@ -318,9 +318,9 @@ internal sealed partial class InsightForm : Form
         _head.SetBounds(0, 0, w, headH);
         // Narrow: the tabs closer together, without their signs.
         bool tight = w < P(1120);
-        int[] spanWs = [.. (tight ? new[] { 70, 50, 52, 58 } : [74, 74, 74, 74]).Select(x => P(x))];
-        (_spans[2].Text, _spans[3].Text) = tight ? ("7 g", "30 g") : ("7 gün", "30 gün");
-        int tabX = P(tight ? 62 : 196), spansX = w - gap - spanWs.Sum();
+        int[] spanWs = [.. (tight ? new[] { 62, 44, 40, 46, 56 } : [66, 54, 64, 68, 74]).Select(x => P(x))];
+        (_spans[2].Text, _spans[3].Text, _spans[4].Text) = tight ? ("7 g", "30 g", "Tümü") : ("7 gün", "30 gün", "Toplam");
+        int tabX = P(w < P(HeadBar.SignFrom) ? 8 : tight ? 62 : 196), spansX = w - gap - spanWs.Sum();
         int tabW = Math.Min(P(124), (spansX - P(8) - tabX) / _tabs.Length);
         int[] words = [.. _tabs.Select(t => Math.Max(P(40), TextRenderer.MeasureText(t.Text, t.Font).Width))];
         int tabAt = tabX;
@@ -560,9 +560,7 @@ internal sealed partial class InsightForm : Form
             _spans[i].Selected = i == (int)_span;
         var now = DateTime.Now;
         var (from, to, hourly) = Growth.Range(_span, now);
-        // The time before: as long, up to the same moment (today against yesterday until now).
-        var pastTo = _span is Growth.Span.Yesterday ? from : from - (to - from) + (now - from);
-        var pastFrom = from - (to - from);
+        var (pastFrom, pastTo) = Growth.RangeBefore(_span, now);
         _whoRows = [.. _all.Select(a => new WhoRow(a.Key, ColorOf(a.Key), Growth.SumOf(a.Value.Within(from, to)), Growth.SumOf(a.Value.Within(pastFrom, pastTo)), a.Value.PotionHour(from, to)))
             .Where(r => r.Now.Farm + r.Now.Other + r.Now.Exp > 0).OrderByDescending(r => Value(_metric, r.Now)).ThenByDescending(r => r.Now.Exp)];
         _who.SetColumns(_metric == Metric.Hours ? UseColumns : GainColumns);
@@ -581,10 +579,13 @@ internal sealed partial class InsightForm : Form
             new("coin", "YANG", Short(all.Yang), Than(Metric.Yang), Theme.Gold), new("alert", "ÖLÜM", all.Deaths.ToString("N0", Tr), Than(Metric.Deaths), all.Deaths > 0 ? Theme.Red : Theme.Muted),
             new("clock", "FARM SÜRESİ", Say(Metric.Hours, all.Farm / 60), Than(Metric.Hours), Theme.Blue));
 
-        int bars = hourly ? 24 : (int)(to - from).TotalDays;
-        DateTime At(int i) => hourly ? from.AddHours(i) : from.AddDays(i);
-        var labels = Enumerable.Range(0, bars).Select(i => At(i).ToString(hourly ? "HH" : bars > 10 ? "d MMM" : "ddd d", Tr)).ToArray();
-        var titles = Enumerable.Range(0, bars).Select(i => hourly ? $"{At(i):HH:mm} – {At(i + 1):HH:mm}" : At(i).ToString("d MMMM dddd", Tr)).ToArray();
+        // The whole time: by days, weeks or months, whichever still fits (as in Telegram's report).
+        var (edges, by, format) = ReportPicture.Bars(_span, now, _all.Values.SelectMany(g => g.Within(from, to)).Select(h => h.At).DefaultIfEmpty(now).Min());
+        int bars = edges.Length - 1;
+        bool days = by == "GÜN GÜN";
+        DateTime At(int i) => edges[i];
+        var labels = Enumerable.Range(0, bars).Select(i => At(i).ToString(format, Tr)).ToArray();
+        var titles = Enumerable.Range(0, bars).Select(i => hourly ? $"{At(i):HH:mm} – {At(i + 1):HH:mm}" : days ? At(i).ToString("d MMMM dddd", Tr) : by == "AY AY" ? At(i).ToString("MMMM yyyy", Tr) : $"{At(i).ToString("d MMM", Tr)} – {At(i + 1).AddDays(-1).ToString("d MMM", Tr)}").ToArray();
         double[] ValuesOf(Growth g) => [.. Enumerable.Range(0, bars).Select(i => Value(_metric, Growth.SumOf(g.Within(At(i), At(i + 1)))))];
         // The EXP bonus of each hour: why one hour gave more than another.
         double? BonusAt(Growth g, int i) => g.Within(At(i), At(i + 1)).FirstOrDefault(h => h.Bonus != null)?.Bonus;
@@ -599,7 +600,7 @@ internal sealed partial class InsightForm : Form
             series.Add(new("Diğer", GrowthChart.OthersColor, [.. Enumerable.Range(0, bars).Select(i => rest.Sum(v => v[i]))]));
         }
         string what = _metric switch { Metric.Exp => "KAZANILAN EXP", Metric.Kills => "ÖLDÜRÜLEN MOB", Metric.Yang => "KAZANILAN YANG", Metric.Deaths => "ÖLÜM", _ => "FARM SÜRESİ" };
-        _chartCard.Caption = what + (hourly ? " · SAAT SAAT" : " · GÜN GÜN");
+        _chartCard.Caption = what + " · " + by;
         bool week = _week && _metric is Metric.Exp or Metric.Kills or Metric.Yang;
         (_asChart.Selected, _asWeek.Selected) = (!week, week);
         _asChart.Visible = _asWeek.Visible = _metric is Metric.Exp or Metric.Kills or Metric.Yang;
@@ -837,6 +838,8 @@ internal sealed partial class InsightForm : Form
 
     private sealed class HeadBar : Panel
     {
+        internal const int SignFrom = 1000;
+
         public HeadBar() { DoubleBuffered = true; SetStyle(ControlStyles.ResizeRedraw, true); }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -844,14 +847,18 @@ internal sealed partial class InsightForm : Form
             var g = e.Graphics;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             float k = DeviceDpi / 96f;
-            var tile = new RectangleF(14 * k, 11 * k, 38 * k, 38 * k);
-            using (var path = Theme.RoundRect(tile, 9 * k))
+            // Narrowest: the sign gives its room to the tabs as well.
+            if (Width >= SignFrom * k)
             {
-                using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(tile.X, tile.Y - 1, tile.Width, tile.Height + 2), Accent.Tint(245, 205, 110), Accent.Tint(212, 152, 46), 90f))
-                    g.FillPath(fill, path);
-                Fx.Shine(g, path, tile, 70);
+                var tile = new RectangleF(14 * k, 11 * k, 38 * k, 38 * k);
+                using (var path = Theme.RoundRect(tile, 9 * k))
+                {
+                    using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(tile.X, tile.Y - 1, tile.Width, tile.Height + 2), Accent.Tint(245, 205, 110), Accent.Tint(212, 152, 46), 90f))
+                        g.FillPath(fill, path);
+                    Fx.Shine(g, path, tile, 70);
+                }
+                Icons.Draw(g, "trend", RectangleF.Inflate(tile, -9 * k, -9 * k), Theme.OnGold, 2.1f);
             }
-            Icons.Draw(g, "trend", RectangleF.Inflate(tile, -9 * k, -9 * k), Theme.OnGold, 2.1f);
             using var title = new Font("Segoe UI", 13f, FontStyle.Bold);
             using var sub = new Font("Segoe UI", 8.25f);
             int x = (int)(62 * k);

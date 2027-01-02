@@ -47,7 +47,7 @@ internal sealed partial class InsightForm
         _dayBots.Mark = row => row < _dayRows.Count ? _dayRows[row].Color : null;
         _dayBots.Tip = (_, column) => column switch
         {
-            5 => "Yerden topladığı eşyaların değeri (atılanlar hariç; iksir sayılmaz)", > 0 => "Alttaki oran: " + ThanWhat(), _ => null,
+            5 => "Yerden topladığı eşyaların değeri (atılanlar hariç; iksir sayılmaz)", > 0 when _span != Growth.Span.All => "Alttaki oran: " + ThanWhat(), _ => null,
         };
         _dayBotCard.Controls.Add(_dayBots);
         _dayEventCard = new Card { Caption = "ÖLÜMLER VE SEVİYELER" };
@@ -113,15 +113,15 @@ internal sealed partial class InsightForm
 
     private string ThanWhat() => _span switch
     {
-        Growth.Span.Today => "düne göre (dünün bu saatine kadar)", Growth.Span.Yesterday => "önceki güne göre", Growth.Span.Week => "önceki 7 güne göre", _ => "önceki 30 güne göre",
+        Growth.Span.Today => "düne göre (dünün bu saatine kadar)", Growth.Span.Yesterday => "önceki güne göre", Growth.Span.Week => "önceki 7 güne göre",
+        Growth.Span.All => "kayıtların başından beri", _ => "önceki 30 güne göre",
     };
 
     internal void FillDay()
     {
         var now = DateTime.Now;
         var (from, to, hourly) = Growth.Range(_span, now);
-        var pastTo = _span is Growth.Span.Yesterday ? from : from - (to - from) + (now - from);
-        var pastFrom = from - (to - from);
+        var (pastFrom, pastTo) = Growth.RangeBefore(_span, now);
 
         // ── The items: what they'd bring ──
         var prices = new Dictionary<int, (double Price, Wealth.From From)>();
@@ -138,7 +138,7 @@ internal sealed partial class InsightForm
         double Worth(Dictionary<int, int> items) => items.Sum(i => i.Value * PriceOf(i.Key).Price);
         var got = _all.Keys.Union(_got.Keys, StringComparer.OrdinalIgnoreCase).ToDictionary(n => n, n => DayItems.Within(_got.GetValueOrDefault(n), from, to), StringComparer.OrdinalIgnoreCase);
         // Whole days only are kept: today's items against the share of yesterday that has gone by would say nothing sure.
-        double PastItems(string name) => _span == Growth.Span.Today ? 0 : Worth(DayItems.Within(_got.GetValueOrDefault(name), pastFrom, from));
+        double PastItems(string name) => _span is Growth.Span.Today or Growth.Span.All ? 0 : Worth(DayItems.Within(_got.GetValueOrDefault(name), pastFrom, from));
         _dayItemRows = [.. got.SelectMany(g => g.Value.Select(i => (Who: g.Key, Vnum: i.Key, Count: i.Value))).GroupBy(i => i.Vnum).Select(g =>
             {
                 var (price, source) = PriceOf(g.Key);

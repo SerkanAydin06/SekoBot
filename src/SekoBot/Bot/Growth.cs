@@ -311,6 +311,13 @@ internal sealed partial class Growth
         _ => (now.Date.AddDays(-29), now.Date.AddDays(1), false),
     };
 
+    /// <summary>The time before a span: as long, up to the same moment (today against yesterday until now); nothing before the whole time.</summary>
+    internal static (DateTime From, DateTime To) RangeBefore(Span span, DateTime now)
+    {
+        var (from, to, _) = Range(span, now);
+        return span == Span.All ? (DateTime.MinValue, DateTime.MinValue) : (from - (to - from), span == Span.Yesterday ? from : from - (to - from) + (now - from));
+    }
+
     internal sealed record Sum(double Farm, double Other, int Kills, long Exp, long Yang, int Deaths, int Level, double[]? Use = null, double Fishing = 0)
     {
         public double Market => Math.Max(0, Other - Fishing);

@@ -120,6 +120,11 @@ public class PeopleTests
         fisher.Note(new GrowthMark(now, 90, 0, 0, 0, 0), false, 12);
         Assert.NotNull(ReportPicture.Make(new() { ["Veli"] = fisher }, Growth.Span.Today, now, []));
 
+        // What a span is compared with: nothing for the whole time.
+        Assert.Equal((DateTime.MinValue, DateTime.MinValue), Growth.RangeBefore(Growth.Span.All, now));
+        Assert.Equal((now.Date.AddDays(-1), now.AddDays(-1)), Growth.RangeBefore(Growth.Span.Today, now));
+        Assert.Equal((now.Date.AddDays(-2), now.Date.AddDays(-1)), Growth.RangeBefore(Growth.Span.Yesterday, now));
+
         // Potions an hour: only out of the minutes they were counted in.
         var drinker = new Growth { Places = [new() { Day = now.Date, Farm = 90, Potions = 60, PotionMinutes = 30 }, new() { Day = now.Date.AddDays(-1), Potions = 9, PotionMinutes = 2 }] };
         Assert.Equal(120, drinker.PotionHour(now.Date, now.Date.AddDays(1))!.Value, 3);
