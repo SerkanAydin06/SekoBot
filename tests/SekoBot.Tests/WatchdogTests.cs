@@ -26,4 +26,11 @@ public class WatchdogTests
     {
         Assert.True(Watchdog.MayRestart([Now.AddHours(-3), Now.AddHours(-2), Now.AddMinutes(-31)], Now));
     }
+
+    [Fact]
+    public void A_closing_is_told_with_its_reason()
+    {
+        Assert.Contains("Windows kapanıyor", Watchdog.ClosingText(System.Windows.Forms.CloseReason.WindowsShutDown));
+        Assert.Contains("penceresi kapatıldı", Watchdog.ClosingText(System.Windows.Forms.CloseReason.UserClosing));
+    }
 }

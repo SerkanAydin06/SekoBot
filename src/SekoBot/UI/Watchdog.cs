@@ -64,6 +64,20 @@ internal static class Watchdog
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>
+    /// The log's last line: PARDUS was closed, not gone by an error (2027-01-02 15:20: closed seconds after an update, and the
+    /// log just ended). A program closing its own window looks like the X to Windows, so both are named.
+    /// </summary>
+    public static void TellClosing(CloseReason reason) => Log(Instance.Number, ClosingText(reason));
+
+    internal static string ClosingText(CloseReason reason) => "⏹ PARDUS kapandı: " + reason switch
+    {
+        CloseReason.WindowsShutDown => "Windows kapanıyor ya da oturum kapatılıyor.",
+        CloseReason.TaskManagerClosing => "Görev Yöneticisi'nden kapatıldı.",
+        CloseReason.UserClosing => "penceresi kapatıldı (elle, ya da güncelleme / komut için kendisi).",
+        _ => "programdan çıkıldı.",
+    };
+
     /// <summary>Closing takes a second or two; after this long it is stuck.</summary>
     public static readonly TimeSpan CloseWithin = TimeSpan.FromSeconds(15);
     private static int _closing;

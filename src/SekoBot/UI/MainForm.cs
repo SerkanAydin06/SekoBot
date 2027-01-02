@@ -690,10 +690,11 @@ internal sealed partial class MainForm : Form
         };
         FormClosed += (_, _) => Watchdog.ClosedOnPurpose();
         FormClosed += (_, _) => UsbBoard.CloseShared();
-        FormClosing += (_, _) =>
+        FormClosing += (_, e) =>
         {
             // Marked first: an error while closing doesn't make the watcher open PARDUS again.
             Watchdog.ClosedOnPurpose();
+            Watchdog.TellClosing(e.CloseReason);
             Watchdog.CloseForSure();
             _closingAll = true;
             CenterGoesOn();
