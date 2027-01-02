@@ -88,6 +88,19 @@ public class SlotItemTests
     }
 
     [Fact]
+    public void AnEffectThatEndedWhilePardusWasUpdatedIsTriedOnToo()
+    {
+        // 2027-01-02 17:36: the first look after the update shows it ended, yet listed; the game takes the next one a minute later.
+        var p = new BotProfile { LeashMeters = 0 };
+        var brain = new Brain(() => p);
+        brain.Start(TimeSpan.Zero);
+        bool took = false;
+        for (double s = 1; s < 120; s += 0.5)
+            took |= Presses(brain, State(s, 50216, Exp with { Left = TimeSpan.FromSeconds(-s) })) > 0 && s >= 60;
+        Assert.True(took);
+    }
+
+    [Fact]
     public void ThreePressesWithoutAnEffectRest()
     {
         var p = new BotProfile { LeashMeters = 0 };

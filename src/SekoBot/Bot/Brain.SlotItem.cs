@@ -80,6 +80,10 @@ internal sealed partial class Brain
             _slotItemWorked = item;
             return;
         }
+        // Ended but still listed: it worked, and the game may hold it on a little longer. Seen 2027-01-02 17:36: ended within the
+        // 20 s of an update, given up after three presses, 10 minutes of EXP +%60 lost.
+        if (!_itemEffects.ContainsKey(item) && effects.Any(e => e.Text.Contains("EXP", StringComparison.OrdinalIgnoreCase) && e.Left is { Ticks: <= 0 }))
+            _slotItemWorked = item;
         _effectsBefore = effects.GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.Max(e => e.Left));
         _slotItemUsed = item;
         _slotItemAt = now;
