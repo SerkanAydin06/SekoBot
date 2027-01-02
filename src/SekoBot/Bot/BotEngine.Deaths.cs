@@ -6,7 +6,8 @@ namespace SekoBot.Bot;
 /// <summary>How each death came about, kept for "Analiz → Ölümler" (<see cref="DeathRecorder"/>). Only looks on.</summary>
 internal sealed partial class BotEngine
 {
-    private readonly DeathRecorder _deaths = new();
+    private DeathRecorder? _deathsKept;
+    private DeathRecorder _deaths => _deathsKept ??= new() { Suspected = () => _pvpDeathAt != null ? _suspect?.Name : null };
     private readonly PotionTally _deathPotions = new();
     private (TimeSpan At, int Count) _potionsAtDanger;
     public DeathNote? LastDeath => _deaths.Last;

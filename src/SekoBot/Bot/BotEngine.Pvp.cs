@@ -38,6 +38,9 @@ internal sealed partial class BotEngine
     /// <summary>Who had us targeted this shortly before the death counts as the killer.</summary>
     internal static readonly TimeSpan TargetedBefore = TimeSpan.FromSeconds(15);
     private bool _killerTold;
+    private readonly KillerGuess _killerGuess = new();
+    /// <summary>Who most likely killed us last, when nobody was named.</summary>
+    private KillerGuess.Near? _suspect;
     private DateTime? _pvpDeathAt;
     private DateTime _enemySeenAt = DateTime.MinValue, _mobHitAt = DateTime.MinValue, _playerHitAt = DateTime.MinValue;
     private readonly List<(DateTime At, double Hp)> _hpTrail = [];
@@ -152,6 +155,8 @@ internal sealed partial class BotEngine
         }
 
         if (!state.Dead)
+            _killerGuess.Look(players.Where(pl => pl.Position.DistanceXY(me) <= KillerRange), now);
+        if (!state.Dead)
             foreach (var pl in players)
                 if (pl.TargetsMe && pl.Position.DistanceXY(me) <= KillerRange)
                     _targetedBy[pl.Name] = now;
@@ -224,9 +229,17 @@ internal sealed partial class BotEngine
                 return null; // a mob's kill: revived as usual
             _pvpDeathAt = now;
             _enemySeenAt = now;
+            _suspect = null;
+            var around = _killerGuess.Around(near, me, _ownEmpire, now);
+            if (killers.Count == 0)
+            {
+                // With mobs on us it may have been them: only a skill meant for us speaks for a player then.
+                _suspect = KillerGuess.Likeliest(around) is { } one && (noMob || one.SkillOnUs) ? one : null;
+                _log("🔬 Ölürken yakındakiler, en şüpheli önce: " + string.Join(" · ", around.Take(8)) + ".");
+            }
             _killerTold = told != null;
             // Watched: the killers when known, else the ones near that look hostile (else all near).
-            var watch = killers.Count > 0 ? killers
+            var watch = killers.Count > 0 ? killers : _suspect != null ? [_suspect.Name]
                 : near.Where(pl => LooksHostile(pl, _ownEmpire)).Select(pl => pl.Name).ToList();
             if (watch.Count == 0)
                 watch = [.. near.Select(pl => pl.Name)];
@@ -234,6 +247,7 @@ internal sealed partial class BotEngine
                 _enemies[name] = now;
             string who = killers.Count > 0
                 ? $"öldüren: {string.Join(", ", killers)}{(told == null ? " (bizi hedef almıştı)" : "")}"
+                : _suspect != null ? $"büyük ihtimalle {_suspect}, kesin değil; yakında {near.Count} oyuncu vardı"
                 : $"öldüren kesin bilinmiyor; yakında {near.Count} oyuncu vardı";
             _log($"⚔ Karakter oyuncu tarafından öldürüldü ({who}); hemen dirilmiyor, gidip gitmedikleri izleniyor.");
             if (SecondKill(_pvpKills, now))

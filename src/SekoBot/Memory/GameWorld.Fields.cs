@@ -152,6 +152,9 @@ internal sealed partial class GameWorldReader
         ("NPC", "playerEmpire", 0x66C),
         ("NPC", "pvpMode", 0x6B8),
         ("NPC", "targetActorMe", 0x860),
+        // What another player does (for who killed us); 0: found by name only.
+        ("NPC", "doAttack", 0),
+        ("NPC", "skillTargetActor", 0),
         ("NPC", "thismob.rank", 0x348 + 0x18),
         ("NPC", "thismob.Type", 0x348 + 0x28),
         ("NPC", "thismob.Exp", 0x348 + 0xC8),

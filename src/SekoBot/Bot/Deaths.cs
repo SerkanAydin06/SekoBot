@@ -11,7 +11,7 @@ namespace SekoBot.Bot;
 /// <param name="Marks">The last half minute, two a second, oldest first: tenths of a second before the death, HP %, mobs on us,
 /// players near, HP potions left (-1: not known), 1 while getting away.</param>
 /// <param name="By">The mobs that were on us (<see cref="DangerNote.Attackers"/>).</param>
-internal sealed record DeathNote(DateTime At, string Map, int Level, string Killer, string Doing, int[][] Marks, string? By = null)
+internal sealed record DeathNote(DateTime At, string Map, int Level, string Killer, string Doing, int[][] Marks, string? By = null, string? Suspect = null)
 {
     internal const int Ago = 0, Hp = 1, Mobs = 2, Players = 3, Potions = 4, Away = 5;
 }
@@ -27,6 +27,9 @@ internal sealed class DeathRecorder
 
     /// <summary>A death is being written up (who did it is still asked for).</summary>
     public bool Waiting => _dead != null;
+
+    /// <summary>Who most likely did it, when nobody was named (<see cref="KillerGuess"/>); asked when the death is written up.</summary>
+    public Func<string?>? Suspected { get; init; }
 
     /// <summary>The last death, kept a while for the computer to take.</summary>
     public DeathNote? Last { get; private set; }
@@ -45,7 +48,8 @@ internal sealed class DeathRecorder
         _wasDead = dead;
         if (_dead != null && (killer() is { Length: > 0 } || now - _diedAt >= TimeSpan.FromMilliseconds(KillerMs)))
         {
-            Last = _dead with { Killer = killer() };
+            string named = killer();
+            Last = _dead with { Killer = named, Suspect = named.Length == 0 ? Suspected?.Invoke() : null };
             _dead = null;
             return Last;
         }
@@ -110,7 +114,7 @@ internal static class DeathStory
         // The mobs that had to do with it: a crowd killed off twenty seconds before had not (2026-12-25 01:43).
         int most = m.Where((x, i) => i >= well && well >= 0 || x[DeathNote.Ago] <= CrowdAgo).Select(x => x[DeathNote.Mobs]).DefaultIfEmpty().Max();
         // Hardly a mob on us, someone beside us, and gone in a moment: a player, though the game didn't name one.
-        bool byPlayer = d.Killer.Length > 0 || fell is < FastWithin && most <= 2 && m[^1][DeathNote.Players] > 0;
+        bool byPlayer = d.Killer.Length > 0 || d.Suspect is { Length: > 0 } || fell is < FastWithin && most <= 2 && m[^1][DeathNote.Players] > 0;
         int drunk = 0;
         for (int i = 1; i < since.Length; i++)
             if (since[i][DeathNote.Potions] >= 0 && since[i - 1][DeathNote.Potions] > since[i][DeathNote.Potions])
@@ -126,7 +130,7 @@ internal static class DeathStory
             : fell is < FastWithin ? Cause.Fast : left > 0 && drunk == 0 && since.Length > 3 ? Cause.NoDrink : away is < (int)LateAwayHp ? Cause.LateAway : d.Doing.Length > 0 ? Cause.Trip : Cause.Mobs;
         string title = cause switch
         {
-            Cause.Player => d.Killer.Length > 0 ? $"Oyuncu öldürdü: {d.Killer}" : "Büyük ihtimalle yanımızdaki oyuncu öldürdü", Cause.NoPotions => "Can iksiri bitmişti", Cause.Crowd => $"{most} mob birden saldırdı", Cause.Fast => "Can çok hızlı düştü",
+            Cause.Player => d.Killer.Length > 0 ? $"Oyuncu öldürdü: {d.Killer}" : d.Suspect is { Length: > 0 } maybe ? $"Büyük ihtimalle {maybe} öldürdü" : "Büyük ihtimalle yanımızdaki oyuncu öldürdü", Cause.NoPotions => "Can iksiri bitmişti", Cause.Crowd => $"{most} mob birden saldırdı", Cause.Fast => "Can çok hızlı düştü",
             Cause.NoDrink => "Can düşerken iksir içilmedi", Cause.LateAway => "Kaçmaya geç başlandı", Cause.Trip => char.ToUpper(d.Doing[0], Turkish) + d.Doing[1..] + " öldü", _ => "Moblar öldürdü",
         };
         var facts = new List<string>();

@@ -1000,7 +1000,9 @@ internal sealed partial class GameWorldReader : IDisposable
             string animClass = MemoryReads.IsPointer(anim) ? ClassName(Pointer(anim + ObjClass)) : "";
             return new OtherPlayer(playerName, Flag("isGM"), at,
                 Int("playerLevel"), Int("playerEmpire"), Int("pvpMode"), _pawn != 0 && target == _pawn,
-                ReadFString(actor + Offset(cls, "NPC", "playerGuildName"), 64).Trim(), animClass.Length > 0 ? Loot.ClassOf(animClass) : "");
+                ReadFString(actor + Offset(cls, "NPC", "playerGuildName"), 64).Trim(), animClass.Length > 0 ? Loot.ClassOf(animClass) : "",
+                Offset(cls, "NPC", "doAttack") is > 0 and var hits && data[hits] != 0,
+                _pawn != 0 && Offset(cls, "NPC", "skillTargetActor") is > 0 and var aimed && BitConverter.ToInt64(data, aimed) == _pawn);
         }
         if (!Flag("attackable") && !Flag("isOwnedMob") && Int("thismob.vnum") is int npcVnum and >= 9000 and < 9100)
         {
