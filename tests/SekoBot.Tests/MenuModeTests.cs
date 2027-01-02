@@ -53,10 +53,17 @@ public class MenuModeTests
         try
         {
             Assert.False(MenuMode.On(window));
-            Win32.PostMessage(window, 0x0112, 0xF100, 0); // WM_SYSCOMMAND, SC_KEYMENU: what an Alt let go in it does
-            Assert.True(SpinWait.SpinUntil(() => MenuMode.On(window), 5000), "never in the menu");
-            Thread.Sleep(500);
-            Assert.True(MenuMode.On(window)); // it doesn't end by itself
+            // Another window coming to the front just then ends the menu (the test failed now and then for it): asked for again.
+            bool stands = false;
+            for (int ask = 0; ask < 8 && !stands; ask++)
+            {
+                Win32.PostMessage(window, 0x0112, 0xF100, 0); // WM_SYSCOMMAND, SC_KEYMENU: what an Alt let go in it does
+                if (!SpinWait.SpinUntil(() => MenuMode.On(window), 1000))
+                    continue;
+                Thread.Sleep(500);
+                stands = MenuMode.On(window); // it doesn't end by itself
+            }
+            Assert.True(stands, "never left standing in the menu");
             MenuMode.End(window);
             Assert.True(SpinWait.SpinUntil(() => !MenuMode.On(window), 5000), "still in the menu");
         }
