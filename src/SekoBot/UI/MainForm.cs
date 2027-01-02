@@ -631,9 +631,11 @@ internal sealed partial class MainForm : Form
             MaintainGameFocus();
             UpdateStats();
             if (_engine is { } working)
-                Watchdog.NoteWork(new(working.CharacterName, working.Fishing || working.FishingPaused ? FishingMode
-                    : working.ScanningMarket ? MarketMode : working.BotRunning ? FarmMode : _mode,
-                    working.BotRunning || working.ScanningMarket || working.Fishing || working.FishingPaused));
+            {
+                int? running = RunningWork(working);
+                _lastWork = running ?? _lastWork;
+                Watchdog.NoteWork(new(working.CharacterName, running ?? _mode, running != null));
+            }
             if (!_updating && !_updatingAll && !_checkingUpdate && ActiveWork == null && _pendingUpdate is { } ready)
                 await ApplyUpdateAsync(ready);
         });

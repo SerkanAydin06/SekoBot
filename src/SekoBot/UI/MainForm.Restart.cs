@@ -16,6 +16,8 @@ internal sealed partial class MainForm
     private DateTime _restartStageAt;
     private uint _restartPid;
     private bool _restartWork;
+    /// <summary>Which work that is.</summary>
+    private int _restartMode;
     /// <summary>"kapat" from Telegram: the same quiet closing, but the game isn't started again.</summary>
     private bool _closeOnly;
     private string _closingCharacter = "";
@@ -52,6 +54,7 @@ internal sealed partial class MainForm
             return "Hangi karakterle girileceği bilinmiyor; oyun yeniden başlatılmıyor.";
         // Work waiting to go back to (left on the character select after a restart) is still gone back to.
         _restartWork = work || e.BotRunning || e.Fishing || e.ScanningMarket || _resume is { Work: true };
+        _restartMode = RunningWork(e) ?? (_resume is { Work: true } waiting ? waiting.Mode : _restartWork ? WorkToGoOn(null, _lastWork, _mode) : _mode);
         _restartPid = e.Window.ProcessId;
         if (atOnce && e.BotRunning)
             StopBot("oyun yeniden başlatılıyor");
@@ -357,7 +360,7 @@ internal sealed partial class MainForm
     /// <summary>The work noted (by character) and the game asked to close.</summary>
     private void CloseForRestart(BotEngine e, string character)
     {
-        _resume = new ResumeWork(character, e.ScanningMarket ? MarketMode : _mode, DateTime.Now, _restartWork, "Oyun yeniden başlatıldı");
+        _resume = new ResumeWork(character, _restartMode, DateTime.Now, _restartWork, "Oyun yeniden başlatıldı");
         _wrongCharTold = _selectStuckTold = false;
         _pickTries = 0;
         _closingPid = e.Window.ProcessId;

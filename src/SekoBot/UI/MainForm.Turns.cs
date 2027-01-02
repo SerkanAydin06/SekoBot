@@ -26,7 +26,7 @@ internal sealed partial class MainForm
     /// <summary>Farming time counted for the account playing; true when its turn is over and the next one's name is set.</summary>
     private bool TurnOver(BotEngine e, DateTime now)
     {
-        if (!TakingTurns || !e.BotRunning || _mode != FarmMode || _accounts.Playing(e.CharacterName ?? "") is not { } playing)
+        if (!TakingTurns || !Farming(e) || _accounts.Playing(e.CharacterName ?? "") is not { } playing)
         {
             // Stopped: the time played is on disk at once (an update or a closed PARDUS goes on from there).
             if (_turnTickAt != default)

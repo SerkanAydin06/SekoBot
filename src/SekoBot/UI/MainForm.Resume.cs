@@ -92,7 +92,9 @@ internal sealed partial class MainForm
             return;
         }
         _gameFolder ??= _profile.LastGameFolder;
-        _resume = new ResumeWork(NextCharacter(), Math.Clamp(_profile.UiMode, FarmMode, FishingMode), DateTime.Now);
+        // The work that ran when the computer went off; the page shown only when none did.
+        int mode = Watchdog.WorkBefore() is { Running: true } before ? before.Mode : _profile.UiMode;
+        _resume = new ResumeWork(NextCharacter(), Math.Clamp(mode, FarmMode, FishingMode), DateTime.Now);
         _gameGoneAt = DateTime.Now;
         string text = $"🖥 Bilgisayar açıldı: {Called(_resume.Character)} ile {ModeName(_resume.Mode)} devam edecek (oyun açık değilse başlatıcıdan açılacak).";
         WriteLog(text);
@@ -385,7 +387,7 @@ internal sealed partial class MainForm
         string character = e.CharacterName.Length > 0 && e.World is { } w && !BotEngine.IsLoginScreen(w.MapName) ? e.CharacterName : _lastCharacter;
         if (character.Length == 0 || _resume != null)
             return;
-        int mode = was ?? (e.Fishing || e.FishingPaused ? FishingMode : e.ScanningMarket ? MarketMode : _mode);
+        int mode = was ?? WorkToGoOn(RunningWork(e), _lastWork, _mode);
         _resume = new ResumeWork(character, mode, DateTime.Now);
         _wrongCharTold = false;
         WriteLog($"↩ {character} ile kaldığı yerden devam edilecek ({ModeName(mode)}), oyuna yeniden girilince.");

@@ -41,7 +41,7 @@ internal sealed partial class MainForm
         {
             case RestStage.None:
                 // Asked for by what was seen or said (a black-listed player, someone recording): with the breaks off too.
-                if (!_updatingAll && e.TakeLeave() is { } why && e.BotRunning && _mode == FarmMode)
+                if (!_updatingAll && e.TakeLeave() is { } why && Farming(e))
                 {
                     _rest = RestStage.Quieting;
                     _restStageAt = now;
@@ -176,7 +176,7 @@ internal sealed partial class MainForm
     /// (maintenance, the connection lost) with the login on. Shown as working (the user: "molada iken bot çalışmıyor
     /// gibi neden? sonuçta bot hâlâ çalışıyor").
     /// </summary>
-    private bool WaitingToGoOn => _engine is { BotRunning: false } e && _mode == FarmMode
+    private bool WaitingToGoOn => _engine is { BotRunning: false } e && (_resume?.Mode ?? _lastWork ?? _mode) == FarmMode
         && (_rest is RestStage.LoggingOut or RestStage.Resting || _profile.AutoLogin && (_resume != null || e.KickedWhileWorking) && e.SessionHeld);
 
     /// <summary>Any work (the market, fishing too) that begins by itself once the game is open and logged in.</summary>
