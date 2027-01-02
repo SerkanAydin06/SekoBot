@@ -16,4 +16,13 @@ public class StillGameTests
         Assert.False(still.Tick(200, true));
         Assert.True(still.Tick(60_000, true));
     }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(59_000, true)]
+    [InlineData(61_000, false)]
+    [InlineData(44 * 60_000, false)]
+    [InlineData(61 * 60_000, true)]
+    public void An_accounts_turn_waits_while_the_game_stands_but_not_for_ever(double stillMs, bool counts) =>
+        Assert.Equal(counts, StillGame.Plays(stillMs));
 }

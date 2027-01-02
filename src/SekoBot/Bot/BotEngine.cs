@@ -205,7 +205,7 @@ internal sealed partial class BotEngine : IDisposable
     private DateTime _freezesToldAt;
 
     /// <summary>The game drew nothing for this long, up to now.</summary>
-    private double GameStillMsNow => _freezes.StillMs(Stopwatch.GetTimestamp());
+    internal double GameStillMsNow => _freezes.StillMs(Stopwatch.GetTimestamp());
 
     private void StartCapture(ICaptureSource capture)
     {

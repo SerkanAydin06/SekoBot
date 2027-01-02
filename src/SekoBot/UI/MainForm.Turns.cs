@@ -34,7 +34,7 @@ internal sealed partial class MainForm
             _turnTickAt = default;
             return false;
         }
-        if (_turnTickAt != default)
+        if (_turnTickAt != default && StillGame.Plays(e.GameStillMsNow))
             playing.PlayedMinutes += Math.Min((now - _turnTickAt).TotalMinutes, 10 / 60.0);
         _turnTickAt = now;
         if (now - _turnSavedAt >= TimeSpan.FromSeconds(15))
