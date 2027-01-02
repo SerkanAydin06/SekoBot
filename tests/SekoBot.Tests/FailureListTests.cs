@@ -54,6 +54,23 @@ public class FailureListTests
         finally { File.Delete(path); }
     }
 
+    [Theory]
+    [InlineData("⬆ Puan dağıtma yarıda kaldı (Saldırı (STR) artısına tıklandı ama puan verilmedi); bot yeniden başlatılana kadar denenmeyecek.", "⬆ Puan verildi: Saldırı (STR) +1.")]
+    [InlineData("Oyun penceresi öne getirilemedi; tıklama yapılmadı (arkadan tıklanırsa yanlış yere basabilir).", "⬆ Puan verildi: Saldırı (STR) +1.")]
+    [InlineData("💰 Market dükkanı açılmadı (1/8): satıcı 0,7 m.", "💰 Market dükkanı açıldı; eşyalar sağ tık + Enter ile satılıyor.")]
+    [InlineData("PARDUS 0.4.2700 sürümüne güncellendi ama iş başlatılamadı: Oyun simge durumunda; önce oyunu geri aç.", "🟢 PARDUS 0.4.2755 sürümüne güncellendi; kaldığı yerden devam ediliyor (farm).")]
+    public void A_failure_put_right_later_leaves_the_list_and_the_others_stay(string failed, string done)
+    {
+        var t = new DateTime(2027, 1, 2, 10, 46, 0);
+        var list = new FailureList(null);
+        Assert.True(list.Add(t, "📡 Telegram komutları okunamadı (502)."));
+        Assert.True(list.Add(t, failed));
+        Assert.False(list.Add(t.AddMinutes(1), done));
+        Assert.StartsWith("Telegram", Assert.Single(list.Items()).Text);
+        Assert.True(list.Add(t.AddMinutes(2), failed)); // failed again: told again
+        Assert.Equal(2, list.Items().Count);
+    }
+
     [Fact]
     public void Failures_that_differ_only_in_their_numbers_are_one()
     {

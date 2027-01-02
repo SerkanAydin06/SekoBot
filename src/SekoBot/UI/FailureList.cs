@@ -36,6 +36,30 @@ internal sealed partial class FailureList(string? path)
         return words.Any(l.Contains);
     }
 
+    /// <summary>What a line telling something was done puts right (2027-01-02: "bot yeniden başlatılana kadar denenmeyecek"
+    /// still stood there after the point was given).</summary>
+    private static readonly (string Done, string[] Solves)[] PutRight =
+    [
+        // (A point is given with a real click: the game did come forward.)
+        ("Puan verildi:", ["Puan dağıtma yarıda kaldı", "Oyun penceresi öne getirilemedi"]),
+        ("Oyun penceresi başlık çubuğuna tıklanarak öne getirildi", ["Oyun penceresi öne getirilemedi", "Oyun penceresi başlık çubuğuna tıklanarak da"]),
+        ("Market dükkanı açıldı", ["Market dükkanı açılmadı"]),
+        ("sürümüne güncellendi; kaldığı yerden devam", ["ama iş başlatılamadı"]),
+    ];
+
+    /// <summary>The failures this line puts right are taken out.</summary>
+    private void Solve(string line)
+    {
+        string[] solved = [.. PutRight.Where(r => line.Contains(r.Done, StringComparison.Ordinal)).SelectMany(r => r.Solves)];
+        if (solved.Length == 0)
+            return;
+        lock (_gate)
+        {
+            if (Entries().RemoveAll(e => solved.Any(s => e.Text.Contains(s, StringComparison.Ordinal))) > 0)
+                Save();
+        }
+    }
+
     /// <summary>The line without its leading emoji.</summary>
     private static string Plain(string line)
     {
@@ -85,7 +109,10 @@ internal sealed partial class FailureList(string? path)
     public bool Add(DateTime at, string line)
     {
         if (!IsFailure(line))
+        {
+            Solve(line);
             return false;
+        }
         string text = Plain(line);
         lock (_gate)
         {
