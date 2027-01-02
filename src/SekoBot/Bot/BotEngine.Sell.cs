@@ -242,9 +242,11 @@ internal sealed partial class BotEngine
             if (World is not { Camera: { } camera } || State is not { } state)
                 return "oyun okunamadı";
             var npcAt = NpcNow();
-            // A little above its feet, a bit higher each try (round again after four).
+            // A little above its feet, a bit higher each try (round again after four); beside whoever stands on it.
             double lift = 80 + tries % 4 * 40;
-            if (camera.ToScreen(npcAt with { Z = npcAt.Z + lift }, state.Width, state.Height) is not PointF p)
+            var (aside, along) = FreeSideOfNpc(npcAt, (World.Players ?? []).Select(p => p.Position), tries);
+            Vec3 Aimed(Vec3 feet) => new(feet.X + aside, feet.Y + along, feet.Z + lift);
+            if (camera.ToScreen(Aimed(npcAt), state.Width, state.Height) is not PointF p)
                 return "satıcı ekranda görünmüyor";
             if (WorldClickPoint(Point.Round(p), state.Width, state.Height, ScreenCoverNow()) is not Point target)
                 return "satıcının üstü bir pencereyle kapalı";
@@ -253,7 +255,7 @@ internal sealed partial class BotEngine
                 if (ReadBagNow() is not { NpcShop: 0 } || State is not { } current || World is not { Camera: { } view } live)
                     return false;
                 var entity = live.TownNpcs?.Where(n => n.Vnum == npc.Vnum).OrderBy(n => n.Position.DistanceXY(at)).FirstOrDefault();
-                return entity is { } found && view.ToScreen(found.Position with { Z = found.Position.Z + lift }, current.Width, current.Height) is PointF pos
+                return entity is { } found && view.ToScreen(Aimed(found.Position), current.Width, current.Height) is PointF pos
                     && Math.Abs(pos.X - target.X) <= 6 && Math.Abs(pos.Y - target.Y) <= 6 && ScreenCoverNow()?.Covers(target) != true;
             }
             await input.ClickAndWaitAsync(new ClickAction(target, Slow: true, StillWanted: StillClosed), token);
@@ -311,7 +313,7 @@ internal sealed partial class BotEngine
                 }
                 var shown = PopupWatch.Target(WindowsNow());
                 _log($"💰 {name} dükkanı açılmadı ({tries + 1}/{ShopOpenTries}): satıcı {NpcDistance() / 100:0.0} m" +
-                     (why.Length > 0 ? $", {why}" : "") + (shown != null ? $", ekranda: {shown}" : "") +
+                     (why.Length > 0 ? $", {why}" : "") + (World?.Players?.Count(p => p.Position.DistanceXY(NpcNow()) <= OnNpc) is > 0 and var on ? $", üstünde {on} oyuncu duruyor" : "") + (shown != null ? $", ekranda: {shown}" : "") +
                      (ReadBagNow() is { OtherConfirm: not null } ? ", soru açık" : "") + ".");
             }
             return ReadBagNow() is { NpcShop: > 0 };
