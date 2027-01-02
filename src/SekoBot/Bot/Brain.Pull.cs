@@ -186,7 +186,8 @@ internal sealed partial class Brain
             _fightLowered = false;
             return;
         }
-        if (attackers > 0)
+        // (Got away since HP fell fast: judged even when this one look shows nobody on us.)
+        if (attackers > 0 || fellFast)
         {
             // Healed up after a danger with mobs still on us: what goes wrong next is another one. The number was lowered once until
             // nobody attacked any more (2027-01-01: five dangers in two minutes, 10 mobs allowed all along; in the logs 53 of 231

@@ -167,7 +167,7 @@ internal sealed partial class Brain
             _awayWay = null;
             _fleeSince = now;
             _fleeQuietSince = Never;
-            actions.Add(new NoteAction($"Tehlike: can %{low * 100:0}, {attackers} mob saldırıyor; dövüş bırakılıp uzaklaşılıyor."));
+            actions.Add(new NoteAction($"Tehlike: can %{low * 100:0}, {attackers} mob saldırıyor; dövüş bırakılıp uzaklaşılıyor ({(_dropping ? "can hızla düşüyordu" : low < p.FleeAtHp ? "can sınırın altında" : "temkinli: yoldan dönüş, art arda tehlike ya da yeni doğuş")})."));
         }
         if (attackers == 0)
         {
