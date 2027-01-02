@@ -19,7 +19,7 @@ internal sealed record BotCard(string Name, int Level, string Now, Tone Tone, bo
 /// computer shows them side by side. Only logs go there: no settings, no keys. Sent on a thread of its own: a slow or
 /// missing computer never holds the bot or the window.
 /// </summary>
-internal static class AllLogs
+internal static partial class AllLogs
 {
     public const string LogEnd = ".gunluk.txt", OldEnd = ".gunluk-eski.txt", StatusEnd = ".durum.json";
     internal const long MaxBytes = 2 * 1024 * 1024;
@@ -185,7 +185,7 @@ internal static class AllLogs
     {
         AllLogsNet.Line? line = null;
         DateTime lookAt = DateTime.MinValue, cardAt = DateTime.MinValue;
-        bool told = false;
+        bool told = false, asked = false;
         while (true)
         {
             Thread.Sleep(1000);
@@ -198,6 +198,7 @@ internal static class AllLogs
                     if (AllLogsNet.ComputerSeenFromHere() is { } computer)
                     {
                         line = new AllLogsNet.Line(computer);
+                        asked = false;
                         if (!told)
                             LogFile.Append($"[{DateTime.Now:HH:mm:ss}] 📋 Günlük ana bilgisayardaki \"Tüm günlükler\" penceresine de gönderiliyor.{Environment.NewLine}");
                         told = true;
@@ -205,6 +206,8 @@ internal static class AllLogs
                 }
                 if (line != null)
                 {
+                    if (!asked)
+                        asked = FillGap(line);
                     Send(line.Send, card);
                     _reachedUtc = DateTime.UtcNow;
                     if (line.ScreenWanted)

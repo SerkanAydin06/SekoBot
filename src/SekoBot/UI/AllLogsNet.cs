@@ -12,14 +12,15 @@ namespace SekoBot.UI;
 /// <summary>What a bot sends at once: its new log lines, and now and then its state.</summary>
 /// <param name="Shows">It knows "the screen too" (an older PARDUS would take that answer for a broken line).</param>
 /// <param name="Screen">Its game's picture (JPEG), when it was asked for.</param>
+/// <param name="Ask">Nothing but a question: the last line the computer has of this bot (an older PARDUS just says "taken").</param>
 internal sealed record BotNews(string Name, string[] Lines, BotCard? Card, string Before = "", VideoPiece? Video = null,
-    bool Shows = false, byte[]? Screen = null);
+    bool Shows = false, byte[]? Screen = null, bool Ask = false);
 
 /// <summary>
 /// The bots' logs over VMware's own network (the machines' shared folders needed VMware Tools, which didn't answer in the
 /// user's machines): the computer listens on its address there only (VMnet8, the NAT network: nobody from the internet or
 /// the home network reaches it), and a machine finds it by itself, as the NAT network's gateway is x.x.x.2 and the
-/// computer x.x.x.1. Only logs are taken, only into one folder; nothing is ever sent back but "taken" (or "taken, and show your screen").
+/// computer x.x.x.1. Only logs are taken, only into one folder; nothing is sent back but "taken" (or "taken, and show your screen") and, asked for, the last line of the bot's own log.
 /// </summary>
 internal static class AllLogsNet
 {
@@ -166,6 +167,17 @@ internal static class AllLogsNet
                     string name = AllLogs.SafeName(news.Name);
                     if (!File.Exists(Path.Combine(folder, name + AllLogs.StatusEnd)) && Directory.GetFiles(folder, "*" + AllLogs.LogEnd).Length >= MostBots)
                         return;
+                    if (news.Ask)
+                    {
+                        TookAt[name] = DateTime.UtcNow; // the message server waits: its newer lines first would hide the gap
+                        var last = Encoding.UTF8.GetBytes(AllLogs.LastSaved(folder, name) ?? "");
+                        var answer = new byte[5 + last.Length];
+                        answer[0] = 4;
+                        BinaryPrimitives.WriteInt32LittleEndian(answer.AsSpan(1), last.Length);
+                        last.CopyTo(answer, 5);
+                        await stream.WriteAsync(answer, quiet.Token);
+                        continue;
+                    }
                     AllLogs.Save(folder, news with { Name = name, Before = AllLogs.SafeName(news.Before ?? "") });
                     TookAt[name] = DateTime.UtcNow;
                     bool video = news.Video is { } piece && VideoPost.Save(Path.Combine(Path.GetDirectoryName(folder)!, "videolar"), piece);
@@ -231,23 +243,44 @@ internal static class AllLogsNet
         /// <summary>The computer's last answer: somebody looks at this machine's screen.</summary>
         public bool ScreenWanted { get; private set; }
 
-        /// <summary>Back only when the computer has it written.</summary>
-        public void Send(BotNews news) => SendAll(news);
-
-        /// <summary>True: the video's piece was taken too.</summary>
-        public bool SendAll(BotNews news)
+        private void Write(BotNews news)
         {
             var json = JsonSerializer.SerializeToUtf8Bytes(news);
             var all = new byte[4 + json.Length];
             BinaryPrimitives.WriteInt32LittleEndian(all, json.Length);
             json.CopyTo(all, 4);
             _stream.Write(all);
+        }
+
+        /// <summary>Back only when the computer has it written.</summary>
+        public void Send(BotNews news) => SendAll(news);
+
+        /// <summary>True: the video's piece was taken too.</summary>
+        public bool SendAll(BotNews news)
+        {
+            Write(news);
             int said = _stream.ReadByte();
             if (said is not (1 or 2 or 3))
                 throw new IOException("Bağlantı kapandı");
             if (news.Video == null)
                 ScreenWanted = said == 3;
             return said == 2;
+        }
+
+        /// <summary>The last line the computer has of this bot; null: none, or an older PARDUS that doesn't tell.</summary>
+        public string? LastThere(string name)
+        {
+            Write(new BotNews(name, [], null, Ask: true));
+            if (_stream.ReadByte() is var said && said != 4)
+                return said is 1 or 2 or 3 ? null : throw new IOException("Bağlantı kapandı");
+            var size = new byte[4];
+            _stream.ReadExactly(size);
+            int n = BinaryPrimitives.ReadInt32LittleEndian(size);
+            if (n is < 0 or > 64 * 1024)
+                throw new IOException("Anlaşılmayan cevap");
+            var line = new byte[n];
+            _stream.ReadExactly(line);
+            return n == 0 ? null : Encoding.UTF8.GetString(line);
         }
 
         public void Dispose() => _client.Dispose();
