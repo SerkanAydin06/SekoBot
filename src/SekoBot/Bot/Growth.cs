@@ -332,6 +332,13 @@ internal sealed partial class Growth
 
     public IEnumerable<GrowthHour> Within(DateTime from, DateTime to) => Older.Concat(Hours).Where(h => h.At >= from && h.At < to);
 
+    /// <summary>Potions an hour on whole days, out of the minutes they were counted in only; null: too little counted.</summary>
+    public double? PotionHour(DateTime from, DateTime to)
+    {
+        var days = Places.Where(d => d.Day >= from && d.Day < to).ToList();
+        return days.Sum(d => d.PotionMinutes) is >= 5 and var minutes ? days.Sum(d => d.Potions) / (minutes / 60) : null;
+    }
+
     /// <summary>Potions drunk on whole days (<paramref name="from"/> and <paramref name="to"/> are midnights).</summary>
     public int PotionsIn(DateTime from, DateTime to) => Within(from, to).Sum(h => h.Potions) + Places.Where(d => d.Day >= from && d.Day < to).Sum(d => d.Potions);
 }

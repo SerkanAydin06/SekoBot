@@ -40,7 +40,7 @@ internal sealed partial class InsightForm : Form
     private Growth.Span _span = Growth.Span.Today;
     private Metric _metric = Metric.Exp;
     private SortedDictionary<string, Growth> _all = new(StringComparer.CurrentCultureIgnoreCase);
-    private sealed record WhoRow(string Name, Color Color, Growth.Sum Now, Growth.Sum Past);
+    private sealed record WhoRow(string Name, Color Color, Growth.Sum Now, Growth.Sum Past, double? Potions);
     private List<WhoRow> _whoRows = [];
 
     // ── Mobs ──
@@ -141,11 +141,15 @@ internal sealed partial class InsightForm : Form
         Controls.Add(_whoCard);
         _who = new ProTable { EmptyIcon = "user", EmptyTitle = "Henüz kayıt yok", EmptyText = "Botlar çalıştıkça kazançları burada toplanır." };
         GainColumns = [new("KARAKTER", 170, Flex: true, Sorts: false), new("FARM SÜRESİ", 96, Right: true, Sorts: false), new("EXP", 92, Right: true, Sorts: false), new("EXP / SAAT", 96, Right: true, Sorts: false),
-            new("ÖNCEKİNE GÖRE", 112, Right: true, Drop: 1, Sorts: false), new("MOB / SAAT", 88, Right: true, Drop: 2, Sorts: false), new("YANG", 88, Right: true, Drop: 3, Sorts: false), new("ÖLÜM", 64, Right: true, Sorts: false)];
+            new("ÖNCEKİNE GÖRE", 112, Right: true, Drop: 1, Sorts: false), new("MOB / SAAT", 88, Right: true, Drop: 2, Sorts: false), new("YANG", 88, Right: true, Drop: 3, Sorts: false), new("YANG / SAAT", 96, Right: true, Drop: 4, Sorts: false),
+            new("İKSİR / SAAT", 96, Right: true, Drop: 5, Sorts: false), new("ÖLÜM", 64, Right: true, Sorts: false)];
         _who.SetColumns(GainColumns);
         _who.Cell = DrawWho;
         _who.Mark = row => row < _whoRows.Count ? _whoRows[row].Color : null;
-        _who.Tip = (row, column) => _metric == Metric.Hours ? UseTip(row, column) : column == 4 ? "Saatlik EXP, bir önceki aynı uzunluktaki süreye göre" : null;
+        _who.Tip = (row, column) => _metric == Metric.Hours ? UseTip(row, column) : column switch
+        {
+            4 => "Saatlik EXP, bir önceki aynı uzunluktaki süreye göre", 7 => "Bir saatlik farmda yerden ve satıştan kazanılan yang", 8 => "Bir saatlik farmda içilen can ve mana iksiri", _ => null,
+        };
         _whoCard.Controls.Add(_who);
 
         // ── Mobs ──
@@ -559,7 +563,7 @@ internal sealed partial class InsightForm : Form
         // The time before: as long, up to the same moment (today against yesterday until now).
         var pastTo = _span is Growth.Span.Yesterday ? from : from - (to - from) + (now - from);
         var pastFrom = from - (to - from);
-        _whoRows = [.. _all.Select(a => new WhoRow(a.Key, ColorOf(a.Key), Growth.SumOf(a.Value.Within(from, to)), Growth.SumOf(a.Value.Within(pastFrom, pastTo))))
+        _whoRows = [.. _all.Select(a => new WhoRow(a.Key, ColorOf(a.Key), Growth.SumOf(a.Value.Within(from, to)), Growth.SumOf(a.Value.Within(pastFrom, pastTo)), a.Value.PotionHour(from, to)))
             .Where(r => r.Now.Farm + r.Now.Other + r.Now.Exp > 0).OrderByDescending(r => Value(_metric, r.Now)).ThenByDescending(r => r.Now.Exp)];
         _who.SetColumns(_metric == Metric.Hours ? UseColumns : GainColumns);
         _who.SetCount(_whoRows.Count, _who.Selected);
@@ -672,6 +676,8 @@ internal sealed partial class InsightForm : Form
                 break;
             case 5: Cells.Line(g, w.Now.KillHour is double k ? k.ToString("N0", Tr) : "—", _body, r, Theme.Text, right: true); break;
             case 6: Cells.Line(g, Short(w.Now.Yang), _body, r, Theme.Text, right: true); break;
+            case 7: Cells.Line(g, w.Now.YangHour is double y ? Short(y) : "—", _body, r, Theme.Text, right: true); break;
+            case 8: Cells.Line(g, w.Potions is double p ? p.ToString("N0", Tr) : "—", _body, r, Theme.Text, right: true); break;
             default: Cells.Line(g, w.Now.Deaths.ToString(), _name, r, w.Now.Deaths > 0 ? Theme.Red : Theme.Faint, right: true); break;
         }
     }
