@@ -896,7 +896,12 @@ internal sealed class InputExecutor : IDisposable
                 return true;
             Thread.Sleep(120);
         }
-        return false;
+        // (With a driver or the USB board every click goes through it.)
+        if (_driverMode || CaptionClick.Try(_window.Handle) is not { } came)
+            return false;
+        _log(came ? "Oyun penceresi başlık çubuğuna tıklanarak öne getirildi (öndeki program klavyeyi tutuyordu)."
+            : "Oyun penceresi başlık çubuğuna tıklanarak da öne getirilemedi.");
+        return came;
     }
 
     /// <summary>Left click at a point of the game's client area.</summary>
