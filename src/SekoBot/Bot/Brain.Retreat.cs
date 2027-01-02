@@ -224,7 +224,7 @@ internal sealed partial class Brain
     {
         if (!WantsClean && WantsQuietFor == null || !p.NavigateMode)
         {
-            _specialFirstSince = Never;
+            _specialFirstSince = _clearOfWantedSince = Never;
             return false;
         }
         if (SpecialFirst(state, p))
@@ -252,6 +252,8 @@ internal sealed partial class Brain
         _quietNoted = true;
         SetAttack(false, p, actions, refresh);
         FinishFight(p, actions, now);
+        if (WantsClean && ClearOfWanted(state, p, actions, refresh))
+            return true;
         if (!GetAway(state, p, actions, refresh))
             _quietHpSince = Never;
         else if (WantsClean || WantsQuietFor == null || state.Hp is not double hp || hp >= QuietHp)
@@ -262,6 +264,36 @@ internal sealed partial class Brain
                 _quietHpSince = now;
             ReadyToClean |= now - _quietHpSince >= Ms(QuietHpMostMs);
         }
+        return true;
+    }
+
+    /// <summary>The junk isn't thrown this close (4 m) to a special item still lying there, the step away from it at most this long.</summary>
+    internal const double ThrowClearOfWanted = 400;
+    internal const int ClearOfWantedMostMs = 5_000;
+    private TimeSpan _clearOfWantedSince = Never;
+
+    /// <summary>
+    /// In the quiet spot, a special item that didn't fit the full bag close by: a few steps away from it before throwing.
+    /// 2027-01-02 20:41: the junk was thrown onto it, the pickup key then took the junk first and filled the bag again, five
+    /// times in 90 s, and the item was lost.
+    /// </summary>
+    /// <returns>True while stepping away.</returns>
+    private bool ClearOfWanted(GameState state, BotProfile p, List<BotAction> actions, bool refresh)
+    {
+        var now = state.Time;
+        if (ReadyToClean || !p.PickUpDrops || _quietSince == Never || now - _quietSince < Ms(3000) || state.Position is not Vec3 me)
+            return false;
+        var near = state.Drops.Where(d => d.Special && d.At is Vec3 at && at.DistanceXY(me) < ThrowClearOfWanted)
+            .OrderBy(d => d.At!.Value.DistanceXY(me)).FirstOrDefault();
+        if (near.Id == 0)
+            return false;
+        if (_clearOfWantedSince == Never)
+            _clearOfWantedSince = now;
+        if (now - _clearOfWantedSince >= Ms(ClearOfWantedMostMs))
+            return false;
+        double dx = state.Width / 2.0 - near.Spot.X, dy = state.Height / 2.0 - near.Spot.Y, length = Math.Sqrt(dx * dx + dy * dy);
+        // Right on top of it: any way will do.
+        SetMoves(length < 1 ? [p.Keys.MoveBack] : Towards(dx / length * 100, dy / length * 100, 38, p), p, actions, refresh);
         return true;
     }
 

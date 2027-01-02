@@ -308,6 +308,34 @@ public class CleanSpotTests
         Assert.True(brain.ReadyToClean);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // held by a wall: thrown all the same
+    public void Junk_is_not_thrown_onto_a_special_item_that_did_not_fit(bool walks)
+    {
+        // 2027-01-02 20:41: thrown onto it, picked up again with it, thrown again, five times.
+        var p = new BotProfile { LeashMeters = 0, SkillEverySec = new int[5], AutoSkills = false, PickUpDrops = true };
+        var brain = new Brain(() => p);
+        brain.Start(TimeSpan.Zero);
+        brain.WantsClean = true;
+        double metres = 1;
+        var seen = new List<BotAction>();
+        double t = 0;
+        // It can't be taken: given up after a while, then the bag.
+        for (; t < 70_000 && !brain.ReadyToClean; t += 100)
+        {
+            var dough = new GroundSpot(7, new Point(Center.X + (int)(metres * 42), Center.Y), Special: true, At: new Vec3(metres * 100, 0, 0));
+            var now = brain.Tick(State(t, []) with { Drops = [dough], Position = new Vec3(0, 0, 0) });
+            seen.AddRange(now);
+            if (walks && seen.OfType<NoteAction>().Any(n => n.Text.Contains("sakin")) && seen.OfType<KeyDownAction>().LastOrDefault()?.Key == p.Keys.MoveLeft)
+                metres += 0.3;
+        }
+        Assert.True(brain.ReadyToClean);
+        Assert.Contains(seen, a => a is KeyDownAction d && d.Key == p.Keys.MoveLeft);
+        Assert.Equal(walks, metres > 3.9);
+        Assert.True(t < 40_000);
+    }
+
     [Fact]
     public void Fights_what_attacks_then_gets_to_a_quiet_spot()
     {
