@@ -45,8 +45,8 @@ public sealed class BackgroundTests : IDisposable
         Background.Forget(Task.FromCanceled(new CancellationToken(true)), "İptal");
         Background.Forget(Task.CompletedTask, "Bitti");
         await Task.Delay(50);
-        Assert.Empty(_told);
-        Assert.Empty(_details);
+        // Only what these two would say: tests running beside this one write here too (seen: a broken plan file's).
+        Assert.DoesNotContain(_told.Concat(_details).ToList(), line => line.Contains("İptal") || line.Contains("Bitti"));
     }
 
     [Fact]
