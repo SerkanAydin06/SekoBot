@@ -537,6 +537,8 @@ internal sealed partial class BotEngine : IDisposable
                     {
                         _log(DangerNote.Of(around, state.Hp, _brain.HpPotionsPressed - _potionsAtDanger.Count, state.Time - _potionsAtDanger.At));
                         _potionsAtDanger = (state.Time, _brain.HpPotionsPressed);
+                        if (_brain.Joiners.Told(state.Time) is { } joined)
+                            _log(joined);
                     }
                     continue;
                 }

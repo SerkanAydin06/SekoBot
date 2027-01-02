@@ -79,6 +79,9 @@ internal sealed partial class Brain
     /// character; a strong one is up to its best within a few easy fights).</summary>
     internal const int PullStartMobs = 6;
 
+    /// <summary>Where the mobs on us came from (told with a danger).</summary>
+    internal Joiners Joiners { get; } = new();
+
     /// <summary>How many to gather now (0: not set yet → PullMaxMobs).</summary>
     private int _pullCap;
     /// <summary>The map _pullCap was taken from (the character's learned number for it).</summary>

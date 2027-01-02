@@ -80,6 +80,8 @@ internal sealed partial class Brain
     private bool _typingTold;
 
     private string? _doing;
+    /// <summary>What the tick before was spent on.</summary>
+    private string _didLast = "";
 
     /// <summary>What the bot is doing now in words (walking to the area, back to the area, a break…); null: what its phase says.</summary>
     internal string? Doing => Volatile.Read(ref _doing);
@@ -142,6 +144,7 @@ internal sealed partial class Brain
         var p = _profile();
         var now = state.Time;
         var actions = new List<BotAction>();
+        _didLast = _doing ?? Phase.ToTurkish();
         _doing = null;
         ForgetReusedDrops(state);
         NoteDropAges(state);
@@ -254,7 +257,10 @@ internal sealed partial class Brain
 
         // How the last fight went decides how many are gathered next (also while running away).
         if (p.NavigateMode && p.Attack)
+        {
+            Joiners.Tick(state.Time, state.Targets, g => g == _pullGroup || _pulled.ContainsKey(g), _didLast);
             LearnPullSize(state, p, actions);
+        }
 
         // HP low with several mobs on us: get away from them for a moment.
         // Gathering behind someone: running away from them is what got the character killed (seen:
