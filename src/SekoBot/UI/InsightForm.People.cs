@@ -60,7 +60,7 @@ internal sealed partial class InsightForm
         _story = new ProTable { EmptyIcon = "chat", EmptyTitle = "Olay yok", RowUnits = 40 };
         _story.SetColumns(new("NE OLDU", 180, Flex: true, Sorts: false), new("NE ZAMAN", 96, Right: true, Sorts: false));
         _story.Cell = DrawStory;
-        _story.Tip = (row, _) => row < _storyRows.Count ? $"{_storyRows[row].At.ToString("d MMMM dddd HH:mm:ss", Tr)}\n{What(_storyRows[row])}" : null;
+        _story.Tip = (row, _) => row < _storyRows.Count ? $"{_storyRows[row].At.ToString("d MMMM dddd HH:mm:ss", Tr)}\n{Told(_storyRows[row]).What}\n{Told(_storyRows[row]).Who}" : null;
         _storyCard.Controls.Add(_story);
 
         _wealthStrip = new MarketStrip();
@@ -199,10 +199,12 @@ internal sealed partial class InsightForm
         return at.Date == now.Date ? at.ToString("HH:mm", Tr) : at.Date == now.Date.AddDays(-1) ? "dün " + at.ToString("HH:mm", Tr) : at.ToString("d MMM HH:mm", Tr);
     }
 
-    private static string What(PlayerEvent e) => e.Did switch
+    /// <summary>What happened, and to or by which of our characters: two lines, as one was cut off in the narrow card.</summary>
+    internal static (string What, string Who) Told(PlayerEvent e) => e.Did switch
     {
-        PlayerDid.Kill => $"{e.Bot} karakterini öldürdü", PlayerDid.Attack => $"{e.Bot} karakterine saldırdı", PlayerDid.Near => $"{e.Bot} yanında 10 sn durdu (video)",
-        PlayerDid.Whisper => e.Text, PlayerDid.Sent => e.Text, PlayerDid.Request => e.Text, _ => $"{e.Bot} onu gördü, oyundan çıkıldı",
+        PlayerDid.Kill => ("Karakterimizi öldürdü", e.Bot), PlayerDid.Attack => ("Karakterimize saldırdı", e.Bot), PlayerDid.Near => ("10 sn yanımızda durdu", $"{e.Bot} · video"),
+        PlayerDid.Whisper => (e.Text, $"{e.Bot} karakterine yazdı"), PlayerDid.Sent => (e.Text, $"{e.Bot} (biz) yazdı"), PlayerDid.Request => (e.Text, e.Bot),
+        _ => ("Görüldü, oyundan çıkıldı", e.Bot),
     };
 
     private void DrawPlayer(Graphics g, int row, int column, Rectangle r)
@@ -240,10 +242,8 @@ internal sealed partial class InsightForm
         float s = P(17);
         Icons.Draw(g, icon, new RectangleF(r.X, r.Y + (r.Height - s) / 2, s, s), color, 1.7f);
         var text = new Rectangle(r.X + P(26), r.Y, r.Width - P(26), r.Height);
-        if (e.Did is PlayerDid.Whisper or PlayerDid.Sent)
-            Cells.Two(g, text, e.Text, _body, Theme.Text, e.Did == PlayerDid.Sent ? $"{e.Bot} (biz) yazdı" : $"{e.Bot} karakterine yazdı", _small, Theme.Muted);
-        else
-            Cells.Line(g, What(e), _body, text, Theme.Text);
+        var (what, who) = Told(e);
+        Cells.Two(g, text, what, _body, Theme.Text, who, _small, Theme.Muted);
     }
 
     // ── Wealth ──
