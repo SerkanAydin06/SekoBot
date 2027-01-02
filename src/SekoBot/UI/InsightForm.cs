@@ -529,10 +529,21 @@ internal sealed partial class InsightForm : Form
 
     internal static string Span(double minutes) => minutes < 60 ? $"{minutes:0} dk" : $"{(int)(minutes / 60)} sa {(int)(minutes % 60)} dk";
 
-    /// <summary>Everyone's colour by the order of the names: the same in every span.</summary>
+    /// <summary>Everyone in the order the colours are given (<see cref="GrowthChart.Order"/>), worked out once for what was read.</summary>
+    private List<string> Ordered()
+    {
+        if (!ReferenceEquals(_orderOf, _all))
+            (_orderOf, _order) = (_all, GrowthChart.Order(_all));
+        return _order;
+    }
+
+    private SortedDictionary<string, Growth>? _orderOf;
+    private List<string> _order = [];
+
+    /// <summary>The same in every span.</summary>
     private Color ColorOf(string name)
     {
-        int i = _all.Keys.ToList().FindIndex(k => string.Equals(k, name, StringComparison.CurrentCultureIgnoreCase));
+        int i = Ordered().FindIndex(k => string.Equals(k, name, StringComparison.CurrentCultureIgnoreCase));
         return i >= 0 && i < GrowthChart.Colors.Length ? GrowthChart.Colors[i] : GrowthChart.OthersColor;
     }
 
@@ -576,7 +587,7 @@ internal sealed partial class InsightForm : Form
         string?[]? BonusOf(Growth g) => hourly && _metric == Metric.Exp ? [.. Enumerable.Range(0, bars).Select(i => BonusAt(g, i) is double b ? $"bonus %{b:0}" : null)] : null;
         string?[]? marks = hourly && _metric == Metric.Exp
             ? [.. Enumerable.Range(0, bars).Select(i => _all.Values.Max(g => BonusAt(g, i)) is >= BonusShown and var b ? $"+%{b:0}" : null)] : null;
-        var names = _all.Keys.ToList();
+        var names = Ordered();
         var series = names.Take(GrowthChart.Colors.Length).Select(n => new GrowthChart.Series(n, ColorOf(n), ValuesOf(_all[n]), BonusOf(_all[n]))).ToList();
         if (names.Count > GrowthChart.Colors.Length)
         {

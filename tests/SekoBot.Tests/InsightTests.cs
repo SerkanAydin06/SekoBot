@@ -12,6 +12,25 @@ public class InsightTests
     private static Growth.Sum All(Growth g) => Growth.SumOf(g.Hours);
 
     [Fact]
+    public void The_colours_go_to_those_who_play()
+    {
+        static Growth Played(DateTime at, double minutes) => new() { Hours = [new GrowthHour { At = at, Farm = minutes }] };
+        var all = new Dictionary<string, Growth> { ["Son"] = Played(Day, 30), ["Bir"] = Played(Day.AddDays(-2), 10) };
+        for (int i = 0; i < 10; i++)
+            all["Eski" + i] = Played(Day.AddDays(-40), 5000);
+        // Much more was played by the others, but long ago.
+        var order = GrowthChart.Order(all);
+        Assert.Contains("Son", order.Take(GrowthChart.Colors.Length));
+        Assert.Contains("Bir", order.Take(GrowthChart.Colors.Length));
+        Assert.Equal(all.Count, order.Count);
+
+        // More on the last day than there are colours: those who played least go together.
+        for (int i = 0; i < 10; i++)
+            all["Yeni" + i] = Played(Day, 100 + i);
+        Assert.Equal(Enumerable.Range(2, 8).Select(i => "Yeni" + i), GrowthChart.Order(all).Take(GrowthChart.Colors.Length));
+    }
+
+    [Fact]
     public void TheFirstLookIsSpreadOverTheRunSoFar()
     {
         var g = new Growth();

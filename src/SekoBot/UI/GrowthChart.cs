@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using SekoBot.Bot;
 
 namespace SekoBot.UI;
 
@@ -15,6 +16,18 @@ internal sealed class GrowthChart : Drawn
         Color.FromArgb(0x33, 0x8C, 0xED), Color.FromArgb(0xE7, 0x66, 0x24), Color.FromArgb(0x00, 0xA8, 0x88), Color.FromArgb(0xD2, 0x8E, 0x05),
         Color.FromArgb(0xE2, 0x4D, 0x8B), Color.FromArgb(0x0A, 0xAC, 0x23), Color.FromArgb(0x98, 0x87, 0xEF), Color.FromArgb(0xEB, 0x62, 0x63),
     ];
+    /// <summary>
+    /// Who gets a colour: those who played last, by name; the rest after them. By name alone characters that hadn't played for
+    /// weeks held the colours, and the one who earned most today was "Diğer".
+    /// </summary>
+    internal static List<string> Order(IReadOnlyDictionary<string, Growth> all)
+    {
+        var playing = all.Select(a => (a.Key, Hours: a.Value.Hours.Where(h => h.Farm + h.Other > 0).ToList())).Where(a => a.Hours.Count > 0)
+            .OrderByDescending(a => a.Hours.Max(h => h.At.Date)).ThenByDescending(a => a.Hours.Sum(h => h.Farm + h.Other))
+            .Take(Colors.Length).Select(a => a.Key).ToHashSet();
+        return [.. all.Keys.OrderBy(n => !playing.Contains(n)).ThenBy(n => n, StringComparer.CurrentCultureIgnoreCase)];
+    }
+
     public static readonly Color OthersColor = Color.FromArgb(120, 130, 148);
 
     /// <param name="Notes">A word beside a bar's number in the box ("+%60"); null: none.</param>
