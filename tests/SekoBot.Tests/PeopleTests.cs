@@ -119,6 +119,14 @@ public class PeopleTests
         var fisher = new Growth();
         fisher.Note(new GrowthMark(now, 90, 0, 0, 0, 0), false, 12);
         Assert.NotNull(ReportPicture.Make(new() { ["Veli"] = fisher }, Growth.Span.Today, now, []));
+
+        // Market and fishing are told apart, also once the hours are put away.
+        var both = new Growth();
+        both.Note(new GrowthMark(now.AddHours(-3), 60, 0, 0, 0, 0), false, 12);
+        both.Note(new GrowthMark(now.AddHours(-2), 120, 0, 0, 0, 0), false, 12, fishing: true);
+        both.PutAway(now.AddDays(1));
+        var spent = Growth.SumOf(both.Within(DateTime.MinValue, now.AddDays(1)));
+        Assert.Equal((60.0, 60.0), (Math.Round(spent.Market), Math.Round(spent.Fishing)));
     }
 
     [Fact]

@@ -315,7 +315,7 @@ internal static class AllLogs
             if (news.Card is { } card)
             {
                 if (news.Card.Run.Length > 0)
-                    Bot.Growth.Took(folder, name, Bot.Growth.Minutes(card.Run), card.Kills, card.Exp, card.Yang, card.Deaths, card.Mode is "Farm" or "", card.Level, DateTime.Now, card.Money, card.Use, card.Potions, card.Place, card.Bonus);
+                    Bot.Growth.Took(folder, name, Bot.Growth.Minutes(card.Run), card.Kills, card.Exp, card.Yang, card.Deaths, card.Mode is "Farm" or "", card.Level, DateTime.Now, card.Money, card.Use, card.Potions, card.Place, card.Bonus, card.Mode is "Balık");
                 if (card is { LevelExp: long exp, LevelLeft: long left })
                     Goals.Learn(folder, card.Level, exp, left);
                 if (card.Death is { } death)

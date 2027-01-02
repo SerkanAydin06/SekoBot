@@ -67,8 +67,11 @@ internal static class ReportPicture
             return null;
         var sum = Growth.SumOf(all.Values.SelectMany(g => g.Within(from, to)));
 
-        const int headH = 140, tileH = 136, tilesH = 2 * tileH + 14, chartH = 470, rowH = 92;
-        int killersH = killers.Count > 0 ? 96 : 0, height = headH + tilesH + 24 + chartH + 24 + 56 + rows.Count * rowH + 16 + killersH + 30;
+        const int headH = 140, tileH = 136, tilesH = 2 * tileH + 14, chartH = 470, rowH = 92, timesH = 36;
+        // Not only farming: how long each work took, in a line of its own.
+        static bool OtherWork(Growth.Sum s) => s.Other >= 1;
+        int timesAll = rows.Count(r => OtherWork(r.Sum)) * timesH;
+        int killersH = killers.Count > 0 ? 96 : 0, height = headH + tilesH + 24 + chartH + 24 + 56 + rows.Count * rowH + timesAll + 16 + killersH + 30;
         using var picture = new Bitmap(W, height);
         using (var g = Graphics.FromImage(picture))
         {
@@ -85,12 +88,14 @@ internal static class ReportPicture
             // What was earned, and the time and potions it took.
             (string, string, Color)[] tiles = [("EXP", InsightForm.Short(sum.Exp), Theme.Violet), ("MOB", sum.Kills.ToString("N0", Tr), Theme.Text), ("YANG", InsightForm.Short(sum.Yang), Theme.Gold),
                 ("ÖLÜM", sum.Deaths.ToString("N0", Tr), sum.Deaths > 0 ? Theme.Red : Theme.Green),
-                ("TOPLAM SÜRE", Clock(sum.Farm + sum.Other), Theme.Text), ("FARM", Clock(sum.Farm), Theme.Text), ("PAZAR · BALIK", Clock(sum.Other), Theme.Text),
+                ("TOPLAM SÜRE", Clock(sum.Farm + sum.Other), Theme.Text), ("FARM", Clock(sum.Farm), Theme.Text), ("PAZAR", Clock(sum.Market), Theme.Text), ("BALIK", Clock(sum.Fishing), Theme.Text),
                 ("İKSİR", rows.Sum(r => r.Potions).ToString("N0", Tr), Theme.Text)];
-            float tw = (W - 2 * Pad - 3 * 18) / 4f;
+            const int above = 4;
             for (int i = 0; i < tiles.Length; i++)
             {
-                var box = new RectangleF(Pad + i % 4 * (tw + 18), headH + i / 4 * (tileH + 14), tw, tileH);
+                int inRow = i < above ? above : tiles.Length - above;
+                float tw = (W - 2 * Pad - (inRow - 1) * 18) / (float)inRow;
+                var box = new RectangleF(Pad + (i < above ? i : i - above) * (tw + 18), headH + (i < above ? 0 : tileH + 14), tw, tileH);
                 Box(g, box);
                 Cells.Line(g, tiles[i].Item1, tiny, new Rectangle((int)box.X + 22, (int)box.Y + 22, (int)tw - 30, 28), Theme.Faint);
                 Cells.Line(g, tiles[i].Item2, big, new Rectangle((int)box.X + 22, (int)box.Y + 56, (int)tw - 30, 56), tiles[i].Item3);
@@ -115,7 +120,7 @@ internal static class ReportPicture
 
             // Everybody's line.
             y += chartH + 24;
-            int right = W - Pad - 22, listH = 56 + rows.Count * rowH + 10;
+            int right = W - Pad - 22, listH = 56 + rows.Count * rowH + timesAll + 10;
             Box(g, new RectangleF(Pad, y, W - 2 * Pad, listH));
             int[] edge = [right - 565, right - 430, right - 305, right - 185, right - 75, right];
             string[] heads = ["SÜRE", "EXP", "EXP/SA", "YANG", "İKSİR", "ÖLÜM"];
@@ -131,11 +136,16 @@ internal static class ReportPicture
                 using (var fill = new SolidBrush(r.Color))
                 using (var mark = Theme.RoundRect(new RectangleF(Pad + 20, y + 22, 7, rowH - 44), 3))
                     g.FillPath(fill, mark);
-                Cells.Two(g, new Rectangle(Pad + 40, y, 250, rowH), r.Name, name, Theme.Text, string.Join(" · ", new[] { r.Sum.Level > 0 ? $"Sv {r.Sum.Level}" : "", r.Sum.Other >= 1 ? "pazar/balık " + Clock(r.Sum.Other) : "" }.Where(t => t.Length > 0)), tiny, Theme.Muted);
+                Cells.Two(g, new Rectangle(Pad + 40, y, 250, rowH), r.Name, name, Theme.Text, r.Sum.Level > 0 ? $"Sv {r.Sum.Level}" : "", tiny, Theme.Muted);
                 string[] values = [Clock(r.Sum.Farm + r.Sum.Other), InsightForm.Short(r.Sum.Exp), r.Sum.ExpHour is double e ? InsightForm.Short(e) : "—", InsightForm.Short(r.Sum.Yang), r.Potions.ToString("N0", Tr), r.Sum.Deaths.ToString()];
                 for (int i = 0; i < values.Length; i++)
                     Cells.Line(g, values[i], i == 1 ? name : body, new Rectangle(edge[i] - widths[i], y, widths[i], rowH), i == 5 ? r.Sum.Deaths > 0 ? Theme.Red : Theme.Faint : i == 1 ? Theme.Text : Theme.Muted, right: true);
                 y += rowH;
+                if (!OtherWork(r.Sum))
+                    continue;
+                Cells.Line(g, string.Join("  ·  ", new[] { ("Farm", r.Sum.Farm), ("Pazar", r.Sum.Market), ("Balık", r.Sum.Fishing) }.Where(t => t.Item2 >= 1).Select(t => $"{t.Item1} {Clock(t.Item2)}")),
+                    tiny, new Rectangle(Pad + 40, y - 14, W - 2 * Pad - 62, 30), Theme.Muted);
+                y += timesH;
             }
             if (killers.Count > 0)
             {

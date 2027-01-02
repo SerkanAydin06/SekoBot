@@ -655,7 +655,7 @@ internal sealed partial class InsightForm : Form
         switch (column)
         {
             case 0:
-                Cells.Two(g, r, w.Name, _name, Theme.Text, (w.Now.Level > 0 ? $"Sv {w.Now.Level}" : "") + (w.Now.Other >= 10 ? $" · pazarda {Span(w.Now.Other)}" : ""), _small, Theme.Muted);
+                Cells.Two(g, r, w.Name, _name, Theme.Text, (w.Now.Level > 0 ? $"Sv {w.Now.Level}" : "") + (w.Now.Market >= 10 ? $" · pazarda {Span(w.Now.Market)}" : "") + (w.Now.Fishing >= 10 ? $" · balıkta {Span(w.Now.Fishing)}" : ""), _small, Theme.Muted);
                 break;
             case 1: Cells.Line(g, Span(w.Now.Farm), _body, r, Theme.Text, right: true); break;
             case > 1 when _metric == Metric.Hours: DrawUse(g, w.Now.Share((TimeUse.Kind)(column - 2)), r); break;

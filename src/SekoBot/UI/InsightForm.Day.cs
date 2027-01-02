@@ -203,7 +203,7 @@ internal sealed partial class InsightForm
         switch (column)
         {
             case 0:
-                Cells.Two(g, r, d.Name, _name, Theme.Text, (d.Now.Level > 0 ? $"Sv {d.Now.Level}" : "") + (d.Now.Other >= 10 ? $" · pazarda {Span(d.Now.Other)}" : ""), _small, Theme.Muted);
+                Cells.Two(g, r, d.Name, _name, Theme.Text, (d.Now.Level > 0 ? $"Sv {d.Now.Level}" : "") + (d.Now.Market >= 10 ? $" · pazarda {Span(d.Now.Market)}" : "") + (d.Now.Fishing >= 10 ? $" · balıkta {Span(d.Now.Fishing)}" : ""), _small, Theme.Muted);
                 break;
             case 1: Number(Span(d.Now.Farm), d.Now.Farm, d.Past.Farm); break;
             case 2: Number(Short(d.Now.Exp), d.Now.Exp, d.Past.Exp, _name); break;
