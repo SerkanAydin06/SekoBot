@@ -105,10 +105,19 @@ internal sealed partial class MainForm
         e.PressLogin(s.Button!.Value);
         _loginTries++;
         _pressedAt = now;
-        _nextLoginAt = now + TimeSpan.FromMinutes(Math.Max(1, _profile.AutoLoginMinutes));
+        var again = NextLogin(_loginTries, _channelBoxMissing, _profile.AutoLoginMinutes);
+        _channelBoxMissing = false;
+        _nextLoginAt = now + again;
         if (_loginTries == 1 || _loginTries % 10 == 0)
-            WriteLog($"Giriş denendi ({_loginTries}. kez); sunucu açılmadıysa {_profile.AutoLoginMinutes:0.#} dakika sonra yeniden.");
+            WriteLog($"Giriş denendi ({_loginTries}. kez); " + (again < TimeSpan.FromMinutes(1) ? $"ekran tam gelmemişti, girilemezse {again.TotalSeconds:0} saniye sonra yeniden."
+                : $"sunucu açılmadıysa {_profile.AutoLoginMinutes:0.#} dakika sonra yeniden."));
     }
+
+    /// <summary>How long after a press the next one comes. Without the channel's box the screen wasn't whole (still drawn, or under the
+    /// message of the lost line) and the press did nothing (2027-01-02 14:24, SekoLast: three minutes stood):
+    /// soon again, twice at most.</summary>
+    internal static TimeSpan NextLogin(int tries, bool boxMissing, double minutes) =>
+        boxMissing && tries <= 2 ? TimeSpan.FromSeconds(20) : TimeSpan.FromMinutes(Math.Max(1, minutes));
 
     private DateTime _pressedAt = DateTime.MinValue;
     private Mutex? _loginTurn;

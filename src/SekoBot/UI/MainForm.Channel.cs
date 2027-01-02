@@ -13,6 +13,8 @@ internal sealed partial class MainForm
     private LastChannel LastOne => _lastChannel ??= new();
 
     /// <summary>Before "Giriş Yap": the last channel chosen in the login screen. True: the button may be pressed (chosen or not).</summary>
+    private bool _channelBoxMissing;
+
     private bool ChannelChosen(BotEngine e, DateTime now)
     {
         if (_choosing is { } job)
@@ -21,6 +23,7 @@ internal sealed partial class MainForm
                 return false;
             _choosing = null;
             var (done, text) = job.IsCompletedSuccessfully ? job.Result : (false, "kanal seçimi yarıda kaldı");
+            _channelBoxMissing = !done && text == BotEngine.NoChannelBox;
             string line = done ? $"📡 Giriş ekranı: {text}." : $"📡 Giriş ekranında {text}; oyuna girince önceki kanala ({LastOne.Back}) geçilecek.";
             if (line != _channelTold)
                 WriteLog(_channelTold = line);

@@ -8,6 +8,15 @@ public class LoginChannelTests
 {
     private static bool Turkish => ChatText.Engine?.RecognizerLanguage.LanguageTag.StartsWith("tr", StringComparison.OrdinalIgnoreCase) == true;
 
+    [Fact]
+    public void A_press_on_a_screen_not_whole_is_soon_tried_again()
+    {
+        Assert.Equal(20, SekoBot.UI.MainForm.NextLogin(1, true, 3).TotalSeconds);
+        Assert.Equal(3, SekoBot.UI.MainForm.NextLogin(3, true, 3).TotalMinutes); // never whole: as with a closed server
+        Assert.Equal(3, SekoBot.UI.MainForm.NextLogin(1, false, 3).TotalMinutes);
+        Assert.Equal(1, SekoBot.UI.MainForm.NextLogin(1, false, 0).TotalMinutes);
+    }
+
     [Theory]
     [InlineData("giris-ekrani.png", 1150, 150, 3)]
     [InlineData("giris-ekrani-yazili.png", 1150, 150, 0)] // the mouse stands on its number

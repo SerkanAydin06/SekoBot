@@ -30,6 +30,9 @@ internal sealed partial class BotEngine
         return names.FirstOrDefault(n => ScreenLoginText.SameName(read, n, names));
     }
 
+    /// <summary>The login screen isn't whole: still being drawn, or a message over it.</summary>
+    internal const string NoChannelBox = "kanal kutusu bulunamadı";
+
     /// <summary>
     /// The channel chosen in the login screen's list (the game always shows the one chosen there last, not the one the
     /// character went to in the game). What came of it, for the log; Done: it stands in the box.
@@ -62,7 +65,7 @@ internal sealed partial class BotEngine
             found = WithLatestFrame(ScreenLogin.AllBoxes);
         }
         if (found is not { } boxes)
-            return (false, "kanal kutusu bulunamadı");
+            return (false, NoChannelBox);
         var box = boxes.Channel;
         var input = LoginInput();
         bool Login() => LoginNow() is { Showing: true, Waiting: false, LoggedIn: false };
