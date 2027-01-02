@@ -65,7 +65,7 @@ internal sealed partial class Brain
     {
         _retreating = _potionsWereEnough = _potionWarned = false;
         _quietSince = Never;
-        _fleeing = _backPending = _dropping = false;
+        _fleeing = _backPending = _dropping = _fellFast = false;
         _hpSeen.Clear();
         _backAt = _revivedAt = _lastDangerAt = _calmFrom = Never;
         _dangers = 0;
@@ -113,6 +113,9 @@ internal sealed partial class Brain
     // at 5–25 % when it fell fast (15 mobs: 43 % → 0 in 8 s). So how fast it falls counts too.
     private readonly Queue<(TimeSpan At, double Hp)> _hpSeen = [];
     private bool _dropping;
+    /// <summary>Got away since HP fell fast: for <see cref="LearnPullSize"/>, which looks a tick later. A potion may have worked by
+    /// then (2027-01-02 08:44: %47 with 9 on us, back up within 2 s): the danger was not counted and 7 were gathered on.</summary>
+    private bool _fellFast;
     /// <summary>This many on us, HP under this, and as it falls now this little left in this long: away at once.</summary>
     internal const int DropFrom = 5, DropLookMs = 2500, DropAheadMs = 2500;
     internal const double DropBelow = 0.6, DropLeft = 0.1;
@@ -156,6 +159,7 @@ internal sealed partial class Brain
             if (p.FleeAtHp <= 0 || !p.NavigateMode || state.Hp is not double low || !InDanger(low, attackers, p, now))
                 return false;
             _fleeing = true;
+            _fellFast = _dropping;
             // Begun early: not over again the next moment.
             _dangers = _lastDangerAt != Never && now - _lastDangerAt < Ms(DangerAgainMs) ? _dangers + 1 : 1;
             _lastDangerAt = now;

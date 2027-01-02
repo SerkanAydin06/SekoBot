@@ -176,6 +176,8 @@ internal sealed partial class Brain
             _easyFights = 0;
         }
         int attackers = state.Targets.Count(t => t.AttacksMe);
+        bool fellFast = _fellFast;
+        _fellFast = false;
         // Those that followed us home from a trip weren't gathered: they say nothing about how many can be.
         if (JustBack(state.Time) || _saving) // nor do the small groups while potions are saved
         {
@@ -189,7 +191,7 @@ internal sealed partial class Brain
             // Healed up after a danger with mobs still on us: what goes wrong next is another one. The number was lowered once until
             // nobody attacked any more (2027-01-01: five dangers in two minutes, 10 mobs allowed all along; in the logs 53 of 231
             // dangers were like that, half of them with the next one within three minutes).
-            if (_fightLowered && state.Hp >= PullSafeHp)
+            if (_fightLowered && state.Hp >= PullSafeHp && !fellFast)
             {
                 _fightLowered = false;
                 _fightMostAttackers = 0;
@@ -200,7 +202,7 @@ internal sealed partial class Brain
                 _fightLowHp = Math.Min(_fightLowHp, hp);
             // Lowered at once: running away the fight looked over for a moment and the bad part was lost, the
             // rest then counted as an easy fight (seen: can %25 → "rahat geçti" → 4 mobs → can %23).
-            if (!_fightLowered && (_fightLowHp < PullDangerHp || _dropping && state.Hp < DropBelow) && _fightMostAttackers >= PullMinMobs && p.PullGroups)
+            if (!_fightLowered && (_fightLowHp < PullDangerHp || fellFast || _dropping && state.Hp < DropBelow) && _fightMostAttackers >= PullMinMobs && p.PullGroups)
             {
                 _dangerAt = state.Time;
                 _easyFights = 0;

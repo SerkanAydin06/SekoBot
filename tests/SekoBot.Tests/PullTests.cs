@@ -433,6 +433,26 @@ public class PullSizeTests
     }
 
     [Fact]
+    public void Running_away_counts_though_a_potion_works_the_next_moment()
+    {
+        var p = new BotProfile { LeashMeters = 0, SkillEverySec = new int[5], AutoSkills = false, PullGroups = true, PullMaxMobs = 9 };
+        var brain = new Brain(() => p);
+        brain.Start(TimeSpan.Zero);
+        var notes = new List<string>();
+        bool Danger() => notes.Any(n => n.StartsWith("Tehlike", StringComparison.Ordinal));
+        void Tick(double t, double hp) => notes.AddRange(brain.Tick(Fight(t, 9, hp)).OfType<NoteAction>().Select(n => n.Text));
+        double t = 0, hp = 1;
+        for (; !Danger() && hp > 0.41; t += 100, hp -= 0.022)
+            Tick(t, hp);
+        Assert.True(Danger());
+        Tick(t, 0.65); // 2027-01-02 08:44: can %47 with 9 on us, the number stayed at 7
+        Assert.Equal(7, brain.PullCap(p));
+        Assert.Single(notes, n => n.Contains("bundan sonra en fazla 7"));
+        Tick(t + 100, 0.65);
+        Assert.Equal(7, brain.PullCap(p));
+    }
+
+    [Fact]
     public void A_second_danger_with_mobs_on_us_all_along_lowers_the_number_again()
     {
         var p = new BotProfile { LeashMeters = 0, SkillEverySec = new int[5], AutoSkills = false, PullGroups = true, PullMaxMobs = 12 };
