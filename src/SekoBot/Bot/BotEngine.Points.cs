@@ -30,6 +30,7 @@ internal sealed partial class BotEngine
         if (!_points.Active && now < _pointsReadAt)
             return;
         _pointsReadAt = now + PointsLookEvery;
+        LookAtQuests(now);
         var view = _world?.ReadPoints();
         _pointsView = view;
         if (view is { Skills.Count: > 0 })

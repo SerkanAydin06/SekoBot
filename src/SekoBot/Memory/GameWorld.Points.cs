@@ -208,7 +208,7 @@ internal sealed partial class GameWorldReader
     }
 
     /// <summary>Where the used elements of the skill map (TMap: a sparse array with a bit per used element) lie.</summary>
-    private IEnumerable<long> SkillValues(long map)
+    private IEnumerable<long> SkillValues(long map, int stride = SkillStride)
     {
         long data = Pointer(map);
         int count = Int32(map + 8) ?? 0;
@@ -220,6 +220,6 @@ internal sealed partial class GameWorldReader
             yield break;
         for (int i = 0; i < count; i++)
             if ((bits[i / 8] & (1 << (i % 8))) != 0)
-                yield return data + (long)i * SkillStride + SkillValue;
+                yield return data + (long)i * stride + SkillValue;
     }
 }
