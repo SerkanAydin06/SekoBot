@@ -57,13 +57,14 @@ internal sealed class AccountsForm : Form
         Controls.Add(_said = Line(""));
         Controls.Add(_about = Line("Şifreyi boş bırakırsan oyunun kutusunda kayıtlı olan kullanılır. Liste yalnız bu bilgisayarda durur."));
         _list = new ProTable { RowUnits = 50, EmptyIcon = "users", EmptyTitle = "Henüz hesap yok", EmptyText = "Hesap yokken oyunun kendi kayıtlı bilgileriyle girilir." };
-        _list.SetColumns(new ProTable.Column("HESAP", 200, Flex: true, Sorts: false), new ProTable.Column("KARAKTER", 130, Sorts: false),
-            new ProTable.Column("SIRASI", 150, Sorts: false), new ProTable.Column("GİRİŞ", 130, Sorts: false), new ProTable.Column("", 60, Sorts: false));
+        _list.SetColumns(new ProTable.Column("HESAP", 200, Flex: true, Sorts: false), new ProTable.Column("KARAKTER", 120, Sorts: false),
+            new ProTable.Column("SIRADA NE YAPSIN", 130, Sorts: false), new ProTable.Column("SIRASI", 130, Sorts: false), new ProTable.Column("GİRİŞ", 130, Sorts: false), new ProTable.Column("", 60, Sorts: false));
         _list.Buttons.Add(2);
         _list.Buttons.Add(3);
         _list.Buttons.Add(4);
+        _list.Buttons.Add(5);
         _list.Cell = Draw;
-        _list.Tip = (row, column) => row >= _book.Accounts.Count ? null : column == 2 ? "Sırayla oynarken bu hesap kaç saat kassın; değiştirmek için bas." : column == 3 ? "Seçili hesapla girilir; seçiliye yeniden basınca oyunun kendi kayıtlı bilgilerine dönülür." : null;
+        _list.Tip = (row, column) => row >= _book.Accounts.Count ? null : column == 2 ? "Sırası gelince bu hesap ne yapsın: farm, pazar ya da balık; değiştirmek için bas." : column == 3 ? "Sırayla oynarken bu hesap kaç saat çalışsın; değiştirmek için bas." : column == 4 ? "Seçili hesapla girilir; seçiliye yeniden basınca oyunun kendi kayıtlı bilgilerine dönülür." : null;
         _list.ButtonClicked += (row, column) => { if (row < _book.Accounts.Count) Clicked(_book.Accounts[row], column); };
         Controls.Add(_list);
         Load += (_, _) => { Fx.Polish(this); Arrange(); Fill(); _timer.Start(); };
@@ -107,11 +108,36 @@ internal sealed class AccountsForm : Form
         }
         _book.SetRotate(!_book.Rotate, _character());
         _changed();
-        Say(_book.Rotate ? "Açıldı. Süresi dolan hesaptan çıkılıp sıradakiyle girilir; her karakter kendi farm alanında kasar (BELLEK modunda)."
+        Say(_book.Rotate ? "Açıldı. Süresi dolan hesaptan çıkılıp sıradakiyle girilir; her hesap kendi işini yapar (BELLEK modunda)."
             : "Kapatıldı. Oynayan hesapla devam edilir.");
     });
 
-    /// <summary>How long the account farms in its turn, picked from a menu.</summary>
+    private static string WorkName(int work) => work switch { Account.Market => "Pazar", Account.Fishing => "Balık", _ => "Farm" };
+
+    /// <summary>What the account does in its turn, picked from a menu.</summary>
+    private void PickWork(Account account)
+    {
+        var menu = new ContextMenuStrip { Font = _text };
+        DarkMenu.Use(menu);
+        foreach (int work in new[] { Account.Farm, Account.Market, Account.Fishing })
+        {
+            var item = new ToolStripMenuItem((account.Work == work ? "✓  " : "     ") + WorkName(work));
+            item.Click += (_, _) => Try(() =>
+            {
+                account.Work = work;
+                _book.Save();
+                _changed();
+                Say(work == Account.Fishing ? "Sırası gelince balık tutacak. Oltası elinde, karakter su kenarında suya dönük bırakılmış olmalı."
+                    : work == Account.Market ? "Sırası gelince pazarı takip edecek. Karakter pazarın olduğu yerde bırakılmış olmalı."
+                    : "Sırası gelince kendi farm alanında kasacak.");
+            });
+            menu.Items.Add(item);
+        }
+        menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
+        menu.Show(Cursor.Position);
+    }
+
+    /// <summary>How long the account works in its turn, picked from a menu.</summary>
     private void PickHours(Account account)
     {
         var menu = new ContextMenuStrip { Font = _text };
@@ -154,8 +180,10 @@ internal sealed class AccountsForm : Form
     private void Clicked(Account account, int column)
     {
         if (column == 2)
-            PickHours(account);
+            PickWork(account);
         else if (column == 3)
+            PickHours(account);
+        else if (column == 4)
             Try(() =>
             {
                 _book.Chosen = _book.Chosen == account.Name ? "" : account.Name;
@@ -163,7 +191,7 @@ internal sealed class AccountsForm : Form
                 _changed();
                 Say(_book.Chosen.Length > 0 ? "Seçildi. Oyun giriş ekranındayken Başlat'a basınca bu hesapla girilir." : "Oyunun kendi kayıtlı bilgileriyle girilecek.");
             });
-        else if (column == 4 && AskBox.Ask(this, "Hesaplar", $"{account.Name} listeden silinsin mi?", "Yalnız bu bilgisayardaki kayıt silinir, oyundaki hesaba bir şey olmaz.", "Sil", "Vazgeç"))
+        else if (column == 5 && AskBox.Ask(this, "Hesaplar", $"{account.Name} listeden silinsin mi?", "Yalnız bu bilgisayardaki kayıt silinir, oyundaki hesaba bir şey olmaz.", "Sil", "Vazgeç"))
             Try(() => { _book.Remove(account.Name); _changed(); Say("Silindi."); });
     }
 
@@ -188,6 +216,9 @@ internal sealed class AccountsForm : Form
                 Cells.Line(g, a.Character.Length > 0 ? a.Character : "Henüz girilmedi", _text, r, a.Character.Length > 0 ? Theme.Text : Theme.Faint);
                 break;
             case 2:
+                Cells.Line(g, WorkName(a.Work), _bold, r, over ? Theme.GoldLight : a.Hours > 0 && _book.Rotate ? Theme.Text : Theme.Muted);
+                break;
+            case 3:
             {
                 string hours = a.Hours > 0 ? $"{a.Hours:0.#} saat" : "Sırada değil";
                 var color = over ? Theme.GoldLight : a.Hours > 0 && _book.Rotate ? Theme.Text : Theme.Muted;
@@ -200,10 +231,10 @@ internal sealed class AccountsForm : Form
                 Cells.Line(g, Time(Math.Max(0, a.Hours * 60 - a.PlayedMinutes)) + " kaldı", _small, r with { Y = r.Y + P(25), Height = P(18) }, Theme.GoldLight);
                 break;
             }
-            case 3:
+            case 4:
                 Cells.Line(g, chosen ? "✓ Seçili" : "Bu hesapla gir", _bold, r, chosen || over ? Theme.GoldLight : Theme.Muted);
                 break;
-            case 4:
+            case 5:
                 Cells.Line(g, "Sil", _bold, r, over ? Theme.Red : Theme.Muted);
                 break;
         }

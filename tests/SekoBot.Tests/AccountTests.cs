@@ -91,6 +91,34 @@ public class AccountTests
     }
 
     [Fact]
+    public void Each_account_keeps_its_own_work()
+    {
+        string file = Path.Combine(Path.GetTempPath(), "sekobot-test-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            // A list from before there was a choice: all of them farm.
+            File.WriteAllText(file, """{"Accounts":[{"Name":"bir","Hours":3,"PlayedMinutes":64},{"Name":"iki","Hours":3}],"Rotate":true}""");
+            var book = AccountBook.Load(file);
+            Assert.All(book.Accounts, a => Assert.Equal(Account.Farm, a.Work));
+            book.Accounts[1].Work = Account.Fishing;
+            book.Save();
+            var again = AccountBook.Load(file);
+            Assert.Equal(Account.Fishing, again.After("bir")!.Work);
+            Assert.Equal(64, again.Accounts[0].PlayedMinutes);
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public void Work_that_does_not_begin_is_tried_for_a_minute()
+    {
+        var at = new DateTime(2027, 1, 2, 15, 0, 0);
+        Assert.Equal(SekoBot.UI.MainForm.Idle.Wait, SekoBot.UI.MainForm.NotBegun(at, at, at.AddSeconds(4)));
+        Assert.Equal(SekoBot.UI.MainForm.Idle.TryAgain, SekoBot.UI.MainForm.NotBegun(at, at, at.AddSeconds(10)));
+        Assert.Equal(SekoBot.UI.MainForm.Idle.Over, SekoBot.UI.MainForm.NotBegun(at, at.AddSeconds(50), at.AddSeconds(60)));
+    }
+
+    [Fact]
     public void Turns_need_two_accounts_and_go_on_with_the_one_playing()
     {
         string folder = Directory.CreateTempSubdirectory().FullName, file = Path.Combine(folder, AccountBook.FileName);

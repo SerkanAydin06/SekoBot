@@ -36,6 +36,8 @@ internal sealed partial class BotEngine
     /// <summary>A fish is hooked: the picture question is showing and waits for the player (true), or gone (false).</summary>
     public event Action<bool>? FishQuestion;
     public event Action<string>? FishingFinished;
+    /// <summary>The last fishing or market watch ended by itself (no bait, the character dead, an error): not stopped, not thrown out.</summary>
+    public bool ActivityEndedItself { get; set; }
 
     /// <summary>A cast that didn't start fishing within this long failed.</summary>
     internal static readonly TimeSpan CastTakes = TimeSpan.FromSeconds(3);
@@ -89,7 +91,7 @@ internal sealed partial class BotEngine
             lock (_fishLog)
                 _fishLog.Clear();
         }
-        FishingPaused = false;
+        FishingPaused = ActivityEndedItself = false;
         FishingSince = _fishToldAt = DateTime.Now;
         _fishTask = Task.Run(async () =>
         {
@@ -105,6 +107,7 @@ internal sealed partial class BotEngine
             var (casts, pulled, hooked, missed, caught) = FishCounts;
             if (casts > 0)
                 message += $" ({caught}/{casts} atış yakalandı, %{100.0 * caught / casts:0} başarı, {missed} kaçtı)" + (FishCatch.Words() is { Length: > 0 } worth ? " · pazar değeri " + worth : "");
+            ActivityEndedItself = !cts.IsCancellationRequested && !KickedWhileWorking;
             _fishStatus = message;
             _log(message);
             FishQuestion?.Invoke(false);

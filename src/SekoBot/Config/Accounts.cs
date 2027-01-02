@@ -13,9 +13,14 @@ internal sealed class Account
     public string Character { get; set; } = "";
     /// <summary>When the game said the account is closed.</summary>
     public DateTime? Closed { get; set; }
-    /// <summary>Hours of farming in one turn when the accounts are played in turn; 0: left out.</summary>
+    /// <summary>What it does in its turn (the user, 2027-01-02: "biri pazar biri farm biri balık yapacak"): <see cref="Farm"/>,
+    /// <see cref="Market"/> or <see cref="Fishing"/>, the numbers of the pages at the top.</summary>
+    public int Work { get; set; }
+    public const int Farm = 0, Market = 1, Fishing = 2;
+
+    /// <summary>Hours of work in one turn when the accounts are played in turn; 0: left out.</summary>
     public double Hours { get; set; } = 3;
-    /// <summary>Farmed in the turn going on.</summary>
+    /// <summary>Worked in the turn going on.</summary>
     public double PlayedMinutes { get; set; }
 
     [System.Text.Json.Serialization.JsonIgnore]

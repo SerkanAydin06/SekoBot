@@ -378,7 +378,8 @@ internal sealed partial class MainForm
             UpdateControls();
             return;
         }
-        StartWork(e, resume.Mode, resume.Why ?? "Oyuna yeniden girildi");
+        if (!StartWork(e, resume.Mode, resume.Why ?? "Oyuna yeniden girildi") && TakingTurns && resume.Mode != FarmMode)
+            _notBegun = (resume.Mode, now, now);
     }
 
     /// <summary>The work this SekoBot was doing, to go back to (the character last seen in the game).</summary>

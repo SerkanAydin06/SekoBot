@@ -55,7 +55,8 @@ internal sealed partial class MainForm
                 {
                     _rest = RestStage.Quieting;
                     _restStageAt = now;
-                    _quietLongTold = false;
+                    _quietLongTold = _activityStopping = false;
+                    _leftWork = null;
                     return;
                 }
                 if (!_profile.LogoutBreaks)
@@ -82,6 +83,16 @@ internal sealed partial class MainForm
                 return;
 
             case RestStage.Quieting:
+                if (ActivityLeft(e) is { } left)
+                {
+                    if (!left)
+                        return;
+                    _rest = RestStage.LoggingOut;
+                    _restStageAt = now;
+                    _logoutPressedAt = DateTime.MinValue;
+                    WriteLog("🔁 Hesap değişimi: oyundan çıkılıyor (Oturumu kapat).");
+                    return;
+                }
                 if (!e.BotRunning)
                 {
                     // Stopped meanwhile (by the user, Telegram…): no break now.
@@ -98,6 +109,7 @@ internal sealed partial class MainForm
                     }
                     return;
                 }
+                _leftWork = FarmMode;
                 Remember(e);
                 e.QuietFor(null);
                 StopBot(_turnTo != null ? "hesap değişimi" : "oyundan çıkış molası", hold: true);
@@ -110,10 +122,9 @@ internal sealed partial class MainForm
             case RestStage.LoggingOut:
                 if (onLogin && _turnTo is { } next)
                 {
-                    int mode = _resume?.Mode ?? FarmMode;
                     EndRest(null);
                     _turnTo = next;
-                    TakeTurn(e, mode);
+                    TakeTurn(e);
                     return;
                 }
                 if (onLogin)
@@ -130,12 +141,12 @@ internal sealed partial class MainForm
                 if (now - _restStageAt > LogoutTimeout)
                 {
                     WriteLog("☕ Oyundan çıkılamadı ('Oturumu kapat' görünmedi ya da çalışmadı); " +
-                             (_turnTo != null ? $"bu hesapla farma devam, hesap değişimi {TurnAgainAfter.TotalMinutes:0} dakika sonra yeniden denenecek." : "mola atlandı, farma devam."));
+                             (_turnTo != null ? $"bu hesapla devam, hesap değişimi {TurnAgainAfter.TotalMinutes:0} dakika sonra yeniden denenecek." : "mola atlandı, farma devam."));
                     _turnNotBefore = now + TurnAgainAfter;
                     if (e.GameMenuButton(BotEngine.LogoutKey) != null)
                         e.OpenGameMenu(); // the menu shut again
                     _resume = null;
-                    EndRest(e);
+                    EndRest(_leftWork != null ? e : null, _leftWork ?? FarmMode);
                     return;
                 }
                 // Pressed: the game may count down before it lets go (not pressed again meanwhile — Esc would stop it).
@@ -193,6 +204,10 @@ internal sealed partial class MainForm
     private bool CancelGoingOn(string reason)
     {
         PinnedCancel();
+        WorkOverForget();
+        // A change of account out of the market, fishing or nothing at all: nothing of a farm's break waits there.
+        if (_turnTo != null && _rest == RestStage.LoggingOut && !WaitingToGoOn)
+            _rest = RestStage.None;
         _turnTo = null;
         if (!WaitingToGoOn && GoingBack)
         {
@@ -223,13 +238,13 @@ internal sealed partial class MainForm
     }
 
     /// <summary>The break over; with <paramref name="farmOn"/> the farm started again at once (no logout happened).</summary>
-    private void EndRest(BotEngine? farmOn)
+    private void EndRest(BotEngine? goOn, int work = FarmMode)
     {
         _rest = RestStage.None;
         _played = TimeSpan.Zero;
         _lastPlayTick = DateTime.MinValue;
         _turnTo = null;
-        if (farmOn != null)
-            StartWork(farmOn, FarmMode, "Mola yapılamadı");
+        if (goOn != null && !StartWork(goOn, work, "Oyundan çıkılamadı") && work != FarmMode)
+            _notBegun = (work, DateTime.Now, DateTime.Now);
     }
 }

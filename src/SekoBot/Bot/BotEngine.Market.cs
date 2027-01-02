@@ -610,6 +610,7 @@ internal sealed partial class BotEngine
                 message = "🛒 Oyundan atıldı, giriş ekranında (bakım ya da bağlantı koptu); pazar takibi durdu.";
                 Notify(message);
             }
+            ActivityEndedItself = MarketWatching && !cts.IsCancellationRequested && !KickedWhileWorking;
             MarketWatchFailed = fault && MarketWatching && input.FatalError == null;
             MarketWatching = false;
             _marketStatus = message;
@@ -625,6 +626,7 @@ internal sealed partial class BotEngine
         if (!CanUseMarket(out error) || !TryOpenActivityInput(out var input, out error))
             return false;
         MarketWatching = continuous;
+        ActivityEndedItself = false;
         MarketSince = DateTime.Now;
         RunMarketTask(input, token => ScanMarketAsync(input, continuous, token), ScanFault);
         return true;
