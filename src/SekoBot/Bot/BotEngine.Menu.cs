@@ -11,6 +11,7 @@ internal sealed partial class BotEngine
     private async Task WatchMenuAsync(CancellationToken cancel)
     {
         var rescue = new MenuRescue();
+        var still = new StillGame();
         while (!cancel.IsCancellationRequested)
         {
             await Task.Delay(MenuRescue.Every, cancel);
@@ -19,6 +20,8 @@ internal sealed partial class BotEngine
                 MenuMode.End(_window.Handle);
             if (tell)
                 _log("⚠ Oyun penceresi Alt menüsünde takılı kalmıştı (oyun durur, bot göremez); menü kapatıldı.");
+            if (still.Tick(GameStillMsNow, BotRunning && !GameMinimized))
+                _log($"⚠ Oyun {StillGame.TellMs / 1000} saniyedir hiçbir şey çizmiyor; bot göremediği için duruyor, oyun çizmeye başlayınca devam edecek.");
         }
     }
 }
