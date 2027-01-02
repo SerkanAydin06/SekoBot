@@ -15,7 +15,7 @@ internal static class TelegramText
         ("durum", "Bot ne yapıyor: can, EXP, çanta, iksir, kazanç"),
         ("ekran", "Oyun ekranının fotoğrafı"),
         ("pano", "Bütün botların şu anki durumu, tek resimde"),
-        ("rapor", "Bütün botların kazancı, grafikli resim (rapor dün / hafta / ay)"),
+        ("rapor", "Bütün botların kazancı, grafikli resim (rapor dün / hafta / ay / toplam)"),
         ("ara", "Pazarda eşya ara: /ara dolunay +8"),
         ("fiyat", "Eşyanın fiyatı gün gün, grafikli resim: /fiyat kutsama"),
         ("izle", "Ucuza çıkınca haber ver: /izle dolunay +8 5m"),
@@ -53,7 +53,7 @@ internal static class TelegramText
         "/durum — bot ne yapıyor; can, mana, EXP, çanta, iksir, kazanılan yang, kesilen mob, ölüm\n" +
         "/ekran — oyun ekranının o anki fotoğrafı\n" +
         "/pano — bütün botların şu anki durumu tek resimde: can, EXP, mob, yang, çanta, son 12 saat.\n" +
-        "/rapor — bütün botların bugünkü kazancı, grafikli resim. \"/rapor dün\", \"/rapor hafta\", \"/rapor ay\" da olur.\n" +
+        "/rapor — bütün botların bugünkü kazancı, çalışma süresi ve iksiri, grafikli resim. \"/rapor dün\", \"/rapor hafta\", \"/rapor ay\", \"/rapor toplam\" da olur.\n" +
         "/oneri — kayıtlardan çıkan öneriler: daha verimli farm yeri, satılacak değerli eşya, dağıtılmamış puan, yavaş bağlantı.\n" +
         "/servet — her karakterin yangı, çantasının ve üstündekilerin değeri.\n" +
         "/olum — son 24 saatin ölümleri ve sebepleri.  /hedef — hedeflere ne kadar kaldı.\n" +

@@ -87,7 +87,7 @@ internal static partial class Meaning
         {
             string? about = Is("ping", "pingler") || Has("baglanti") ? "ping" : Has("olum", "olen", "oldur") ? "olum" : Has("hedef") ? "hedef"
                 : Has("firsat", "alsat", "al-sat") ? "firsat" : Has("oneri", "tavsiye") ? "oneri" : Has("alislar", "alinan", "aldikl") ? "alislar" : Has("oyuncu") ? "oyuncular" : Has("aranan") ? "arananlar" : Is("plan", "planlar", "planlari") ? "planlar"
-                : Has("rapor", "kazanc", "kazandi") ? "rapor " + (Has("dun") ? "dün" : Has("hafta") ? "hafta" : Is("ay", "aylik") ? "ay" : "bugün")
+                : Has("rapor", "kazanc", "kazandi") ? "rapor " + (Has("dun") ? "dün" : Has("hafta") ? "hafta" : Is("ay", "aylik") ? "ay" : Has("toplam") ? "toplam" : "bugün")
                 : Is("durum", "botlar", "bot", "ozet") || Has("yapiyor") ? "botlar" : null;
             if (about != null)
                 return about;

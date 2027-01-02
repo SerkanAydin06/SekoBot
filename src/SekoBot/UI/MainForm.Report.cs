@@ -25,13 +25,13 @@ internal sealed partial class MainForm
         };
     }
 
-    /// <returns>Null: sent. Empty: nobody farmed then. Else what went wrong.</returns>
+    /// <returns>Null: sent. Empty: nobody worked then. Else what went wrong.</returns>
     private static async Task<string?> SendReportAsync(string token, string chat, Growth.Span span, CancellationToken cancel)
     {
         var now = DateTime.Now;
         var (all, book) = await Task.Run(() => (Growth.All(AllLogs.HostFolder), PlayerBook.Read(AllLogs.HostFolder)), cancel);
         return ReportPicture.Make(all, span, now, ReportPicture.Killers(book, span, now)) is { } picture
-            ? await TelegramNotifier.SendScreenshotAsync(token, chat, picture, cancel) : "";
+            ? await TelegramNotifier.SendScreenshotAsync(token, chat, picture, cancel, buttons: ReportPicture.Buttons) : "";
     }
 
     /// <summary>After nine in the morning, once a day: yesterday's picture.</summary>

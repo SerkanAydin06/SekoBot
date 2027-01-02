@@ -30,6 +30,8 @@ public class MeaningTests
     [InlineData("Fasulyeli Hamur fiyatı", "fiyat Fasulyeli Hamur")]
     [InlineData("dünkü rapor", "rapor dün")]
     [InlineData("haftalık kazanç", "rapor hafta")]
+    [InlineData("toplam rapor", "rapor toplam")]
+    [InlineData("günlük rapor", "rapor bugün")]
     [InlineData("fırsatlar", "firsat")]
     [InlineData("servetim ne kadar oldu", "servet")]
     [InlineData("izle inci 5m", "izle inci 5m")]

@@ -45,7 +45,7 @@ internal sealed partial class MainForm
             {
                 var (span, now) = (ReportPicture.SpanOf(words), DateTime.Now);
                 var picture = await Task.Run(() => ReportPicture.Make(Growth.All(AllLogs.HostFolder), span, now, ReportPicture.Killers(PlayerBook.Read(AllLogs.HostFolder), span, now)));
-                answer(new(picture == null ? $"{ReportPicture.TitleOf(span, now)}: kayıt yok." : "", [[new("Dün", "rapor dün"), new("Hafta", "rapor hafta"), new("Ay", "rapor ay")]], picture));
+                answer(new(picture == null ? $"{ReportPicture.TitleOf(span, now)}: kayıt yok." : "", ReportPicture.Buttons, picture));
                 return;
             }
             // One answer in several parts (the screens, then who gave none): the words under the picture don't take its place.

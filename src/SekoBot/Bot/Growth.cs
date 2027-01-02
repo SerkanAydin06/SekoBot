@@ -25,6 +25,8 @@ internal sealed class GrowthHour
     /// <summary>The EXP bonus the game showed (percent), on average over the hour's farming, and out of how many looks; null: not told.</summary>
     public double? Bonus { get; set; }
     public int BonusLooks { get; set; }
+    /// <summary>Potions drunk: only in what is kept of the time before the hours (<see cref="Growth.Older"/>).</summary>
+    public int Potions { get; set; }
 
     public void NoteBonus(int percent)
     {
@@ -37,7 +39,7 @@ internal sealed class GrowthHour
 internal sealed record GrowthMark(DateTime At, double Run, int Kills, long Exp, long Yang, int Deaths, int? Potions = null);
 
 /// <summary>
-/// The hours of one character, kept 90 days beside its log on the computer that shows every bot (tum-gunlukler\NAME.gelisim.json):
+/// The hours of one character, kept 90 days (after that a sum a month) beside its log on the computer that shows every bot (tum-gunlukler\NAME.gelisim.json):
 /// the bots send only the counters of the run they are in, so what was added since the last look is put into the hours it was
 /// earned in. The first time, the runs written in the character's logs are taken in as well.
 /// </summary>
@@ -47,6 +49,8 @@ internal sealed partial class Growth
     internal const int KeepDays = 90;
 
     public List<GrowthHour> Hours { get; set; } = [];
+    /// <summary>What was earned before the hours kept, a sum a month, its start as the hour: the report's "toplam" loses nothing.</summary>
+    public List<GrowthHour> Older { get; set; } = [];
     public GrowthMark? Last { get; set; }
     /// <summary>The same by the place farmed at, a day at a time.</summary>
     public List<PlaceDay> Places { get; set; } = [];
@@ -208,13 +212,39 @@ internal sealed partial class Growth
                 at.Kept.NoteUse(use, now);
             if (now - at.SavedAt >= TimeSpan.FromMinutes(1))
             {
-                at.Kept.Hours.RemoveAll(h => h.At < now.AddDays(-KeepDays));
-                at.Kept.Places.RemoveAll(d => d.Day < now.AddDays(-KeepDays));
+                at.Kept.PutAway(now.AddDays(-KeepDays));
                 Trouble.WriteSafely(path, JsonSerializer.Serialize(at.Kept));
                 (at.SavedAt, at.Stamp) = (now, File.GetLastWriteTimeUtc(path));
             }
             Open[path] = at;
         }
+    }
+
+    /// <summary>Hours and places before <paramref name="until"/> taken out, what they held added to their month.</summary>
+    internal void PutAway(DateTime until)
+    {
+        GrowthHour Month(DateTime at)
+        {
+            var start = new DateTime(at.Year, at.Month, 1);
+            if (Older.Find(m => m.At == start) is not { } month)
+                Older.Add(month = new GrowthHour { At = start });
+            return month;
+        }
+        foreach (var h in Hours.Where(h => h.At < until))
+        {
+            var m = Month(h.At);
+            m.Farm += h.Farm;
+            m.Other += h.Other;
+            m.Kills += h.Kills;
+            m.Exp += h.Exp;
+            m.Yang += h.Yang;
+            m.Deaths += h.Deaths;
+            m.Level = Math.Max(m.Level, h.Level);
+        }
+        foreach (var d in Places.Where(d => d.Day < until))
+            Month(d.Day).Potions += d.Potions;
+        Hours.RemoveAll(h => h.At < until);
+        Places.RemoveAll(d => d.Day < until);
     }
 
     private static Growth FromLogs(string folder, string name, DateTime until)
@@ -262,7 +292,7 @@ internal sealed partial class Growth
 
     // ── What the window shows ──
 
-    internal enum Span { Today, Yesterday, Week, Month }
+    internal enum Span { Today, Yesterday, Week, Month, All }
 
     /// <summary>The span's start and end, and whether its bars are hours (else days).</summary>
     internal static (DateTime From, DateTime To, bool Hourly) Range(Span span, DateTime now) => span switch
@@ -270,6 +300,7 @@ internal sealed partial class Growth
         Span.Today => (now.Date, now.Date.AddDays(1), true),
         Span.Yesterday => (now.Date.AddDays(-1), now.Date, true),
         Span.Week => (now.Date.AddDays(-6), now.Date.AddDays(1), false),
+        Span.All => (DateTime.MinValue, now.Date.AddDays(1), false),
         _ => (now.Date.AddDays(-29), now.Date.AddDays(1), false),
     };
 
@@ -291,5 +322,8 @@ internal sealed partial class Growth
                 ? [.. Enumerable.Range(0, TimeUse.Names.Length).Select(i => told.Sum(u => u[i]))] : null);
     }
 
-    public IEnumerable<GrowthHour> Within(DateTime from, DateTime to) => Hours.Where(h => h.At >= from && h.At < to);
+    public IEnumerable<GrowthHour> Within(DateTime from, DateTime to) => Older.Concat(Hours).Where(h => h.At >= from && h.At < to);
+
+    /// <summary>Potions drunk on whole days (<paramref name="from"/> and <paramref name="to"/> are midnights).</summary>
+    public int PotionsIn(DateTime from, DateTime to) => Within(from, to).Sum(h => h.Potions) + Places.Where(d => d.Day >= from && d.Day < to).Sum(d => d.Potions);
 }

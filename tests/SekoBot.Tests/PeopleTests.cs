@@ -114,5 +114,42 @@ public class PeopleTests
         var picture = ReportPicture.Make(all, Growth.Span.Yesterday, now, [("Tilki", 2)]);
         Assert.Equal([0xFF, 0xD8], picture!.Take(2).Select(b => (int)b));
         Assert.Equal([Growth.Span.Yesterday, Growth.Span.Week, Growth.Span.Today], new[] { "dün", " HAFTA", "" }.Select(ReportPicture.SpanOf));
+        Assert.Equal(Growth.Span.All, ReportPicture.SpanOf("Toplam"));
+        // A day of fishing alone is in the report too.
+        var fisher = new Growth();
+        fisher.Note(new GrowthMark(now, 90, 0, 0, 0, 0), false, 12);
+        Assert.NotNull(ReportPicture.Make(new() { ["Veli"] = fisher }, Growth.Span.Today, now, []));
+    }
+
+    [Fact]
+    public void WhatIsPutAwayStaysInTheTotal()
+    {
+        var day = new DateTime(2027, 1, 10, 12, 0, 0);
+        var growth = new Growth();
+        growth.Add(100, 1_000, 50, 1, 30, day, true, 20);
+        growth.Add(0, 0, 0, 0, 20, day.AddDays(1), false, 20);
+        growth.Add(7, 70, 5, 0, 10, day.AddDays(100), true, 25);
+        growth.Places.Add(new PlaceDay { Day = day.Date, Potions = 9 });
+        growth.Places.Add(new PlaceDay { Day = day.AddDays(100).Date, Potions = 2 });
+        var (from, to, _) = Growth.Range(Growth.Span.All, day.AddDays(100));
+        var before = Growth.SumOf(growth.Within(from, to));
+        growth.PutAway(day.AddDays(50));
+        growth.PutAway(day.AddDays(50)); // again: nothing twice
+        Assert.Equal(before, Growth.SumOf(growth.Within(from, to)));
+        Assert.Equal((30.0 + 10, 20.0, 107, 11), (Math.Round(before.Farm), Math.Round(before.Other), before.Kills, growth.PotionsIn(from, to)));
+        Assert.Single(growth.Older);
+        Assert.Equal(2, growth.PotionsIn(day.AddDays(94).Date, to));
+    }
+
+    [Theory]
+    [InlineData(5, "GÜN GÜN", 6)]
+    [InlineData(60, "HAFTA HAFTA", 9)]
+    [InlineData(200, "AY AY", 7)]
+    public void TheWholeTimeFitsInItsBars(int days, string by, int bars)
+    {
+        var now = new DateTime(2027, 7, 20, 15, 0, 0);
+        var (edges, head, _) = ReportPicture.Bars(Growth.Span.All, now, now.AddDays(-days));
+        Assert.Equal((by, bars), (head, edges.Length - 1));
+        Assert.True(edges[0] <= now.AddDays(-days) && edges[^1] > now);
     }
 }
