@@ -753,6 +753,9 @@ internal sealed partial class BotEngine
         Vec3? spot = null;
         int atSpot = 0, cameraTries = 0;
         bool cameraMoved = false;
+        // Steps back in a row that moved nothing (see HeldFast), and where the camera was last moved for it.
+        int fast = 0;
+        Vec3? cameraSpot = null;
         // Where the character stands and since when it hasn't moved 1 m from there (the camera's last resort).
         Vec3? stillAt = null;
         var stillSince = started;
@@ -855,14 +858,19 @@ internal sealed partial class BotEngine
                 {
                     stillAt = me;
                     stillSince = _clock.Elapsed;
+                    fast = 0;
+                }
+                if (cameraSpot is Vec3 c && me.DistanceXY(c) > CameraClearOf)
+                {
+                    // Out from under it: the camera as it was. Set back 3 m on, it would catch on the same roof again.
+                    cameraSpot = null;
                     cameraTries = 0;
+                    CameraBack();
                 }
                 if (spot is Vec3 s && me.DistanceXY(s) > PinnedSamePlace)
                 {
-                    // Out of there: the camera as it was.
                     spot = null;
                     atSpot = 0;
-                    CameraBack();
                 }
                 if (last is Vec3 l && me.DistanceXY(l) > 30)
                     lastMove = _clock.Elapsed;
@@ -899,20 +907,11 @@ internal sealed partial class BotEngine
                                    || (world.TownNpcs ?? []).Any(n => n.Position.DistanceXY(me) < PassNpcsBy || n.Position.DistanceXY(aheadSpot) < PassNpcsBy);
                     if (blocker == null && !someone)
                     {
-                        groundStucks++;
-                        if (narrow)
-                            narrowStucks++;
                         _log(StuckAt(me, ahead, held, walkedWas ? narrow ? "yürünmüş yol, dar" : "yürünmüş yol" : _onTaught ? "öğretilen rota" : _bareRoute ? "çıplak harita" : "çizilen yol"));
                     }
-                    // Nothing there and held up long (or again here): the ground itself — learned at once, for every trip
-                    // after (the user: "madem orda takılıyor bidakine takılmadan geçtiği yeri denesin").
-                    bool longHold = _clock.Elapsed - stillSince >= TimeSpan.FromSeconds(8);
-                    if (blocker == null && !someone && (longHold || stuckHere.Count(c => Math.Abs(c.X - sx) < 150 && Math.Abs(c.Y - sy) < 150) >= 1)
-                        && _obstacles.Stuck(world.MapName, sx, sy, DateTime.Now, sure: true))
-                        _log("🧱 Burada bir engel var (yakında mob, oyuncu ya da NPC yok); bundan sonra bu noktanın etrafından dolaşılacak.");
-                    if (blocker == null && !someone && _clock.Elapsed - stillSince >= CameraAfter && cameraTries < CameraTriesMost)
+                    if (blocker == null && !someone && CameraDue(_clock.Elapsed - stillSince, fast, cameraTries))
                     {
-                        // The last resort: 20 s without moving a metre, no mob by us — the camera caught on something
+                        // Not even steps back possible, or 20 s without moving a metre, no mob by us — the camera caught on something
                         // (seen in c2's town: the character stood still until the camera was moved). Tilted down (T) and
                         // turned (E) by turns — only these get it free (the user); the walking keys follow the camera.
                         cameraTries++;
@@ -922,6 +921,8 @@ internal sealed partial class BotEngine
                         Let([]);
                         input.Enqueue(new KeyHoldAction(key, ms));
                         cameraMoved = true;
+                        cameraSpot = me;
+                        fast = 0;
                         _log($"📷 Karakter {(_clock.Elapsed - stillSince).TotalSeconds:0} sn'dir hiç kıpırdamıyor; kamera {what} ({cameraTries}. deneme).");
                         await Task.Delay(ms + 300, token);
                         way = walked = null;
@@ -929,15 +930,6 @@ internal sealed partial class BotEngine
                         last = null;
                         continue;
                     }
-                    // A mob next to us or the spot: it was the mob, not the ground (it moves on) — walked round this
-                    // time, not kept for good (the user: "moblar hareketli, takılma olarak görmemeli").
-                    // On a road: a mob too (the user: "yolda engel varsa çok büyük ihtimalle mobtur").
-                    // Held up at the same spot of a road again and again: no mob (mobs move on) — kept after all.
-                    bool again = stuckHere.Count(c => Math.Abs(c.X - sx) < 150 && Math.Abs(c.Y - sy) < 150) >= Brain.SameSpotStucks;
-                    if ((again || _terrain.Of(world.MapName)?.Roads?.OnRoad(sx, sy) != true) && blocker == null && !someone)
-                        _obstacles.Stuck(world.MapName, sx, sy, DateTime.Now);
-                    // Each hold-up at the same place a bigger circle round it (up to 6,6 m: a house, not a stone).
-                    stuckHere.Add(new MapTerrain.Circle(sx, sy, 60 + 100 * Math.Min(6, stuckHere.Count(c => Math.Abs(c.X - sx) < 150 && Math.Abs(c.Y - sy) < 150))));
                     if (blocker is Vec3 mob)
                     {
                         // A mob in the way: a step to the side away from it (not back into the others); held up here
@@ -965,6 +957,33 @@ internal sealed partial class BotEngine
                         await Task.Delay(450, token);
                     }
                     Let([]);
+                    bool heldFast = blocker == null && !someone && World is { } after && HeldFast(me, after.Player);
+                    fast = heldFast ? fast + 1 : 0;
+                    // Held by the camera, not by the ground: nothing to learn here, and no other way to look for.
+                    if (!heldFast || cameraTries >= CameraTriesMost)
+                    {
+                        if (blocker == null && !someone)
+                        {
+                            groundStucks++;
+                            if (narrow)
+                                narrowStucks++;
+                        }
+                        // Nothing there and held up long (or again here): the ground itself — learned at once, for every trip
+                        // after (the user: "madem orda takılıyor bidakine takılmadan geçtiği yeri denesin").
+                        bool longHold = _clock.Elapsed - stillSince >= TimeSpan.FromSeconds(8);
+                        if (blocker == null && !someone && (longHold || stuckHere.Count(c => Math.Abs(c.X - sx) < 150 && Math.Abs(c.Y - sy) < 150) >= 1)
+                            && _obstacles.Stuck(world.MapName, sx, sy, DateTime.Now, sure: true))
+                            _log("🧱 Burada bir engel var (yakında mob, oyuncu ya da NPC yok); bundan sonra bu noktanın etrafından dolaşılacak.");
+                        // A mob next to us or the spot: it was the mob, not the ground (it moves on) — walked round this
+                        // time, not kept for good (the user: "moblar hareketli, takılma olarak görmemeli").
+                        // On a road: a mob too (the user: "yolda engel varsa çok büyük ihtimalle mobtur").
+                        // Held up at the same spot of a road again and again: no mob (mobs move on) — kept after all.
+                        bool again = stuckHere.Count(c => Math.Abs(c.X - sx) < 150 && Math.Abs(c.Y - sy) < 150) >= Brain.SameSpotStucks;
+                        if ((again || _terrain.Of(world.MapName)?.Roads?.OnRoad(sx, sy) != true) && blocker == null && !someone)
+                            _obstacles.Stuck(world.MapName, sx, sy, DateTime.Now);
+                        // Each hold-up at the same place a bigger circle round it (up to 6,6 m: a house, not a stone).
+                        stuckHere.Add(new MapTerrain.Circle(sx, sy, 60 + 100 * Math.Min(6, stuckHere.Count(c => Math.Abs(c.X - sx) < 150 && Math.Abs(c.Y - sy) < 150))));
+                    }
                     heldWay = walked == null && !_onTaught && KeepsWay(atSpot, blocker != null || someone) ? way : null;
                     way = walked = null;
                     lastMove = _clock.Elapsed;

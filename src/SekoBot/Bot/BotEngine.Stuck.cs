@@ -72,6 +72,21 @@ internal sealed partial class BotEngine
     internal const double FrozenMoves = 100;
     /// <summary>The camera tried this many times at most in one place.</summary>
     internal const int CameraTriesMost = 6;
+    /// <summary>The camera is set back to look straight down only this far (10 m) from where it was caught.</summary>
+    internal const double CameraClearOf = 1000;
+
+    /// <summary>
+    /// Whether a step back moved the character nowhere (under 20 cm). A wall ahead lets it step back; the camera caught on a
+    /// roof holds it every way (2027-01-02 18:19, under the gate of Tuva: the same centimetre for 21 s, whichever key).
+    /// </summary>
+    internal static bool HeldFast(Vec3 from, Vec3 afterStepBack) => from.DistanceXY(afterStepBack) < 20;
+
+    /// <summary>
+    /// Whether the camera is moved now: two steps back in a row moved nothing (one, where it was moved already), or the
+    /// character hasn't left its place for <see cref="CameraAfter"/>.
+    /// </summary>
+    internal static bool CameraDue(TimeSpan still, int fast, int tries) =>
+        tries < CameraTriesMost && (still >= CameraAfter || fast >= (tries == 0 ? 2 : 1));
     private Vec3? _pinnedAt;
     private TimeSpan _pinnedSince, _pinnedLast;
 
