@@ -193,7 +193,7 @@ internal static class TelegramNotifier
             // 409: another program reads this bot's messages too (the same bot key in a PARDUS on another computer).
             if ((int)response.StatusCode == 409)
                 return (messages, "Telegram komutları okunamadı: bu Telegram botu başka bir bilgisayardaki PARDUS'ta da açık. " +
-                                  "Komutlar karışmasın diye her bilgisayarda ayrı bot anahtarı kullan ya da birinde \"Telegram komutlarını kabul et\"i kapat.");
+                                  "Ayarlar › Bildirim'de \"Telegram'dan komut al\"ı yalnız ana bilgisayarda açık bırak; öbür makinelerdeki botlar da oradan yönetilir (/botlar).");
             if (!response.IsSuccessStatusCode)
                 return (messages, $"Telegram komutları okunamadı ({(int)response.StatusCode}).");
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancel));

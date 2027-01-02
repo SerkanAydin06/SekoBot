@@ -730,7 +730,9 @@ internal sealed partial class MainForm
             WriteLog(await TelegramNotifier.SendAsync(_profile.TelegramToken, _profile.TelegramChatId, "✅ PARDUS bu sohbete bağlandı; bildirimler buraya gelecek.\nKomutları görmek için /yardim yaz ya da / tuşuna bas.")
                      ?? "Telegram deneme mesajı gönderildi ✓")));
         OnOff(link, "Telegram'dan komut al", "/durum, /ekran, /basla, /dur…", () => _profile.TelegramCommands, v => _profile.TelegramCommands = v,
-            "Botta / yazınca komut menüsü açılır; /yardim hepsini anlatır. Yalnız bu sohbete cevap verilir.");
+            "Botta / yazınca komut menüsü açılır; /yardim hepsini anlatır. Yalnız bu sohbete cevap verilir.\n" +
+            "Birden çok bilgisayar: hepsine aynı bot anahtarını yaz, bunu yalnız ana bilgisayarda (\"Tüm günlükler\"in açık olduğu) açık bırak. " +
+            "Oradan /botlar hepsini listeler, \"/dur ali\" öbür makinedeki botu durdurur.");
         var reports = Group(page, "Rapor ve sistem", "trend", 0);
         OnOff(reports, "Sabah raporu", "Her sabah 09:00'da dünün özeti (resim).", () => _profile.TelegramReport, v => _profile.TelegramReport = v);
         OnOff(reports, "Bot susarsa haber ver", "Haber gelmeyen, mob kesmeyen ya da duran bot.", () => _profile.TelegramWatch, v => _profile.TelegramWatch = v,
