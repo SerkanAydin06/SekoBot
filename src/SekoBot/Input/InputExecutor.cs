@@ -843,6 +843,16 @@ internal sealed class InputExecutor : IDisposable
     /// a key event, hence the Alt tap first.</summary>
     private bool BringGameToFront()
     {
+        // One at a time: a job's watch and its click did it at once, and the second one's Alt went into the game the first
+        // had just brought forward (its menu opened and it stood still, see MenuMode).
+        lock (FrontGate)
+            return BringGameToFrontLocked();
+    }
+
+    private static readonly object FrontGate = new();
+
+    private bool BringGameToFrontLocked()
+    {
         if (Win32.GetForegroundWindow() == _window.Handle)
             return true;
         if (_driverMode)
@@ -860,13 +870,7 @@ internal sealed class InputExecutor : IDisposable
             catch (InvalidOperationException) { }
         }
         else
-        {
-            var alt = new Win32.INPUT { type = Win32.INPUT_KEYBOARD };
-            alt.u.ki.wVk = 0x12; // VK_MENU
-            var altUp = alt;
-            altUp.u.ki.dwFlags = Win32.KEYEVENTF_KEYUP;
-            Win32.SendInput(2, [alt, altUp], Marshal.SizeOf<Win32.INPUT>());
-        }
+            MenuMode.TapAlt();
         Win32.SetForegroundWindow(_window.Handle);
         if (Win32.GetForegroundWindow() == _window.Handle)
             return true;

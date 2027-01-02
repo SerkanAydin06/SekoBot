@@ -613,13 +613,7 @@ internal sealed partial class MainForm
     {
         // Brought forward, the button looked at, pressed.
         if (!SekoBot.Input.InputDriver.Enabled)
-        {
-            var alt = new Win32.INPUT { type = Win32.INPUT_KEYBOARD };
-            alt.u.ki.wVk = 0x12;
-            var altUp = alt;
-            altUp.u.ki.dwFlags = Win32.KEYEVENTF_KEYUP;
-            Win32.SendInput(2, [alt, altUp], System.Runtime.InteropServices.Marshal.SizeOf<Win32.INPUT>());
-        }
+            MenuMode.TapAlt();
         Win32.SetForegroundWindow(window);
         Thread.Sleep(400);
         // Refused (2026-12-15 13:23: with the USB board no Alt is sent, the desktop kept the focus, the button never

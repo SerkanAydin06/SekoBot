@@ -157,6 +157,7 @@ internal sealed partial class BotEngine : IDisposable
         _writer = channel.Writer;
         StartCapture(CaptureFactory.Create(_window, previewFps, _log));
         _loop = Task.Run(() => RunAsync(channel.Reader, _cts.Token));
+        Background.Run(() => Background.SuperviseAsync(WatchMenuAsync, "Oyun menüsü nöbeti", _cts.Token), "Oyun menüsü nöbeti");
     }
 
     private bool _previewShown = true;
