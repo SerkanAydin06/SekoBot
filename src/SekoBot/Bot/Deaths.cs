@@ -90,6 +90,17 @@ internal static class DeathStory
     internal const int CrowdAgo = 50;
     internal const double FastWithin = 5, LateAwayHp = 20;
 
+    /// <summary>The death in a few words for Telegram.</summary>
+    internal static string Notice(DeathNote? d, int deaths, bool revives)
+    {
+        string end = (deaths > 0 ? $"Bu oturumda {deaths}. ölüm" : "Karakter yerde") + (revives ? "; dirilip devam edecek." : "; diriltme kapalı, bekliyor.");
+        if (d == null)
+            return "💀 Karakter öldü.\n" + end;
+        var told = Of(d);
+        string where = string.Join(" · ", new[] { d.Map, d.Level > 0 ? $"Sv {d.Level}" : "" }.Where(t => t.Length > 0));
+        return "💀 Karakter öldü" + (where.Length > 0 ? $" ({where})" : "") + $"\nSebep: {told.Title}\n" + string.Join(" ", told.Facts) + "\n" + end;
+    }
+
     public static Told Of(DeathNote d)
     {
         var m = d.Marks;

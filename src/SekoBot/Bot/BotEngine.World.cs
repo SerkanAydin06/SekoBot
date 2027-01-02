@@ -247,9 +247,6 @@ internal sealed partial class BotEngine
     }
 
     private readonly Dictionary<string, TimeSpan> _notified = [];
-    /// <summary>A command hint for Telegram ("/basla"): only the first PARDUS reads Telegram, the others' hints would
-    /// start the first one.</summary>
-    internal static string Hint(string line) => Instance.IsFirst ? "\n" + line : "";
     private bool _telegramFailed;
     private bool _wasDead;
     private int _lastLevel;
@@ -269,9 +266,11 @@ internal sealed partial class BotEngine
             _notified[text] = now;
         }
         string message = $"PARDUS · {(CharacterName.Length > 0 ? CharacterName : _window.Title)}\n{text}";
+        var buttons = UI.TelegramHub.Under(text, CharacterName, UI.TelegramHub.Read(p));
         Background.Run(async () =>
         {
-            string? error = await Update.TelegramNotifier.SendSurelyAsync(p.TelegramToken, p.TelegramChatId, message);
+            string? error = await Update.TelegramNotifier.SendSurelyAsync(p.TelegramToken, p.TelegramChatId, message, buttons,
+                waiting: wrong => _log("Telegram bildirimi bekliyor, gönderilene kadar yeniden denenecek: " + wrong));
             if (error != null && !_telegramFailed)
             {
                 _telegramFailed = true;
@@ -286,7 +285,9 @@ internal sealed partial class BotEngine
     private void NotifyEvents(WorldSnapshot world)
     {
         if (world.Dead && !_wasDead)
-            Notify("☠ Karakter öldü" + (Profile.ReviveOnDeath ? "; yeniden başlatılıyor." : "."));
+            _deathToTell = _clock.Elapsed;
+        else if (_deathToTell is { } died && _clock.Elapsed - died > DeathStoryWithin)
+            TellDeath(null); // nothing was written up (dead when the bot was started)
         _wasDead = world.Dead;
         if (_lastLevel > 0 && world.Level > _lastLevel && Profile.NotifyLevelUp)
             Notify($"⭐ Seviye atladın: Sv {world.Level}");

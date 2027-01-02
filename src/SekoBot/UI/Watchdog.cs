@@ -209,7 +209,7 @@ internal static class Watchdog
                 || string.IsNullOrWhiteSpace(profile.TelegramChatId))
                 return;
             // The watcher has nothing else to do and no window: waiting here is fine.
-            if (Update.TelegramNotifier.SendAsync(profile.TelegramToken, profile.TelegramChatId, "PARDUS\n" + text)
+            if (Update.TelegramNotifier.SendSurelyAsync(profile.TelegramToken, profile.TelegramChatId, $"PARDUS · {Environment.MachineName}\n{text}", tries: Update.TelegramNotifier.FewTries)
                     .GetAwaiter().GetResult() is string error)
                 Log(number, error);
         }

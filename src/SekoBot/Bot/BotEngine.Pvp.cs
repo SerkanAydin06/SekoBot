@@ -240,12 +240,14 @@ internal sealed partial class BotEngine
             {
                 // The second within 15 minutes (the user): no waiting here — up in the town, another channel, the shop.
                 _log($"⚔ {TwoKillsWithin.TotalMinutes:0} dakikada ikinci kez oyuncu tarafından öldürüldü ({who}); şehirde dirilinecek, kanal değiştirilecek, sonra satıcıya gidilecek.");
+                _deathToTell = null; // told here
                 Notify($"⚔ {world.MapName}: {CharacterName} {TwoKillsWithin.TotalMinutes:0} dakikada ikinci kez öldürüldü ({who}); şehirde dirilip kanal değiştiriyor.");
                 _townRevive = true;
                 _holdRevive = false;
                 _pvpDeathAt = DateTime.MaxValue;
                 return null;
             }
+            _deathToTell = null; // told here
             Notify($"⚔ {world.MapName}: {CharacterName} oyuncu tarafından öldürüldü ({who}). Bot bekliyor; giderlerse dirilecek, en geç 1 dakika sonra yine dirilecek.");
         }
         // The game's line naming the killer may come a moment after the death.

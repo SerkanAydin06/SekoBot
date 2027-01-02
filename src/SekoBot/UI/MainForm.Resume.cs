@@ -418,7 +418,7 @@ internal sealed partial class MainForm
         bool ok = TryStartMode(e, mode, false, out string error);
         e.GoOnFromDisk = false;
         string text = ok ? $"🟢 {why}; kaldığı yerden devam ediliyor ({ModeName(mode)})."
-                         : $"{why} ama iş başlatılamadı: {error}";
+                         : $"⚠ {why} ama iş başlatılamadı: {error}";
         // Tried again every few seconds after an update: the same refusal told once.
         if (ok || text != _startRefusedTold)
         {

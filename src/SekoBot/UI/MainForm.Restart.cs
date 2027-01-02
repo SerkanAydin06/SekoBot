@@ -253,9 +253,11 @@ internal sealed partial class MainForm
         var p = _profile;
         if (!p.TelegramEnabled || string.IsNullOrWhiteSpace(p.TelegramToken) || string.IsNullOrWhiteSpace(p.TelegramChatId))
             return;
+        string name = _lastCharacter.Length > 0 ? _lastCharacter : p.LastCharacter;
         Background.Run(async () =>
         {
-            if (await SekoBot.Update.TelegramNotifier.SendAsync(p.TelegramToken, p.TelegramChatId, "PARDUS\n" + text) is string error)
+            if (await SekoBot.Update.TelegramNotifier.SendSurelyAsync(p.TelegramToken, p.TelegramChatId, $"PARDUS · {(name.Length > 0 ? name : Environment.MachineName)}\n{text}",
+                    TelegramHub.Under(text, name, TelegramHub.Read(p)), waiting: PostLog) is string error)
                 PostLog(error);
         }, "Telegram bildirimi");
     }

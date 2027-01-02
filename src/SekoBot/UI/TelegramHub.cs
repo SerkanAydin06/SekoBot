@@ -134,6 +134,30 @@ internal static class TelegramHub
         bots.OrderByDescending(b => b.Length).FirstOrDefault(b => text.Contains(" " + b + " ", StringComparison.Ordinal)) is not { } name ? null
             : [[new("📸 Ekran", "ekran " + name), new("ℹ Durum", "durum " + name), new("▶ Başlat", "basla " + name)]];
 
+    /// <summary>Whether a button pressed in this chat reaches the bot: this PARDUS reads the chat, or is on the line of the one that does.</summary>
+    internal static bool Read(BotProfile p) => p.TelegramCommands && Instance.IsFirst || LiveLine.Up;
+
+    /// <summary>What can be done about a bot's own notice, one press away; null: nothing to do about it. The name goes along: the
+    /// computer that reads the chat may be another one.</summary>
+    internal static TelegramButton[][]? Under(string text, string name, bool read)
+    {
+        if (!read || name.Length == 0)
+            return null;
+        TelegramButton screen = new("📸 Ekran", "ekran " + name), state = new("ℹ Durum", "durum " + name);
+        bool Is(params string[] signs) => signs.Any(s => text.StartsWith(s, StringComparison.Ordinal));
+        return Is("🔴") ? [[new("♻ Oyunu aç", "restart " + name), state]]
+            : Is("⏹", "🧱 Bot durdu") || Is("🎣") && text.Contains("balık tutma durdu", StringComparison.Ordinal) ? [[new("▶ Başlat", "basla " + name), screen, state]]
+            : Is("⚠", "💀", "⚔", "🧱", "🧪") ? [[screen, state, new("⏹ Durdur", "dur " + name)]] : null;
+    }
+
+    /// <summary>The bot a command names that isn't known here: it isn't done to this computer's own instead. Null: nobody is named.</summary>
+    internal static string? Unknown(string text)
+    {
+        var words = text.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return words.Length == 2 && TelegramNotifier.Command(text) is "durum" or "ekran" or "dur" or "basla" or "restart" or "kapat" or "sat" or "kanal"
+            && MainForm.WorkMeant("x " + words[1]) == null ? words[1] : null;
+    }
+
     private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
     internal static string Short(long value) => value >= 1_000_000_000 ? (value / 1e9).ToString("0.##", Tr) + " milyar" : value >= 1_000_000 ? (value / 1e6).ToString("0.##", Tr) + " milyon"
         : value >= 10_000 ? (value / 1000).ToString("0", Tr) + " bin" : value.ToString("N0", Tr);

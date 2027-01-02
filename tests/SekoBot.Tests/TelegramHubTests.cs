@@ -129,4 +129,39 @@ public class TelegramHubTests
         Assert.Empty(Advice.Of([("Can", Bot("Can").Card with { Place = new PlaceNote("c1", 900, 100) })], places, [], [], new Dictionary<string, double>(), now));
         Assert.Contains("yolunda", TelegramAnswers.Tips([]));
     }
+
+    [Theory]
+    [InlineData("⏹ Bot durdu: çanta dolu", "basla Ali")]
+    [InlineData("🎣 Yem bitti gibi; balık tutma durdu.", "basla Ali")]
+    [InlineData("🔴 Oyun kapatıldı (Ali).", "restart Ali")]
+    [InlineData("💀 Karakter öldü.", "ekran Ali")]
+    [InlineData("⚠ HP iksiri bitti!", "ekran Ali")]
+    public void ANoticeHasWhatCanBeDoneUnderIt(string text, string first)
+    {
+        Assert.Equal(first, TelegramHub.Under(text, "Ali", true)![0][0].Command);
+        Assert.Null(TelegramHub.Under(text, "Ali", false)); // nobody would read the press
+        Assert.Null(TelegramHub.Under(text, "", true));
+    }
+
+    [Fact]
+    public void GoodNewsHaveNoButtons() => Assert.Null(TelegramHub.Under("🎉 Seviye atladın: Sv 21!", "Ali", true));
+
+    [Theory]
+    [InlineData("/dur Zeynep", "Zeynep")]
+    [InlineData("basla Zeynep", "Zeynep")]
+    [InlineData("/basla pazar", null)]
+    [InlineData("/dur", null)]
+    [InlineData("yaz Ali selam", null)]
+    public void ABotNotKnownIsNotTakenForThisOne(string text, string? name) => Assert.Equal(name, TelegramHub.Unknown(text));
+
+    [Fact]
+    public void ADeathIsToldWithItsReason()
+    {
+        var note = new SekoBot.Bot.DeathNote(new DateTime(2027, 1, 2), "Vadi", 20, "", "", [[20, 90, 9, 0, 40, 0], [10, 50, 9, 0, 39, 0], [0, 0, 9, 0, 39, 0]]);
+        string text = SekoBot.Bot.DeathStory.Notice(note, 2, true);
+        Assert.Contains("Vadi · Sv 20", text);
+        Assert.Contains("Sebep: 9 mob", text);
+        Assert.Contains("2. ölüm; dirilip", text);
+        Assert.StartsWith("💀 Karakter öldü.", SekoBot.Bot.DeathStory.Notice(null, 0, false));
+    }
 }

@@ -27,19 +27,35 @@ internal static class TelegramNotifier
     private static string Url(string token, string method) => $"https://api.telegram.org/bot{token.Trim()}/{method}";
 
     /// <summary>Waits before a notice that could not be sent is tried again (the line was away for a moment, Telegram busy).</summary>
-    internal static readonly TimeSpan[] TryAgain = [TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(60), TimeSpan.FromMinutes(5)];
+    internal static readonly TimeSpan[] TryAgain = [TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(60), TimeSpan.FromMinutes(5),
+        .. Enumerable.Repeat(TimeSpan.FromMinutes(10), 24)];
+    /// <summary>The first of them, for who can't wait for hours (the watcher).</summary>
+    internal const int FewTries = 3;
+    /// <summary>A notice arriving this much later says when it was written.</summary>
+    internal static readonly TimeSpan LateFrom = TimeSpan.FromMinutes(2);
 
     /// <summary>Like <see cref="SendAsync"/>, tried again when it did not go out (2026-12-20 17:01: a level up never arrived).</summary>
-    public static Task<string?> SendSurelyAsync(string token, string chatId, string text, TelegramButton[][]? buttons = null) =>
-        SurelyAsync(() => SendAsync(token, chatId, text, buttons), Task.Delay);
+    /// <param name="waiting">Told once what is wrong, when the first few tries didn't help either and it goes on trying.</param>
+    public static Task<string?> SendSurelyAsync(string token, string chatId, string text, TelegramButton[][]? buttons = null, int tries = int.MaxValue, Action<string>? waiting = null)
+    {
+        var written = DateTime.Now;
+        return SurelyAsync(() => SendAsync(token, chatId, Late(text, written, DateTime.Now), buttons), Task.Delay, tries, waiting);
+    }
 
-    internal static async Task<string?> SurelyAsync(Func<Task<string?>> send, Func<TimeSpan, Task> wait)
+    /// <summary>A notice that waited for the line says when it happened: Telegram shows only when it arrived.</summary>
+    internal static string Late(string text, DateTime written, DateTime now) => now - written < LateFrom ? text
+        : text + $"\n🕒 Olay saati: {(written.Date == now.Date ? written.ToString("HH:mm") : written.ToString("dd.MM HH:mm"))} (bağlantı yoktu, geç geldi)";
+
+    internal static async Task<string?> SurelyAsync(Func<Task<string?>> send, Func<TimeSpan, Task> wait, int tries = int.MaxValue, Action<string>? waiting = null)
     {
         string? error = await send();
-        foreach (var pause in TryAgain)
+        int tried = 0;
+        foreach (var pause in TryAgain.Take(tries))
         {
             if (error == null || !WorthAnotherTry(error))
                 break;
+            if (tried++ == FewTries)
+                waiting?.Invoke(error);
             await wait(pause);
             error = await send();
         }

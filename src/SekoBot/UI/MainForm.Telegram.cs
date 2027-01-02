@@ -254,10 +254,18 @@ internal sealed partial class MainForm
             await Say(TelegramHub.List([], DateTime.Now), null, true);
             return true;
         }
-        if (TelegramHub.Parse(text, names) is not var (what, whom))
+        // The game closed: its last character still means this computer.
+        string here = mine.Length > 0 ? mine : _lastCharacter.Length > 0 ? _lastCharacter : _profile.LastCharacter;
+        var meantBots = TelegramHub.Parse(text, names) ?? (here.Length > 0 ? TelegramHub.Parse(text, [here]) : null);
+        if (meantBots == null && names.Count > 0 && TelegramHub.Unknown(text) is { } unknown)
+        {
+            await Say($"⚠ \"{unknown}\" adlı bottan şu an haber yok; hiçbir şey yapılmadı.", TelegramHub.ListButtons(bots), false);
+            return true;
+        }
+        if (meantBots is not var (what, whom))
             return false;
         // Asked together: one that doesn't answer holds nobody.
-        var answers = await Task.WhenAll(whom.Select(async n => (Name: n, Answer: await HubOrderAsync(n, what, mine))));
+        var answers = await Task.WhenAll(whom.Select(async n => (Name: n, Answer: await HubOrderAsync(n, what, here))));
         // The screens of several as one picture.
         if (answers.Count(a => a.Answer.Picture != null) > 1
             && ScreenGrid.Make([.. answers.Where(a => a.Answer.Picture != null).Select(a => (a.Name, bots.Find(b => b.Name == a.Name) is { } of ? TelegramHub.Brief(of) : "", a.Answer.Picture!))]) is { } together)

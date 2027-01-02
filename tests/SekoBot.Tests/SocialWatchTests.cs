@@ -170,6 +170,24 @@ public class SocialWatchTests
     }
 
     [Fact]
+    public async Task A_notice_waits_hours_for_the_line_and_then_says_when_it_was()
+    {
+        int sent = 0, told = 0;
+        var waited = TimeSpan.Zero;
+        Assert.Null(await SekoBot.Update.TelegramNotifier.SurelyAsync(() => Task.FromResult(waited < TimeSpan.FromHours(3) ? "Telegram'a ulaşılamadı: yok" : null),
+            pause => { waited += pause; sent++; return Task.CompletedTask; }, waiting: _ => told++));
+        Assert.Equal(1, told);
+        sent = 0;
+        Assert.NotNull(await SekoBot.Update.TelegramNotifier.SurelyAsync(() => Task.FromResult<string?>("Telegram'a ulaşılamadı: yok"),
+            _ => { sent++; return Task.CompletedTask; }, SekoBot.Update.TelegramNotifier.FewTries));
+        Assert.Equal(SekoBot.Update.TelegramNotifier.FewTries, sent);
+        var at = new DateTime(2027, 1, 2, 11, 51, 0);
+        Assert.Equal("Öldü", SekoBot.Update.TelegramNotifier.Late("Öldü", at, at.AddMinutes(1)));
+        Assert.Contains("11:51", SekoBot.Update.TelegramNotifier.Late("Öldü", at, at.AddMinutes(30)));
+        Assert.Contains("02.01 11:51", SekoBot.Update.TelegramNotifier.Late("Öldü", at, at.AddHours(13)));
+    }
+
+    [Fact]
     public async Task A_notice_that_did_not_go_out_is_sent_again()
     {
         int sent = 0;

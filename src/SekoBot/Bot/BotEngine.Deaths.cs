@@ -50,6 +50,21 @@ internal sealed partial class BotEngine
             _diedAt = null;
         if (died != null)
             _log("💀 Ölüm: " + DeathStory.Of(died).Title + " · " + string.Join(" ", DeathStory.Of(died).Facts));
+        if (died != null)
+            TellDeath(died);
+    }
+
+    /// <summary>A death Telegram hears of when it is known why (the last half minute is written up ~4 s later).</summary>
+    private TimeSpan? _deathToTell;
+    private static readonly TimeSpan DeathStoryWithin = TimeSpan.FromSeconds(10);
+
+    private void TellDeath(DeathNote? died)
+    {
+        if (_deathToTell is not { } at)
+            return;
+        _deathToTell = null;
+        if (_clock.Elapsed - at < TimeSpan.FromMinutes(1))
+            Notify(DeathStory.Notice(died, Stats.Deaths, Profile.ReviveOnDeath));
     }
 
     /// <summary>The player who killed us just now (told by the game, else one who had us targeted); empty: a mob, as far as known.</summary>
