@@ -76,7 +76,7 @@ internal sealed partial class BotEngine
         _points.Start(state.Time);
         _log("⬆ Puanlar dağıtılıyor: " + string.Join(", ", new[]
         {
-            stat != StatKind.None ? $"{view.StatPoints} statü → {PointPlan.Name(stat)}" : "", skill != null ? $"{view.SkillPoints} beceri → {skill.Name}" : "",
+            stat != StatKind.None ? $"{view.StatPoints} statü → {PointPlan.Name(stat)}" : "", skill != null ? $"{view.SkillPoints} beceri → {skill.Name}{(skill.Level >= PointPlan.SkillFull ? " (dolduysa sıradaki)" : "")}" : "",
         }.Where(t => t.Length > 0)) + ".");
         return StandStill(p);
     }
