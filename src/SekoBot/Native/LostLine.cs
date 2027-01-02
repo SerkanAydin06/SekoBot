@@ -11,6 +11,9 @@ internal sealed class LostLine
     internal const string Told = "🔌 Oyunun sunucu bağlantısı kopmuş";
     /// <summary>Gone this long: a change of map or channel connects anew within seconds.</summary>
     internal static readonly TimeSpan After = TimeSpan.FromSeconds(90);
+    /// <summary>Gone this long when the game draws nothing either: no change of map or channel, those go on drawing (2027-01-02
+    /// 08:49 and 12:18: frozen, never came back, opened anew only three and a half minutes later).</summary>
+    internal static readonly TimeSpan AfterStill = TimeSpan.FromSeconds(20);
     /// <summary>No connection ever seen for this game (PARDUS just started, or it can't be read on this computer): only after
     /// this long without any experience.</summary>
     internal static readonly TimeSpan AfterUnseen = TimeSpan.FromMinutes(10);
@@ -25,8 +28,9 @@ internal sealed class LostLine
     /// <param name="playing">The bot works, its character in the world.</param>
     /// <param name="server">The game's server ("" none).</param>
     /// <param name="online">The internet answered just now: without it a game opened anew couldn't get in either.</param>
+    /// <param name="still">The game has drawn nothing for a minute or more.</param>
     /// <returns>For how long the line has been gone, when it is time to open the game anew.</returns>
-    public TimeSpan? Tick(DateTime now, uint pid, bool playing, string server, long? exp, bool online)
+    public TimeSpan? Tick(DateTime now, uint pid, bool playing, string server, long? exp, bool online, bool still = false)
     {
         if (pid != _pid)
             (_pid, _seen, _since) = (pid, false, DateTime.MinValue);
@@ -38,7 +42,7 @@ internal sealed class LostLine
             _since = playing && server.Length == 0 ? now : DateTime.MinValue;
             return null;
         }
-        if (!online || now < _notBefore || now - _since < (_seen ? After : AfterUnseen))
+        if (!online || now < _notBefore || now - _since < (!_seen ? AfterUnseen : still ? AfterStill : After))
             return null;
         _notBefore = now + Again;
         return now - _since;

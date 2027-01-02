@@ -183,7 +183,7 @@ internal sealed partial class MainForm
         var world = e.World;
         bool playing = !Vision && !_updating && !_updatingAll && (e.BotRunning || e.Fishing || e.ScanningMarket)
             && world is { MapName.Length: > 0 } && !BotEngine.IsLoginScreen(world.MapName) && !world.MapName.StartsWith('_');
-        if (_lostLine.Tick(now, e.Window.ProcessId, playing, link.Server, world?.Progress?.Exp, link.Online) is not { } gone)
+        if (_lostLine.Tick(now, e.Window.ProcessId, playing, link.Server, world?.Progress?.Exp, link.Online, e.GameStillMsNow >= StillGame.TellMs) is not { } gone)
             return;
         string text = $"{SekoBot.Native.LostLine.Told} ({gone.TotalSeconds:0} saniyedir bağlantı yok, EXP değişmiyor) ama giriş ekranına düşmedi.";
         WriteLog(text);

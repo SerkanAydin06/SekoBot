@@ -63,4 +63,30 @@ public class LostLineTests
         Told(idle, 0, 10, "1.2.3.4", _ => 1);
         Assert.Null(Told(idle, 12, 3000, "", _ => 1, playing: false));
     }
+
+    /// <summary>2027-01-02 12:18: frozen and its line gone, the game doesn't come back: not waited for as long as a change of channel.</summary>
+    [Fact]
+    public void A_game_that_draws_nothing_either_is_opened_anew_sooner()
+    {
+        var t = new DateTime(2027, 1, 2, 12, 20, 0);
+        TimeSpan? At(LostLine line, int second, string server, bool still) => line.Tick(t.AddSeconds(second), 7, true, server, 100, online: true, still);
+        var frozen = new LostLine();
+        At(frozen, 0, "1.2.3.4", true);
+        At(frozen, 1, "1.2.3.4", true);
+        Assert.Null(At(frozen, 5, "", true));
+        Assert.Null(At(frozen, 20, "", true));
+        Assert.NotNull(At(frozen, 26, "", true));
+
+        var drawing = new LostLine();
+        At(drawing, 0, "1.2.3.4", false);
+        At(drawing, 1, "1.2.3.4", false);
+        Assert.Null(At(drawing, 5, "", false));
+        Assert.Null(At(drawing, 60, "", false)); // a change of channel, slow
+        Assert.NotNull(At(drawing, 96, "", false));
+
+        var unseen = new LostLine(); // the connection can't be read here: as careful as before
+        At(unseen, 0, "", true);
+        At(unseen, 1, "", true);
+        Assert.Null(At(unseen, 300, "", true));
+    }
 }
