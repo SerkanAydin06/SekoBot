@@ -27,6 +27,7 @@ internal sealed partial class BotEngine
     }
 
     private static string MemoryRunFile => Path.Combine(Config.ProfileStore.Directory, "bellek-oturum.json");
+    private readonly RunKeeper _memRuns = new(MemoryRunFile);
     private bool _memRunMayRestore;
     private string? _memRunFor;
     private TimeSpan _memRunSavedAt = TimeSpan.FromDays(-1);
@@ -87,8 +88,21 @@ internal sealed partial class BotEngine
         if (now - _memRunSavedAt < RunSaveEvery)
             return;
         _memRunSavedAt = now;
+        _memRuns.Later(key, MemoryRunNow(world, now));
+    }
+
+    /// <summary>The bot stops: what was counted since the last save isn't lost (2027-01-02: 436 mobs before an update, 426 after
+    /// it; every second restart lost up to 13). Nothing before the character was known: the counts kept would be emptied.</summary>
+    private void KeepMemoryRunAtStop()
+    {
+        if (_memRunFor is { } key && _sessionStarted && !Profile.ScreenPlay)
+            _memRuns.AtOnce(key, MemoryRunNow(World, _clock.Elapsed));
+    }
+
+    private KeptMemoryRun MemoryRunNow(WorldSnapshot? world, TimeSpan now)
+    {
         var report = _session.Report(world, now);
-        var run = new KeptMemoryRun
+        return new KeptMemoryRun
         {
             At = DateTime.Now,
             Minutes = Math.Max(0, (now - _botStarted).TotalMinutes),
@@ -102,7 +116,6 @@ internal sealed partial class BotEngine
             Played = PlayedSinceBreak.TotalMinutes,
             Items = _sessionItems.Rows().ToDictionary(r => r.Vnum, r => new[] { r.Picked, r.Thrown, r.Sold }),
         };
-        Background.Forget(Task.Run(() => SharedFile.Update<Dictionary<string, KeptMemoryRun>>(MemoryRunFile, all => all[key] = run)), "Bellek oturum kaydı");
     }
 
     /// <summary>A count saved this recently is gone on with (as in GÖRÜNTÜ); a break out of the game may lie between.</summary>

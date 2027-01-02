@@ -814,6 +814,7 @@ internal sealed partial class BotEngine : IDisposable
         input.HoldFront = false;
         input.Dispose();
         _tidying = false;
+        KeepMemoryRunAtStop();
         ShrinkAfterWork();
         FrontTurn.Shared.LetGo(); // another bot waiting can go on
         if (hold && _sessionStarted)
