@@ -77,6 +77,11 @@ internal sealed partial class BotEngine
     }
     private TimeSpan _socialReadAt = TimeSpan.FromDays(-1), _refusedAt = TimeSpan.FromDays(-1);
 
+    /// <summary>What is written beside us is told only where it can be meant for us: not in the town, away from our farm or in a crowd
+    /// (the user 2027-01-02: dead at the merchant's, the sale was over and the town's chatter came one by one).</summary>
+    internal static bool MeantForUs(bool town, bool awayFromFarm, int playersNear) => !town && !awayFromFarm && playersNear < Crowd;
+    internal const int Crowd = 5;
+
     /// <param name="market">The market scan or fishing goes on (no farm): only told what came, the farm's reactions (channel, picking) left out.</param>
     private void SocialTick(WorldSnapshot world, BotProfile profile, TimeSpan now, bool market = false)
     {
@@ -90,7 +95,8 @@ internal sealed partial class BotEngine
             if (!_toldLoaded)
                 _social.Told.Load(ToldPath);
             _toldLoaded = true;
-            notices = _social.Update(social, profile, world.Level, DateTime.Now, farming: !market && BotRunning && !SellingNow && !_selling);
+            notices = _social.Update(social, profile, world.Level, DateTime.Now, farming: !market && BotRunning && !SellingNow && !_selling && MeantForUs(world.InSafeZone, GoingToFarm(world, profile),
+                (world.Players ?? []).Count(pl => RealPlayer(pl) && pl.Position.DistanceXY(world.Player) <= KillerRange)));
             _social.Told.Save(ToldPath, DateTime.Now);
             if (market)
                 goto Told;

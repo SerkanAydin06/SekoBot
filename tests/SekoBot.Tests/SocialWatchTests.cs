@@ -187,6 +187,13 @@ public class SocialWatchTests
         Assert.Contains("02.01 11:51", SekoBot.Update.TelegramNotifier.Late("Öldü", at, at.AddHours(13)));
     }
 
+    [Theory]
+    [InlineData(false, false, 1, true)] // in the farm, one beside us
+    [InlineData(true, false, 1, false)] // the town
+    [InlineData(false, true, 1, false)] // on the way, or at the merchant's after a death
+    [InlineData(false, false, 12, false)] // a crowd
+    public void Only_what_can_be_meant_for_us_is_told(bool town, bool away, int near, bool told) => Assert.Equal(told, BotEngine.MeantForUs(town, away, near));
+
     [Fact]
     public async Task A_notice_that_did_not_go_out_is_sent_again()
     {
