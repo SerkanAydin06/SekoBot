@@ -177,6 +177,11 @@ public class NoteFilterTests
         Assert.True(filter.ShouldWrite("Gruba ulaşılamadı; bırakıldı.", S(20)));                          // something else happened
         Assert.True(filter.ShouldWrite("Tehlike: can %25, 4 mob saldırıyor; dövüş bırakılıp uzaklaşılıyor.", S(30)));
         Assert.True(filter.ShouldWrite("Tehlike: can %22, 5 mob saldırıyor; dövüş bırakılıp uzaklaşılıyor.", S(40)));
+        // Each change of the number gathered, however soon after the last (2027-01-02: 14, then 16 in the log).
+        foreach (int cap in new[] { 14, 15, 16 })
+            Assert.True(filter.ShouldWrite($"İki dövüş üst üste rahat geçti (can en az %90); artık en fazla {cap} mob toplanacak.", S(40 + cap)));
+        Assert.True(filter.ShouldWrite("7 mobla can %39'e düştü; bundan sonra en fazla 5 mob toplanacak.", S(60)));
+        Assert.True(filter.ShouldWrite("6 mobla can %38'e düştü; bundan sonra en fazla 4 mob toplanacak.", S(80)));
         Assert.True(filter.ShouldWrite("Gruplar toplanıyor (her üçlüden birine vurulup peşe takılıyor).", S(301)));  // after 5 minutes
     }
 }

@@ -5,7 +5,8 @@ namespace SekoBot.Bot;
 /// <summary>
 /// Keeps the log readable: the brain's routine notes ("Gruplar toplanıyor…", "toplanan 3 mob
 /// kesiliyor") came every few seconds. A note is written when it is new; the same note again
-/// (numbers aside) within <see cref="Quiet"/> is left out. Warnings (danger, death, GM…) are always written.
+/// (numbers aside) within <see cref="Quiet"/> is left out. Warnings (danger, death, GM…) are always written,
+/// and so is every change of the number gathered: with one left out the log went "en fazla 14", then "en fazla 16".
 /// </summary>
 internal sealed partial class NoteFilter
 {
@@ -34,5 +35,5 @@ internal sealed partial class NoteFilter
 
     private static bool Always(string note) =>
         note.StartsWith('⚠') || note.StartsWith("💀", StringComparison.Ordinal) || note.StartsWith("Tehlike", StringComparison.Ordinal) || note.StartsWith("Uyarı", StringComparison.Ordinal) ||
-        note.Contains("öldü", StringComparison.OrdinalIgnoreCase) || note.Contains("iksiri azaldı", StringComparison.OrdinalIgnoreCase);
+        note.Contains("mob toplanacak", StringComparison.Ordinal) || note.Contains("öldü", StringComparison.OrdinalIgnoreCase) || note.Contains("iksiri azaldı", StringComparison.OrdinalIgnoreCase);
 }
