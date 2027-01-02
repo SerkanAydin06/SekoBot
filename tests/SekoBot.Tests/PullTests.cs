@@ -310,6 +310,30 @@ public class PullSizeTests
         Assert.Equal(goes, walked.OfType<KeyDownAction>().Any(k => k.Key == p.Keys.MoveLeft));
     }
 
+    /// <summary>2027-01-02 03:44: six on a character that takes 4, all of two groups it went for itself, woken one by one
+    /// within 6 s: only the first one awake was counted as the next group was chosen.</summary>
+    [Theory]
+    [InlineData(4, false)]
+    [InlineData(5, true)]
+    [InlineData(12, true)]
+    public void The_rest_of_a_group_just_hit_is_counted_before_the_next_one_is_gone_for(int most, bool goes)
+    {
+        TargetInfo Mob(int id, int group, double x, bool attacks = false) => new(id, new Point(960 + (int)(x / 2), 540), Math.Abs(x), 130, 103,
+            305, 305, 56, attacks, attacks, group, new Vec3(x, 0, 0));
+        var p = new BotProfile { LeashMeters = 0, SkillEverySec = new int[5], AutoSkills = false, PickUpDrops = false, PullMaxMobs = most, PullAreaMetres = 15 };
+        var brain = new Brain(() => p);
+        brain.Start(TimeSpan.Zero);
+        var walked = new List<BotAction>();
+        for (double t = 0; t < 2500; t += 100)
+            walked.AddRange(brain.Tick(new GameState(TimeSpan.FromMilliseconds(t), 1920, 1080, 1, 1, 0, 1)
+            {
+                // The first group: one awake after half a second, the other two still on their way.
+                Targets = [Mob(10, 10, 100, t >= 500), Mob(11, 10, 120), Mob(12, 10, 140), Mob(20, 20, -900), Mob(21, 20, -920), Mob(22, 20, -940)],
+                Walking = true, AttackPower = 189,
+            }));
+        Assert.Equal(goes, walked.OfType<KeyDownAction>().Any(k => k.Key == p.Keys.MoveLeft));
+    }
+
     private static GameState Fight(double ms, int attackers, double hp)
     {
         var center = new Point(960, 540);

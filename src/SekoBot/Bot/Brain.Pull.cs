@@ -141,6 +141,19 @@ internal sealed partial class Brain
             && own.Any(m => m.Position is { } here && here.DistanceXY(at) <= WokenWith));
     }
 
+    /// <summary>A group hit this recently: those of it still asleep are on their way (seen: woken one by one within 3 s).</summary>
+    private const int StillComingMs = 4000;
+
+    /// <summary>The rest of the groups just hit, not after us yet but about to be (those <see cref="WouldCome"/> counts with
+    /// <paramref name="next"/> left out). Without them a second three was gone for as soon as one of the first was awake.</summary>
+    private int StillComing(GameState state, IEnumerable<TargetInfo> next)
+    {
+        var own = next.ToList();
+        return state.Targets.Count(t => !t.AttacksMe && _pulled.TryGetValue(t.Group, out var when) && state.Time - when <= Ms(StillComingMs)
+            && !_pulledQuiet.Contains(t.Group)
+            && !(t.Position is { } at && own.Any(m => m.Position is { } here && here.DistanceXY(at) <= WokenWith)));
+    }
+
     private int LearntCap(BotProfile p) => _pullCap is > 0 ? Math.Min(_pullCap, p.PullMaxMobs) : p.PullMaxMobs;
 
     /// <summary>
@@ -408,7 +421,7 @@ internal sealed partial class Brain
         bool weak = PullCap(p) <= WeakCap;
         // Few can be taken: no further group that brings more than one over that (the one being hit stays).
         if (weak && chasing > 0)
-            fresh = [.. fresh.Where(g => g.Key == _pullGroup || chasing + WouldCome(state.Targets, g) <= PullCap(p) + 1)];
+            fresh = [.. fresh.Where(g => g.Key == _pullGroup || chasing + StillComing(state, g) + WouldCome(state.Targets, g) <= PullCap(p) + 1)];
         if (fresh.Count == 0)
             return EndPull(actions, chasing > 0 ? $"Bu bölgede başka grup yok; toplanan {chasing} mob kesiliyor.{NearestSleeping(state)}" : null);
 
