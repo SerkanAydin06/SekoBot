@@ -69,6 +69,26 @@ public class GoalsTests
     }
 
     [Fact]
+    public void A_character_waiting_for_its_turn_keeps_how_far_it_was()
+    {
+        string folder = Folder();
+        Goals.State Only() => Assert.Single(Goals.Of(Goals.Load(folder), Goals.Now(folder), new Dictionary<string, Growth>(), Goals.Levels(folder), Now));
+        void Card(long exp) => AllLogs.Save(folder, new BotNews("Ali", [], new BotCard("Ali", 29, "", default, true, 1, 1, 1, 1, 1, 0, 0, 0, 0, "", LevelExp: exp, LevelLeft: 100 - exp)));
+        Goals.Add(folder, new Goal { Name = "Ali", Target = 30, SetAt = Now });
+        Card(20);
+        Goals.Tick(folder, Now);
+        Card(60);
+        Goals.Tick(folder, Now.AddMinutes(1));
+        Assert.False(Only().Away);
+        // Out of the game: its status is taken away.
+        File.Delete(Path.Combine(folder, "Ali" + AllLogs.StatusEnd));
+        Assert.Empty(Goals.Tick(folder, Now.AddMinutes(2)));
+        var s = Only();
+        Assert.True(s.Away);
+        Assert.Equal((29, 40d, 0.5), (s.Now!.Level, s.Missing!.Value, s.Done!.Value));
+    }
+
+    [Fact]
     public void A_levels_length_is_kept_once_told_twice()
     {
         string folder = Folder();

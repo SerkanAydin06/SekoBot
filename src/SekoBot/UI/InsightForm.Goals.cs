@@ -124,13 +124,13 @@ internal sealed partial class InsightForm
         switch (column)
         {
             case 0:
-                Cells.Two(g, r, s.Goal.Name, _name, Theme.Text, s.Now is { } now ? $"Sv {now.Level}" + (now.Money is long m ? $" · {Short(m)} yang" : "") : "haber yok", _small, Theme.Muted);
+                Cells.Two(g, r, s.Goal.Name, _name, Theme.Text, s.Now is { } now ? $"Sv {now.Level}" + (s.Away ? " · oyunda değil" : now.Money is long m ? $" · {Short(m)} yang" : "") : "oyunda değil", _small, Theme.Muted);
                 break;
             case 1: Cells.Two(g, r, s.Goal.Yang ? Short(s.Goal.Target) + " yang" : s.Goal.Target + ". seviye", _name, Theme.GoldLight, "konduğu gün: " + s.Goal.SetAt.ToString("d MMM", Tr), _small, Theme.Faint); break;
             case 2:
                 if (s.Done is not double done)
                 {
-                    Cells.Line(g, "Bot yeni sürüme geçince görünecek", _small, r, Theme.Faint);
+                    Cells.Line(g, "Karakter oyuna girince görünecek", _small, r, Theme.Faint);
                     break;
                 }
                 int text = P(46), h = P(8);
@@ -151,7 +151,11 @@ internal sealed partial class InsightForm
                 if (s.Reached)
                     Cells.Two(g, r, "Varıldı", _name, Theme.Green, s.Goal.ReachedAt!.Value.ToString("d MMM HH:mm", Tr), _small, Theme.Muted, right: true);
                 else if (s.Hours is double hours)
-                    Cells.Two(g, r, (s.Guessed ? "≈ " : "") + WhenText(hours, DateTime.Now), _name, Theme.Text, (hours >= 100 ? $"{hours.ToString("N0", Tr)} sa" : Span(hours * 60)) + " farm", _small, Theme.Muted, right: true);
+                {
+                    string farm = (hours >= 100 ? $"{hours.ToString("N0", Tr)} sa" : Span(hours * 60)) + " farm";
+                    // No clock for one that isn't farming now.
+                    Cells.Two(g, r, (s.Guessed ? "≈ " : "") + (s.Away ? farm : WhenText(hours, DateTime.Now)), _name, Theme.Text, s.Away ? "oyuna girince" : farm, _small, Theme.Muted, right: true);
+                }
                 else
                     Cells.Line(g, s.PerHour is <= 0 ? "Yang artmıyor" : s.Missing == null ? "—" : "Farm kaydı az", _small, r, Theme.Faint, right: true);
                 break;

@@ -14,6 +14,9 @@ internal sealed class Goal
     /// <summary>What was missing when it was first looked at (experience or yang); null: not known yet.</summary>
     public double? Start { get; set; }
     public DateTime? ReachedAt { get; set; }
+    /// <summary>What the character was when its bot last told: its status goes when it leaves the game (two accounts taking
+    /// turns: one of them always waits), and how far it is went with it.</summary>
+    public GoalNow? Last { get; set; }
 
     public bool Same(Goal other) => Name == other.Name && Yang == other.Yang && Target == other.Target;
 }
@@ -37,7 +40,8 @@ internal static class Goals
     /// <param name="Missing">Experience or yang still to earn; null: not known.</param>
     /// <param name="Guessed">Levels no bot has been in yet are in it.</param>
     /// <param name="PerHour">Earned in an hour of farming; null: too little farmed lately.</param>
-    internal sealed record State(Goal Goal, GoalNow? Now, double? Missing, bool Guessed, double? PerHour)
+    /// <param name="Away">Not in the game now: <paramref name="Now"/> is what it was when last there.</param>
+    internal sealed record State(Goal Goal, GoalNow? Now, double? Missing, bool Guessed, double? PerHour, bool Away = false)
     {
         public bool Reached => Goal.ReachedAt != null;
         /// <summary>0–1.</summary>
@@ -134,9 +138,10 @@ internal static class Goals
     public static List<State> Of(IEnumerable<Goal> goals, IReadOnlyDictionary<string, GoalNow> now, IReadOnlyDictionary<string, Growth> growth, IReadOnlyDictionary<int, long> levels, DateTime at) =>
         [.. goals.Select(g =>
             {
-                var there = now.GetValueOrDefault(g.Name);
+                bool away = !now.TryGetValue(g.Name, out var there);
+                there ??= g.Last;
                 var (missing, guessed) = Missing(g, there, levels);
-                return new State(g, there, missing, guessed, growth.GetValueOrDefault(g.Name) is { } h ? PerHour(g.Yang, h.Hours, at) : null);
+                return new State(g, there, missing, guessed, growth.GetValueOrDefault(g.Name) is { } h ? PerHour(g.Yang, h.Hours, at) : null, away);
             }).OrderBy(s => s.Reached).ThenBy(s => s.Reached ? -s.Goal.ReachedAt!.Value.Ticks : 0).ThenBy(s => s.Hours ?? double.MaxValue)];
 
     /// <summary>The characters as their bots last told.</summary>
@@ -150,7 +155,7 @@ internal static class Goals
         return all;
     }
 
-    /// <summary>Once a minute: notes where each goal began, and those reached now.</summary>
+    /// <summary>Once a minute: notes where each goal began, what its character is now, and those reached now.</summary>
     /// <returns>What to tell the user.</returns>
     public static List<string> Tick(string folder, DateTime at)
     {
@@ -161,14 +166,16 @@ internal static class Goals
         var tell = new List<string>();
         foreach (var goal in goals)
         {
-            var (missing, _) = Missing(goal, now.GetValueOrDefault(goal.Name), levels);
-            if (missing is not { } m || m > 0 && goal.Start != null)
+            var there = now.GetValueOrDefault(goal.Name);
+            var (missing, _) = Missing(goal, there, levels);
+            if (missing is not { } m || m > 0 && goal.Start != null && there == goal.Last)
                 continue;
             SharedFile.Update<List<Goal>>(Path.Combine(folder, FileName), all =>
             {
                 if (all.Find(goal.Same) is not { ReachedAt: null } kept)
                     return;
                 kept.Start ??= m;
+                kept.Last = there;
                 if (m > 0)
                     return;
                 kept.ReachedAt = at;
