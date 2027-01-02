@@ -58,7 +58,8 @@ internal sealed class ItemListForm : Form
         }
 
         Theme.Label(this, "Ara:", new Rectangle(12, 12, 40, 26), 9f, Theme.Muted);
-        _search = new TextBox { BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, PlaceholderText = "Eşya adı ya da numarası" };
+        _search = new TextBox { BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None };
+        StayingHint.Give(_search, "Eşya adı ya da numarası");
         _search.TextChanged += (_, _) => Filter();
         Controls.Add(new Field(_search) { Bounds = new Rectangle(52, 11, 260, 28) });
         _type = new ComboBox

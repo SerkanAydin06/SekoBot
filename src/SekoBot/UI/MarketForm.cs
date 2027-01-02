@@ -321,7 +321,8 @@ internal sealed partial class MarketForm : Form
 
     private static (TextBox, Field) Box(Control parent, string hint, float size = 9.5f)
     {
-        var box = new TextBox { BorderStyle = BorderStyle.None, BackColor = Theme.Inset, ForeColor = Theme.Text, Font = new Font("Segoe UI", size), PlaceholderText = hint };
+        var box = new TextBox { BorderStyle = BorderStyle.None, BackColor = Theme.Inset, ForeColor = Theme.Text, Font = new Font("Segoe UI", size) };
+        StayingHint.Give(box, hint); // the search has the keyboard as the window opens
         var field = new Field(box);
         parent.Controls.Add(field);
         return (box, field);

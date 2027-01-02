@@ -69,7 +69,8 @@ internal sealed class VisionItemListForm : Form
         }
 
         Theme.Label(this, "Ara:", new Rectangle(12, 12, 40, 26), 9f, Theme.Muted);
-        _search = new TextBox { BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, PlaceholderText = "Eşya adı" };
+        _search = new TextBox { BackColor = Theme.Inset, ForeColor = Theme.Text, BorderStyle = BorderStyle.None };
+        StayingHint.Give(_search, "Eşya adı");
         _search.TextChanged += (_, _) => Filter();
         Controls.Add(new Field(_search) { Bounds = new Rectangle(52, 11, 220, 28) });
         _type = new ComboBox

@@ -238,8 +238,9 @@ internal static class Fx
             using (var path = Theme.RoundRect(edge, Math.Min(6f, h * 0.22f)))
             using (var pen = new Pen(_over || _box.DroppedDown ? Color.FromArgb(170, Theme.Gold) : Theme.BorderStrong))
                 g.DrawPath(pen, path);
-            float cx = arrow.X + arrow.Width / 2f, cy = h / 2f, a = Math.Max(3f, h * 0.12f);
-            using var chevron = new Pen(_box.Enabled ? (_over ? Theme.GoldLight : Theme.Muted) : Theme.Faint, Math.Max(1.4f, h * 0.06f))
+            // The same arrow in a low and a tall box (it grew with the box, next to each other they looked like two kinds).
+            float unit = _box.DeviceDpi / 96f, cx = arrow.X + arrow.Width / 2f, cy = h / 2f, a = 3.2f * unit;
+            using var chevron = new Pen(_box.Enabled ? (_over ? Theme.GoldLight : Theme.Muted) : Theme.Faint, 1.4f * unit)
             { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
             g.DrawLines(chevron, [new PointF(cx - a, cy - a / 2), new PointF(cx, cy + a / 2), new PointF(cx + a, cy - a / 2)]);
         }

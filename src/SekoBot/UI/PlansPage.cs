@@ -123,7 +123,11 @@ internal sealed class PlansPage : Panel
         x += clock + P(8);
         foreach (var (box, wide) in new[] { (_days, days), (_work, work), (_who, who) })
         {
-            box.SetBounds(x, y + (high - box.Height) / 2, wide, box.Height);
+            // As tall as the clock's box (a list's height follows its line height only).
+            int line = high - 6;
+            if (box.ItemHeight != line)
+                box.ItemHeight = line;
+            box.SetBounds(x, y, wide, high);
             x += wide + P(8);
         }
         _add.SetBounds(inner - pad - add, y, add, high);

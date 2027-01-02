@@ -489,11 +489,18 @@ internal sealed class HomePage : Panel
                 }
                 foreach (var r in rows)
                 {
-                    if (y + row > Height - P(6))
+                    // A reason too long for one line goes on in a second (its end is what counts: "… orada saatte 450 bin").
+                    bool two = r.Done == null && TextRenderer.MeasureText(g, r.Why, _small, Size.Empty, TextFormatFlags.NoPrefix).Width > w - P(26);
+                    int tall = row + (two ? P(15) : 0);
+                    if (y + tall > Height - P(6))
                         return;
                     Icons.Draw(g, r.Icon, new RectangleF(x, y + P(4), P(16), P(16)), r.Colour);
                     Cells.Line(g, r.Title, _bold, new Rectangle(x + P(26), y, w - P(26), P(20)), Theme.Text);
-                    Cells.Line(g, r.Why, _small, new Rectangle(x + P(26), y + P(19), w - P(26), P(17)), Theme.Muted);
+                    if (two)
+                        TextRenderer.DrawText(g, r.Why, _small, new Rectangle(x + P(26), y + P(20), w - P(26), P(32)), Theme.Muted,
+                            TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+                    else
+                        Cells.Line(g, r.Why, _small, new Rectangle(x + P(26), y + P(19), w - P(26), P(17)), Theme.Muted);
                     if (r.Done is { } done)
                     {
                         using var back = new SolidBrush(Theme.Border);
@@ -501,7 +508,7 @@ internal sealed class HomePage : Panel
                         g.FillRectangle(back, x + P(26), y + P(38), w - P(26), P(3));
                         g.FillRectangle(fill, x + P(26), y + P(38), (int)((w - P(26)) * done), P(3));
                     }
-                    y += row + P(2);
+                    y += tall + P(2);
                 }
             }
         }
