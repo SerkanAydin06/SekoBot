@@ -883,6 +883,7 @@ internal sealed partial class BotEngine
                         _log($"🧱 Karakter 1 dakikadır aynı yerden çıkamıyor ({atSpot} deneme); bu yürüyüş bırakıldı.");
                         break;
                     }
+                    bool walkedWas = walked != null;
                     var ahead = way is { Count: > 0 } ? _terrain.Of(world.MapName)?.Aim(way, me) ?? target : target;
                     double d = Math.Max(1, me.DistanceXY(ahead));
                     double sx = me.X + (ahead.X - me.X) / d * ObstacleMap.Ahead, sy = me.Y + (ahead.Y - me.Y) / d * ObstacleMap.Ahead;
@@ -899,6 +900,7 @@ internal sealed partial class BotEngine
                         groundStucks++;
                         if (narrow)
                             narrowStucks++;
+                        _log(StuckAt(me, ahead, held, walkedWas ? narrow ? "yürünmüş yol, dar" : "yürünmüş yol" : _onTaught ? "öğretilen rota" : _bareRoute ? "çıplak harita" : "çizilen yol"));
                     }
                     // Nothing there and held up long (or again here): the ground itself — learned at once, for every trip
                     // after (the user: "madem orda takılıyor bidakine takılmadan geçtiği yeri denesin").
@@ -1087,11 +1089,24 @@ internal sealed partial class BotEngine
         // walked into it and got held up): never one the character stands in, which the way would leave out.
         var mobs = InTheWay(world, reach);
         var crowd = _tripCrowd;
-        return map.WayTo(me, target, avoid: learned, roads: true, mobs: mobs, crowd: crowd)
-               ?? map.WayTo(me, target, avoid: learned, roads: true, crowd: crowd)
-               ?? map.WayTo(me, target, avoid: stuckHere)
+        _bareRoute = false;
+        if ((map.WayTo(me, target, avoid: learned, roads: true, mobs: mobs, crowd: crowd)
+             ?? map.WayTo(me, target, avoid: learned, roads: true, crowd: crowd)) is { } way)
+            return way;
+        _bareRoute = true;
+        return map.WayTo(me, target, avoid: stuckHere)
                ?? map.WayTo(me, target);
     }
+
+    /// <summary>The learned spots left no way, so the last route was drawn without them (told where the trip gets stuck).</summary>
+    private volatile bool _bareRoute;
+
+    /// <summary>
+    /// For the log: where the ground held a trip up, where it was heading, by which keys and on what kind of way. c2's town
+    /// gate holds the characters up again and again inside a 4,3 m opening and nothing told where exactly (2027-01-02).
+    /// </summary>
+    internal static string StuckAt(Vec3 me, Vec3 aim, IEnumerable<Keys> held, string way) =>
+        FormattableString.Invariant($"🔬 Yolda takıldı: {me.X:0};{me.Y:0};{me.Z:0} → {aim.X:0};{aim.Y:0}, tuşlar {string.Join("+", held.Order())}, {way}.");
 
     /// <summary>The living mobs within <paramref name="reach"/> and the town's NPCs (the one we go to stands in the goal's
     /// circle and doesn't count), as circles to walk round.</summary>

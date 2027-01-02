@@ -108,6 +108,11 @@ public class WalkedPathsTests
     }
 
     [Fact]
+    public void Where_a_trip_was_held_up_is_told_with_its_place_and_keys() =>
+        Assert.Equal("🔬 Yolda takıldı: 18345;26731;640 → 18300;25700, tuşlar A+W, çizilen yol.",
+            BotEngine.StuckAt(new Vec3(18345.2, 26731.4, 640), new Vec3(18300, 25700, 640), [System.Windows.Forms.Keys.W, System.Windows.Forms.Keys.A], "çizilen yol"));
+
+    [Fact]
     public void Sell_trips_that_fail_in_a_row_wait_longer()
     {
         Assert.Equal(10, BotEngine.SellWaitAfter(1).TotalMinutes);
