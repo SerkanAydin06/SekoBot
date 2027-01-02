@@ -897,7 +897,7 @@ internal sealed class InputExecutor : IDisposable
             Thread.Sleep(120);
         }
         // (With a driver or the USB board every click goes through it.)
-        if (_driverMode || CaptionClick.Try(_window.Handle) is not { } came)
+        if (_driverMode || CaptionClick.Try(_window.Handle, _log) is not { } came)
             return false;
         _log(came ? "Oyun penceresi başlık çubuğuna tıklanarak öne getirildi (öndeki program klavyeyi tutuyordu)."
             : "Oyun penceresi başlık çubuğuna tıklanarak da öne getirilemedi.");

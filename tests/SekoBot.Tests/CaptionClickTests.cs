@@ -21,6 +21,17 @@ public class CaptionClickTests
     }
 
     [Fact]
+    public void Why_it_was_left_out_is_told_once_a_minute()
+    {
+        string told = "";
+        long at = 0;
+        Assert.NotNull(CaptionClick.Tell("fare", ref told, ref at, 1_000));
+        Assert.Null(CaptionClick.Tell("fare", ref told, ref at, 6_000));
+        Assert.NotNull(CaptionClick.Tell("pencere", ref told, ref at, 7_000));
+        Assert.NotNull(CaptionClick.Tell("pencere", ref told, ref at, 70_000));
+    }
+
+    [Fact]
     public void Two_tries_are_never_a_double_click()
     {
         Assert.True(CaptionClick.Due(-1, 10));

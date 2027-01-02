@@ -16,6 +16,24 @@ internal static class CaptionClick
     private static readonly nint TopMost = -1, NotTopMost = -2;
     private const uint NoSize = 0x1, NoMove = 0x2;
     private static long _last = -1;
+    private static string _toldWhy = "";
+    private static long _toldAt;
+
+    /// <summary>Why it wasn't tried, to be told: a new reason, or the same one again after a minute; else null.</summary>
+    internal static string? Tell(string why, ref string told, ref long toldAt, long now)
+    {
+        if (why == told && now - toldAt < 60_000)
+            return null;
+        (told, toldAt) = (why, now);
+        return why;
+    }
+
+    private static bool? Left(Action<string> log, string why)
+    {
+        if (Tell(why, ref _toldWhy, ref _toldAt, Environment.TickCount64) is { } text)
+            log($"Oyunun başlık çubuğuna tıklanmadı: {text}.");
+        return null;
+    }
 
     /// <summary>Places on the title bar, left of its buttons and right of its icon; none when the window has no title bar.</summary>
     /// <param name="inside">Where the window's inside begins (screen).</param>
@@ -30,7 +48,7 @@ internal static class CaptionClick
     internal static bool Due(long last, long now) => last < 0 || now - last >= Every.TotalMilliseconds;
 
     /// <returns>Whether the game is in front now; null when it wasn't tried (just tried, no title bar, the mouse held elsewhere).</returns>
-    public static bool? Try(nint game)
+    public static bool? Try(nint game, Action<string> log)
     {
         nint front = Win32.GetForegroundWindow();
         var inside = new Win32.POINT();
@@ -39,7 +57,7 @@ internal static class CaptionClick
             return null;
         var spots = Spots(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom), new Point(inside.X, inside.Y));
         if (spots.Count == 0)
-            return null;
+            return Left(log, "pencerenin başlık çubuğu yok");
         _last = Environment.TickCount64;
         const uint still = NoSize | NoMove | Win32.SWP_NOACTIVATE | Win32.SWP_NOOWNERZORDER;
         Win32.GetCursorPos(out var cursor);
@@ -53,7 +71,7 @@ internal static class CaptionClick
                 Thread.Sleep(30);
                 // Kept elsewhere (the other program holds the mouse too), or something came over it: not clicked.
                 if (!Win32.GetCursorPos(out var at) || at.X != spot.X || at.Y != spot.Y || !TouchTap.Shows(game, spot))
-                    return null;
+                    return Left(log, "fareyi başka bir program (ya da sen) tutuyor");
                 Press(Win32.MOUSEEVENTF_LEFTDOWN);
                 Thread.Sleep(40);
                 Press(Win32.MOUSEEVENTF_LEFTUP);
@@ -61,7 +79,7 @@ internal static class CaptionClick
                     Thread.Sleep(30);
                 return done;
             }
-            return null;
+            return Left(log, "başlık çubuğunun üstünde başka pencere var");
         }
         finally
         {
