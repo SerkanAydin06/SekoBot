@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace SekoBot.UI;
 
@@ -7,7 +8,7 @@ namespace SekoBot.UI;
 /// hemen hata varmış diye görsem"): the log's lines telling something wasn't done, kept (the same one counted, not
 /// repeated) till the user clears them, in a file too (PARDUS restarts on every update). Thread-safe.
 /// </summary>
-internal sealed class FailureList(string? path)
+internal sealed partial class FailureList(string? path)
 {
     internal sealed record Entry(DateTime First, DateTime Last, string Text, int Count);
 
@@ -25,14 +26,17 @@ internal sealed class FailureList(string? path)
             "olunduğu hâlde alınamadı", "sahipli eşya",
             // The farm's everyday too (the user 2026-12-12: "yan panelde sürekli bi ton hata mesajı çıkıyor"): the ten
             // minutes' count of the names read, items left among others, a mob not reached, a shop tried again.
-            "yerdeki adlar (son", "hiçbiri alınamadı", "tıklandığı hâlde alınamadı", "varılamadı; başkasına", "birazdan yeniden deneniyor", "takılma:"];
+            "yerdeki adlar (son", "hiçbiri alınamadı", "tıklandığı hâlde alınamadı", "varılamadı; başkasına", "birazdan yeniden deneniyor", "takılma:",
+            // About half of 1,400 lines taken for failures (2027-01-02): a group or an item left or tried again, the run's map
+            // summary, a login tried, points waiting for a fight to end. They pushed the real ones out of the list.
+            "gruba ulaşılamadı; bırakıldı", "etrafından dolanıldı;", "sunucu açılmadıysa", "bir kez daha denenecek", "yarıda kaldı (saldırı geldi)"];
         if (not.Any(l.Contains))
             return false;
         string[] words = ["amadı", "emedi", "açılmadı", "olmadı", "yarıda bırakıldı", "yarıda kaldı", "kalmadı", "bitti!", "hata"];
         return words.Any(l.Contains);
     }
 
-    /// <summary>The line without its leading emoji and the numbers that change each time (so the same failure is one).</summary>
+    /// <summary>The line without its leading emoji.</summary>
     private static string Plain(string line)
     {
         string t = line.Trim();
@@ -41,6 +45,12 @@ internal sealed class FailureList(string? path)
             i++;
         return t[i..].Trim();
     }
+
+    /// <summary>The same failure whatever its numbers (metres, tries, error codes); an item's +0 … +9 tells it from another.</summary>
+    private static string Key(string text) => Numbers().Replace(text, "#");
+
+    [GeneratedRegex(@"(?<![+\d])\d+(?:[.,]\d+)*")]
+    private static partial Regex Numbers();
 
     private List<Entry> Entries()
     {
@@ -52,7 +62,8 @@ internal sealed class FailureList(string? path)
             if (path != null && File.Exists(path))
                 _entries = JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(path)) ?? [];
             // Kept before a line was no more counted a failure: gone.
-            _entries.RemoveAll(e => !IsFailure(e.Text));
+            _entries = [.. _entries.Where(e => IsFailure(e.Text)).GroupBy(e => Key(e.Text))
+                .Select(g => g.MaxBy(e => e.Last)! with { First = g.Min(e => e.First), Count = g.Sum(e => e.Count) }).OrderBy(e => e.Last)];
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
         return _entries;
@@ -79,12 +90,12 @@ internal sealed class FailureList(string? path)
         lock (_gate)
         {
             var all = Entries();
-            int k = all.FindIndex(e => e.Text == text);
+            int k = all.FindIndex(e => Key(e.Text) == Key(text));
             if (k >= 0)
             {
                 var was = all[k];
                 all.RemoveAt(k);
-                all.Add(was with { Last = at, Count = was.Count + 1 });
+                all.Add(was with { Last = at, Text = text, Count = was.Count + 1 });
             }
             else
                 all.Add(new Entry(at, at, text, 1));

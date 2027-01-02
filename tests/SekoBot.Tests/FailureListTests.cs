@@ -24,6 +24,12 @@ public class FailureListTests
     [InlineData("👁 Moba 15 sn'de varılamadı; başkasına geçiliyor.", false)]
     [InlineData("💰 Satıcının dükkânı açılmadı; birazdan yeniden deneniyor (1. deneme).", false)]
     [InlineData("👁 Takıldı: moba yürüyemiyor (ekranda zemin kaymıyor); geri çekilip başka yöne dönülüyor.", false)]
+    [InlineData("Gruba ulaşılamadı; bırakıldı. (1 m kalmıştı, 12 sn yüründü, peşte 0 mob)", false)]
+    [InlineData("🗺 Harita: 2 kez engelin (duvar, kaya, ağaç) etrafından dolanıldı; 0 mob ya da yerdeki eşyaya kısa yol olmadığı için gidilmedi.", false)]
+    [InlineData("Giriş denendi (1. kez); sunucu açılmadıysa 3 dakika sonra yeniden.", false)]
+    [InlineData("Yerdeki eşyaya (yang; 2,7 m) ulaşılamadı; biraz sonra bir kez daha denenecek.", false)]
+    [InlineData("⬆ Puan dağıtma yarıda kaldı (saldırı geldi); 30 saniye sonra yeniden denenecek.", false)]
+    [InlineData("⬆ Puan dağıtma yarıda kaldı (beceri penceresi açılamadı); 10 dakika sonra yeniden denenecek.", true)]
     public void Only_what_was_not_done_is_a_failure(string line, bool failure)
     {
         Assert.Equal(failure, FailureList.IsFailure(line));
@@ -44,6 +50,29 @@ public class FailureListTests
             var left = new FailureList(path).Items();
             Assert.Single(left);
             Assert.StartsWith("Satıcı", left[0].Text);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Failures_that_differ_only_in_their_numbers_are_one()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"hatalar-{Guid.NewGuid():N}.json");
+        try
+        {
+            var t = new DateTime(2027, 1, 2, 9, 0, 0);
+            File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new[]
+            {
+                new FailureList.Entry(t, t, "Market dükkanı açılmadı (1/8): satıcı 0,7 m.", 2),
+                new FailureList.Entry(t.AddHours(1), t.AddHours(1), "Market dükkanı açılmadı (2/8): satıcı 1 m.", 1),
+            }));
+            var list = new FailureList(path);
+            list.Add(t.AddHours(2), "💰 Market dükkanı açılmadı (3/8): satıcı 12,5 m.");
+            list.Add(t.AddHours(2), "💎 Alınamadı: Barbar Kılıcı+8 — artık yerde yok.");
+            list.Add(t.AddHours(3), "💎 Alınamadı: Barbar Kılıcı+9 — artık yerde yok.");
+            var items = list.Items();
+            Assert.Equal(3, items.Count);
+            Assert.Equal(new FailureList.Entry(t, t.AddHours(2), "Market dükkanı açılmadı (3/8): satıcı 12,5 m.", 4), items[2]);
         }
         finally { File.Delete(path); }
     }
