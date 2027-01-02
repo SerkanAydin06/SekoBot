@@ -36,13 +36,20 @@ internal sealed partial class BotEngine
     /// </summary>
     public async Task<(bool Done, string Text)> ChooseLoginChannelAsync(int channel)
     {
+        string written = "";
         async Task<int> InBox(Rectangle box)
         {
-            for (int i = 0; i < 3; i++)
+            // Each look at another size: what the reader can't tell at one it may at the next.
+            foreach (int scale in ScreenLoginText.BoxScales)
             {
-                if (WithLatestFrame(frame => ScreenLoginText.Cut(frame, ScreenLoginText.Inside(box))) is { } piece
-                    && (await ScreenLoginText.Read(piece)).Select(l => ScreenLoginText.Channel(l.Text)).FirstOrDefault(n => n > 0) is > 0 and var n)
-                    return n;
+                if (WithLatestFrame(frame => ScreenLoginText.Cut(frame, ScreenLoginText.Inside(box), scale)) is { } piece)
+                {
+                    var read = await ScreenLoginText.Read(piece);
+                    if (read.Select(l => ScreenLoginText.Channel(l.Text)).FirstOrDefault(n => n > 0) is > 0 and var n)
+                        return n;
+                    if (read.Count > 0)
+                        written = string.Join(" ", read.Select(l => l.Text));
+                }
                 await Task.Delay(300, _cts.Token);
             }
             return 0;
@@ -72,7 +79,11 @@ internal sealed partial class BotEngine
         if (first == channel)
             return (true, $"kanal {channel} zaten seçili");
         if (first == 0)
-            return (false, "kanal kutusundaki yazı okunamadı");
+        {
+            // (2027-01-02: on channel 6 never read, four of four; 2 and 3 always.) The channel's box alone: no name in it.
+            KeepPicture(box, "giris-kanal-kutusu");
+            return (false, $"kanal kutusundaki yazı okunamadı (okunan: {(written.Length > 0 ? written : "hiçbir şey")})");
+        }
         if (!await RunAsync(input, new ClickAction(BagCleaner.ClickPoint(box), Slow: true, Fast: true, StillWanted: Login), _cts.Token))
             return (false, "kanal kutusuna tıklanamadı");
         // The channels open in a window in the middle of the screen; a list at the box itself is looked for too.
@@ -100,21 +111,29 @@ internal sealed partial class BotEngine
                 return (true, $"kanal {first} seçiliydi, kanal {channel} seçildi");
         }
         // Kept to see how the window looks (left of the boxes: no name in it).
-        try
-        {
-            WithLatestFrame(frame =>
-            {
-                RoadMap.SavePicture(frame, Rectangle.FromLTRB(0, 0, box.Left, frame.Height),
-                    Path.Combine(Config.ProfileStore.Directory, "pencere-ornek", $"giris-kanal-{DateTime.Now:MMdd-HHmmss}.png"));
-                return true;
-            });
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException) { }
+        KeepPicture(Rectangle.FromLTRB(0, 0, box.Left, int.MaxValue), "giris-kanal");
         // A list left open would take the click meant for "Giriş Yap": closed by a click on nothing, above the name's box.
         await RunAsync(input, new ClickAction(aside, Slow: true, Fast: true, StillWanted: Login), _cts.Token);
         await Task.Delay(300, _cts.Token);
         var seen = lines.Where(l => !box.IntersectsWith(l.At)).Select(l => ScreenLoginText.Channel(l.Text)).Where(n => n > 0).Distinct().Order().ToList();
         return (false, row != null ? $"kanal {channel} listeden seçilemedi" : seen.Count > 0 ? $"listede kanal {channel} bulunamadı (okunanlar: {string.Join(", ", seen)})" : "kanal listesi okunamadı");
+    }
+
+    private void KeepPicture(Rectangle at, string name)
+    {
+        try
+        {
+            WithLatestFrame(frame =>
+            {
+                RoadMap.SavePicture(frame, Rectangle.Intersect(at, new Rectangle(0, 0, frame.Width, frame.Height)),
+                    Path.Combine(Config.ProfileStore.Directory, "pencere-ornek", $"{name}-{DateTime.Now:MMdd-HHmmss}.png"));
+                return true;
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException)
+        {
+            Background.Quiet("giriş ekranı resmi", ex);
+        }
     }
 
     private async Task<string?> WriteAccountAsync(string name, string password)

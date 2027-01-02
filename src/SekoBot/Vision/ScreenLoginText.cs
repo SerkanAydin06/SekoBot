@@ -16,6 +16,9 @@ internal static partial class ScreenLoginText
 
     private const int Scale = 3, Rim = 12;
 
+    /// <summary>The sizes the channel's box is read at, one after the other.</summary>
+    internal static readonly int[] BoxScales = [Scale, 2, 4];
+
     /// <summary>Bright writing on a dark ground, whatever its colour, turned to dark on white.</summary>
     public static ScreenNotice.Piece? Cut(Frame frame, Rectangle at, int scale = Scale)
     {

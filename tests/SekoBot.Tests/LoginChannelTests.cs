@@ -28,8 +28,12 @@ public class LoginChannelTests
         var lines = await ScreenLoginText.Read(ScreenLoginText.Cut(frame, ScreenLoginText.Inside(boxes.Channel))!.Value);
         if (Environment.GetEnvironmentVariable("SHOT") is { } folder)
             File.AppendAllText(Path.Combine(folder, "kanal.txt"), $"{file}: {string.Join(" / ", lines)}\n");
-        if (channel > 0)
-            Assert.Equal(channel, ScreenLoginText.Channel(string.Join(" ", lines.Select(l => l.Text))));
+        if (channel <= 0)
+            return;
+        Assert.Equal(channel, ScreenLoginText.Channel(string.Join(" ", lines.Select(l => l.Text))));
+        // At no size another channel: nothing read, or the right one.
+        foreach (int scale in ScreenLoginText.BoxScales)
+            Assert.Contains(ScreenLoginText.Channel(string.Join(" ", (await ScreenLoginText.Read(ScreenLoginText.Cut(frame, ScreenLoginText.Inside(boxes.Channel), scale)!.Value)).Select(l => l.Text))), new[] { 0, channel });
     }
 
     private static SekoBot.Capture.Frame Whole(string file)
