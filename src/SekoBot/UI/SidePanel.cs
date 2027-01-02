@@ -233,6 +233,8 @@ internal sealed partial class SidePanel : Form
 
     /// <summary>The notifications list is open (the "!" in the header clicked).</summary>
     private bool _notesOpen;
+    /// <summary>How far the list is scrolled (pixels): in a small game window the last ones didn't fit and weren't shown at all.</summary>
+    private float _noteScroll;
     private RectangleF _bellArea, _notesBox, _searchArea;
     /// <summary>Opens the item search over the panel (none: no button; GÖRÜNTÜ).</summary>
     public Action? FindItem { get; set; }
@@ -352,12 +354,23 @@ internal sealed partial class SidePanel : Form
             return;
         }
         var clip = g.Clip;
-        g.SetClip(box);
+        var list = RectangleF.FromLTRB(box.X, y, box.Right, box.Bottom - 6 * s);
+        float all = rows.Sum(r => r.H), over = Math.Max(0, all - list.Height);
+        _noteScroll = Math.Clamp(_noteScroll, 0, over);
+        g.SetClip(list);
+        y -= _noteScroll;
+        // (TextRenderer draws past the clip unless told.)
+        left |= TextFormatFlags.PreserveGraphicsClipping;
+        right |= TextFormatFlags.PreserveGraphicsClipping;
+        wrap |= TextFormatFlags.PreserveGraphicsClipping;
         foreach (var (when, text, color, icon, act, h) in rows)
         {
-            if (y + 20 * s > box.Bottom)
-            {
+            if (y >= list.Bottom)
                 break;
+            if (y + h <= list.Top)
+            {
+                y += h;
+                continue;
             }
             var row = new RectangleF(x, y, inner, h);
             Icons.Draw(g, icon, new RectangleF(x + 2 * s, y + 7 * s, 15 * s, 15 * s), color, 1.7f);
@@ -372,12 +385,19 @@ internal sealed partial class SidePanel : Form
                 if (act != null)
                 {
                     TextRenderer.DrawText(g, "›", bold, Rectangle.Round(row), Theme.Muted, right);
-                    _noteClicks.Add((row, act));
+                    _noteClicks.Add((RectangleF.Intersect(row, list), act));
                 }
             }
             y += h;
             if (y < box.Bottom - 10 * s)
                 g.DrawLine(line, x, y, x + inner, y);
+        }
+        if (over > 0)
+        {
+            float thumb = Math.Max(24 * s, list.Height * list.Height / all);
+            using var path = Theme.RoundRect(new RectangleF(box.Right - 6 * s, list.Top + (list.Height - thumb) * _noteScroll / over, 3 * s, thumb), 1.5f * s);
+            using var fill = new SolidBrush(Theme.Faint);
+            g.FillPath(fill, path);
         }
         g.Clip = clip;
     }
@@ -736,7 +756,12 @@ internal sealed partial class SidePanel : Form
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
-        if (_page == PageItems || _page == PageMap && (MarketTabs || FishTabs))
+        if (_notesOpen)
+        {
+            _noteScroll = Math.Max(0, _noteScroll - Math.Sign(e.Delta) * 60 * S); // kept to the end when drawn
+            Invalidate();
+        }
+        else if (_page == PageItems || _page == PageMap && (MarketTabs || FishTabs))
         {
             _scroll = Math.Max(0, _scroll - Math.Sign(e.Delta) * (MarketTabs && _page == PageItems ? 1 : 3));
             Invalidate();
@@ -762,7 +787,10 @@ internal sealed partial class SidePanel : Form
         if (_bellArea.Contains(e.Location) || _notesOpen)
         {
             if (_bellArea.Contains(e.Location))
+            {
                 _notesOpen = !_notesOpen;
+                _noteScroll = 0;
+            }
             else if (_notesBox.Contains(e.Location))
                 _noteClicks.LastOrDefault(c => c.Area.Contains(e.Location)).Do?.Invoke();
             else
